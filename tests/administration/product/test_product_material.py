@@ -31,7 +31,8 @@ from ...helpers.data_loader import (
 class ProductMaterialModelTest(TestCase):
     _product_materials: list[ProductMaterial]
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_unit_data()
         load_examination_data()
         load_distribution_data()

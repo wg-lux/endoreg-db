@@ -16,7 +16,8 @@ from ...helpers.data_loader import (
 
 
 class ProductGroupModelTest(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_unit_data()
         load_examination_data()
         load_distribution_data()

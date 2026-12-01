@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Mapping
 from typing import Protocol, cast
 
@@ -16,6 +15,7 @@ from endoreg_db.models import (
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.serializers import LabelVideoSegmentSerializer
 from endoreg_db.services.video_storage.workflow import persist_video_source_timeline
+from endoreg_db.utils.file_operations import safe_rmtree
 from lx_dtypes.models.contracts.video_segments import SegmentCrudPayload
 
 from ..helpers.data_loader import load_data
@@ -24,8 +24,6 @@ from ..helpers.default_objects import (
     get_information_source_prediction,
     get_latest_segmentation_model,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class _SerializerErrors(Protocol):
@@ -76,61 +74,64 @@ def _segment_crud_data(
 
 class LabelVideoSegmentModelTest(TestCase):
     prediction_meta: _VideoPredictionMetaWithModel
+    video_file: VideoFile
+    segment: LabelVideoSegment
+    source_prediction: InformationSource
+    start_frame: int
+    end_frame: int
+    segment_frame_count: int
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_data()
 
-        self.ai_model_meta = get_latest_segmentation_model()
-        self.video_file = get_default_video_file()
-        with self.video_file.ensure_local_raw_file() as source_path:
-            persist_video_source_timeline(self.video_file, source_path)
-        self.assertIsNotNone(self.video_file, "VideoFile should be created")
-        self.assertIsNotNone(
-            self.video_file.frame_count, "VideoFile frame_count should be set"
+        ai_model_meta = get_latest_segmentation_model()
+        cls.video_file = get_default_video_file()
+        with cls.video_file.ensure_local_raw_file() as source_path:
+            persist_video_source_timeline(cls.video_file, source_path)
+        assert cls.video_file.frame_count is not None, (
+            "VideoFile frame_count should be set"
         )
-        self.assertTrue(
-            self.video_file.frames.exists(), "Frame objects should be initialized"
-        )
+        assert cls.video_file.frames.exists(), "Frame objects should be initialized"
 
-        self.outside_label = Label.get_outside_label()
-
-        self.source_prediction = get_information_source_prediction()
-
+        cls.source_prediction = get_information_source_prediction()
         prediction_meta, _ = VideoPredictionMeta.objects.get_or_create(
-            video_file=self.video_file, model_meta=self.ai_model_meta
+            video_file=cls.video_file, model_meta=ai_model_meta
         )
-        self.prediction_meta = cast(_VideoPredictionMetaWithModel, prediction_meta)
+        cls.prediction_meta = cast(_VideoPredictionMetaWithModel, prediction_meta)
 
-        video_frame_count = _video_frame_count(self.video_file)
-        self.assertGreaterEqual(video_frame_count, 2)
-        self.start_frame = min(10, video_frame_count - 2)
-        self.end_frame = min(self.start_frame + 20, video_frame_count)
-        self.assertLess(
-            self.start_frame,
-            self.end_frame,
-            "Start frame must be less than end frame",
+        video_frame_count = _video_frame_count(cls.video_file)
+        assert video_frame_count >= 2
+        cls.start_frame = min(10, video_frame_count - 2)
+        cls.end_frame = min(cls.start_frame + 20, video_frame_count)
+        assert cls.start_frame < cls.end_frame, (
+            "The fixture must cover a non-empty segment"
         )
-        self.segment = LabelVideoSegment.create_from_video(
-            source=self.video_file,
-            prediction_meta=cast(VideoPredictionMeta, self.prediction_meta),
-            label=self.outside_label,
-            start_frame_number=self.start_frame,
-            end_frame_number=self.end_frame,
+        cls.segment = LabelVideoSegment.create_from_video(
+            source=cls.video_file,
+            prediction_meta=cast(VideoPredictionMeta, cls.prediction_meta),
+            label=Label.get_outside_label(),
+            start_frame_number=cls.start_frame,
+            end_frame_number=cls.end_frame,
         )
-        # Explicitly set the correct InformationSource for the segment
-        self.segment.source = self.source_prediction
-        self.segment.save()
+        cls.segment.source = cls.source_prediction
+        cls.segment.save()
 
-        self.video_file.refresh_from_db()
-        self.assertIsNotNone(self.segment, "LabelVideoSegment should be created")
-        self.assertTrue(
-            LabelVideoSegment.objects.filter(pk=self.segment.pk).exists(),
-            "Segment should exist in DB after creation in setUp",
+        cls.video_file.refresh_from_db()
+        assert LabelVideoSegment.objects.filter(pk=cls.segment.pk).exists()
+        cls.segment_frame_count = (
+            cls.segment.end_frame_number - cls.segment.start_frame_number
         )
 
-        self.segment_frame_count = (
-            self.segment.end_frame_number - self.segment.start_frame_number
-        )
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            frame_dir = cls.video_file.get_frame_dir_path()
+            if frame_dir is not None:
+                safe_rmtree(frame_dir)
+            cls.video_file.delete_with_file()
+        finally:
+            super().tearDownClass()
 
     def test_create_label_video_segment(self):
         """Test creating a LabelVideoSegment and automatic state creation."""
@@ -442,16 +443,3 @@ class LabelVideoSegmentModelTest(TestCase):
         with self.assertRaises(serializers.ValidationError) as cm:
             serializer.create(serializer.validated_data)
         self.assertIn("exceeds video duration", str(cm.exception))
-
-    def tearDown(self):
-        if hasattr(self, "video_file") and self.video_file:
-            try:
-                frame_dir = self.video_file.get_frame_dir_path()
-                if frame_dir and frame_dir.exists():
-                    import shutil
-
-                    shutil.rmtree(frame_dir, ignore_errors=True)
-                    logger.info("Cleaned up frame directory: %s", frame_dir)
-            except Exception as e:
-                logger.warning("Error during frame directory cleanup: %s", e)
-            self.video_file.delete_with_file()

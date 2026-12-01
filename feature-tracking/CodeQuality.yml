@@ -630,6 +630,14 @@ definition_of_done:
     - kind: command
       reference: Gesamt-Pyright vor den Testläufen jeweils ohne Fehler und mit zwei bestehenden Warnungen.
         Ruff, 68 Strukturmanifeste und 41 Feature-Definitionen validiert.
+    - kind: test
+      reference: '2026-12-01, codex-rust-143dbe90: 32 gezielte PostgreSQL-Fälle mit echten Videooperationen
+        bestanden. In der früheren Gesamtsuite summierten sich ihre Aufrufphasen auf 2.147,25 Sekunden.
+        Der lokale Nachlauf mit einem Worker benötigte einschließlich Setup, Teardown und Datenbankstart
+        403,41 Sekunden unter paralleler Last. Bei den sieben Importsperrprüfungen sanken die Aufrufphasen
+        von 450,38 auf 0,06 Sekunden durch explizite Wartezeit null. Die 13 Segmentfälle benötigten einmalig
+        203,61 Sekunden für den ersten Setup-Abschnitt und zusammen 4,46 Sekunden Aufrufzeit. Die Testkörper
+        aller 25 Django-Methoden sind unverändert. Pyright 0 Fehler und 2 bestehende Warnungen.'
     note: Gezielte Fixture- und Protokolloptimierung verifiziert. Originale Testkörper und Transaktionsmarker
       der betroffenen Prüfungen wurden erhalten. Die Messwerte summieren Setup, Ausführung und Teardown
       ausgewählter identischer Fälle unter paralleler Last. Ein kontrollierter Laufzeitvergleich der Gesamtsuite

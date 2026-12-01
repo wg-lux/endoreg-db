@@ -1,20 +1,18 @@
 from pathlib import Path
 import subprocess
 import sys
-from importlib import import_module
 
 import pytest
 
 from endoreg_db.import_files.context.file_lock import content_hash_lock, file_lock
 
-lock_module = import_module("endoreg_db.import_files.context.file_lock")
+pytestmark = pytest.mark.no_db
 
 
 @pytest.mark.parametrize("content_lock", [False, True])
 def test_timeout_preserves_owner_and_lock_inode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content_lock: bool
+    tmp_path: Path, content_lock: bool
 ) -> None:
-    monkeypatch.setattr(lock_module, "MAX_LOCK_WAIT_SECONDS", 0)
     name = "a" * 64 if content_lock else "source.pdf"
     acquire = content_hash_lock if content_lock else file_lock
     path = tmp_path / f"{name}.lock"
@@ -22,17 +20,14 @@ def test_timeout_preserves_owner_and_lock_inode(
         inode = path.stat().st_ino
         for _ in range(2):
             with pytest.raises(TimeoutError):
-                with acquire(name, lock_root=tmp_path):
+                with acquire(name, lock_root=tmp_path, timeout_seconds=0):
                     pytest.fail("A waiter entered while the owner still held the lock")
             assert path.stat().st_ino == inode
     with acquire(name, lock_root=tmp_path):
         assert path.stat().st_ino == inode
 
 
-def test_worker_death_releases_lock_without_unlink(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(lock_module, "MAX_LOCK_WAIT_SECONDS", 0)
+def test_worker_death_releases_lock_without_unlink(tmp_path: Path) -> None:
     path = tmp_path / "source.pdf.lock"
     script = (
         "import fcntl, sys\n"
@@ -52,7 +47,7 @@ def test_worker_death_releases_lock_without_unlink(
             assert worker.stdout.readline().strip() == "locked"
             inode = path.stat().st_ino
             with pytest.raises(TimeoutError):
-                with file_lock("source.pdf", lock_root=tmp_path):
+                with file_lock("source.pdf", lock_root=tmp_path, timeout_seconds=0):
                     pytest.fail("Live worker lost its lock")
         finally:
             worker.kill()

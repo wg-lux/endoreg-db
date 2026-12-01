@@ -21,7 +21,8 @@ class ProductWeightModelTest(TestCase):
 
     _product_weights: list[ProductWeight]
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_unit_data()
         load_examination_data()
         load_distribution_data()

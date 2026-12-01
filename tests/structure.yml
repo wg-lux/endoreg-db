@@ -10,6 +10,18 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: label/test_label_video_segment.py
+  role: Segment and serializer regression tests sharing one real video, persisted timeline and catalogue per isolated TestCase class.
+- file: media/video/test_video_file.py
+  role: Real video creation and metadata checks with class-scoped catalogue and per-test media ownership.
+- file: import_files/test_import_file_locks.py
+  role: Database-free operating-system lock contention, inode preservation and release after a worker process dies.
+- file: administration/product/test_product_group.py
+  role: Product group and reference checks with class-scoped catalogue seeding.
+- file: administration/product/test_product_material.py
+  role: Product material, quantity and emission checks with class-scoped catalogue seeding.
+- file: administration/product/test_product_weight.py
+  role: Product weight and unit checks with class-scoped catalogue seeding.
 - file: utils/video/test_roi_mask_filters.py
   role: Exact native region-of-interest masking at the origin and beyond fixed-width integer bounds.
 - file: services/test_media_csv_export.py
@@ -173,7 +185,7 @@ files:
 - file: environment/test_database_fixture_contract.py
   role: Isolated default database creation, per-test rollback and explicit no-database access rejection.
 - file: environment/test_node_marker_matching.py
-  role: Whole-word ai/inference auto-marking in conftest; substrings such as claim or failed stay in the fast lane.
+  role: Whole-word ai/inference auto-marking in conftest and the matching collection ignore for always-skipped paths; substrings such as claim or failed stay in the fast lane.
 - file: services/test_migrate_legacy_hashes.py
   role: PostgreSQL atomic identity migration, preflight rejection, idempotency, aliases and writer fencing.
 - file: services/test_patient_hash_aliases.py
@@ -200,7 +212,7 @@ files:
 - file: services/test_frame_coordinates.py
   role: Canonical and received generation-bound coordinate selection, ambiguity rejection, timestamp windows and durations.
 - file: conftest.py
-  role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and explicit full-video mode uses real media operations.
+  role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and explicit full-video mode uses real media operations. Paths whose tests the active flags always skip are not collected, keeping torch and spaCy out of xdist processes.
 - file: plugins/runtime_paths.py
   role: Process-owned runtime path isolation; removes its run root after a clean exit and sweeps roots of exited processes
 - file: plugins/run_log.py

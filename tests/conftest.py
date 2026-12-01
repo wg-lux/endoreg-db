@@ -999,15 +999,42 @@ def _node_matches(item: pytest.Item, *needles: str) -> bool:
 _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
-def _node_has_word(item: pytest.Item, *words: str) -> bool:
-    """Match whole words of the node id, splitting snake_case and camelCase.
+def _has_word(text: str, *words: str) -> bool:
+    """Match whole words, splitting snake_case and camelCase.
 
     Substring matching is too broad for short needles: "ai" occurs in
     "claim", "failed" and "available".
     """
-    spaced = _CAMEL_CASE_BOUNDARY.sub(" ", item.nodeid)
+    spaced = _CAMEL_CASE_BOUNDARY.sub(" ", text)
     tokens = {token.lower() for token in re.split(r"[^A-Za-z0-9]+", spaced)}
     return not tokens.isdisjoint(words)
+
+
+def _node_has_word(item: pytest.Item, *words: str) -> bool:
+    return _has_word(item.nodeid, *words)
+
+
+def _path_is_always_skipped(relative_path: str) -> bool:
+    """Whether the markers below would skip every test under this path.
+
+    The rules mirror pytest_collection_modifyitems on the path part of the
+    node id, so ignoring the path changes only the skipped count. It keeps
+    torch, transformers and spaCy out of every xdist process at collection.
+    """
+    lowered = relative_path.lower()
+    expensive = "pipeline" in lowered or _has_word(relative_path, "ai", "inference")
+    return (SKIP_EXPENSIVE_TESTS and expensive) or (
+        not RUN_VIDEO_TESTS and "video" in lowered
+    )
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Do not import modules whose tests this run skips unconditionally.
+
+    Paths named on the command line are still collected and report their skips.
+    """
+    relative = collection_path.relative_to(config.rootpath).as_posix()
+    return True if _path_is_always_skipped(relative) else None
 
 
 def pytest_collection_modifyitems(

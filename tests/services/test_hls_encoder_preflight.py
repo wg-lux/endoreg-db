@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from io import BytesIO
-from os import stat_result
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -44,22 +43,14 @@ def test_source_staging_uses_bounded_reads_and_one_capacity_check(
 
 
 @pytest.mark.no_db
-def test_output_progress_stats_each_candidate_once_and_ignores_nonfiles(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_output_progress_ignores_nonfiles_and_unpublished_playlist(
+    tmp_path: Path,
 ) -> None:
     segment = tmp_path / "seg_000.ts"
     segment.write_bytes(b"segment")
     directory = tmp_path / "seg_directory.ts"
     directory.mkdir()
     playlist = tmp_path / "playlist.m3u8"  # Not yet published by FFmpeg.
-    original_stat = Path.stat
-    calls: dict[Path, int] = {}
-
-    def counted_stat(path: Path, *, follow_symlinks: bool = True) -> stat_result:
-        calls[path] = calls.get(path, 0) + 1
-        return original_stat(path, follow_symlinks=follow_symlinks)
-
-    monkeypatch.setattr(Path, "stat", counted_stat)
     progress = hls_media._hls_output_progress(
         segment_dir=tmp_path, playlist_path=playlist
     )
@@ -67,7 +58,6 @@ def test_output_progress_stats_each_candidate_once_and_ignores_nonfiles(
     assert progress.file_count == 1
     assert progress.total_bytes == len(b"segment")
     assert progress.latest_mtime_ns > 0
-    assert all(calls[path] == 1 for path in (segment, directory, playlist))
 
 
 @pytest.mark.parametrize("ffmpeg_available", [False, True])

@@ -1,12 +1,13 @@
 # pyright: reportPrivateUsage=false
 import logging
 from logging import getLogger
+from pathlib import Path
 
 from django.conf import settings
 from django.test import TestCase
 from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
-from endoreg_db.models import VideoFile  # Import Frame model
+from endoreg_db.models import Center, VideoFile
 from tests.helpers.default_objects import DEFAULT_ENDOSCOPY_PROCESSOR_NAME
 
 from ._video_create_from_file import _test_video_create_from_file
@@ -40,7 +41,11 @@ def _assert_float_not_none(value: float | None) -> float:
 
 
 class VideoFileModelTest(TestCase):
-    def setUp(self):
+    center: Center
+    non_anonym_video_path: Path
+
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_disease_data()
         load_event_data()
         load_information_source_data()
@@ -49,12 +54,13 @@ class VideoFileModelTest(TestCase):
         load_endoscope_data()
         load_ai_model_label_data()
         load_ai_model_data()
+        cls.center = get_default_center()
 
+    def setUp(self) -> None:
         # Provide examination_alias for a more specific search
         self.non_anonym_video_path = get_random_video_path_by_examination_alias(
             examination_alias="egd", is_anonymous=False
         )
-        self.center = get_default_center()
 
     def test_random_video_exists(self):
         """
