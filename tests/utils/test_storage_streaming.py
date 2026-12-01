@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import AsyncIterator, Iterable, Iterator
+from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from endoreg_db.utils.storage_streaming import (
     build_partial_content_response_from_path,
     field_file_has_decrypted_range_storage,
     iter_field_file_bytes,
+    iter_file_path_bytes,
     parse_byte_range,
 )
 
@@ -28,16 +30,18 @@ class _NonSeekableHandle(BytesIO):
 class _ChunkedFieldFile:
     name = "chunked.bin"
 
-    def __init__(self, payload: bytes) -> None:
+    def __init__(self, payload: bytes, *, seekable: bool = False) -> None:
         self._payload = payload
-        self.file = _NonSeekableHandle(payload)
+        self.file = BytesIO(payload) if seekable else _NonSeekableHandle(payload)
         self.closed = False
+        self.chunks_read = 0
 
     def open(self, mode: str) -> None:
         assert mode == "rb"
 
     def chunks(self, chunk_size: int) -> Iterable[bytes]:
         for index in range(0, len(self._payload), chunk_size):
+            self.chunks_read += 1
             yield self._payload[index : index + chunk_size]
 
     def close(self) -> None:
@@ -91,11 +95,31 @@ def test_parse_byte_range_clamps_end_to_file_size() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
+    ("range_header", "file_size", "expected"),
+    [
+        ("\x1fbytes=٠٢-٤\u00a0", 10, (2, 4)),
+        (f"bytes={2**100}-", 2**100 + 3, (2**100, 2**100 + 2)),
+        (f"bytes=3-{2**100}", 10, (3, 9)),
+    ],
+)
+def test_parse_byte_range_preserves_integer_and_text_boundaries(
+    range_header: str, file_size: int, expected: tuple[int, int]
+) -> None:
+    parsed = parse_byte_range(range_header, file_size)
+
+    assert (parsed.start, parsed.end) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
     ("range_header", "message"),
     [
         ("items=0-10", "Invalid Range header"),
         ("bytes=8-2", "precedes start"),
         ("bytes=10-", "outside file size"),
+        ("bytes=10-2", "outside file size"),
+        ("bytes=²-4", "Invalid Range header"),
+        ("bytes=1-2,4-5", "Invalid Range header"),
     ],
 )
 def test_parse_byte_range_rejects_invalid_ranges(
@@ -112,7 +136,50 @@ def test_iter_field_file_bytes_selects_range_from_non_seekable_chunks() -> None:
     payload = b"".join(iter_field_file_bytes(field_file, start=3, end=10, chunk_size=4))
 
     assert payload == b"3456789a"
+    assert field_file.chunks_read == 3
     assert field_file.closed is True
+
+
+@pytest.mark.unit
+def test_non_seekable_range_closes_without_prefetching_on_early_close() -> None:
+    field_file = _ChunkedFieldFile(b"0123456789abcdef")
+
+    with closing(
+        iter_field_file_bytes(field_file, start=5, end=10, chunk_size=4)
+    ) as reader:
+        assert next(reader) == b"567"
+        assert field_file.chunks_read == 2
+
+    assert field_file.chunks_read == 2
+    assert field_file.closed
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        (2, 7, [b"2345", b"67"]),
+        (2, 2**100, [b"2345", b"6789"]),
+        (0, -1, []),
+    ],
+)
+def test_seekable_field_and_path_readers_share_inclusive_window(
+    tmp_path: Path, start: int, end: int, expected: list[bytes]
+) -> None:
+    payload = b"0123456789"
+    field_file = _ChunkedFieldFile(payload, seekable=True)
+    path = tmp_path / "stream.bin"
+    path.write_bytes(payload)
+
+    assert (
+        list(iter_field_file_bytes(field_file, start=start, end=end, chunk_size=4))
+        == expected
+    )
+    assert (
+        list(iter_file_path_bytes(path, start=start, end=end, chunk_size=4)) == expected
+    )
+    assert field_file.chunks_read == 0
+    assert field_file.closed
 
 
 @pytest.mark.unit
@@ -187,7 +254,7 @@ def test_async_stream_reads_one_chunk_per_consumer_request() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("range_header", [None, "bytes=2-5"])
+@pytest.mark.parametrize("range_header", [None, "", "bytes=2-5"])
 @pytest.mark.parametrize("from_path", [False, True])
 def test_async_shared_builders_preserve_bytes_and_ranges(
     tmp_path: Path, range_header: str | None, from_path: bool

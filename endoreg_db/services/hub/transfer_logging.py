@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import cast
 
 from lx_dtypes.models.contracts.json_types import JsonValue
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.structured_logging import (
     hash_identifier,
     path_reference,
@@ -28,55 +28,6 @@ _WHITE = "\033[97m"
 _GRAY = "\033[90m"
 
 _TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
-_TRANSFER_SENSITIVE_EXACT_KEYS = frozenset({"meta", "raw_text", "text"})
-_TRANSFER_SENSITIVE_KEY_PARTS = (
-    "access_token",
-    "anonymized_text",
-    "authorization",
-    "cookie",
-    "credential",
-    "csrf",
-    "dob",
-    "editor_payload",
-    "first_name",
-    "last_name",
-    "master_key",
-    "password",
-    "patient_context",
-    "private_key",
-    "processing_snapshot",
-    "provenance",
-    "raw_meta",
-    "raw_media",
-    "refresh_token",
-    "rendered_text",
-    "request_body",
-    "resource_rows",
-    "secret",
-    "session",
-    "shared_secret",
-    "token",
-)
-_HASHED_IDENTIFIER_KEYS = frozenset(
-    {
-        "examination_hash",
-        "local_database_id",
-        "local_id",
-        "node_key",
-        "patient_hash",
-        "portable_content_hash",
-        "resource_hash",
-        "source_node",
-        "source_node_key",
-        "target_node",
-        "target_node_key",
-        "transfer_key",
-    }
-)
-
-
-def _normalized_key(key: object) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", str(key).strip().lower()).strip("_")
 
 
 def _supports_color() -> bool:
@@ -95,20 +46,13 @@ def _style(text: str, *codes: str) -> str:
     return f"{''.join(codes)}{text}{_RESET}"
 
 
-def _is_sensitive_key(key: object) -> bool:
-    normalized = _normalized_key(key)
-    return normalized in _TRANSFER_SENSITIVE_EXACT_KEYS or any(
-        part in normalized for part in _TRANSFER_SENSITIVE_KEY_PARTS
-    )
-
-
 def sanitize(value: object, *, key: str | None = None) -> JsonValue:
     """Recursively narrow transfer diagnostics to privacy-safe JSON values."""
-    if key is not None and _is_sensitive_key(key):
+    if key is not None and native.transfer_log_sensitive_key(key):
         return "<redacted:transfer_sensitive>"
     if isinstance(value, Path):
         return path_reference(value)
-    if key is not None and _normalized_key(key) in _HASHED_IDENTIFIER_KEYS:
+    if key is not None and native.transfer_log_hashes_key(key):
         return f"<sha256:{hash_identifier(value)}>"
     if isinstance(value, Mapping):
         typed_mapping = cast(Mapping[object, object], value)

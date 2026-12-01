@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import uuid
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +27,7 @@ from lx_dtypes.models.contracts.video_temporal_inference import (
 )
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import (
     get_celery_inference_queue,
     get_video_temporal_inference_frame_source_mode,
@@ -74,10 +74,7 @@ from endoreg_db.services.video_files.frame_coordinates import (
     annotation_artifact_kind,
     prediction_frame_boundaries,
 )
-from endoreg_db.utils.video.timeline import (
-    VideoTimelineMappingError,
-    validate_timestamp_seconds,
-)
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.services.annotations.segment_validation_workflow import (
     is_outside_frame_blackening_history,
 )
@@ -291,68 +288,6 @@ def _coerce_bool(value: Any, *, default: bool = False) -> bool:
     return default
 
 
-def _coerce_strict_bool(value: Any, *, name: str) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"1", "true", "yes", "y", "on"}:
-            return True
-        if normalized in {"0", "false", "no", "n", "off"}:
-            return False
-    raise TemporalInferenceConfigError(f"{name} must be a boolean.")
-
-
-def _coerce_float(value: Any, *, name: str, default: float | None = None) -> float:
-    if value is None or value == "":
-        if default is None:
-            raise TemporalInferenceConfigError(f"{name} is required.")
-        return float(default)
-    try:
-        result = float(value)
-    except (TypeError, ValueError) as exc:
-        raise TemporalInferenceConfigError(f"{name} must be numeric.") from exc
-    if not math.isfinite(result):
-        raise TemporalInferenceConfigError(f"{name} must be finite.")
-    return result
-
-
-def _coerce_nonnegative_seconds(value: Any, *, name: str, default: float) -> float:
-    result = _coerce_float(value, name=name, default=default)
-    if result < 0:
-        raise TemporalInferenceConfigError(f"{name} must be non-negative.")
-    return result
-
-
-def _coerce_probability(
-    value: Any, *, name: str, default: float | None = None
-) -> float:
-    result = _coerce_float(value, name=name, default=default)
-    if result < 0.0 or result > 1.0:
-        raise TemporalInferenceConfigError(f"{name} must be between 0 and 1.")
-    return result
-
-
-def _coerce_probability_map_or_sequence(value: Any, *, name: str) -> Any:
-    if value is None or value == "":
-        return None
-    if isinstance(value, Mapping):
-        mapping_value = cast(Mapping[object, Any], value)
-        result: dict[str, float] = {}
-        for key, item in mapping_value.items():
-            if not isinstance(key, str):
-                raise TemporalInferenceConfigError(f"{name} keys must be strings.")
-            result[key] = _coerce_probability(item, name=f"{name}.{key}")
-        return result
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        sequence_value = cast(Sequence[Any], value)
-        return [
-            _coerce_probability(item, name=f"{name}[{index}]")
-            for index, item in enumerate(sequence_value)
-        ]
-    return _coerce_probability(value, name=name)
-
-
 def _normalize_legacy_temporal_options(
     raw_options: Mapping[str, Any] | None,
 ) -> CanonicalTemporalOptions:
@@ -368,138 +303,14 @@ def _normalize_legacy_temporal_options(
     segment extraction; disabling smoothing does not turn temporal inference
     into a no-op.
     """
-    object_raw = cast(Mapping[Any, Any], raw_options or {})
-    invalid_keys = [key for key in object_raw if not isinstance(key, str)]
-    if invalid_keys:
-        raise TemporalInferenceConfigError("temporal option keys must be strings.")
-    raw = cast(Mapping[str, Any], object_raw)
-    unknown_keys = sorted(set(raw) - TEMPORAL_OPTION_KEYS)
-    if unknown_keys:
-        raise TemporalInferenceConfigError(
-            "unknown temporal options: " + ", ".join(unknown_keys)
-        )
-    temporal_model = (
-        str(raw["temporal_model"]).strip().lower()
-        if "temporal_model" in raw
-        else "hysteresis"
+    normalized = native.normalize_legacy_temporal_options(
+        raw_options or {},
+        TEMPORAL_OPTION_KEYS,
+        SUPPORTED_TEMPORAL_MODELS,
+        TemporalInferenceConfigError,
     )
-    if temporal_model not in SUPPORTED_TEMPORAL_MODELS:
-        supported = ", ".join(sorted(SUPPORTED_TEMPORAL_MODELS))
-        raise TemporalInferenceConfigError(
-            f"temporal_model must be one of: {supported}."
-        )
-    temporal_smoothing_enabled = (
-        _coerce_strict_bool(
-            raw["temporal_smoothing_enabled"],
-            name="temporal_smoothing_enabled",
-        )
-        if "temporal_smoothing_enabled" in raw
-        else True
-    )
-
-    min_length_seconds = _coerce_nonnegative_seconds(
-        raw.get("min_length_seconds"),
-        name="min_length_seconds",
-        default=1.0,
-    )
-    max_gap_seconds = _coerce_nonnegative_seconds(
-        raw.get("max_gap_seconds"),
-        name="max_gap_seconds",
-        default=0.0,
-    )
-    smoothing_window_seconds = _coerce_nonnegative_seconds(
-        raw.get("smoothing_window_seconds"),
-        name="smoothing_window_seconds",
-        default=1.0,
-    )
-    if not temporal_smoothing_enabled:
-        smoothing_window_seconds = 0.0
-
-    lx_options: dict[str, Any] = {
-        "temporal_model": temporal_model,
-        "include_score_vectors": False,
-        "min_length": 1,
-        "max_gap": 0,
-        "smoothing_window": 1,
-    }
-
-    threshold = _coerce_probability_map_or_sequence(
-        raw.get("threshold", 0.5),
-        name="threshold",
-    )
-    if isinstance(threshold, (dict, list)):
-        lx_options["threshold"] = 0.5
-        lx_options["thresholds"] = threshold
-    else:
-        lx_options["threshold"] = 0.5 if threshold is None else threshold
-
-    thresholds = _coerce_probability_map_or_sequence(
-        raw.get("thresholds"),
-        name="thresholds",
-    )
-    if thresholds is not None:
-        lx_options["thresholds"] = thresholds
-
-    low_threshold = _coerce_probability_map_or_sequence(
-        raw.get("low_threshold"),
-        name="low_threshold",
-    )
-    if isinstance(low_threshold, (dict, list)):
-        lx_options["low_thresholds"] = low_threshold
-    elif low_threshold is not None:
-        lx_options["low_threshold"] = low_threshold
-
-    low_thresholds = _coerce_probability_map_or_sequence(
-        raw.get("low_thresholds"),
-        name="low_thresholds",
-    )
-    if low_thresholds is not None:
-        lx_options["low_thresholds"] = low_thresholds
-
-    for key in (
-        "markov_stay_probability",
-        "markov_enter_probability",
-        "markov_label_priors",
-        "markov_diffusion_target",
-        "state_stay_probability",
-    ):
-        if key in raw:
-            lx_options[key] = _coerce_probability_map_or_sequence(raw[key], name=key)
-
-    if "markov_change_sensitivity" in raw:
-        sensitivity = _coerce_float(
-            raw["markov_change_sensitivity"],
-            name="markov_change_sensitivity",
-            default=0.0,
-        )
-        if sensitivity < 0:
-            raise TemporalInferenceConfigError(
-                "markov_change_sensitivity must be non-negative."
-            )
-        lx_options["markov_change_sensitivity"] = sensitivity
-
-    for key in ("change_scores", "transition_matrix", "initial_distribution"):
-        if key in raw:
-            lx_options[key] = raw[key]
-
-    if "include_uncertainty" in raw:
-        lx_options["include_uncertainty"] = _coerce_strict_bool(
-            raw["include_uncertainty"],
-            name="include_uncertainty",
-        )
-
     try:
-        return CanonicalTemporalOptions.model_validate(
-            {
-                "coordinate_basis": "presentation_timestamps",
-                "min_length_seconds": min_length_seconds,
-                "max_gap_seconds": max_gap_seconds,
-                "smoothing_window_seconds": smoothing_window_seconds,
-                "temporal_smoothing_enabled": temporal_smoothing_enabled,
-                "lx_options": lx_options,
-            },
-            strict=True,
-        )
+        return CanonicalTemporalOptions.model_validate(normalized, strict=True)
     except ValidationError as exc:
         raise TemporalInferenceConfigError(str(exc)) from exc
 
@@ -563,75 +374,6 @@ def _validated_score_row_count(score_result: VideoFrameScoreResult) -> int:
     return row_count
 
 
-def _validated_score_frame_numbers(
-    score_result: VideoFrameScoreResult,
-    *,
-    row_count: int,
-) -> tuple[int, ...]:
-    source_numbers = score_result.frame_numbers
-    frame_numbers = (
-        tuple(range(row_count)) if source_numbers is None else tuple(source_numbers)
-    )
-    if (
-        len(frame_numbers) != row_count
-        or any(type(number) is not int or number < 0 for number in frame_numbers)
-        or not _strictly_increasing(frame_numbers)
-    ):
-        raise TemporalInferenceConfigError(
-            "Frame-score frame numbers must be complete and strictly increasing."
-        )
-    return frame_numbers
-
-
-def _strictly_increasing(values: Sequence[int | float]) -> bool:
-    for previous, current in zip(values, values[1:]):
-        if current <= previous:
-            return False
-    return True
-
-
-def _validate_timestamp_values(timestamps: tuple[float, ...]) -> None:
-    for timestamp in timestamps:
-        try:
-            validate_timestamp_seconds(timestamp)
-        except VideoTimelineMappingError as exc:
-            raise TemporalInferenceConfigError(
-                "Frame-score presentation timestamps must be complete, finite, "
-                "and non-negative."
-            ) from exc
-
-
-def _validated_score_timestamps(
-    score_result: VideoFrameScoreResult,
-    *,
-    frame_numbers: tuple[int, ...],
-    row_count: int,
-    boundaries: tuple[float, ...],
-) -> tuple[float, ...]:
-    canonical_timestamps = tuple(boundaries[number] for number in frame_numbers)
-    if score_result.timestamps is not None:
-        timestamps = tuple(map(float, score_result.timestamps))
-    else:
-        timestamps = canonical_timestamps
-    if len(timestamps) != row_count:
-        raise TemporalInferenceConfigError(
-            "Frame-score presentation timestamps must be complete, finite, and non-negative."
-        )
-    _validate_timestamp_values(timestamps)
-    if not _strictly_increasing(timestamps):
-        raise TemporalInferenceConfigError(
-            "Frame-score presentation timestamps must be strictly increasing."
-        )
-    if any(
-        not math.isclose(observed, canonical, rel_tol=0, abs_tol=1e-6)
-        for observed, canonical in zip(timestamps, canonical_timestamps, strict=True)
-    ):
-        raise TemporalInferenceConfigError(
-            "Frame-score presentation timestamps differ from the annotation generation."
-        )
-    return canonical_timestamps
-
-
 def _resolve_score_timeline(
     video: VideoFile,
     score_result: VideoFrameScoreResult,
@@ -640,39 +382,30 @@ def _resolve_score_timeline(
     row_count = _validated_score_row_count(score_result)
     if row_count == 0:
         return TemporalScoreTimeline((), (), 0, 0.0)
-    frame_numbers = _validated_score_frame_numbers(
-        score_result,
-        row_count=row_count,
+    source_numbers = score_result.frame_numbers
+    frame_numbers = (
+        tuple(range(row_count)) if source_numbers is None else tuple(source_numbers)
+    )
+    native.validate_temporal_score_frame_numbers(
+        frame_numbers, row_count, TemporalInferenceConfigError
     )
     if video.frame_count is None or video.frame_count <= 0:
         raise TemporalInferenceConfigError(
             "Temporal inference requires a complete canonical frame count."
         )
     boundaries = prediction_frame_boundaries(video, video.frame_count)
-    if frame_numbers[0] < 0 or frame_numbers[-1] >= len(boundaries) - 1:
-        raise TemporalInferenceConfigError(
-            "Frame-score frame numbers exceed the annotation generation."
+    timestamps, (terminal_frame, terminal_timestamp) = (
+        native.resolve_temporal_score_timestamps(
+            frame_numbers,
+            boundaries,
+            (score_result.timestamps, score_result.terminal_boundary),
+            (TemporalInferenceConfigError, VideoTimelineMappingError),
         )
-    timestamps = _validated_score_timestamps(
-        score_result,
-        frame_numbers=frame_numbers,
-        row_count=row_count,
-        boundaries=boundaries,
     )
-    terminal_frame_number = frame_numbers[-1] + 1
-    terminal_timestamp = boundaries[terminal_frame_number]
-    if score_result.terminal_boundary is not None:
-        observed_frame, observed_timestamp = score_result.terminal_boundary
-        if observed_frame != terminal_frame_number or not math.isclose(
-            observed_timestamp, terminal_timestamp, rel_tol=0, abs_tol=1e-6
-        ):
-            raise TemporalInferenceConfigError(
-                "The terminal score boundary differs from the annotation generation."
-            )
     return TemporalScoreTimeline(
         frame_numbers=frame_numbers,
-        timestamps=timestamps,
-        terminal_frame_number=terminal_frame_number,
+        timestamps=tuple(timestamps),
+        terminal_frame_number=terminal_frame,
         terminal_timestamp=terminal_timestamp,
     )
 
@@ -826,51 +559,16 @@ def _segments_to_sequences(
     min_length_seconds: float,
     max_gap_seconds: float,
 ) -> Mapping[str, list[tuple[int, int]]]:
-    indexed_by_label: dict[str, list[tuple[int, int]]] = {}
-    for segment in segments:
-        label = str(getattr(segment, "label"))
-        start = int(getattr(segment, "start_frame"))
-        end = int(getattr(segment, "end_frame"))
-        if start < 0 or end < start or end >= len(timeline.timestamps):
-            raise TemporalInferenceConfigError(
-                "lx-ai-core returned a temporal segment outside the scored "
-                f"presentation timeline: {label} [{start}, {end}]."
-            )
-        indexed_by_label.setdefault(label, []).append((start, end))
-
-    sequences: dict[str, list[tuple[int, int]]] = {}
-    for label, ranges in indexed_by_label.items():
-        merged: list[tuple[int, int]] = []
-        for start, end in sorted(ranges):
-            if merged:
-                previous_start, previous_end = merged[-1]
-                previous_boundary = (
-                    timeline.timestamps[previous_end + 1]
-                    if previous_end + 1 < len(timeline.timestamps)
-                    else timeline.terminal_timestamp
-                )
-                gap_seconds = timeline.timestamps[start] - previous_boundary
-                if gap_seconds <= max_gap_seconds + 1e-9:
-                    merged[-1] = (previous_start, max(previous_end, end))
-                    continue
-            merged.append((start, end))
-
-        materialized: list[tuple[int, int]] = []
-        for start, end in merged:
-            end_frame_index = end + 1
-            if end_frame_index < len(timeline.timestamps):
-                end_timestamp = timeline.timestamps[end_frame_index]
-                end_frame_number = timeline.frame_numbers[end_frame_index]
-            else:
-                end_timestamp = timeline.terminal_timestamp
-                end_frame_number = timeline.terminal_frame_number
-            duration_seconds = end_timestamp - timeline.timestamps[start]
-            if duration_seconds + 1e-9 < min_length_seconds:
-                continue
-            materialized.append((timeline.frame_numbers[start], end_frame_number))
-        if materialized:
-            sequences[label] = materialized
-    return sequences
+    return native.merge_temporal_score_segments(
+        segments,
+        (
+            timeline.frame_numbers,
+            timeline.timestamps,
+            (timeline.terminal_frame_number, timeline.terminal_timestamp),
+        ),
+        (min_length_seconds, max_gap_seconds),
+        TemporalInferenceConfigError,
+    )
 
 
 def _temporal_history_config(  # pyright: ignore[reportUnusedFunction]
@@ -973,10 +671,11 @@ def _parse_temporal_history_config(
             config_payload.delete_frames_after,
             default=True,
         ),
-        ocr_frame_fraction=_coerce_float(
+        ocr_frame_fraction=native.coerce_temporal_option_float(
             config_payload.ocr_frame_fraction,
-            name="ocr_frame_fraction",
-            default=0.001,
+            "ocr_frame_fraction",
+            0.001,
+            TemporalInferenceConfigError,
         ),
         ocr_cap=_coerce_int_config(
             config_payload.ocr_cap,

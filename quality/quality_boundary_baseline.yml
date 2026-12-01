@@ -7,8 +7,8 @@ scan:
     - migrations
     - __pycache__
 broad_exception:
-  count: 343
-  fingerprint: 4ab7d6ea49746094d662a5ab61651633edc09727b4796d35964270578ed5985d
+  count: 340
+  fingerprint: 020ac43fe524df75e8b1f7dae8b4692cc98df77bf80ded0960648e6d75551bca
   owner: endoreg_db maintainers
   reason: >-
     Reviewed inventory after the exception-reduction cohort, the extraction of
@@ -105,6 +105,13 @@ broad_exception:
     are unchanged. Existing case-resolution exception text, best-effort paths
     and legacy handlers remain technical debt; this inventory review is not
     clinical or production approval and does not replace runtime regression.
+    Review 2026-11-27 by claude-ci-fix-15fc against b7ea39aa (the recorded
+    fingerprint matches that source exactly): exactly three removed and no
+    added signatures. Commit 5664275f removed the broad handlers in
+    PatientExaminationDetailView.get, PatientExaminationDetailView.patch and
+    PatientExaminationListView.list; failures now propagate or are translated
+    from specific ValidationError and ValueError cases into the existing HTTP
+    400 contract. No handler body elsewhere changed.
   review_after: 2026-12-24
 type_suppression:
   count: 74

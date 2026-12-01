@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from django.db import transaction
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import DicomManifestBackfillError
 from endoreg_db.models.interoperability.dicom import DicomExportJob
 from endoreg_db.schemas.dicom_export import (
@@ -67,11 +68,19 @@ def backfill_dicom_export_manifests_v2(
 
             canonical_digest = dicom_export_manifest_sha256(canonical_manifest)
             canonical_source_system = str(canonical_manifest["source_system"])
-            needs_update = (
-                export_job.schema_version != DICOM_EXPORT_MANIFEST_SCHEMA_VERSION
-                or export_job.source_system != canonical_source_system
-                or export_job.manifest != canonical_manifest
-                or export_job.manifest_sha256 != canonical_digest
+            needs_update = native.dicom_manifest_needs_backfill(
+                (
+                    export_job.schema_version,
+                    export_job.source_system,
+                    export_job.manifest,
+                    export_job.manifest_sha256,
+                ),
+                (
+                    DICOM_EXPORT_MANIFEST_SCHEMA_VERSION,
+                    canonical_source_system,
+                    canonical_manifest,
+                    canonical_digest,
+                ),
             )
             if not needs_update:
                 current += 1

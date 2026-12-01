@@ -586,21 +586,29 @@ def _sync_submission_clinical_context(
         update_report_patient_context(patient_examination, patient_data)
     if indications is not None:
         _sync_indications(patient_examination, indications)
+    warnings: list[str] = []
     if findings is None:
-        return _FindingsSyncResult(
-            warnings=[
-                "No findings payload provided; normalized findings were not synced."
-            ],
-            persisted_record=None,
-            persisted_record_updated_at=None,
+        warnings.append(
+            "No findings payload provided; normalized findings were not synced."
         )
-    sync_report_findings(patient_examination, findings, user=user)
+        if (
+            patient_examination.examination_id is None
+            or not patient_examination.knowledge_base_module
+            or not patient_examination.knowledge_base_version
+        ):
+            return _FindingsSyncResult(
+                warnings=warnings,
+                persisted_record=None,
+                persisted_record_updated_at=None,
+            )
+    else:
+        sync_report_findings(patient_examination, findings, user=user)
     persisted_record = cast(
         dict[str, object],
         persist_patient_examination_dtypes_record_from_ledger(patient_examination),
     )
     return _FindingsSyncResult(
-        warnings=[],
+        warnings=warnings,
         persisted_record=persisted_record,
         persisted_record_updated_at=patient_examination.dtypes_record_updated_at,
     )

@@ -13,6 +13,8 @@ from uuid import uuid4
 
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 
+from endoreg_db import endoreg_rust_backend as native
+
 SENSITIVE_KEY_PARTS = (
     "authorization",
     "cookie",
@@ -64,26 +66,19 @@ def path_reference(path: str | Path) -> JsonObject:
 
 
 def _is_sensitive_key(key: str | None) -> bool:
-    if key is None:
-        return False
-    normalized = key.lower()
-    return any(part in normalized for part in SENSITIVE_KEY_PARTS)
-
-
-def _redacted_string(value: str, reason: str) -> str:
-    return f"<redacted:{reason}:sha256={hash_identifier(value)}>"
+    return key is not None and native.structured_log_sensitive_key(
+        key, SENSITIVE_KEY_PARTS
+    )
 
 
 def sanitize_log_string(value: str, *, key: str | None = None) -> str:
-    if _is_sensitive_key(key):
-        return "<redacted:sensitive>"
-    if "/" in value or "\\" in value:
-        return _redacted_string(value, "path_like")
-    if MEDIA_FILENAME_RE.search(value):
-        return _redacted_string(value, "media_filename")
-    if len(value) > MAX_LOG_STRING_LENGTH:
-        return f"{value[:MAX_LOG_STRING_LENGTH]}...<truncated:sha256={hash_identifier(value)}>"
-    return value
+    return native.redact_structured_log_string(
+        value,
+        _is_sensitive_key(key),
+        MEDIA_FILENAME_RE,
+        MAX_LOG_STRING_LENGTH,
+        hash_identifier,
+    )
 
 
 def safe_log_value(value: object, *, key: str | None = None) -> JsonValue:
@@ -95,30 +90,13 @@ def safe_log_value(value: object, *, key: str | None = None) -> JsonValue:
         typed_items = cast(
             list[object] | tuple[object, ...] | set[object] | frozenset[object], value
         )
-        items = typed_items if isinstance(typed_items, list) else list(typed_items)
-        return [safe_log_value(item, key=key) for item in items[:100]]
-    return _safe_log_scalar(value, key=key)
-
-
-def _safe_log_scalar(value: object, *, key: str | None) -> JsonValue:
-    """Convert a non-container value after the sensitive-key guard."""
-    if isinstance(value, Path):
-        return path_reference(value)
-    if isinstance(value, bytes):
-        return {
-            "bytes_redacted": True,
-            "length": len(value),
-        }
-    if isinstance(value, str):
-        return sanitize_log_string(value, key=key)
-    if isinstance(value, BaseException):
-        return {
-            "type": value.__class__.__name__,
-            "message": sanitize_log_string(str(value), key=key),
-        }
-    if isinstance(value, (int, float, bool)) or value is None:
-        return value
-    return str(value)
+        return [
+            safe_log_value(item, key=key)
+            for item in native.structured_log_collection_items(typed_items)
+        ]
+    return native.redact_structured_log_leaf(
+        value, key, Path, path_reference, sanitize_log_string
+    )
 
 
 def safe_log_payload(payload: Mapping[str, object]) -> JsonObject:
@@ -172,13 +150,7 @@ def emit_structured_event(
 
 
 def _default_event_message(event: str, payload: Mapping[str, JsonValue]) -> str:
-    reason = payload.get("reason")
-    if isinstance(reason, str) and reason:
-        return f"{event} reason={reason}"
-    status = payload.get("status")
-    if isinstance(status, str) and status:
-        return f"{event} status={status}"
-    return event
+    return native.structured_log_default_message(event, payload)
 
 
 class StructuredJsonFormatter(logging.Formatter):

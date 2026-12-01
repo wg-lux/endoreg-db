@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import Final
 
 from django.core.files.base import ContentFile
@@ -25,6 +24,7 @@ from lx_dtypes.models.contracts.electrosurgical_measurements import (
 from lx_dtypes.models.contracts.video_provenance import RecordingSynchronization
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.video.electrosurgical_measurement import (
     VideoElectrosurgicalMeasurement,
     electrosurgical_measurement_upload_to,
@@ -44,8 +44,6 @@ logger = logging.getLogger(__name__)
 # Host limit, deliberately far below the contract's 2,000,000-sample ceiling:
 # every alignment request decrypts and validates the whole document.
 MAX_ELECTROSURGICAL_SOURCE_BYTES: Final = 64 * 1024 * 1024
-_INT64_MIN: Final = -(2**63)
-_INT64_MAX: Final = 2**63 - 1
 
 
 class ElectrosurgicalImportError(ValueError):
@@ -78,7 +76,7 @@ def validate_series_bytes(payload: bytes) -> ElectrosurgicalMeasurementSeries:
             + ", ".join(locations)
         ) from None
     ticks = series.timestamps.presentation_timestamps
-    if ticks[0] < _INT64_MIN or ticks[-1] > _INT64_MAX:
+    if not native.electrical_ticks_fit_storage(ticks[0], ticks[-1]):
         raise ElectrosurgicalImportError(
             "Electrical timestamps exceed the persisted 64-bit tick range"
         )
@@ -100,20 +98,17 @@ def _assert_series_matches_synchronization(
     synchronization: RecordingSynchronization,
 ) -> None:
     timestamps = series.timestamps
-    if (
-        timestamps.session_id != synchronization.session_id
-        or timestamps.clock_id != synchronization.electrical_clock_id
-    ):
-        raise ElectrosurgicalImportError(
-            "Electrical data belongs to a different session or clock"
-        )
-    if Fraction(timestamps.time_base_num, timestamps.time_base_den) != Fraction(
-        synchronization.electrical_time_base_num,
-        synchronization.electrical_time_base_den,
-    ):
-        raise ElectrosurgicalImportError(
-            "Electrical timestamp units differ from the synchronized device clock"
-        )
+    error = native.electrical_measurement_clock_error(
+        (timestamps.session_id, timestamps.clock_id),
+        (synchronization.session_id, synchronization.electrical_clock_id),
+        (timestamps.time_base_num, timestamps.time_base_den),
+        (
+            synchronization.electrical_time_base_num,
+            synchronization.electrical_time_base_den,
+        ),
+    )
+    if error is not None:
+        raise ElectrosurgicalImportError(error)
 
 
 def import_electrosurgical_measurement(

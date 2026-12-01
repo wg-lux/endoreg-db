@@ -26,6 +26,278 @@ source_documents:
   disposition: reference
   note: Definiert Dead-Code-Baseline, Ownership-, Exception- und Reviewregeln.
 definition_of_done:
+- id: rust_django_independent_logic
+  category: functionality
+  title: Anwendungslogik außerhalb der Django- und KI-Aufrufe läuft in Rust
+  acceptance:
+  - Ein überprüftes Inventar ordnet produktive Python-Aufrufpfade auf Funktionsebene einer Rust-Implementierung,
+    einem direkten Django- oder KI-Aufruf oder einer erforderlichen Schnittstellenkonvertierung zu. Mischfunktionen
+    geben ihre eigenständige Fachlogik an Rust ab. Vor Abschluss bleibt kein produktiver Pfad ungeprüft.
+  - Die Strukturmanifeste dokumentieren die Rust-Implementierungen und die verbleibenden Python-Aufrufe.
+    Migrierte Fachlogik besitzt genau eine produktive Implementierung. Test- und Entwicklungswerkzeuge
+    werden von produktiven Kommando- und Hintergrundpfaden unterschieden.
+  - Routen, Anfrage- und Antwortfelder, Datentypen, Statuscodes, Fehlerformen, Medientypen und Streaming-Verhalten
+    bleiben für bestehende Clients kompatibel. Reale HTTP-Vertragstests ergänzen den Vergleich der Routeninventare.
+  - Bestehende verschlüsselte Artefakte, gespeicherte Zustände und klinische Koordinaten bleiben lesbar
+    und semantisch gleich. Import, Wiederholung nach Fehlern, Streaming und konkurrierende Operationen
+    sind getestet.
+  - Das veröffentlichbare Wheel enthält die benötigten Rust-Bindings. Generierte Typstubs entsprechen
+    den Bindings, und Rust-Tests, Pyright und die betroffenen Python-Integrationstests bestehen.
+  required: true
+  verification:
+    kind: manual
+    instructions: Strukturmanifeste und produktive Aufrufpfade prüfen, Routeninventare vergleichen sowie
+      Rust-, Wheel-, Typ- und gezielte HTTP-, Import- und Streaming-Tests ausführen.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: 'Finaler gemeinsamer pytest-Lauf: 932 bestanden, 2 optionale Betreiberdatei-Fälle übersprungen,
+        1123 Subtests bestanden. Einschließlich PostgreSQL-Reservierungskonkurrenz, Bericht- und Videoimport,
+        verschlüsseltem Streaming, Bericht-OpenAPI und beiden Video-Metadaten-Routen.'
+    - kind: command
+      reference: 68 Rust-Tests, isolierter Release-Wheel-Test und generierte Typstub-Parität bestanden.
+        Gesamt-Pyright 0 Fehler, 2 bestehende Warnungen. Strukturprüfung 68 Manifeste, Tracker 41 Definitionen.
+    - kind: command
+      reference: 'Vorher-/Nachher-Routeninventar mit gleicher SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.
+        Routencodeprüfung: 29 dokumentierte von 526 Backend-Routen.'
+    - kind: review
+      reference: 'AST-Stichprobe mit Aufrufpfadprüfung: 7.434 unterschiedliche Funktionsnamen in 977 Anwendungs-
+        und Workflow-Dateien. 2.601 Funktionen ohne erkanntes direktes Django-, KI- oder Rust-Signal bilden
+        die ursprüngliche manuelle Prüfmenge und sind kein bestätigter Restbestand.'
+    - kind: test
+      reference: 'Synchronisierte Integrationsläufe: 1.068 Tests bestanden und in der abschließenden betroffenen
+        Suite 750 Tests bestanden, ohne Fehler oder Skips. Bericht- und Videoimport, verschlüsseltes Streaming,
+        parallele PostgreSQL-Speicherreservierung, Punkt- und Bereichsantworten sowie FHIR- und Bericht-API-Verträge
+        geprüft.'
+    - kind: command
+      reference: 'Gesamt-Pyright: 0 Fehler und 2 bestehende Warnungen. 68 Rust-Tests, Stub-Parität und
+        isolierter Wheel-Lauf bestanden. Vorher-/Nachher-Routeninventar SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.'
+    - kind: test
+      reference: 889 gezielte pytest-Tests und 4 Subtests bestanden, 3 Warnungen. Bericht- und Videoimport,
+        Importkonkurrenz, verschlüsselte Bereichsantworten, HTTP Live Streaming sowie Bericht-OpenAPI
+        und Video-Metadaten-Routen bestanden.
+    - kind: command
+      reference: 70 Rust-Tests, bytegleiche generierte Typstubs und isolierter CPython-3.12-Release-Wheel-Test
+        bestanden. Pyright 0 Fehler und 2 bestehende Warnungen. Routeninventar mit 526 Backend-Routen
+        bytegleich, SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.
+    - kind: test
+      reference: '35 Testdateien unter PostgreSQL: 897 Tests und 17 Subtests bestanden, 2 optionale Betreiberexporte
+        übersprungen, 3 Warnungen. Geprüft wurden konkurrierende Importe, verschlüsselte Medien, Streaming,
+        elektrische Zuordnung sowie Report-, Video-, Studien- und Anonymisierungs-HTTP-Verträge.'
+    - kind: command
+      reference: 74 Rust-Tests, bytegleiche generierte Typstubs und isolierter CPython-3.12-Release-Wheel-Test
+        bestanden. Pyright 0 Fehler und 2 bestehende Warnungen. Routeninventar mit 526 Backend-Routen
+        bytegleich, SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.
+    - kind: review
+      reference: 'Konkrete weitere produktive Prüfpfade: elektrische Stichprobenzuordnung in hub/video_provenance.py,
+        Annotationenvergleich in annotations/comparisons.py, Identitätsfeldfilter in privacy/response_boundary.py
+        und Log-Redaktion in utils/structured_logging.py und hub/transfer_logging.py.'
+    - kind: test
+      reference: '32 Testdateien unter PostgreSQL: 772 Tests und 4 Subtests bestanden, 4 Warnungen. Konkurrierende
+        Importe, authentifiziertes Streaming, elektrische Zuordnung, Hub-Speicher und betroffene HTTP-Verträge
+        geprüft. Regressionen für Unicode-Sortierung, FHIR-Anzeigetext und verschlüsselte Bereichsantworten
+        bestanden.'
+    - kind: command
+      reference: 76 Rust-Tests, bytegleiche generierte Typstubs und isolierter CPython-3.12-Release-Wheel-Test
+        bestanden. Pyright 0 Fehler und 2 bekannte Warnungen. Routeninventar mit 526 Backend-Routen bytegleich,
+        SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.
+    - kind: review
+      reference: 'Weitere konkrete produktive Prüfpunkte: Übergabestabilität in hub/watcher_handoff.py,
+        Auswahl gemessener Bildraten in media/integrity.py und Legacy-Optionsvalidierung in video_files/temporal_inference.py.'
+    - kind: test
+      reference: '35 Testdateien unter PostgreSQL: 818 Tests und 4 Subtests bestanden, 26 Warnungen. Watcher-
+        und Berichtimport, konkurrierende Abläufe, verschlüsselte Medien, temporale Videooptionen, Erklärung
+        der Deployment-Konflikte, DICOM und betroffene HTTP-Verträge geprüft.'
+    - kind: command
+      reference: 76 Rust-Tests, bytegleiche generierte Typstubs und isolierter CPython-3.12-Release-Wheel-Test
+        bestanden. Pyright 0 Fehler, 2 bestehende Warnungen. Routeninventar mit 526 Backend-Routen bytegleich,
+        SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7; 42.000 URL- und Offload-Vergleiche
+        identisch.
+    - kind: review
+      reference: 'Weitere produktive Prüfpunkte: Score-Zeitgrenzen und Segmentzusammenführung in video_files/temporal_inference.py
+        sowie Ergebnisaggregation in video_storage/processed_transcode.py.'
+    - kind: test
+      reference: '20 gezielte PostgreSQL-Testdateien im Hauptarbeitsbaum: 418 Tests und 17 Subtests bestanden.
+        Abgedeckt sind konkurrierende Importe, verschlüsseltes Streaming, transcodierte Artefakte, ZIP-Validierung
+        und betroffene HTTP-Verträge.'
+    - kind: command
+      reference: 78 Rust-Tests, Crate-Formatierung, bytegleiche generierte Typstubs und isolierter CPython-3.12-Wheel-Test
+        bestanden. Pyright 0 Fehler und 2 bekannte Warnungen. Vorher-/Nachher-Routeninventar mit 526 Backend-Routen
+        bytegleich, SHA-256 81ce1f98c3ef4790e8a3da98ad58251a2ee81f29fe134037299c6f86a04867f7.
+    - kind: test
+      reference: 220 fokussierte Python-Tests und 546 Integrations- und Vertragstests bestanden. Geprüft
+        wurden Django-Start, SAP-IS-H-Importe, Videoformat und Transcoding, Berichts- und Videoimport,
+        Wiederaufnahme, PostgreSQL-Konkurrenz, verschlüsselte Bereichsantworten, HTTP Live Streaming sowie
+        Bericht- und Video-HTTP-Verträge.
+    - kind: command
+      reference: 79 Rust-Tests, Rust-Formatierung, identische generierte Typstubs und isolierter CPython-3.12-Release-Wheel-Test
+        bestanden. Gesamt-Pyright mit 0 Fehlern und 2 bestehenden Warnungen. 543 normalisierte Routenaufzeichnungen
+        entsprechen dem vorherigen Inventar. Beide FHIR-Routen für $everything wurden zusätzlich aufgelöst.
+    - kind: review
+      reference: scripts/inventory_rust_migration.py --summary erfasst 7.518 Funktionen in 976 produktionsnahen
+        Python-Dateien und listet sechs Snakemake-Dateien zur manuellen Prüfung. 5.487 Funktionen besitzen
+        kein erkanntes direktes Signal. 4.095 enthalten dynamische Aufrufe. Diese Mengen sind Prüfhinweise
+        und weisen keine Laufzeit-Erreichbarkeit oder offenen Migrationen nach.
+    - kind: command
+      reference: 80 Rust-Tests bestanden. Gesamt-Pyright meldete 0 Fehler und 2 bestehende Warnungen.
+        Generierte Typstubs, isolierter CPython-3.12-Release-Wheel-Test, 543 normalisierte Routenaufzeichnungen,
+        beide literalen FHIR-Operationen und 2.000 deterministische Vergleiche der Identitätskodierung
+        bestanden.
+    - kind: test
+      reference: Der erste ausgewählte Integrationslauf wurde nach 607 bestandenen Tests und ohne gemeldeten
+        Testfehler beendet, als aufwendige Datenbank-Fixtures der Identitätsmigration weitere Testgruppen
+        verzögerten.
+    - kind: test
+      reference: Die gezielten Integrationstests nach der Fixture-Optimierung bestätigen echten Berichtimport,
+        Wiederaufbau verlorener verarbeiteter Dateien, geschützte Berichtsartefakte und konkurrierende
+        Bericht- und Videoidentitätsauflösung unter PostgreSQL. Der erste Folgeanlauf hatte 23 Setupfehler
+        bei paralleler Installation von lx-dtypes. Ein frischer Lauf mit der konsistenten Version 0.8.0
+        bestand alle 42 Tests.
+    - kind: command
+      reference: Neu gebautes CPython-3.12-Release-Wheel deklariert lx-dtypes 0.8.0 und enthält dieselbe
+        native Binärdatei wie die lokale Umgebung. Isolierte Wheel-Prüfung, 80 Rust-Tests, Typstub-Parität,
+        Django-Systemprüfung und ein realer Loopback-HTTP-Aufruf mit Status 200 bestanden.
+    - kind: test
+      reference: 93 gezielte Tests bestanden, einschließlich aller drei prozessübergreifenden Salt-Varianten
+        und der Verhaltensprüfung, dass Celery-Signale vor der nativen Startentscheidung registriert werden.
+    - kind: command
+      reference: 80 Rust-Tests, generierte Typstub-Parität und ein isoliertes Release-Wheel mit kanonischer
+        Identitätskodierung und Startentscheidung bestanden. Ein isolierter uv-Versuch bestätigte die
+        Wiederverwendung des unveränderten Editable-Builds und die Neuinstallation nach Änderung einer
+        verschachtelten Rust-Quelldatei. Gesamt-Pyright 0 Fehler und 2 bestehende Warnungen.
+    - kind: test
+      reference: 'Integrierter Lauf: 496 bestanden, zwei Fälle mit optionalen Betreiberdateien übersprungen.
+        Geprüft wurden klinische Videokoordinaten, Berichtsmaterialisierung, beide Excel-Kalender, Workflow-Fehler,
+        Standortkonkurrenz, Ledger-Rollback und -Wiederholung, der historische Quittungshash sowie alle
+        drei prozessübergreifenden Salt-Varianten.'
+    - kind: command
+      reference: '81 Rust-Tests, 12.000 deterministische Vergleiche der Videokoordinaten mit der zuvor
+        eingecheckten Python-Implementierung, bytegleiche Typstubs und isoliertes CPython-3.12-Release-Wheel
+        bestanden. Pyright: 0 Fehler und 2 bestehende Warnungen. Django-Systemprüfung und Loopback-HTTP-Status
+        200 bestanden. Alle 543 normalisierten Routenaufzeichnungen entsprechen dem vorherigen Inventar.
+        Beide FHIR-Operationen aufgelöst.'
+    - kind: review
+      reference: 'Funktionsinventar: 7.509 Funktionen in 976 produktionsnahen Dateien sowie sechs Snakemake-Dateien
+        zur manuellen Prüfung. 5.457 Funktionen ohne direktes Signal und 4.087 mit dynamischen Aufrufen
+        sind Prüfhinweise. Offene Beispiele sind Tabellenzellennormalisierung, Projektion von Segmentkoordinaten
+        und Eingaberegeln für den Schlüsselring.'
+    - kind: test
+      reference: 'Nachlauf: 173 Tests bestanden. Enthält die gezielte Verhaltensprüfung der Celery-Signalregistrierung
+        vor der Startentscheidung, alle Salt-Varianten, das Funktionsinventar, Videoimport und Reimport-Zeitgrenzen,
+        Transcoding, konkurrierende Berichtsimporte sowie verschlüsselte Bereichsantworten und HTTP Live
+        Streaming.'
+    - kind: test
+      reference: Zwei modellgestützte Berichtsimportfälle im aktuellen Wheel bleiben ohne Ergebnis. Der
+        isolierte Wiederholungslauf endete während starker Speicherauslastung nach 143,9 Sekunden mit
+        SIGTERM.
+    - kind: command
+      reference: '84 Rust-Tests bestanden. Generierte Typstubs und Paketquellen stimmen mit der Arbeitskopie
+        überein. Das installierte CPython-3.12-Release-Wheel wurde isoliert geprüft. Pyright: 0 Fehler
+        und 2 bestehende Warnungen. Django-Systemprüfung erfolgreich, 543 normalisierte Routenaufzeichnungen
+        unverändert, beide FHIR-Operationen aufgelöst und echter Loopback-HTTP-Status 200.'
+    - kind: test
+      reference: 'Markierte schnelle Prüflane: 229 Tests bestanden. Enthält die drei prozessübergreifenden
+        Salt-Varianten, die Celery-Startreihenfolge, Berichtsvalidierung, Offline-Laufzeitplanung, geschützte
+        Schlüsseldateien und strukturierte Protokollierung.'
+    - kind: review
+      reference: Funktionsinventar erfasst 7.500 Funktionen in 976 produktionsnahen Dateien. Nicht alle
+        dynamischen Aufrufe und gemischten Funktionen sind geprüft. Weitere konkrete Python-Pfade sind
+        die Normalisierung von Berichtsdatum und -zeit, die Sperrfristen des PollingCoordinator und die
+        Eingaberegeln der Schlüsselring-Manifeste.
+    - kind: test
+      reference: 'Gemeinsam koordinierte PostgreSQL-Lane: 618 Tests und 2 Subtests bestanden, 3 Warnungen.
+        Enthält Quittungswiederholung und Konkurrenz bei Studienimporten, identische numerische Zeilenidentität
+        zwischen XLS und CSV, Berichtartefakt-Reparatur, Originalkoordinaten, Annotationsvergleich, Snakemake-Trockenlauf,
+        verschlüsselte Bereichsantworten und Wiederholung der HTTP-Live-Streaming-Publikation vor und
+        nach Commit.'
+    - kind: test
+      reference: 'Erste PostgreSQL-Prüfung: 437 Tests und 14 Subtests bestanden. Nachprüfung am finalen
+        Wheel: 142 Tests und 2 Subtests bestanden. Abgedeckt sind konkurrierende Speicherabstimmung, SAP-
+        und Videoimporte, Berichtartefakte, Identitätsschutz bei Hub- und HTTP-Antworten, verschlüsselte
+        Bereiche und Live-Streaming.'
+    - kind: command
+      reference: 85 Rust-Tests bestanden. Vollständiges Pyright meldete 0 Fehler und 2 bestehende Warnungen.
+        Generierte Typstubs und isoliertes CPython-3.12-Release-Wheel geprüft. Django startete erfolgreich
+        und die Routenmatrix prüfte 29 dokumentierte von 526 Backend-Routen.
+    - kind: review
+      reference: 'Synthetische Vergleiche mit vorherigem Python-Verhalten: 240 Reparatursuchen, 2.000
+        Unicode-Textvergleiche, 20.731 Base64-Dekodierungen sowie je 1.000 Kapazitäts- und verschachtelte
+        Identitätsprüfungen übereinstimmend. Das Funktionsinventar enthält 7.492 Funktionen zur Produktionsprüfung
+        in 976 Python-Dateien. Die verbleibende Fachlogik umfasst unter anderem Freigabemetriken, Speicherrotationsübergänge
+        und Staging-Inventarisierung.'
+    - kind: test
+      reference: 'Erste integrierte PostgreSQL-Prüfung: 490 Tests und 9 Subtests bestanden. Nachprüfung
+        am abschließenden Wheel: 654 Tests und 2 Subtests bestanden. Geprüft wurden Bericht- und Videoimport,
+        konkurrierende Speicherarbeit, klinische HTTP-Arbeitslisten, Hub-Metadatenschutz und Wiederholung,
+        Freigabepolitik, LXENC 1/2, geschützte Bereichsantworten und Live-Streaming.'
+    - kind: command
+      reference: '85 Rust-Tests, bytegleiche generierte Typstubs und isolierte Prüfung des CPython-3.12-Release-Wheels
+        mit 13 bytegleichen Paketdateien bestanden. Gesamt-Pyright: 0 Fehler und 2 bestehende Warnungen.
+        68 Strukturmanifeste, Django-Start und Routenmatrix mit 29 dokumentierten von 526 Backend-Routen
+        geprüft.'
+    - kind: review
+      reference: 'Synthetische Differenzprüfungen: 1.458 Rotationsfälle, 1.200 kategoriale Metrikpaare,
+        600 Freigabemanifeste und 2.500 numerische Verteilungsvergleiche stimmen mit dem bisherigen Verhalten
+        überein. Die Pfadrückgabe und Fehlerdateinamen wurden auch mit ASCII-Dateisystemkodierung geprüft.
+        Das Inventar enthält 7.483 Funktionen in 976 Python-Dateien im produktiven Prüfumfang, davon 4.050
+        mit dynamischen Aufrufen. Die vollständige Funktionsprüfung bleibt offen. Die Inventarisierung
+        pinnt Verzeichnisse; die nachfolgende pfadbasierte Revalidierung vor Bereinigungsmutationen hat
+        weiterhin das bestehende Zeitfenster bei Austausch eines Elternverzeichnisses.'
+    - kind: review
+      reference: PollingCoordinator übergibt die inklusive Frist und Restzeit an Rust. Der Parser des
+        privaten Matching-Workers prüft die Ausgabebegrenzung, Kodierung und aggregierten Ergebnisse in
+        Rust und teilt die Unicode-Zeilentrennung mit der Streaming-Playlist. Django-Cache und Prozessaufsicht
+        bleiben im Python-Adapter. Das Inventar umfasst 7.484 produktionsnahe Funktionen, davon 4.050
+        mit dynamischen Aufrufen. Die vollständige Funktionsprüfung bleibt offen.
+    - kind: command
+      reference: 87 Rust-Tests, identische generierte Typstubs und isolierte Prüfung des CPython-3.12-Release-Wheels
+        bestanden. 5.000 synthetische Parser- und 5.000 Fristvergleiche stimmten mit dem vorigen Python-Verhalten
+        überein. Pyright meldete projektweit 0 Fehler und 2 Warnungen. Django-Start, Routenmatrix (29
+        dokumentierte von 526 Backend-Routen) und 68 Strukturmanifeste geprüft.
+    - kind: test
+      reference: 'Integrationslauf: 508 bestanden, einschließlich Bericht- und Videoimport, PostgreSQL-Konkurrenz,
+        verschlüsselter Bereichsantworten und HTTP Live Streaming. Nachlauf mit der nativen Binärdatei
+        aus dem finalen Wheel: 165 bestanden, einschließlich Cache-Fristgrenzen, HTTP 429 und Streaming.
+        Je 8 optionale Fälle ohne separat bereitgestellten MP-SPDZ-Worker übersprungen.'
+    - kind: review
+      reference: 'feature-tracking/reports/rust_function_audit.yml: 94 Funktionsdeklarationen aus fünf
+        vollständigen Modulen und 10 angrenzende Funktionen geprüft. Sechs Kandidaten dokumentiert, darunter
+        HTTP-Bereichsantworten und das Kopieren und Hashen des Bericht-Snapshots. MuPDF und der lokale
+        HTTP-Server bleiben gemäß Nutzerentscheidung Integrationsgrenzen. Abgleich der YAML-Funktionsliste
+        mit dem Python-Syntaxbaum erfolgreich.'
+    - kind: review
+      reference: 'Audit-Folgeschritt für sechs Kandidaten: gemeinsame native HTTP-Bereichsantworten, bounded
+        Snapshot-Kopie mit kanonischem Klartext-Hash, Format- und Encoderqualitätszulassung, Kapazitätsberechnung
+        und getrennte Importentscheidungen. Die TXT-HTML-Vorbereitung erzeugt einen einzelnen UTF-8-Ausgabepuffer.
+        Python behält MuPDF, Loopback-Transport, geschützte Datei-Publikation und Django-Fencing.'
+    - kind: command
+      reference: 'Synthetische verschlüsselte Bereichsantwort mit 1 MiB Authentifizierungsdatensätzen
+        und 64 KiB Ausgabeblöcken: Python-Allokationsspitze 5.309.765 auf 2.163.891 Bytes bei identischem
+        Ausgabehash. 1.000 HTML-Eingaben stimmen mit der bisherigen Maskierung bytegleich überein. 89
+        Rust-Tests, Typstub-Parität, isoliertes Release-Wheel, Django-Start, Routenmatrix und Pyright
+        (0 Fehler, 2 Warnungen) bestanden.'
+    - kind: test
+      reference: 'Finale gezielte PostgreSQL-Lane: 430 bestanden, 2 Warnungen. Enthält zwei gleichzeitig
+        offene authentifizierte Loopback-Bereichsleser während eines Report-Snapshots, verschlüsselte
+        Snapshot-Byteparität, Quellmutation, TXT-Konvertierung, konkurrierende Berichts- und Videoidentität,
+        Wiederholungen und HTTP-Download-Verträge.'
+    note: 'Weitere produktive Fachlogik nach Rust verlagert: Tabellenzellen, Berichtabschluss, Workflow-Zielquittungen,
+      Offline-Prozessfristen, Zuordnung von Annotationen zu Befunden, strukturierte Protokollierung und
+      Freigabe von Bezeichnungen und Messwerten für Auswertungsmanifeste. Die gemeinsame Erweiterung enthält
+      auch die Projektion von Segmentgrenzen, die Konvertierung von Tabellenwerten und Geschlechtsangaben,
+      das begrenzte Lesen privater Dateien und die Fortschrittserfassung für HTTP Live Streaming.  Diese
+      Fortsetzung verlagert Beobachtungs- und Kapazitätsregeln des Hub-Speichers, die begrenzte Reparatursuche
+      für K-Pseudonymität, die Suche nach Restidentifikatoren, die Prüfung verschachtelter Antwortdaten,
+      die SAP-Feldprojektion, die Schlüsselringprüfung sowie die Gruppierung und Ergebniszulassung für
+      Active Learning. Die vollständige Funktionsprüfung bleibt offen. Diese Fortsetzung verlagert Speicherrotation,
+      Quittungs- und Wiederholungsregeln, Inventarisierung der Upload- und Medien-Stagingverzeichnisse,
+      Lesen des privaten Hub-Empfängerschlüssels, Freigabeeingaben, Verteilungsmaße, Reparaturbewertungen,
+      Auswertungsmanifest-Prüfung, klinische Arbeitslisten, Hub-Metadatenprüfung und sequenzielle LXENC-Datensatzrahmung
+      nach Rust.'
+    assessed_by: codex-rust-143dbe90
+    assessed_at: '2026-12-01T11:34:44.094318Z'
 - id: devenv_precommit_runner
   category: testing
   title: Entwicklungsumgebung installiert und startet die konfigurierten Pre-Commit-Hooks
@@ -315,6 +587,12 @@ definition_of_done:
     isoliert.
   - Test-Tasks zeigen langsame Testphasen statt zusätzlicher Start-/Endausgaben und erlauben eine explizite
     Worker-Begrenzung.
+  - Datenbank-Fixtures für Untersuchung, Identitätsauflösung, Berichtimport und Video-Referenzen laden
+    nur benötigte Referenzdaten oder setzen gemeinsame unveränderliche Referenzen einmal pro Testklasse.
+    Testfälle, Assertions und Transaktionsisolierung bleiben erhalten.
+  - Parallele pytest-Controller schreiben in getrennte Standardprotokolle. Der Verweis auf das letzte
+    Protokoll wird atomar aktualisiert, und gleichzeitige explizite Schreibzugriffe auf dieselbe Datei
+    werden vor dem Abschneiden abgewiesen.
   - Fokussierte Regressionen und Typprüfung werden dokumentiert; PostgreSQL-Prozessisolation und echte
     Migrationen bleiben erhalten.
   required: true
@@ -339,12 +617,25 @@ definition_of_done:
       reference: 'Pyright geänderte Python-Dateien: 0 Fehler, 1 bestehende Warnung. Gesamt-Pyright vor
         Änderungen: 26 Fehler/8 Warnungen; danach: 16 Fehler/8 Warnungen außerhalb der geänderten Dateien.
         Ruff, nix-instantiate --parse devenv.nix und git diff --check bestanden.'
-    note: 'Gezielter Umfang verifiziert. Keine neue Aussage zur Gesamtsuite: fremde pytest-Suite PID 381809
-      verhindert einen unbelasteten Worker-Vergleich. Temporäre PostgreSQL-Server bleiben isoliert; langlebige
-      gemeinsame Datenbank nicht eingeführt. Vorherlauf: 19 bestanden, zwei während der Task-Umstellung
-      veraltete Konfigurationsassertionen fehlgeschlagen; keine belastbare Vorher/Nachher-Gesamtquote.'
-    assessed_by: codex-testsuite-audit-20261001
-    assessed_at: '2026-10-01T15:09:12.661792Z'
+    - kind: test
+      reference: 132 gezielte PostgreSQL-Tests in 274,00 Sekunden bestanden, mit echtem Berichtimport
+        und Wiederherstellung, Datenbank-Flush, App-Start und drei Protokoll-Isolationsregressionen. Weitere
+        42 gezielte Tests in 208,52 Sekunden bestanden unter lx-dtypes 0.8.0, inklusive aller 21 Berichtartefakt-Fälle,
+        verschlüsseltem Berichtslebenszyklus, echtem Import, Wiederherstellung und PostgreSQL-Konkurrenz.
+    - kind: review
+      reference: '72 identische Fälle in fünf optimierten Dateien: 3.151,27 auf 187,68 Worker-Sekunden
+        unter paralleler Last. Die 21 Berichtartefakt-Fälle ergaben zusätzlich 674,00 auf 96,05 Worker-Sekunden
+        bei zwischenzeitlich aktualisierter lx-dtypes-Version. Dies sind Stichproben mit unterschiedlichen
+        Lastprofilen.'
+    - kind: command
+      reference: Gesamt-Pyright vor den Testläufen jeweils ohne Fehler und mit zwei bestehenden Warnungen.
+        Ruff, 68 Strukturmanifeste und 41 Feature-Definitionen validiert.
+    note: Gezielte Fixture- und Protokolloptimierung verifiziert. Originale Testkörper und Transaktionsmarker
+      der betroffenen Prüfungen wurden erhalten. Die Messwerte summieren Setup, Ausführung und Teardown
+      ausgewählter identischer Fälle unter paralleler Last. Ein kontrollierter Laufzeitvergleich der Gesamtsuite
+      steht aus.
+    assessed_by: codex-rust-rewrite-6f31
+    assessed_at: '2026-11-30T16:04:35.359964Z'
 - id: import_function_profiling
   category: operations
   title: Large import and reimport functions support opt-in call profiling
@@ -831,9 +1122,9 @@ definition_of_done:
   category: maintainability
   title: Helper-, Klassen-, Modell- und Servicegrenzen sind konsistent
   acceptance:
-  - Radon-Kohorte Videoimport entfernt doppelte Außenintervall-Sammlung sowie wiederholte ROI- und
-    Zeitstempelprüfung; unveränderte Import-, Wiederholungs-, Streaming- und Sperrverträge werden
-    mit Pyright und fokussierten Regressionen geprüft. Produktive Codezeilen nehmen netto ab.
+  - Radon-Kohorte Videoimport entfernt doppelte Außenintervall-Sammlung sowie wiederholte ROI- und Zeitstempelprüfung;
+    unveränderte Import-, Wiederholungs-, Streaming- und Sperrverträge werden mit Pyright und fokussierten
+    Regressionen geprüft. Produktive Codezeilen nehmen netto ab.
   - Exakt gleiche Intervallzusammenführung und Task-ID-Persistenz haben je einen fachlichen Service-Owner;
     private Kompatibilitätsnamen, Sortiermutation, angrenzende Intervalle, unterschiedliche Caller-Validierung
     und idempotente task_id-only Speicherung bleiben durch Regressionen erhalten.
@@ -878,18 +1169,17 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: '2026-11-24, codex-complexity-20261124-a: _anonymization.py nutzt die gemeinsame
-        Außenintervall-Sammlung und den validierten ROI-Typ. timelines.py verwendet einmal geprüfte
-        Zeitstempelsekunden erneut; die identische zweite Längenprüfung entfällt. Netto -58 LOC/-51
-        SLOC gegenüber dem Arbeitsstand bei Aufgabenbeginn. Radon _anonymize_owned 23 -> 22;
-        persist_video_source_timeline 53 -> 54 durch Inline-Zählprüfung, separater Helper mit Wert 4
-        entfällt. Keine Freigabe-, Hash-, Generationen- oder Lease-Prüfung entfernt.'
+      reference: '2026-11-24, codex-complexity-20261124-a: _anonymization.py nutzt die gemeinsame Außenintervall-Sammlung
+        und den validierten ROI-Typ. timelines.py verwendet einmal geprüfte Zeitstempelsekunden erneut;
+        die identische zweite Längenprüfung entfällt. Netto -58 LOC/-51 SLOC gegenüber dem Arbeitsstand
+        bei Aufgabenbeginn. Radon _anonymize_owned 23 -> 22; persist_video_source_timeline 53 -> 54 durch
+        Inline-Zählprüfung, separater Helper mit Wert 4 entfällt. Keine Freigabe-, Hash-, Generationen-
+        oder Lease-Prüfung entfernt.'
     - kind: test
-      reference: '2026-11-24: Pyright 0 Fehler/3 Warnungen; Ruff, 68 Strukturmanifeste und 41
-        Feature-Definitionen bestanden. Acht fokussierte Testsuiten für Normalisierung, Import,
-        Anonymisierung, Generationenbereinigung, Wiederaufnahme und Schreibsperren: 135 bestanden,
-        2 fehlgeschlagen. Beide Fehler mit dem vor Änderung gesicherten Anonymisierungsmodul im
-        separaten Testprozess identisch reproduziert: test_repeated_reanonymization_retires_transcoded_and_previous_generations
+      reference: '2026-11-24: Pyright 0 Fehler/3 Warnungen; Ruff, 68 Strukturmanifeste und 41 Feature-Definitionen
+        bestanden. Acht fokussierte Testsuiten für Normalisierung, Import, Anonymisierung, Generationenbereinigung,
+        Wiederaufnahme und Schreibsperren: 135 bestanden, 2 fehlgeschlagen. Beide Fehler mit dem vor Änderung
+        gesicherten Anonymisierungsmodul im separaten Testprozess identisch reproduziert: test_repeated_reanonymization_retires_transcoded_and_previous_generations
         schreibt direkt in einen geschützten Zustand; test_cleanup_raw_assets_deletes_raw_paths_and_updates_state
         erwartet die Mutation eines alten Fake-Zustands. Keine vollständig grüne Kohorte behauptet.'
     - kind: command

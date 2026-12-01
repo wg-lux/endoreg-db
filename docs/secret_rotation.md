@@ -301,9 +301,11 @@ rolling back to software without keyring support is unsafe.
 
 ## Secret resolution and encrypted-format boundaries
 
-`read_private_file` and `read_secret_line` require absolute paths, private regular
-files, ownership checks and at most 4096 bytes. One final line feed or carriage
-return plus line feed is allowed; other whitespace and extra lines are not trimmed.
+`read_private_file` uses the native reader to require an absolute path, check
+the opened file's type, ownership and permissions, and enforce the configured
+byte limit. `read_secret_line` allows at most 4096 bytes and accepts
+one final line feed or carriage return plus line feed. Other whitespace and
+extra lines are rejected.
 Single-file and keyring identity/signing inputs share validators. Master material
 is strictly Base64-decoded in both paths.
 
@@ -335,7 +337,7 @@ nonregular files and read errors raise without a Python probe fallback. Short
 reads still fill the prefix; nonblocking probe opens prevent named pipes from
 blocking a worker. Parsers must still validate headers and authenticate chunks.
 
-Python, native range and native hash readers share `encrypted_format.rs`: headers
+Python, native range and native hash readers share `encryption/format.rs`: headers
 are at most 64 KiB, chunk sizes are positive integers, version is exactly 1 or 2
 with its matching algorithm, each version's fields are known, unique and complete,
 Base64 is canonical URL-safe, and key/nonce/identifier lengths are fixed. Extra or
@@ -352,12 +354,14 @@ Python package and native extension together; incompatible native artifacts are
 rejected explicitly before a new file is written. The native six-field header
 parser API remains available; extended metadata uses the same underlying parser.
 
-Storage writes, repair and rotation share one Python encoder. Python streaming
-and native range/hash readers use the Rust header and chunk contract, including
-chunk bounds, nonces and authenticated data. Their I/O loops and cryptographic
-library calls remain separate and are checked with common v1/v2 fixtures. HLS
-key wrapping and transfer envelopes are different protocols, not alternate LXENC
-file implementations.
+Storage writes, repair and rotation share the Rust authenticated record writer.
+Python streaming and native range and hash readers share the Rust header and
+chunk rules, including bounds, nonces and authenticated data. The same Rust
+format module derives local wrapping-key identifiers and wraps and authenticates
+data keys. Python obtains local keys and randomness, owns its streams and
+translates authentication failures to `InvalidTag`. Common v1 and v2 fixtures
+check the bytes emitted and accepted by each path. HLS key wrapping and transfer
+envelopes use separate protocols.
 
 Writers, including rotation replacements, emit version 2 (`AESGCM-chunked-v2`).
 Version 1 remains readable. To upgrade registered legacy files, run the media
@@ -390,7 +394,7 @@ path is bound, because ingest and quarantine move protected payloads.
 
 The Python adapter resolves `configured_master_keys` once per operation or batch
 and passes active and explicitly retiring keys as bytes to
-`rust/endoreg_rust_backend/src/file_identity.rs`. Rust reads no key files or key
+`rust/endoreg_rust_backend/src/storage/file_identity.rs`. Rust reads no key files or key
 environment values. All three key lengths use the native range reader's crypto
 routine. Direct native encrypted reads require explicit `master_keys`; plaintext
 remains readable without them. Update native extension and Python adapter together.

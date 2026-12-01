@@ -40,10 +40,16 @@ definition_of_done:
     evidence:
     - kind: test
       reference: tests/environment/test_secret_resolution.py; tests/rust_backend/test_encryption_status.py;
-        rust/endoreg_rust_backend/src/encryption_state.rs
+        rust/endoreg_rust_backend/src/encryption/status.rs
     - kind: test
       reference: tests/rust_backend/test_encrypted_contract.py; tests/environment/test_secret_resolution.py
         (zweite Secret-Runde, gemeinsame native Header- und Schlüsselverträge)
+    - kind: code
+      reference: endoreg_db/config/secret_keyring.py
+    - kind: test
+      reference: Der native Dateileser prüft Typ, Eigentümer und Berechtigungen am geöffneten Deskriptor
+        und begrenzt die Lesemenge. 84 Prüfungen zur Schlüsselauflösung und 26 Prüfungen verschlüsselter
+        Bereichsantworten bestanden. Regressionen prüfen symbolische Links, benannte Pipes und die Bytegrenze.
     note: '2026-09-24: Einheitlicher Rust-Magic-Header-Probe ohne Python-Fallback; gemeinsame private
       Dateileser und Validatoren für Salz, Master-Keys und Django-Signaturschlüssel. Health-Fingerprint
       verwendet den geladenen Schlüssel. Radon load_keyring 22 -> 10, load_identity_salt 11 -> 7. Vollständiger
@@ -65,8 +71,8 @@ definition_of_done:
       und Tracker-Validierung bestanden. Keine Produktionsdaten oder Deployments geändert. LXENC01 benötigt
       gegen den Verlust vollständiger letzter Chunks weiterhin einen unabhängigen Soll-Hash; Details in
       docs/secret_rotation.md. Produktionsabnahme und PostgreSQL-Nachweis bleiben erforderlich.'
-    assessed_by: codex-secret-reliability-20260924
-    assessed_at: '2026-09-24T09:26:04.932090Z'
+    assessed_by: codex-rust-migration-72f1
+    assessed_at: '2026-12-01T09:13:01.629142Z'
 - id: encrypted_at_rest
   category: security
   title: Physischer Datenträgerzugriff ermöglicht keinen Klartextzugriff

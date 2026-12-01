@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import csv
 import io
-import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid5
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
+import xlrd
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordClassificationChoiceDescriptorPayload,
     DtypesRecordClassificationChoicePayload,
@@ -35,12 +36,16 @@ from lx_dtypes.utils.study_setup_yaml import MAX_SETUP_BYTES, parse_setup_yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 from xlrd.biffh import XLRDError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.studies.table_prefill import (
     PatientExtractor,
     TablePrefill,
     TablePrefillRules,
     suggest_mapping,
 )
+
+if TYPE_CHECKING:
+    from xlrd.sheet import Cell
 
 MAX_TABLE_BYTES = 20 * 1024 * 1024
 MAX_TABLE_ROWS = 10_000
@@ -67,32 +72,6 @@ def spacy_patient_extractor(text: str) -> Mapping[str, object]:
     return dict(PatientDataExtractor()(text))
 
 
-def _cell(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, datetime):
-        return (
-            value.date().isoformat()
-            if value.time().isoformat() == "00:00:00"
-            else value.isoformat()
-        )
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError("Non-finite numeric cell")
-        if value.is_integer():
-            value = int(value)
-    if isinstance(value, (str, int, float)):
-        result = str(value).strip()
-        if len(result) > MAX_CELL_CHARS or "\x00" in result:
-            raise ValueError("Cell exceeds limits or contains a null character")
-        return result
-    raise ValueError("Unsupported spreadsheet cell type")
-
-
 def _table_rows(
     content: bytes, suffix: str, source: TableSource
 ) -> Iterable[list[str]]:
@@ -100,6 +79,22 @@ def _table_rows(
         yield from _read_table_rows(content, suffix, source)
     except (csv.Error, BadZipFile, XLRDError, ParseError, KeyError, OSError) as error:
         raise ValueError("Malformed table document") from error
+
+
+def _checked_table_rows(
+    content: bytes,
+    suffix: str,
+    source: TableSource,
+    scanner: native.StudyTableScanner,
+) -> Iterator[tuple[int, list[str]]]:
+    for number, values in enumerate(_table_rows(content, suffix, source), start=1):
+        if number < source.header_row:
+            continue
+        include, error = scanner.accept_row(number, values)
+        if error is not None:
+            raise TableExtractionError(number, *error)
+        if include:
+            yield number, values
 
 
 def _read_table_rows(
@@ -114,7 +109,7 @@ def _read_table_rows(
             strict=True,
         )
         for row in reader:
-            yield [_cell(value) for value in row]
+            yield native.normalize_study_table_row(iter(row), MAX_CELL_CHARS)
     elif suffix == ".xlsx":
         from openpyxl import load_workbook
 
@@ -133,12 +128,12 @@ def _read_table_rows(
                     raise ValueError(
                         "Formula and error cells are not accepted; export values"
                     )
-                yield [_cell(cell.value) for cell in cells]
+                yield native.normalize_study_table_row(
+                    (cell.value for cell in cells), MAX_CELL_CHARS
+                )
         finally:
             workbook.close()
     elif suffix == ".xls":
-        import xlrd
-
         workbook = xlrd.open_workbook(file_contents=content, on_demand=True)
         try:
             if source.sheet is None and workbook.nsheets != 1:
@@ -154,21 +149,28 @@ def _read_table_rows(
             ):
                 raise ValueError("Workbook exceeds table limits")
             for number in range(sheet.nrows):
-                row: list[str] = []
-                for cell in sheet.row(number):
-                    if cell.ctype == xlrd.XL_CELL_ERROR:
-                        raise ValueError("Spreadsheet error cells are not accepted")
-                    value: object = cell.value
-                    if cell.ctype == xlrd.XL_CELL_DATE:
-                        if not isinstance(value, float):
-                            raise ValueError("Invalid spreadsheet date cell")
-                        value = xlrd.xldate_as_datetime(value, workbook.datemode)
-                    row.append(_cell(value))
-                yield row
+                yield native.normalize_study_table_row(
+                    _read_legacy_cells(sheet.row(number), workbook.datemode),
+                    MAX_CELL_CHARS,
+                )
         finally:
             workbook.release_resources()
     else:
         raise ValueError("Supported table formats are .csv, .xlsx and .xls")
+
+
+def _read_legacy_cells(
+    cells: Iterable[Cell], date_mode: Literal[0, 1]
+) -> Iterator[object]:
+    for cell in cells:
+        if cell.ctype == xlrd.XL_CELL_ERROR:
+            raise ValueError("Spreadsheet error cells are not accepted")
+        value: object = cell.value
+        if cell.ctype == xlrd.XL_CELL_DATE:
+            if not isinstance(value, float):
+                raise ValueError("Invalid spreadsheet date cell")
+            value = xlrd.xldate_as_datetime(value, date_mode)
+        yield value
 
 
 def _check_workbook_expansion(content: bytes) -> None:
@@ -194,8 +196,6 @@ def table_sheet_names(content: bytes, suffix: str) -> list[str]:
             finally:
                 workbook.close()
         if suffix == ".xls":
-            import xlrd
-
             legacy = xlrd.open_workbook(file_contents=content, on_demand=True)
             try:
                 return list(legacy.sheet_names())
@@ -229,24 +229,19 @@ def _columns(spec: TableMapping) -> dict[str, TableColumn]:
 
 def _extract(
     column: TableColumn,
-    row: Mapping[str, str],
+    value: str,
     *,
     target: str,
     number: int,
     extractors: Mapping[str, TableExtractor],
     cache: dict[tuple[str, str], Mapping[str, object]],
 ) -> str:
-    value = (
-        column.value
-        if column.value is not None
-        else column.separator.join(row[name] for name in column.columns).strip()
-    )
     if column.extractor is not None:
         key = (column.extractor, value)
         if key not in cache:
             cache[key] = extractors[column.extractor](value)
         extracted = cache[key].get(column.output or "")
-        value = _cell(extracted)
+        value = native.normalize_study_table_cell(extracted, MAX_CELL_CHARS)
     if not value:
         if column.required:
             raise TableExtractionError(number, target, "required_value_missing")
@@ -283,6 +278,10 @@ def parse_table_records(
     )
 
 
+def _encode_mapping_value(value: str) -> bytes:
+    return value.encode("utf-8", errors="surrogatepass")
+
+
 def extract_table_records(
     spec: TableMapping,
     content: bytes,
@@ -304,42 +303,45 @@ def extract_table_records(
         version=spec.knowledge_base.knowledge_base_version,
     )
     records: list[TableRecord] = []
-    seen: set[str] = set()
-    header: list[str] | None = None
-    for number, values in enumerate(_table_rows(content, suffix, spec.source), start=1):
-        if number < spec.source.header_row:
-            continue
-        if (
-            len(values) > MAX_TABLE_COLUMNS
-            or number > MAX_TABLE_ROWS + spec.source.header_row
-        ):
-            raise TableExtractionError(number, "table", "table_limit_exceeded")
-        if header is None:
-            header = values
-            if (
-                not header
-                or any(not name for name in header)
-                or len(header) != len(set(header))
-            ):
-                raise TableExtractionError(
-                    number, "header", "empty_or_duplicate_header"
-                )
-            for target, column in columns.items():
-                if not set(column.columns).issubset(header):
-                    raise TableExtractionError(number, target, "source_column_missing")
-            continue
-        if not any(values):
-            continue
-        if len(values) != len(header):
-            raise TableExtractionError(number, "table", "row_width_mismatch")
-        row = dict(zip(header, values, strict=True))
+    scanner = native.StudyTableScanner(
+        MAX_TABLE_ROWS + spec.source.header_row, MAX_TABLE_COLUMNS
+    )
+    rows = _checked_table_rows(content, suffix, spec.source, scanner)
+    first = next(rows, None)
+    if first is None:
+        raise ValueError("Table contains no data rows")
+    header_number, header = first
+    fields = tuple(columns.items())
+    projection = native.StudyRowProjection(
+        header,
+        [
+            (
+                [_encode_mapping_value(name) for name in column.columns],
+                _encode_mapping_value(column.separator),
+                _encode_mapping_value(column.value)
+                if column.value is not None
+                else None,
+            )
+            for _, column in fields
+        ],
+    )
+    missing_field = projection.first_missing_field()
+    if missing_field is not None:
+        raise TableExtractionError(
+            header_number, fields[missing_field][0], "source_column_missing"
+        )
+    for number, values in rows:
+        projection.begin_row(values)
         extracted: dict[str, str] = {}
         cache: dict[tuple[str, str], Mapping[str, object]] = {}
-        for target, column in columns.items():
+        for index, (target, column) in enumerate(fields):
             try:
+                value = projection.project_field(index).decode(
+                    "utf-8", errors="surrogatepass"
+                )
                 extracted[target] = _extract(
                     column,
-                    row,
+                    value if column.value is not None else value.strip(),
                     target=target,
                     number=number,
                     extractors=registered,
@@ -351,9 +353,10 @@ def extract_table_records(
                 raise TableExtractionError(
                     number, target, "invalid_extracted_value"
                 ) from error
-        if extracted["row_id"] in seen:
+        if not projection.record_source_identity(
+            _encode_mapping_value(extracted["row_id"])
+        ):
             raise TableExtractionError(number, "row_id", "duplicate_source_identity")
-        seen.add(extracted["row_id"])
         try:
             records.append(_lx_record(spec, extracted, number, kb))
         except TableExtractionError:
@@ -423,77 +426,47 @@ def inspect_table(
         return TableInspection(
             sheets=sheets, sheet_required=True, columns=[], row_count=0, values=[]
         )
-    header: list[str] | None = None
-    distinct: dict[str, dict[str, None]] = {name: {} for name in value_columns}
-    truncated: set[str] = set()
-    samples: dict[str, list[str]] = {}
-    row_count = 0
-    for number, values in enumerate(_table_rows(content, suffix, source), start=1):
-        if number < source.header_row:
-            continue
-        if (
-            len(values) > MAX_TABLE_COLUMNS
-            or number > MAX_TABLE_ROWS + source.header_row
-        ):
-            raise TableExtractionError(number, "table", "table_limit_exceeded")
-        if header is None:
-            header = values
-            if (
-                not header
-                or any(not name for name in header)
-                or len(header) != len(set(header))
-            ):
-                raise TableExtractionError(
-                    number, "header", "empty_or_duplicate_header"
-                )
-            if not set(value_columns).issubset(header):
-                raise TableExtractionError(number, "header", "source_column_missing")
-            samples = {name: [] for name in header}
-            continue
-        if not any(values):
-            continue
-        if len(values) != len(header):
-            raise TableExtractionError(number, "table", "row_width_mismatch")
-        row_count += 1
-        row = dict(zip(header, values, strict=True))
-        if prefill_rules is not None:
-            for name, value in row.items():
-                kept = samples[name]
-                if (
-                    value
-                    and len(kept) < MAX_PREFILL_SAMPLES
-                    and len(value) <= MAX_PREFILL_SAMPLE_CHARS
-                ):
-                    kept.append(value)
-        for name, seen in distinct.items():
-            value = row[name]
-            if not value or value in seen:
-                continue
-            if (
-                len(seen) >= MAX_INSPECTED_VALUES
-                or len(value) > MAX_INSPECTED_VALUE_CHARS
-            ):
-                # Free text is not a terminology column; keep it out of the response.
-                truncated.add(name)
-                continue
-            seen[value] = None
-    if header is None:
+    scanner = native.StudyTableScanner(
+        MAX_TABLE_ROWS + source.header_row, MAX_TABLE_COLUMNS
+    )
+    rows = _checked_table_rows(content, suffix, source, scanner)
+    first = next(rows, None)
+    if first is None:
         raise ValueError("Table has no header row")
+    header_number, header = first
+    header_positions = {name: index for index, name in enumerate(header)}
+    if any(name not in header_positions for name in value_columns):
+        raise TableExtractionError(header_number, "header", "source_column_missing")
+    scanner.begin_inspection(
+        [header_positions[name] for name in value_columns],
+        (
+            (MAX_INSPECTED_VALUES, MAX_INSPECTED_VALUE_CHARS),
+            (MAX_PREFILL_SAMPLES, MAX_PREFILL_SAMPLE_CHARS)
+            if prefill_rules is not None
+            else None,
+        ),
+    )
+    for _ in rows:
+        pass
+    row_count, inspected_values, samples = scanner.finish_inspection()
     return TableInspection(
         sheets=sheets,
         sheet_required=False,
         columns=header,
         row_count=row_count,
         values=[
-            TableColumnValues(
-                column=name, values=sorted(seen), truncated=name in truncated
+            TableColumnValues(column=name, values=values, truncated=truncated)
+            for name, (values, truncated) in zip(
+                value_columns, inspected_values, strict=True
             )
-            for name, seen in distinct.items()
         ],
         prefill=None
         if prefill_rules is None
         else suggest_mapping(
-            header, samples, prefill_rules, extractor=patient_extractor
+            header,
+            dict(zip(header, samples, strict=True)),
+            prefill_rules,
+            extractor=patient_extractor,
         ),
     )
 

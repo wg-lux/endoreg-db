@@ -22,11 +22,15 @@ entrypoints:
   purpose: Bounded identity-checked alignment page with canonical presentation seconds.
 files:
 - file: activation_alignment.py
-  role: Recording-bound activation frame coverage using canonical clock interpolation and composed ancestry, without deriving sample curves.
+  role: Recording-bound activation frame coverage using canonical clock interpolation and a native frame index over composed ancestry.
 - file: activation_storage.py
   role: Atomic activation import, encrypted source verification and idempotence.
 - file: activation_import.py
-  role: Bounded CSV/XLSX activation-summary decoding through the canonical lx_dtypes contract, with explicit timestamp conversion precision.
+  role: Bounded CSV/XLSX activation-summary decoding with native workbook and coordinate admission, exact workbook clock conversion, and canonical lx_dtypes parsing.
+- file: measurement_import.py
+  role: Strictly typed encrypted measurement import with native tick-range and synchronized-clock admission.
+- file: video_alignment.py
+  role: Generation-bound measurement alignment using the canonical lx_dtypes algorithm with native presentation-clock projection.
 - file: __init__.py
   role: Package marker without side effects.
 dependencies:
@@ -37,6 +41,10 @@ dependencies:
   - endoreg_db/services/video_storage
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/video_files/activation_alignment.rs
+  - rust/endoreg_rust_backend/src/electrical/import_validation.rs
+  - rust/endoreg_rust_backend/src/electrical/excel_clock.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
   external:
   - django
   - lx_dtypes
@@ -51,5 +59,10 @@ contracts:
   doc: docs/video_storage_normalization.md
 tests:
   directory: tests/services
-  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_electrosurgical_alignment.py
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_electrosurgical_activation_import.py
+    tests/services/test_electrosurgical_activation_storage.py tests/services/test_electrosurgical_alignment.py
+  files:
+  - tests/services/test_electrosurgical_activation_import.py
+  - tests/services/test_electrosurgical_activation_storage.py
+  - tests/services/test_electrosurgical_alignment.py
 submodules: []

@@ -1,9 +1,11 @@
 from unittest.mock import patch
 
+import pytest
 from django.test import TestCase
 from django.utils import timezone
 from PIL import Image
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     AIDataSet,
     Center,
@@ -22,6 +24,41 @@ from endoreg_db.services.datasets.training_manifests import (
 )
 from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
+
+
+@pytest.mark.no_db
+def test_training_label_frequencies_use_each_labels_known_sample_count() -> None:
+    assert native.training_label_frequencies(
+        3,
+        [([0.75, 1.0, 1.0], [1, 1, 0]), ([0.25, 0.0, 1.0], [1, 0, 0])],
+    ) == [0.5, 1.0, 0.0]
+    assert native.training_label_frequencies(2, []) == [0.0, 0.0]
+
+
+@pytest.mark.no_db
+def test_training_frame_provenance_keeps_source_and_frame_order() -> None:
+    assert native.project_training_frame_provenance(
+        [
+            (None, 8, b"video-b", False),
+            (200, 1, b"video-a", True),
+            (3, 2, b"video-b", True),
+            (3, 4, b"video-a", False),
+        ]
+    ) == (
+        [200, 3, 3],
+        [8, 1, 2, 4],
+        [
+            (b"video-b", [8, 2], "processed"),
+            (b"video-a", [1, 4], "extracted_frame_cache"),
+        ],
+        "mixed_or_frame_cache",
+    )
+    assert native.project_training_frame_provenance([]) == (
+        [],
+        [],
+        [],
+        "mixed_or_frame_cache",
+    )
 
 
 class AIDataSetTrainingManifestTests(TestCase):

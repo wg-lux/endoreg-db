@@ -27,14 +27,17 @@ files:
   role: Exports hls_result_is_ready, coerce_hls_artifact_kind, resolve_hls_source, and pre-lock playback
     source verification (ready_hls_artifact_kind_for_key, verify_ready_hls_source_before_lock); publication
     requires encoder provenance and exact decoded timestamps, with bounded source reads through the atomic writer.
+    Native playlist parsing plans local key rewriting and extracts segment references for protected path checks.
+    Native command planning assembles FFmpeg arguments and validates segment names before protected file probes.
+    The encoder watchdog reads segment and playlist progress with a native constant-space directory scan.
     Matching ready output bypasses rebuild cleanup admission; validation failure classification is shared by timing and retry suppression.
     Boolean source matching and fenced failure updates govern idempotent derivative recovery; missing derivatives rebuild within existing admission gates.
 - file: seekable_media_input.py
-  role: Exports serve_seekable_media_input.
+  role: Manage the protected loopback reader lifetime and apply shared native byte response metadata.
 - file: streamable_media.py
   role: Resolve derivative state and retire legacy plaintext copies; processed streaming materialization delegates to hls_media.
 - file: streamable_media_state.py
-  role: Exports build_streamable_media_state.
+  role: Resolves model and storage evidence, applies native legacy artifact disposition, and resolves targets for sync decisions.
 - file: streamable_media_transcoding.py
   role: Encrypted-file probe for legacy derivative reconciliation; no separate MPEG-4 encoder.
 - file: streamable_media_types.py
@@ -50,6 +53,9 @@ dependencies:
   - endoreg_db/services/video_files
   - endoreg_db/services/video_storage
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/streaming/hls_playlist.rs
+  - rust/endoreg_rust_backend/src/streaming/hls_progress.rs
+  - rust/endoreg_rust_backend/src/streaming/derivative_policy.rs
   external:
   - cryptography
   - django
@@ -65,8 +71,11 @@ contracts:
 tests:
   directory: tests
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_video_processed_transcode_encryption.py tests/services/test_canonical_playback_selection.py
-    tests/services/test_hls_encoder_preflight.py
+    tests/services/test_hls_encoder_preflight.py tests/services/test_hls_media.py tests/utils/test_encryption_streaming.py
   files:
+  - tests/services/test_seekable_media_input.py
   - tests/services/test_video_processed_transcode_encryption.py
   - tests/services/test_canonical_playback_selection.py
   - tests/services/test_hls_encoder_preflight.py
+  - tests/services/test_hls_media.py
+  - tests/utils/test_encryption_streaming.py

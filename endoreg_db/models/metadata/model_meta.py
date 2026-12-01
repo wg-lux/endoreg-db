@@ -11,7 +11,6 @@ from collections.abc import Callable
 
 from django.core.validators import FileExtensionValidator
 from django.db import models
-from torch import nn
 
 from lx_dtypes.models.contracts.model_meta import (
     ModelMetaConfigPayload,
@@ -27,7 +26,7 @@ from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
 from . import model_meta_logic
 
 if TYPE_CHECKING:
-    pass
+    from torch import nn
 
 
 class ModelMetaManager(models.Manager["ModelMeta"]):

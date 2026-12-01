@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import os
 import sys
-from math import isfinite
 from pathlib import Path
 from typing import (
     Any,
@@ -27,6 +26,8 @@ from typing import (
 )
 
 from lx_dtypes.models.contracts.video_file import FrameSourceMode
+
+from endoreg_db import endoreg_rust_backend as native
 
 EnvironmentChoice = TypeVar("EnvironmentChoice", bound=str)
 EnvironmentSnapshotValue: TypeAlias = str | bool | None
@@ -50,7 +51,6 @@ DEFAULT_DRF_THROTTLE_USER = "100/hour"
 DEFAULT_DRF_THROTTLE_ANON = "20/hour"
 DEFAULT_FFMPEG_TRANSCODE_TIMEOUT_SECONDS = 8600
 DEFAULT_FFMPEG_TRANSCODE_QUALITY_MODE = "balanced"
-FFMPEG_TRANSCODE_QUALITY_MODES = frozenset({"fast", "balanced", "quality"})
 DEFAULT_VIDEO_STORAGE_MAX_BIT_RATE_BPS = 12_000_000
 DEFAULT_VIDEO_STORAGE_MAX_BYTES_PER_SECOND = 1_600_000
 DEFAULT_VIDEO_STORAGE_FIXED_OVERHEAD_BYTES = 4 * 1024 * 1024
@@ -91,9 +91,6 @@ ENDOREG_DEPLOYMENT_ROLE_VALUES = (
     "local_study_server",
     "central_hub",
 )
-
-TRUE_ENV_VALUES = frozenset({"1", "true", "yes", "on"})
-FALSE_ENV_VALUES = frozenset({"0", "false", "no", "off"})
 
 DOTENV_DEVELOPMENT_SETTINGS_MODULES = frozenset(
     {
@@ -153,22 +150,19 @@ def _is_explicit_test_settings() -> bool:
     } or settings_module.endswith(".settings.test")
 
 
-def _is_production_runtime() -> bool:
+def is_production_runtime() -> bool:
     settings_module = os.environ.get(
         DJANGO_SETTINGS_MODULE_ENV,
         DEFAULT_DJANGO_SETTINGS_MODULE,
-    ).strip()
-
-    return (
-        os.environ.get("DJANGO_ENV", "").strip().lower() == "production"
-        or settings_module.endswith(".prod")
-        or settings_module.endswith(".settings_prod")
+    )
+    return native.is_production_runtime(
+        settings_module, os.environ.get("DJANGO_ENV", "")
     )
 
 
 def inline_master_key_allowed() -> bool:
     """Permit inline media keys only in an explicitly selected test profile."""
-    return _is_explicit_test_settings() and not _is_production_runtime()
+    return _is_explicit_test_settings() and not is_production_runtime()
 
 
 def _default_test_runtime_root() -> Path:
@@ -200,7 +194,7 @@ def get_runtime_root() -> Path:
     if _is_explicit_test_settings():
         return _default_test_runtime_root()
 
-    if _is_production_runtime():
+    if is_production_runtime():
         raise EnvironmentValueError(
             RUNTIME_ROOT_ENV,
             "an absolute filesystem path in production",
@@ -255,10 +249,9 @@ def env_choice(
     val = _get(key)
     if val is None:
         return default
-    normalized = val.strip().lower()
-    for choice in choices:
-        if normalized == choice.lower():
-            return choice
+    index = native.find_environment_choice(val, choices)
+    if index is not None:
+        return choices[index]
     raise EnvironmentValueError(key, f"one of: {', '.join(choices)}")
 
 
@@ -266,11 +259,9 @@ def env_bool(key: str, default: bool = False) -> bool:
     val = _get(key)
     if val is None:
         return default
-    normalized = val.strip().lower()
-    if normalized in TRUE_ENV_VALUES:
-        return True
-    if normalized in FALSE_ENV_VALUES:
-        return False
+    parsed = native.parse_environment_bool(val)
+    if parsed is not None:
+        return parsed
     raise EnvironmentValueError(key, "a boolean")
 
 
@@ -280,15 +271,11 @@ def env_int(
     *,
     minimum: int | None = None,
 ) -> int:
-    val = _get(key)
-    if val is None:
-        parsed = default
-    else:
-        try:
-            parsed = int(val.strip())
-        except ValueError as exc:
-            raise EnvironmentValueError(key, "an integer") from exc
-    if minimum is not None and parsed < minimum:
+    try:
+        parsed = native.parse_environment_int(_get(key), default, minimum)
+    except ValueError as exc:
+        raise EnvironmentValueError(key, "an integer") from exc
+    if parsed is None:
         raise EnvironmentValueError(
             key,
             f"an integer greater than or equal to {minimum}",
@@ -301,10 +288,10 @@ def env_float(key: str, default: float = 0.0) -> float:
     if val is None:
         return default
     try:
-        parsed = float(val.strip())
+        parsed = native.parse_environment_float(val)
     except ValueError as exc:
         raise EnvironmentValueError(key, "a finite number") from exc
-    if not isfinite(parsed):
+    if parsed is None:
         raise EnvironmentValueError(key, "a finite number")
     return parsed
 
@@ -321,33 +308,15 @@ def env_path(key: str, default_relative: str) -> Path:
 
 
 def env_list(key: str, default: str = "", *, separator: str = ",") -> list[str]:
-    raw_value = env_str(key, default)
-    return [item.strip() for item in raw_value.split(separator) if item.strip()]
+    return native.parse_environment_list(env_str(key, default), separator)
 
 
 def get_secure_proxy_ssl_header() -> tuple[str, str] | None:
-    raw_name = env_str(SECURE_PROXY_SSL_HEADER_NAME_ENV, "").strip()
-    raw_value = env_str(SECURE_PROXY_SSL_HEADER_VALUE_ENV, "").strip()
-    if not raw_name and not raw_value:
-        return None
-    if not raw_name or not raw_value:
-        raise ValueError(
-            f"{SECURE_PROXY_SSL_HEADER_NAME_ENV} and "
-            f"{SECURE_PROXY_SSL_HEADER_VALUE_ENV} must be set together"
-        )
-
-    header_name = raw_name.upper().replace("-", "_")
-    if header_name == "X_FORWARDED_PROTO":
-        header_name = "HTTP_X_FORWARDED_PROTO"
-    if header_name != "HTTP_X_FORWARDED_PROTO":
-        raise ValueError(
-            f"{SECURE_PROXY_SSL_HEADER_NAME_ENV} must be HTTP_X_FORWARDED_PROTO"
-        )
-
-    secure_value = raw_value.lower()
-    if secure_value != "https":
-        raise ValueError(f"{SECURE_PROXY_SSL_HEADER_VALUE_ENV} must be https")
-    return (header_name, secure_value)
+    return native.parse_secure_proxy_ssl_header(
+        env_str(SECURE_PROXY_SSL_HEADER_NAME_ENV, ""),
+        env_str(SECURE_PROXY_SSL_HEADER_VALUE_ENV, ""),
+        (SECURE_PROXY_SSL_HEADER_NAME_ENV, SECURE_PROXY_SSL_HEADER_VALUE_ENV),
+    )
 
 
 def get_asset_dir() -> Path:
@@ -363,12 +332,15 @@ def get_center_name(default: str = "Default Center") -> str:
 
 
 def get_endoreg_deployment_role() -> str:
-    role = env_str("ENDOREG_DEPLOYMENT_ROLE", "").strip().lower()
-    if role and role not in ENDOREG_DEPLOYMENT_ROLE_VALUES:
+    configured = env_str("ENDOREG_DEPLOYMENT_ROLE", "").strip()
+    if not configured:
+        return "standalone"
+    index = native.find_environment_choice(configured, ENDOREG_DEPLOYMENT_ROLE_VALUES)
+    if index is None:
         raise ValueError(
             f"ENDOREG_DEPLOYMENT_ROLE must be one of: {', '.join(ENDOREG_DEPLOYMENT_ROLE_VALUES)}"
         )
-    return role or "standalone"
+    return ENDOREG_DEPLOYMENT_ROLE_VALUES[index]
 
 
 def get_enable_hub_transfers() -> bool:
@@ -439,15 +411,10 @@ def get_celery_broker_url() -> str:
 
 
 def celery_runtime_config_strict(*, deployment_role: str | None = None) -> bool:
-    settings_module = env_str(
-        DJANGO_SETTINGS_MODULE_ENV,
-        DEFAULT_DJANGO_SETTINGS_MODULE,
-    ).strip()
-    role = (deployment_role or get_endoreg_deployment_role()).strip().lower()
-    default = settings_module.endswith(".prod") or role in {
-        "central_hub",
-        "local_study_server",
-    }
+    default = native.celery_strict_default(
+        env_str(DJANGO_SETTINGS_MODULE_ENV, DEFAULT_DJANGO_SETTINGS_MODULE),
+        deployment_role or get_endoreg_deployment_role(),
+    )
     return env_bool("CELERY_RUNTIME_CONFIG_STRICT", default)
 
 
@@ -494,8 +461,7 @@ def get_celery_maintenance_queue() -> str:
 
 def celery_broker_url_uses_secure_transport(broker_url: str | None = None) -> bool:
     raw_url = broker_url if broker_url is not None else get_celery_broker_url()
-    scheme = raw_url.split(":", 1)[0].strip().lower()
-    return scheme in {"amqps", "rediss"}
+    return native.celery_broker_has_secure_scheme(raw_url)
 
 
 def celery_broker_secure_transport_confirmed() -> bool:
@@ -509,17 +475,19 @@ def celery_broker_transport_error(
     require_secure_transport: bool = False,
     workload: str = "Celery",
 ) -> str | None:
-    raw_url = (
-        broker_url if broker_url is not None else get_celery_broker_url()
-    ).strip()
-    if require_broker and not raw_url:
+    confirmation_key = "CELERY_BROKER_SECURE_TRANSPORT_CONFIRMED"
+    decision = native.assess_celery_broker_transport(
+        broker_url if broker_url is not None else get_celery_broker_url(),
+        require_broker,
+        require_secure_transport,
+        _get(confirmation_key),
+    )
+    if decision == "allow":
+        return None
+    if decision == "missing_broker":
         return f"{workload} dispatch requires CELERY_BROKER_URL."
-    if not raw_url or not require_secure_transport:
-        return None
-    if celery_broker_secure_transport_confirmed():
-        return None
-    if celery_broker_url_uses_secure_transport(raw_url):
-        return None
+    if decision == "invalid_confirmation":
+        raise EnvironmentValueError(confirmation_key, "a boolean")
     return (
         f"{workload} dispatch requires secure broker transport "
         "or CELERY_BROKER_SECURE_TRANSPORT_CONFIRMED=1."
@@ -606,18 +574,9 @@ def get_ffmpeg_transcode_timeout_seconds() -> int:
 
 
 def get_ffmpeg_transcode_quality_mode() -> str:
-    quality_mode = (
-        env_str(
-            "FFMPEG_TRANSCODE_QUALITY_MODE",
-            DEFAULT_FFMPEG_TRANSCODE_QUALITY_MODE,
-        )
-        .strip()
-        .lower()
+    return native.normalize_transcode_quality_mode(
+        env_str("FFMPEG_TRANSCODE_QUALITY_MODE", DEFAULT_FFMPEG_TRANSCODE_QUALITY_MODE)
     )
-    if quality_mode not in FFMPEG_TRANSCODE_QUALITY_MODES:
-        allowed = ", ".join(sorted(FFMPEG_TRANSCODE_QUALITY_MODES))
-        raise ValueError(f"FFMPEG_TRANSCODE_QUALITY_MODE must be one of: {allowed}")
-    return quality_mode
 
 
 def get_video_storage_max_bit_rate_bps() -> int:

@@ -26,8 +26,10 @@ definition_of_done:
   category: functionality
   title: Lokale Wiederherstellung einer verifizierten verarbeiteten Videogeneration
   acceptance:
-  - Der Konverter prüft das Speicherprofil, den Inhaltshash und die vollständige dekodierte Zeitachse, bevor er ein verschlüsseltes verarbeitetes Mastervideo übernimmt.
-  - Segmentgrenzen und Frame-Annotationen werden gegen die Zeitachse geprüft. Die Wiederholung wahrt bestehende Generationen und setzt eine unterbrochene Streaming-Bereitstellung fort.
+  - Der Konverter prüft das Speicherprofil, den Inhaltshash und die vollständige dekodierte Zeitachse,
+    bevor er ein verschlüsseltes verarbeitetes Mastervideo übernimmt.
+  - Segmentgrenzen und Frame-Annotationen werden gegen die Zeitachse geprüft. Die Wiederholung wahrt bestehende
+    Generationen und setzt eine unterbrochene Streaming-Bereitstellung fort.
   required: true
   verification:
     kind: command
@@ -35,6 +37,9 @@ definition_of_done:
     - .devenv/state/venv/bin/pytest
     - tests/services/test_annotation_export_import.py
     timeout_seconds: 600
+  assessment:
+    status: not_assessed
+    evidence: []
 - id: bounded_timestamp_probe_decoding
   category: operations
   title: Vollständige Zeitstempelprüfungen nutzen begrenzte Decoderparallelität
@@ -1912,7 +1917,7 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: endoreg_db/services/hls_media.py:675-824; rust/endoreg_rust_backend/src/hls_state.rs:22-36;
+      reference: endoreg_db/services/hls_media.py:675-824; rust/endoreg_rust_backend/src/streaming/hls_state.rs:22-36;
         endoreg_db/utils/rust_backend.py:482-503
       note: Dispatch commits the active row before broker publication, and both state reducers ignore
         active_is_stale when deciding whether to enqueue replacement work.
@@ -2513,7 +2518,7 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: rust/endoreg_rust_backend/src/timeline_index.rs
+      reference: rust/endoreg_rust_backend/src/video_files/timeline_index.rs
     - kind: test
       reference: '2026-10-22: cargo test --lib 31 passed; pytest timeline_index, segment_coordinates,
         segments_crud, segment validation, label segment, video_timeline, frame_coordinates: 136 passed'
@@ -2600,5 +2605,11 @@ definition_of_done:
       reference: '2026-10-23: test_segment_batch_rejects_another_video_and_allows_empty_selection: 1 passed,
         1 existing plugin warning, 1.88s; focused strict Pyright clean. Total focused verification: 75
         passed.'
-    assessed_by: codex-finish-hub-20261023-a7
-    assessed_at: '2026-10-23T08:42:06.885241Z'
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/video_files/segment_coordinates.rs
+    - kind: test
+      reference: Die native Batch-Projektion validiert exklusive Segmentgrenzen und erhält exakte Präsentationszeitstempel
+        und die Reihenfolge. 16 Segmentkoordinaten- und 28 Herkunftsprüfungen bestanden. Zwei Hub-HTTP-Tests
+        mit zwei Subtests bestanden, einschließlich widersprüchlicher Koordinaten und aktiver Medienleases.
+    assessed_by: codex-rust-migration-72f1
+    assessed_at: '2026-12-01T09:13:58.454877Z'

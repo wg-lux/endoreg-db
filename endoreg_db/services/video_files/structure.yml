@@ -62,8 +62,7 @@ files:
 - file: reimport_orchestrator.py
   role: Exports VideoReimportOrchestrator.
 - file: segment_coordinates.py
-  role: Pure exact segment ticks on the processed generation and composed original-recording frames from verified
-    provenance, or explicit unresolved status; single conversion into the lx-dtypes wire contract.
+  role: Bind the current generation and convert native segment tick projections into the lx-dtypes wire contract.
 - file: segment_blackening.py
   role: Typed configuration boundary for outside-frame video blackening.
 - file: segments.py
@@ -75,7 +74,8 @@ files:
 - file: streaming.py
   role: Exports get_active_raw_video_file, get_active_video_file, get_active_video_file_path.
 - file: temporal_inference.py
-  role: Generation-bound clinical score timelines, fenced prediction publication and durable upload prediction replay.
+  role: Native legacy temporal option validation, score-coordinate validation and segment merging, with strict
+    canonical schema checks, fenced prediction publication and durable upload prediction replay.
 - file: timestamp_backfill.py
   role: Reconcile missing frame coordinates under publication locking; explicit operator-confirmed processed ordinals support two-second legacy annotation correction with cleared review/export validation and rollback-only preview.
 - file: timeline_backfill.py
@@ -109,6 +109,7 @@ dependencies:
   - endoreg_db/services/streaming
   - endoreg_db/services/video_storage
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/video_files/segment_coordinates.rs
   external:
   - cv2
   - django
@@ -147,3 +148,4 @@ tests:
   - tests/services/test_video_file_services_contract.py
   - tests/services/test_canonical_playback_selection.py
   - tests/services/test_segment_frame_extraction.py
+  - tests/services/test_segment_coordinates.py

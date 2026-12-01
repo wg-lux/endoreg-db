@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 from pathlib import Path
+from typing import BinaryIO
 from unittest.mock import patch
 
 import pytest
 from django.core.files.base import ContentFile
 
+from endoreg_db.config.secret_keyring import SecretKeyring
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
 from endoreg_db.utils import file_operations
+from endoreg_db.utils.encryption.encryption import encrypt_stream
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 
@@ -85,8 +89,15 @@ def test_snapshot_rejects_source_mutation_before_publication(tmp_path: Path) -> 
     source.write_bytes(PDF)
     original_hash = file_operations.get_file_hash
 
-    def mutate(path: Path) -> str:
-        digest = original_hash(path)
+    def mutate(
+        path: Path,
+        *,
+        snapshot_handles: tuple[BinaryIO, BinaryIO],
+        chunk_size: int,
+    ) -> str:
+        digest = original_hash(
+            path, snapshot_handles=snapshot_handles, chunk_size=chunk_size
+        )
         if path == source:
             source.write_bytes(PDF + b"changed")
         return digest
@@ -98,3 +109,22 @@ def test_snapshot_rejects_source_mutation_before_publication(tmp_path: Path) -> 
             )
     assert not destination.exists()
     assert list(tmp_path.iterdir()) == [source]
+
+
+def test_snapshot_preserves_encrypted_bytes_and_plaintext_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, destination = tmp_path / "source.pdf", tmp_path / "snapshot.pdf"
+    key = b"k" * 32
+    with source.open("wb") as target:
+        encrypt_stream(BytesIO(PDF), target, master_key=key, chunk_size=16)
+    monkeypatch.setattr(
+        "endoreg_db.utils.hashs.configured_master_keys", lambda: SecretKeyring(key)
+    )
+    snapshot = file_operations.atomic_report_source_snapshot(
+        source=source, destination=destination, chunk_size=7
+    )
+    assert snapshot.size_bytes == source.stat().st_size
+    assert snapshot.sha256 == hashlib.sha256(PDF).hexdigest()
+    assert destination.read_bytes() == source.read_bytes()
+    assert destination.stat().st_mode & 0o777 == 0o600

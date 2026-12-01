@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 import yaml
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.imports.tabular_import_formats import (
     build_preanonymized_payload,
     normalize_patient_gender,
@@ -174,28 +175,6 @@ def _normalize_supported_rows(
     return normalized_rows, matched_files, skipped_files
 
 
-def _extract_case_key(row: SapIshNormalizedRow) -> tuple[str, str] | None:
-    patient_nr = row.canonical_row.get("patient_nr")
-    fall_nr = row.canonical_row.get("fall_nr")
-    if (
-        isinstance(patient_nr, str)
-        and patient_nr
-        and isinstance(fall_nr, str)
-        and fall_nr
-    ):
-        return patient_nr, fall_nr
-    return None
-
-
-def _extract_patient_key(row: SapIshNormalizedRow) -> str | None:
-    patient_nr = row.canonical_row.get("patient_nr") or row.canonical_row.get(
-        "source_patient_id"
-    )
-    if isinstance(patient_nr, str) and patient_nr:
-        return patient_nr
-    return None
-
-
 def _extract_row_timestamp(row: SapIshNormalizedRow) -> datetime | None:
     for field_name in TIMESTAMP_FIELDS:
         value = row.canonical_row.get(field_name)
@@ -212,20 +191,32 @@ def _extract_preferred_text(row: SapIshNormalizedRow) -> str | None:
     return None
 
 
-def _pick_anchor_row(rows: list[SapIshNormalizedRow]) -> SapIshNormalizedRow:
-    order_lookup = {
-        document_type: index
-        for index, document_type in enumerate(ANCHOR_DOCUMENT_TYPES)
-    }
-    return sorted(
-        rows,
-        key=lambda row: (
-            order_lookup.get(row.document_type, len(order_lookup)),
-            _extract_row_timestamp(row) or datetime.max,
-            row.source_path.name,
-            row.row_number,
-        ),
-    )[0]
+def _identity_bytes(value: object) -> bytes | None:
+    return (
+        value.encode("utf-8", errors="surrogatepass")
+        if isinstance(value, str) and value
+        else None
+    )
+
+
+def _drop_row_facts(
+    row: SapIshNormalizedRow,
+) -> tuple[bytes | None, bytes | None, bytes | None, str, bool, str, bytes, int]:
+    patient_number = row.canonical_row.get("patient_nr")
+    source_patient_id = (
+        None if patient_number else row.canonical_row.get("source_patient_id")
+    )
+    timestamp = _extract_row_timestamp(row) or datetime.max
+    return (
+        _identity_bytes(patient_number),
+        _identity_bytes(row.canonical_row.get("fall_nr")),
+        _identity_bytes(source_patient_id),
+        row.document_type,
+        _extract_preferred_text(row) is not None,
+        timestamp.isoformat(timespec="microseconds"),
+        row.source_path.name.encode("utf-8", errors="surrogatepass"),
+        row.row_number,
+    )
 
 
 def _case_header_lines(anchor_row: SapIshNormalizedRow) -> list[str]:
@@ -338,8 +329,9 @@ def _document_summary_lines(
     return lines
 
 
-def _build_case_summary(rows: list[SapIshNormalizedRow]) -> str:
-    anchor_row = _pick_anchor_row(rows)
+def _build_case_summary(
+    rows: list[SapIshNormalizedRow], anchor_row: SapIshNormalizedRow
+) -> str:
     lines = _case_header_lines(anchor_row)
     grouped_rows: dict[str, list[SapIshNormalizedRow]] = defaultdict(list)
     for row in rows:
@@ -405,6 +397,7 @@ def _build_payload_for_case(
     *,
     primary_row: SapIshNormalizedRow,
     related_rows: list[SapIshNormalizedRow],
+    anchor_row: SapIshNormalizedRow,
     source_system: str,
     center_name: str | None,
     center_key: str | None,
@@ -426,7 +419,7 @@ def _build_payload_for_case(
     )
 
     summary_text = _extract_preferred_text(primary_row) or _build_case_summary(
-        related_rows
+        related_rows, anchor_row
     )
     if summary_text:
         payload_data["anonymized_text"] = summary_text
@@ -539,41 +532,21 @@ def _convert_sap_ish_directory_to_preanonymized_drop(
             "No supported SAP IS-H TSV tables were found in the provided source"
         )
 
-    rows_by_case: dict[tuple[str, str], list[SapIshNormalizedRow]] = defaultdict(list)
-    rows_by_patient: dict[str, list[SapIshNormalizedRow]] = defaultdict(list)
-    patients_with_cases: set[str] = set()
-
-    for row in normalized_rows:
-        case_key = _extract_case_key(row)
-        patient_key = _extract_patient_key(row)
-        if case_key is not None:
-            rows_by_case[case_key].append(row)
-            patients_with_cases.add(case_key[0])
-        elif patient_key is not None:
-            rows_by_patient[patient_key].append(row)
-
+    groups = native.plan_sap_ish_drop_rows(
+        [_drop_row_facts(row) for row in normalized_rows],
+        ANCHOR_DOCUMENT_TYPES,
+        TEXT_DOCUMENT_TYPES,
+    )
     generated_files: list[GeneratedDropFile] = []
-    case_counter = 0
-
-    for case_key in sorted(rows_by_case):
-        patient_key = case_key[0]
-        related_rows = [
-            *rows_by_case[case_key],
-            *rows_by_patient.get(patient_key, []),
-        ]
-        primary_rows = [
-            row
-            for row in related_rows
-            if row.document_type in TEXT_DOCUMENT_TYPES and _extract_preferred_text(row)
-        ]
-        if not primary_rows:
-            primary_rows = [_pick_anchor_row(related_rows)]
-
-        for primary_row in primary_rows:
-            case_counter += 1
+    for related, primary, anchor in groups:
+        related_rows = [normalized_rows[index] for index in related]
+        anchor_row = normalized_rows[anchor]
+        for primary_index in primary:
+            primary_row = normalized_rows[primary_index]
             payload, carrier_text = _build_payload_for_case(
                 primary_row=primary_row,
                 related_rows=related_rows,
+                anchor_row=anchor_row,
                 source_system=source_system,
                 center_name=center_name,
                 center_key=center_key,
@@ -581,37 +554,13 @@ def _convert_sap_ish_directory_to_preanonymized_drop(
             generated_files.append(
                 _write_drop_file(
                     output_dir=destination_dir,
-                    case_index=case_counter,
+                    case_index=len(generated_files) + 1,
                     primary_row=primary_row,
                     payload=payload,
                     carrier_text=carrier_text,
                     sidecar_format=sidecar_format,
                 )
             )
-
-    for patient_key in sorted(rows_by_patient):
-        if patient_key in patients_with_cases:
-            continue
-        related_rows = rows_by_patient[patient_key]
-        primary_row = _pick_anchor_row(related_rows)
-        case_counter += 1
-        payload, carrier_text = _build_payload_for_case(
-            primary_row=primary_row,
-            related_rows=related_rows,
-            source_system=source_system,
-            center_name=center_name,
-            center_key=center_key,
-        )
-        generated_files.append(
-            _write_drop_file(
-                output_dir=destination_dir,
-                case_index=case_counter,
-                primary_row=primary_row,
-                payload=payload,
-                carrier_text=carrier_text,
-                sidecar_format=sidecar_format,
-            )
-        )
 
     return SapIshImportResult(
         generated_files=tuple(generated_files),

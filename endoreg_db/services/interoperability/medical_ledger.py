@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
-import json
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, cast
-from collections.abc import Mapping
 
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Prefetch, Q
@@ -46,6 +42,7 @@ from lx_dtypes.models.ledger.medical.Write import (
 )
 from lx_dtypes.models.ledger.medical.Pydantic import MedicationScheduleMedicationRow
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.administration.case.case import Case
 from endoreg_db.models.medical.disease import (
@@ -77,6 +74,7 @@ from endoreg_db.models.medical.patient.medical_ledger_write_receipt import (
 )
 from endoreg_db.models.other.unit import Unit
 from endoreg_db.schemas.medical_ledger import MedicalLedgerRecordIds
+from endoreg_db.utils.hashs import get_bytes_hash
 
 
 MEDICAL_LEDGER_LOCK_RETRY_ATTEMPTS = 3
@@ -468,45 +466,15 @@ def _create_lab_sample(
 def _canonical_medical_ledger_request_hash(
     payload: PatientMedicalLedgerCreate,
 ) -> str:
-    # Preserve receipt hashes for pre-period clients that omit the additive fields.
-    data = payload.model_dump(mode="json")
-    if payload.case_id is None:
-        data.pop("case_id")
-    for medication in data["medications"]:
-        for field in ("start_at", "end_at"):
-            if medication[field] is None:
-                medication.pop(field)
-    # Additive BMP defaults must not invalidate existing idempotency receipts.
-    for medication in data["medications"]:
-        for name in (
-            "pzn",
-            "substances",
-            "dosage_form",
-            "dosage_form_code",
-            "unit_code",
-            "notes",
-            "bound_note",
-        ):
-            if medication[name] is None or medication[name] == []:
-                medication.pop(name)
-        if all(value is None for value in medication["dosing"].values()):
-            medication.pop("dosing")
-    for schedule in data["medication_schedules"]:
-        if not schedule["blocks"]:
-            schedule.pop("blocks")
-    serialized = json.dumps(
-        data,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    serialized = native.canonical_medical_ledger_request_json(
+        payload.model_dump(mode="json")
+    )
     return get_bytes_hash(serialized)
 
 
 def _normalize_idempotency_key(idempotency_key: str) -> str:
-    normalized = idempotency_key.strip()
-    if not normalized or len(normalized) > 255:
+    normalized = native.normalize_medical_ledger_idempotency_key(idempotency_key)
+    if normalized is None:
         raise MedicalLedgerIdempotencyKeyInvalid
     return normalized
 
@@ -770,16 +738,7 @@ def _create_patient_medical_ledger_once(
 
 
 def _is_retryable_medical_ledger_lock_error(exc: OperationalError) -> bool:
-    message = str(exc).lower()
-    return any(
-        marker in message
-        for marker in (
-            "database is locked",
-            "database table is locked",
-            "deadlock detected",
-            "could not serialize access",
-        )
-    )
+    return native.medical_ledger_lock_error_is_retryable(str(exc))
 
 
 def create_patient_medical_ledger(

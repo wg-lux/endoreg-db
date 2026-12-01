@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-import re
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+)
 from io import BufferedIOBase
 from pathlib import Path
-from typing import Protocol, TypeGuard, cast
+from typing import NamedTuple, Protocol, TypeGuard, cast
 
 from asgiref.sync import sync_to_async
 from django.http import HttpResponse, StreamingHttpResponse
@@ -14,13 +20,12 @@ from lx_dtypes.models.contracts.media_streaming import (
     ByteRange,
     MediaStreamDisposition,
 )
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.paths import (
     ensure_within_storage_root,
     resolve_existing_protected_media_path,
 )
 from endoreg_db.utils.rust_backend import is_lx_encrypted_file
-
-RANGE_RE = re.compile(r"bytes=(\d+)-(\d*)$")
 
 
 async def _stream_operation[T](operation: Callable[[], T]) -> T:
@@ -119,20 +124,22 @@ def _optional_field_file_name(field_file: object) -> str | None:
 
 
 def parse_byte_range(range_header: str, file_size: int) -> ByteRange:
-    match = RANGE_RE.match(range_header.strip())
-    if not match:
-        raise ValueError(f"Invalid Range header: {range_header}")
-
-    start = int(match.group(1))
-    end_text = match.group(2)
-    end = int(end_text) if end_text else file_size - 1
-    if start < 0 or start >= file_size:
-        raise ValueError(f"Range start {start} is outside file size {file_size}")
-    if end < start:
-        raise ValueError(f"Range end {end} precedes start {start}")
-    if end >= file_size:
-        end = file_size - 1
+    start, end = native.parse_http_byte_range(range_header, file_size)
     return ByteRange(start=start, end=end)
+
+
+class MediaByteResponse(NamedTuple):
+    status: int
+    start: int
+    end: int
+    length: int
+    content_range: str | None
+
+
+def plan_media_byte_response(
+    file_size: int, range_header: str | None
+) -> MediaByteResponse:
+    return MediaByteResponse(*native.plan_http_byte_response(range_header, file_size))
 
 
 def field_file_size(field_file: object) -> int:
@@ -142,13 +149,26 @@ def field_file_size(field_file: object) -> int:
     return int(getattr(field_file, "size"))
 
 
+def _iter_seekable_bytes(
+    handle: BufferedIOBase, *, start: int, end: int, chunk_size: int
+) -> Iterator[bytes]:
+    handle.seek(start)
+    cursor = native.ByteStreamReadCursor(start, end)
+    while (read_size := cursor.next_read_size(chunk_size)) is not None:
+        chunk = handle.read(read_size)
+        if not chunk:
+            break
+        yield chunk
+        cursor.record_read(len(chunk))
+
+
 def iter_field_file_bytes(
     field_file: object,
     *,
     start: int,
     end: int,
     chunk_size: int = 64 * 1024,
-) -> Iterable[bytes]:
+) -> Generator[bytes, None, None]:
     storage = _field_file_storage(field_file)
     if _has_decrypted_range_storage(storage):
         yield from storage.iter_decrypted_range(
@@ -164,31 +184,21 @@ def iter_field_file_bytes(
     try:
         handle = readable_field_file.file
         if handle.seekable():
-            handle.seek(start)
-            remaining = end - start + 1
-            while remaining > 0:
-                chunk = handle.read(min(chunk_size, remaining))
-                if not chunk:
-                    break
-                yield chunk
-                remaining -= len(chunk)
+            yield from _iter_seekable_bytes(
+                handle, start=start, end=end, chunk_size=chunk_size
+            )
             return
 
-        consumed = 0
-        remaining = end - start + 1
+        cursor = native.ByteStreamReadCursor(start, end)
         for chunk in readable_field_file.chunks(chunk_size=chunk_size):
-            chunk_end = consumed + len(chunk)
-            if chunk_end <= start:
-                consumed = chunk_end
+            selection = cursor.select_chunk(len(chunk))
+            if selection is None:
                 continue
-            local_start = max(start - consumed, 0)
-            local_end = min(local_start + remaining, len(chunk))
+            local_start, local_end, finished = selection
             selected = chunk[local_start:local_end]
             if selected:
                 yield selected
-                remaining -= len(selected)
-            consumed = chunk_end
-            if remaining <= 0:
+            if finished:
                 break
     finally:
         readable_field_file.close()
@@ -202,14 +212,9 @@ def iter_file_path_bytes(
     chunk_size: int = 64 * 1024,
 ) -> Iterator[bytes]:
     with open(file_path, "rb") as handle:
-        handle.seek(start)
-        remaining = end - start + 1
-        while remaining > 0:
-            chunk = handle.read(min(chunk_size, remaining))
-            if not chunk:
-                break
-            yield chunk
-            remaining -= len(chunk)
+        yield from _iter_seekable_bytes(
+            handle, start=start, end=end, chunk_size=chunk_size
+        )
 
 
 def _path_starts_with_encryption_magic(path: Path) -> bool:
@@ -298,30 +303,14 @@ def build_partial_content_response(
     disposition: MediaStreamDisposition,
     filename: str,
 ) -> StreamingHttpResponse:
-    if range_header:
-        byte_range = parse_byte_range(range_header, file_size)
-        response = BoundedStreamingHttpResponse(
-            iter_field_file_bytes(
-                field_file, start=byte_range.start, end=byte_range.end
-            ),
-            status=206,
-            content_type=content_type,
-        )
-        response["Content-Range"] = (
-            f"bytes {byte_range.start}-{byte_range.end}/{file_size}"
-        )
-        response["Content-Length"] = str(byte_range.length)
-    else:
-        response = BoundedStreamingHttpResponse(
-            iter_field_file_bytes(field_file, start=0, end=file_size - 1),
-            status=200,
-            content_type=content_type,
-        )
-        response["Content-Length"] = str(file_size)
-
-    response["Accept-Ranges"] = "bytes"
-    response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
-    return response
+    plan = plan_media_byte_response(file_size, range_header or None)
+    return build_planned_content_response(
+        iter_field_file_bytes(field_file, start=plan.start, end=plan.end),
+        plan,
+        content_type=content_type,
+        disposition=disposition,
+        filename=filename,
+    )
 
 
 def build_partial_content_response_from_path(
@@ -333,29 +322,30 @@ def build_partial_content_response_from_path(
     disposition: MediaStreamDisposition,
     filename: str,
 ) -> StreamingHttpResponse:
-    if range_header:
-        byte_range = parse_byte_range(range_header, file_size)
-        response = BoundedStreamingHttpResponse(
-            iter_file_path_bytes(
-                file_path,
-                start=byte_range.start,
-                end=byte_range.end,
-            ),
-            status=206,
-            content_type=content_type,
-        )
-        response["Content-Range"] = (
-            f"bytes {byte_range.start}-{byte_range.end}/{file_size}"
-        )
-        response["Content-Length"] = str(byte_range.length)
-    else:
-        response = BoundedStreamingHttpResponse(
-            iter_file_path_bytes(file_path, start=0, end=file_size - 1),
-            status=200,
-            content_type=content_type,
-        )
-        response["Content-Length"] = str(file_size)
+    plan = plan_media_byte_response(file_size, range_header or None)
+    return build_planned_content_response(
+        iter_file_path_bytes(file_path, start=plan.start, end=plan.end),
+        plan,
+        content_type=content_type,
+        disposition=disposition,
+        filename=filename,
+    )
 
+
+def build_planned_content_response(
+    chunks: Iterable[bytes],
+    plan: MediaByteResponse,
+    *,
+    content_type: str,
+    disposition: MediaStreamDisposition,
+    filename: str,
+) -> StreamingHttpResponse:
+    response = BoundedStreamingHttpResponse(
+        chunks, status=plan.status, content_type=content_type
+    )
+    if plan.content_range is not None:
+        response["Content-Range"] = plan.content_range
+    response["Content-Length"] = str(plan.length)
     response["Accept-Ranges"] = "bytes"
     response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
     return response

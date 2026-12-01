@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import logging
-import math
-from bisect import bisect_left
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from django.db import connection
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimestampTransformation,
@@ -39,12 +38,15 @@ logger = logging.getLogger(__name__)
 
 
 def timestamp_seconds(timeline: CanonicalFrameTimeline) -> list[float]:
-    return [
-        presentation_timestamp_seconds(
-            tick, timeline.time_base_num, timeline.time_base_den
+    try:
+        return native.presentation_sequence_seconds(
+            (
+                timeline.presentation_timestamps,
+                (timeline.time_base_num, timeline.time_base_den),
+            )
         )
-        for tick in timeline.presentation_timestamps
-    ]
+    except ValueError as exc:
+        raise VideoTimelineMappingError(str(exc)) from exc
 
 
 def frame_boundaries(
@@ -69,15 +71,7 @@ def frame_boundaries(
 
 
 def nearest_boundary(boundaries: list[float], target: float) -> int:
-    index = bisect_left(boundaries, target)
-    candidates = range(max(0, index - 1), min(len(boundaries), index + 1))
-    distances = [(item, abs(boundaries[item] - target)) for item in candidates]
-    best = min(distance for _, distance in distances)
-    return min(
-        item
-        for item, distance in distances
-        if math.isclose(distance, best, rel_tol=0.0, abs_tol=1e-12)
-    )
+    return native.nearest_processed_boundary((boundaries, target))
 
 
 def validate_processed_coordinates(
@@ -89,32 +83,24 @@ def validate_processed_coordinates(
 ) -> None:
     before = frame_boundaries(timestamps.before, source)
     after = frame_boundaries(timestamps.after, output)
-    if len(before) != len(after):
-        raise VideoStorageNormalizationError(
-            "Processed remapping requires exact decoded frame counts"
+    try:
+        duration_tolerance = native.validated_processed_duration_tolerance(
+            (len(before), source.timeline.duration_seconds),
+            (len(after), output.timeline.duration_seconds),
+            source.timeline.fps,
+            profile.max_duration_drift_seconds,
         )
-    duration_tolerance = max(
-        profile.max_duration_drift_seconds, 1 / source.timeline.fps
-    )
-    if (
-        abs(source.timeline.duration_seconds - output.timeline.duration_seconds)
-        > duration_tolerance
-    ):
-        raise VideoStorageNormalizationError(
-            "Processed duration changed beyond the storage profile"
-        )
+    except ValueError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from exc
     tick = presentation_timestamp_seconds(
         1, timestamps.after.time_base_num, timestamps.after.time_base_den
     )
-    for index in range(len(before) - 1):
-        local_interval = max(
-            before[index + 1] - before[index], before[index] - before[max(0, index - 1)]
+    try:
+        native.validate_processed_relative_drift(
+            before, after, duration_tolerance, tick
         )
-        drift = abs((after[index] - after[0]) - (before[index] - before[0]))
-        if drift > min(local_interval, duration_tolerance) + tick / 2:
-            raise VideoStorageNormalizationError(
-                f"Processed timestamp drift exceeds one local frame at {index}"
-            )
+    except ValueError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from exc
 
 
 def map_segment_boundary(
@@ -123,21 +109,19 @@ def map_segment_boundary(
     before: list[float],
     after: list[float],
 ) -> SegmentTimelineRemapping:
-    if segment.end_frame >= len(before):
-        raise VideoStorageNormalizationError("Segment exceeds decoded frame count")
-    origin = segment.origin_timestamp_seconds
-    if origin is None:
-        origin = before[0]
-    start = nearest_boundary(after, segment.start_timestamp_seconds - origin + after[0])
-    end = (
-        len(after) - 1
-        if segment.end_frame == len(before) - 1
-        else nearest_boundary(after, segment.end_timestamp_seconds - origin + after[0])
+    outcome = native.remap_processed_segment(
+        before,
+        after,
+        (segment.segment_id, segment.end_frame),
+        (
+            segment.start_timestamp_seconds,
+            segment.end_timestamp_seconds,
+            segment.origin_timestamp_seconds,
+        ),
     )
-    if end <= start:
-        raise VideoStorageNormalizationError(
-            f"Nearest processed PTS collapses segment {segment.segment_id}"
-        )
+    if isinstance(outcome, str):
+        raise VideoStorageNormalizationError(outcome)
+    start, end = outcome
     mapped = SegmentTimelineReference(
         segment_id=segment.segment_id,
         start_frame=start,

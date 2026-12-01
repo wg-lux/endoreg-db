@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from collections.abc import Mapping
-from math import isfinite
 from typing import cast
 
 from django.db.models import Q, QuerySet
@@ -13,6 +12,7 @@ from lx_dtypes.models.contracts.finding_review import AnnotationFindingMappings
 from lx_dtypes.terminology.terminology_loader import resolve_module_path
 from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
@@ -60,27 +60,12 @@ def compare_annotations(
     other: Mapping[tuple[int, str], bool],
     durations: Mapping[int, float],
 ) -> AnnotationComparison:
-    shared = own.keys() & other.keys()
-    agreeing = sum(own[key] == other[key] for key in shared)
-    positive_own = {key for key, value in own.items() if value}
-    positive_other = {key for key, value in other.items() if value}
-    union = positive_own | positive_other
-    intersection = positive_own & positive_other
-    missing = sum(frame not in durations for frame, _ in union)
-    if any(not isfinite(duration) or duration <= 0 for duration in durations.values()):
-        raise ValueError("Frame durations must be finite and positive")
-    seconds = None if missing else sum(durations[frame] for frame, _ in union)
-    common = None if missing else sum(durations[frame] for frame, _ in intersection)
-    return AnnotationComparison(
-        practitioner=practitioner,
-        shared=len(shared),
-        agreeing=agreeing,
-        agreement=100 * agreeing / len(shared) if shared else None,
-        intersection=common,
-        union=seconds,
-        overlap=100 * common / seconds if seconds and common is not None else None,
-        missing=missing,
+    measures = native.compare_frame_annotation_tracks(
+        own if isinstance(own, dict) else dict(own),
+        other if isinstance(other, dict) else dict(other),
+        durations if isinstance(durations, dict) else dict(durations),
     )
+    return AnnotationComparison(practitioner, *measures)
 
 
 def compare_findings(
@@ -90,15 +75,17 @@ def compare_findings(
     other: set[str],
     report: int | None = None,
 ) -> FindingComparison:
-    union = own | other
+    matching, own_only, other_only, overlap = native.compare_annotation_findings(
+        own, other
+    )
     return FindingComparison(
         practitioner,
         source,
         report,
-        sorted(own & other),
-        sorted(own - other),
-        sorted(other - own),
-        100 * len(own & other) / len(union) if union else None,
+        matching,
+        own_only,
+        other_only,
+        overlap,
     )
 
 
@@ -251,23 +238,15 @@ def video_comparisons(
     if mapping is None:
         result.unavailable.append("missing_mapping")
         return result
-    finding_sets: dict[str, set[str]] = {}
-    for author, track in tracks.items():
-        positive_labels = {label for (_, label), value in track.items() if value}
-        applicable = [
-            rule
+    finding_sets, result.unmapped = native.project_annotation_findings(
+        tracks,
+        modalities,
+        [
+            (rule.label, list(rule.modalities), rule.finding_name)
             for rule in mapping.mappings
-            if rule.label in positive_labels
-            and any(
-                (rule.label, modality) in modalities[author]
-                for modality in rule.modalities
-            )
-        ]
-        finding_sets[author] = {rule.finding_name for rule in applicable}
-        if author == principal:
-            result.unmapped = sorted(
-                positive_labels - {rule.label for rule in applicable}
-            )
+        ],
+        principal,
+    )
     own_findings = finding_sets.get(principal, set())
     if not own_findings:
         result.unavailable.append("no_mapped_positive_findings")

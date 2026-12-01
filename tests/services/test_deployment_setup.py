@@ -14,12 +14,14 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
 from lx_dtypes.models.contracts.deployment_setup import DeploymentSetup
+from lx_dtypes.models.contracts.reference_catalog import CenterReference
 from lx_dtypes.terminology.terminology_service import (
     TerminologyError,
     TerminologyService,
 )
 from lx_dtypes.utils.deployment_setup import parse_deployment_setup, resolve_deployment
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.app_settings import ApplicationSettings
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
@@ -93,6 +95,27 @@ def test_site_only_setup_needs_no_registry_or_study(tmp_path: Path) -> None:
     assert apply_deployment(setup, resolved.lock, service).site_action == "reuse"
     assert Center.objects.count() == 1
     assert not service.registry_path.exists()
+
+
+def test_site_conflicts_keep_order_and_preserve_existing_default_selection(
+    tmp_path: Path,
+) -> None:
+    service = TerminologyService(tmp_path / "absent" / "registry.json")
+    setup = template("minimal")
+    existing = Center.objects.create(center_key=setup.site.center_key, name="Old Name")
+    Center.objects.create(center_key="other-center", name=setup.site.name)
+    ApplicationSettings.objects.create(pk=1, center=existing)
+
+    plan = plan_deployment(validate_deployment(setup, service))
+
+    assert plan.conflicts == [
+        "existing center_key has a different name",
+        "site name has an ambiguous or different center identity",
+    ]
+    assert plan.site_action == "conflict"
+    assert plan.default_center_action == "reuse"
+    assert plan.can_apply is False
+    assert plan.activation == "unchanged"
 
 
 @pytest.mark.parametrize("name,count", [("training", 388), ("green_endoscopy", 502)])
@@ -288,6 +311,28 @@ def test_overlapping_catalogue_packages_reuse_shared_rows(
         p.unchanged
         for p in apply_deployment(setup, resolved.lock, registry).reference_plans
     )
+
+
+def test_cross_package_conflicts_keep_catalogue_order_and_latest_definition() -> None:
+    first = CenterReference(name="Satellite", center_key="local", display_name="East")
+    changed = CenterReference(name="Satellite", center_key="local", display_name="West")
+    name_collision = CenterReference(
+        name="Local", center_key="remote", display_name="Remote"
+    )
+    records = (
+        (record.key, record, (record.center_key, record.name))
+        for record in (first, changed, changed.model_copy(), name_collision)
+    )
+
+    conflicts = native.deployment_package_conflicts(records, "local", "Local")
+
+    assert conflicts == [
+        "site conflicts with a reference package center name",
+        "incompatible package definitions: center/Satellite",
+        "site conflicts with a reference package center name",
+        "site conflicts with a reference package center name",
+        "site name belongs to a different package center key",
+    ]
 
 
 def test_existing_rows_require_explicit_adoption_in_setup(

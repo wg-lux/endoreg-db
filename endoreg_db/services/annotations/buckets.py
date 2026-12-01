@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left
 from collections import defaultdict
+from collections.abc import Iterator
+from itertools import batched
 from typing import TYPE_CHECKING, cast
 
 from django.db.models import Count, Q, QuerySet
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.annotations.segment_identity import is_prediction_segment
 
 if TYPE_CHECKING:
@@ -17,6 +19,10 @@ if TYPE_CHECKING:
     )
     from endoreg_db.models.label.label import Label
     from endoreg_db.models.label.label_set import LabelSet
+    from endoreg_db.models.label.label_video_segment import LabelVideoSegment
+
+
+_NATIVE_ROW_BATCH_SIZE = 2_000
 
 
 def _annotations(
@@ -106,6 +112,22 @@ def build_dataset_label_distribution(
     return distribution
 
 
+def _ordered_segment_ranges(
+    segments: QuerySet[LabelVideoSegment], only_prediction_segments: bool
+) -> Iterator[tuple[int, int, int, int]]:
+    for segment in segments.order_by(
+        "video_file_id", "start_frame_number", "end_frame_number"
+    ).iterator(chunk_size=_NATIVE_ROW_BATCH_SIZE):
+        if only_prediction_segments and not is_prediction_segment(segment):
+            continue
+        yield (
+            cast(int, getattr(segment, "video_file_id")),
+            cast(int, getattr(segment, "label_id")),
+            segment.start_frame_number,
+            segment.end_frame_number,
+        )
+
+
 def build_segment_frame_buckets(
     *,
     dataset: AIDataSet | None,
@@ -124,50 +146,29 @@ def build_segment_frame_buckets(
     )
     if label_set is not None:
         segments = segments.filter(label_id__in=label_set.labels.values("pk"))
-    # Merge overlapping intervals per video and label before visiting frame rows.
-    intervals: dict[int, dict[int, list[tuple[int, int]]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
-    for segment in segments.order_by(
-        "video_file_id", "start_frame_number", "end_frame_number"
-    ).iterator():
-        if only_prediction_segments and not is_prediction_segment(segment):
-            continue
-        start, end = segment.start_frame_number, segment.end_frame_number
-        if start >= end:
-            continue
-        video_id = cast(int, getattr(segment, "video_file_id"))
-        label_id = cast(int, getattr(segment, "label_id"))
-        label_intervals = intervals[video_id][label_id]
-        if label_intervals and start <= label_intervals[-1][1]:
-            previous_start, previous_end = label_intervals[-1]
-            label_intervals[-1] = (previous_start, max(previous_end, end))
-        else:
-            label_intervals.append((start, end))
+    plan = native.SegmentFrameBucketPlan()
+    for batch in batched(
+        _ordered_segment_ranges(segments, only_prediction_segments),
+        _NATIVE_ROW_BATCH_SIZE,
+    ):
+        plan.add_segments(batch)
 
-    buckets: dict[int, set[int]] = defaultdict(set)
-    for video_id, label_intervals in intervals.items():
-        bounds = [
-            interval for ranges in label_intervals.values() for interval in ranges
-        ]
+    for video_id, start, end in plan.query_bounds():
         rows = Frame.objects.filter(
             video_id=video_id,
-            frame_number__gte=min(start for start, _ in bounds),
-            frame_number__lt=max(end for _, end in bounds),
+            frame_number__gte=start,
+            frame_number__lt=end,
         )
         if require_extracted_frames:
             rows = rows.filter(is_extracted=True)
-        frame_rows = list(
-            rows.order_by("frame_number").values_list("frame_number", "id")
+        frame_rows = (
+            rows.order_by("frame_number")
+            .values_list("frame_number", "id")
+            .iterator(chunk_size=_NATIVE_ROW_BATCH_SIZE)
         )
-        numbers = [number for number, _ in frame_rows]
-        for label_id, ranges in label_intervals.items():
-            for start, end in ranges:
-                left, right = bisect_left(numbers, start), bisect_left(numbers, end)
-                buckets[label_id].update(
-                    frame_id for _, frame_id in frame_rows[left:right]
-                )
-    return {label_id: ids for label_id, ids in buckets.items() if ids}
+        for batch in batched(frame_rows, _NATIVE_ROW_BATCH_SIZE):
+            plan.add_video_frames(video_id, batch)
+    return dict(plan.take_nonempty_buckets())
 
 
 def build_annotation_frame_buckets(

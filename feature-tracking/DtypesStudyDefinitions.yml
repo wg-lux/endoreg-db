@@ -10,7 +10,10 @@ description: 'Replace duplicated clinical base-data fixtures with validated, ver
   and immutable host import receipts. This feature makes the resolved knowledge base authoritative for
   clinical definitions while endoreg_db owns persistence, access control, and operational provisioning.
   Implementation proceeds through the numbered phases below; this file outlines proposed work, not completed
-  support.'
+  support. External references live in the guides folder of the lx-data-models repository: the study
+  inference guide (shared numeric variables, local inference configuration, statistical assumptions), the
+  knowledge base authoring guide (canonical versioned YAML, registry, dependency resolution, packaging),
+  and the knowledge base graph API guide (immutable graph and examination-context projections).'
 owners:
 - endoreg_db maintainers
 - lx_dtypes maintainers
@@ -20,26 +23,48 @@ tracking:
   state: active
   history: []
 source_documents:
-- path: ../lx-data-models/docs/guides/study-inference.md
-  disposition: reference
-  note: Shared numeric variables, local inference configuration and statistical assumptions.
 - path: docs/study_table_import.md
   disposition: reference
   note: YAML-Zuordnung, Tabellenimport, API, Identität und importierter Kohortenscope.
 - path: docs/wiki/dataloader_yaml_authoring.md
   disposition: reference
   note: Host versioned catalogue authoring, compatibility commands, dry-run reconciliation and recovery.
-- path: ../lx-data-models/docs/guides/knowledge-base-authoring.md
-  disposition: reference
-  note: Canonical versioned YAML, registry, dependency resolution, and packaging contract.
-- path: ../lx-data-models/docs/guides/knowledge-base-graph-api.md
-  disposition: reference
-  note: Existing immutable graph and examination-context projections.
 - path: docs/ai_dataset_attachment_contract.md
   disposition: reference
   note: Dataset annotation attachment is a separate authorized operation; creating a definition must not
     implicitly attach all annotations.
 definition_of_done:
+- id: cohort_terminology_discovery
+  category: functionality
+  title: Discover terminology while setting up a cohort
+  acceptance:
+  - Before preview, examination and finding filters offer localized choices from the selected package
+    version.
+  - Selecting a package for browsing preserves existing cohort filters and protocol requirements.
+  - Optional filters explain their scope and continue to support saved values and manual entry when package
+    choices are unavailable.
+  - Analysis rules and numeric variables offer valid choices for their pinned package while preserving
+    stored references during edits.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run StudyCohortPage.test.ts and review package loading, filter selection and package
+      switching on the study form.
+    timeout_seconds: 300
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: ../dev/lx-annotate/frontend/src/views/__tests__/StudyCohortPage.test.ts
+    - kind: test
+      reference: ../dev/lx-annotate/frontend/src/components/StudyAnalysisEditor.test.ts
+    - kind: test
+      reference: ../dev/lx-annotate/frontend/src/components/StudyConceptSearch.test.ts
+    note: 63 focused Vue tests passed. Tests cover canonical filter values, switching packages, document
+      type and label choices, keyboard selection, rule choices, and numeric descriptors. Live browser
+      acceptance with an installed terminology package remains open.
+    assessed_by: codex-study-cohort-7e31
+    assessed_at: '2026-11-27T12:37:33.299766Z'
 - id: study_label_presentation
   category: functionality
   title: Optional study label presentation and locked label whitelists
@@ -829,6 +854,18 @@ definition_of_done:
       reference: tests/services/test_study_exchange.py
     - kind: test
       reference: ../dev/lx-annotate/tests/hub/test_study_transfer.py
+    - kind: test
+      reference: ../lx-data-models/tests/unit/lx_dtypes/test_packages.py
+    - kind: test
+      reference: ../lx-data-models/tests/unit/lx_dtypes/django/api/test_report_template_validate_from_ledger_api.py
+    - kind: test
+      reference: ../dev/lx-annotate/frontend/src/views/reporting/__tests__/ReportEditorPage.test.ts
+    - kind: document
+      reference: ../lx-data-models/docs/guides/report-template-authoring.md
+    - kind: command
+      reference: '2026-11-30: lx-dtypes full pytest 2663 passed and 1 skipped. lx-annotate frontend 91 passed,
+        cohort and Excel APIs 50 passed, and EndoReg report API 65 passed and 2 skipped. Isolated PostgreSQL
+        authored-bundle smoke 1 passed with the real PDF renderer.'
     note: '2026-10-20 canonical study exchange implemented: current definitions plus immutable assessed
       collections, exact package snapshots and persistent patient/examination UUIDs share one contract
       for bounded, projection-verified XLSX and authenticated standalone hub transport. Import requires
@@ -845,9 +882,12 @@ definition_of_done:
       acceptance remains in progress: endoreg structure has7 unrelated missing patient-matching references,
       migration-head metadata remains externally locked at0104 although0105/0106 migration files exist,
       installed wheels require coordinated releases, and no migration/deployment or real transfer was
-      performed.'
-    assessed_by: codex-parser-warnings-20261020
-    assessed_at: '2026-10-20T09:44:10.706528Z'
+      performed. On 2026-11-30 the synthetic bundle verified registry import and selection, host clinical
+      projection, missing-value rejection on a repeated finding, draft save and amendment, report finalization,
+      numeric size filtering and coded endpoint denominators in a saved cohort. Production rollout,
+      live browser acceptance and report-editor submission for nonnumeric descriptors remain open.'
+    assessed_by: codex-report-study-176b
+    assessed_at: '2026-11-30T08:16:27Z'
 - id: legacy_migration
   category: data_integrity
   title: Phase 5 - Replace clinical fixture loading without breaking installed databases

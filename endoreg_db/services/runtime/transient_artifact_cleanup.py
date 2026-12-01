@@ -10,8 +10,6 @@ unknown layouts carry no persisted owner and are only reported.
 from __future__ import annotations
 
 import logging
-import os
-import re
 import time
 import uuid
 from contextlib import nullcontext
@@ -22,6 +20,7 @@ from pathlib import Path
 from django.db.models import Q
 from lx_dtypes.models.contracts.json_types import JsonValue
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
@@ -47,17 +46,6 @@ logger = logging.getLogger(__name__)
 
 HLS_BUILD_ROLES = ("hls_key_material", "hls_output", "hls_plaintext_source")
 PROCESSED_TRANSCODE_ROLE = "processed_storage_pressure"
-# Context-managed scratch whose creating process is not persisted anywhere.
-PROCESS_SCOPED_PREFIXES = (
-    "endoreg-fieldfile-",
-    "upload-source-",
-    "report-",
-    "frame-provenance-",
-    "processed-transcode-source-",
-    "sap_ish_import_",
-)
-_RAW_HASH_NAME = re.compile(r"^(?:anonymizing_)?(?P<raw_hash>[0-9a-f]{64})(?:$|[._])")
-_UUID_HEX_NAME = re.compile(r"^[0-9a-f]{32}(?:\.[A-Za-z0-9]+)?$")
 _ACTIVE_HLS_STATUSES = (
     VideoHlsArtifact.Status.QUEUED,
     VideoHlsArtifact.Status.MATERIALIZING,
@@ -88,6 +76,11 @@ class StagingTreeSnapshot:
     size_bytes: int
     newest_mtime: float
     contains_symlink: bool
+
+    def is_too_recent(self, *, now: float, grace_seconds: int) -> bool:
+        return native.runtime_staging_is_too_recent(
+            now, self.newest_mtime, grace_seconds
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,73 +127,32 @@ def snapshot_staging_tree(path: Path) -> StagingTreeSnapshot:
     An entry vanishing during the walk means a writer is still active, so the
     snapshot reports it as changed now and the grace period keeps it.
     """
-    try:
-        root = os.lstat(path)
-    except FileNotFoundError:
-        return StagingTreeSnapshot(0, time.time(), False)
-    if Path(path).is_symlink():
-        return StagingTreeSnapshot(0, root.st_mtime, True)
-    if not Path(path).is_dir():
-        return StagingTreeSnapshot(root.st_size, root.st_mtime, False)
-    size_bytes = 0
-    newest_mtime = root.st_mtime
-    for directory, directory_names, file_names in os.walk(path, followlinks=False):
-        for name in (*directory_names, *file_names):
-            entry = Path(directory) / name
-            try:
-                stat_result = os.lstat(entry)
-            except FileNotFoundError:
-                newest_mtime = time.time()
-                continue
-            if entry.is_symlink():
-                return StagingTreeSnapshot(size_bytes, newest_mtime, True)
-            newest_mtime = max(newest_mtime, stat_result.st_mtime)
-            if not entry.is_dir():
-                size_bytes += stat_result.st_size
-    return StagingTreeSnapshot(size_bytes, newest_mtime, False)
+    return StagingTreeSnapshot(*native.snapshot_runtime_staging_tree(path))
 
 
 def staging_children(directory: Path) -> list[Path]:
     """Sorted children; a directory removed by its writer has none."""
-    try:
-        return sorted(directory.iterdir())
-    except FileNotFoundError:
-        return []
+    return [directory / name for name in native.ordered_staging_names(directory)]
+
+
+def _inspect_staging_name(
+    path: Path,
+) -> tuple[TransientArtifactOwnerKind, str | None]:
+    # The patterns are ASCII and the original path name may contain surrogates.
+    kind, raw_hash = native.inspect_transient_staging_name(
+        path.name.encode("utf-8", "surrogatepass")
+    )
+    return TransientArtifactOwnerKind(kind), raw_hash
 
 
 def _cleanup_units(root: Path) -> list[tuple[Path, TransientArtifactOwnerKind]]:
     """List deletion units; nested build roles are owned per video and attempt."""
-    units: list[tuple[Path, TransientArtifactOwnerKind]] = []
-    for child in staging_children(root):
-        if child.is_dir() and not child.is_symlink() and child.name in HLS_BUILD_ROLES:
-            for video_dir in staging_children(child):
-                if not video_dir.is_dir() or video_dir.is_symlink():
-                    units.append((video_dir, TransientArtifactOwnerKind.UNKNOWN))
-                    continue
-                units.extend(
-                    (key_dir, TransientArtifactOwnerKind.HLS_BUILD)
-                    for key_dir in staging_children(video_dir)
-                )
-            continue
-        if (
-            child.is_dir()
-            and not child.is_symlink()
-            and child.name == PROCESSED_TRANSCODE_ROLE
-        ):
-            units.extend(
-                (video_dir, TransientArtifactOwnerKind.PROCESSED_TRANSCODE)
-                for video_dir in staging_children(child)
-            )
-            continue
-        if _RAW_HASH_NAME.match(child.name):
-            units.append((child, TransientArtifactOwnerKind.VIDEO_RAW_HASH))
-        elif child.name.startswith(PROCESS_SCOPED_PREFIXES) or _UUID_HEX_NAME.match(
-            child.name
-        ):
-            units.append((child, TransientArtifactOwnerKind.PROCESS_SCOPED))
-        else:
-            units.append((child, TransientArtifactOwnerKind.UNKNOWN))
-    return units
+    return [
+        (Path(path), TransientArtifactOwnerKind(owner))
+        for path, owner in native.plan_transient_staging_units(
+            root, HLS_BUILD_ROLES, PROCESSED_TRANSCODE_ROLE
+        )
+    ]
 
 
 def _inventory_entries(unit: Path) -> list[UploadJobFile]:
@@ -271,8 +223,8 @@ def _processed_transcode_active(unit: Path) -> bool | None:
 
 
 def _raw_hash(unit: Path) -> str | None:
-    match = _RAW_HASH_NAME.match(unit.name)
-    return None if match is None else match.group("raw_hash")
+    _, raw_hash = _inspect_staging_name(unit)
+    return raw_hash
 
 
 def _content_lock_held(raw_hash: str) -> bool:
@@ -355,7 +307,7 @@ def classify_transient_artifact(
             return _item(owner_kind, TransientArtifactDecision.UNPROVEN_OWNER)
         if active:
             return _item(owner_kind, TransientArtifactDecision.OWNER_ACTIVE)
-    if now - snapshot.newest_mtime < grace_seconds:
+    if snapshot.is_too_recent(now=now, grace_seconds=grace_seconds):
         return _item(owner_kind, TransientArtifactDecision.TOO_RECENT)
     return _item(owner_kind, TransientArtifactDecision.DELETE)
 

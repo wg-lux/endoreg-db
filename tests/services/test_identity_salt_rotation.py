@@ -44,7 +44,7 @@ def make_identity() -> SensitiveMeta:
 
 @pytest.mark.django_db
 def test_online_import_rotates_existing_group_without_duplicate_links(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, old = gen_salt_pair()
     _, new = gen_salt_pair()
@@ -79,7 +79,7 @@ def test_online_import_rotates_existing_group_without_duplicate_links(
 
 @pytest.mark.django_db
 def test_legacy_default_salt_migration_and_erased_review(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, new = gen_salt_pair()
     original = make_identity()
@@ -149,7 +149,7 @@ def test_legacy_default_salt_migration_and_erased_review(
 
 @pytest.mark.django_db
 def test_group_failure_rolls_back_every_link(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, old = gen_salt_pair()
     _, new = gen_salt_pair()
@@ -178,7 +178,6 @@ def test_group_failure_rolls_back_every_link(
     ],
 )
 def test_rotation_rejects_inconsistent_metadata_link_instead_of_leaving_it_behind(
-    base_db_data: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     field: str,
@@ -215,7 +214,7 @@ def test_rotation_rejects_inconsistent_metadata_link_instead_of_leaving_it_behin
 
 @pytest.mark.django_db
 def test_identity_command_reports_blocked_erased_group_without_disclosing_source(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, old = gen_salt_pair()
     _, new = gen_salt_pair()
@@ -242,7 +241,6 @@ def test_identity_command_reports_blocked_erased_group_without_disclosing_source
 @pytest.mark.django_db
 @pytest.mark.parametrize("allow_partial", [False, True])
 def test_identity_command_requires_explicit_partial_commit(
-    base_db_data: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     allow_partial: bool,
@@ -299,7 +297,6 @@ def test_identity_command_rejects_partial_preview() -> None:
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("pending_examiner", [False, True])
 def test_identity_command_complete_run_commits_only_when_requested(
-    base_db_data: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     apply: bool,
@@ -412,7 +409,7 @@ def test_online_examiner_rotation_reuses_existing_identity(
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_imports_during_salt_rotation_keep_one_identity(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if connection.vendor != "postgresql":
         pytest.skip("Requires PostgreSQL advisory locks")
@@ -452,7 +449,7 @@ def test_concurrent_imports_during_salt_rotation_keep_one_identity(
 
 @pytest.mark.django_db
 def test_whole_run_pins_one_snapshot_when_manifest_changes(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from endoreg_db.services.secret_rotation import migration
 
@@ -492,7 +489,7 @@ def test_whole_run_pins_one_snapshot_when_manifest_changes(
 
 @pytest.mark.django_db
 def test_compromised_recovery_requires_review_and_generation(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from endoreg_db.services.secret_rotation.migration import rotate_identity_salt
 

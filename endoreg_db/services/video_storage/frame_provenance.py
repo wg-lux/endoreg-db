@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -15,6 +14,7 @@ from lx_dtypes.models.contracts.video_provenance import (
     VideoProvenanceRecovery,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.video_storage.canonical_timelines import (
     capture_canonical_timeline,
 )
@@ -55,25 +55,11 @@ def presentation_timestamp_identity(
     recorded values can be used unchanged; ``identical_instants`` means equal
     rational times in a different time base.
     """
-    if len(source_frame_indices) != len(output.presentation_timestamps):
-        raise ValueError("Frame ancestry does not cover every output frame")
-    pairs = [
-        (output.presentation_timestamps[index], source.presentation_timestamps[origin])
-        for index, origin in enumerate(source_frame_indices)
-    ]
-    if (output.time_base_num, output.time_base_den) == (
-        source.time_base_num,
-        source.time_base_den,
-    ) and all(output_tick == source_tick for output_tick, source_tick in pairs):
-        return "identical_ticks"
-    output_base = Fraction(output.time_base_num, output.time_base_den)
-    source_base = Fraction(source.time_base_num, source.time_base_den)
-    if all(
-        output_tick * output_base == source_tick * source_base
-        for output_tick, source_tick in pairs
-    ):
-        return "identical_instants"
-    return "changed"
+    return native.classify_presentation_timestamp_identity(
+        (source.presentation_timestamps, (source.time_base_num, source.time_base_den)),
+        (output.presentation_timestamps, (output.time_base_num, output.time_base_den)),
+        source_frame_indices,
+    )
 
 
 def _is_timestamp_passthrough(command: Sequence[str]) -> bool:
@@ -143,47 +129,28 @@ def read_encoder_provenance(
     Timestamp proximity never establishes source identity. B-frame packet order
     is deliberately not used.
     """
-    indices: list[int] = []
-    source_base = Fraction(source.time_base_num, source.time_base_den)
-    output_base = Fraction(output.time_base_num, output.time_base_den)
-    offset = Fraction(0)
-    decoder_offset = Fraction(0)
     with path.open(encoding="utf-8") as stream:
-        for index, line in enumerate(stream):
-            fields = line.split()
-            if len(fields) != 6 or index >= len(output.presentation_timestamps):
-                raise ValueError("Invalid encoder frame provenance length")
-            number, source_index, encoded_pts = (int(value) for value in fields[:3])
-            encoded_base = Fraction(fields[3])
-            input_pts, input_base = int(fields[4]), Fraction(fields[5])
-            if number != index or not 0 <= source_index < len(
-                source.presentation_timestamps
-            ):
-                raise ValueError("Missing or invalid encoder source frame identity")
-            if encoded_base <= 0 or input_base <= 0 or input_pts == 9223372036854775807:
-                raise ValueError("Missing encoder timestamp provenance")
-            source_time = source.presentation_timestamps[source_index] * source_base
-            if index == 0 and allow_decoder_offset:
-                decoder_offset = source_time - input_pts * input_base
-            if input_pts * input_base + decoder_offset != source_time:
-                raise ValueError("Encoder source timestamp disagrees with ffprobe")
-            output_time = output.presentation_timestamps[index] * output_base
-            encoded_time = encoded_pts * encoded_base
-            if index == 0 and allow_container_offset:
-                offset = output_time - encoded_time
-            if abs(output_time - encoded_time - offset) > output_base / 2:
-                raise ValueError(
-                    "Encoded frame does not match decoded output presentation timestamp"
-                )
-            indices.append(source_index)
+        indices, decoder_offset, encoder_offset = native.read_encoder_frame_provenance(
+            stream,
+            (
+                source.presentation_timestamps,
+                (source.time_base_num, source.time_base_den),
+            ),
+            (
+                output.presentation_timestamps,
+                (output.time_base_num, output.time_base_den),
+            ),
+            allow_container_offset=allow_container_offset,
+            allow_decoder_offset=allow_decoder_offset,
+        )
     return VideoFrameProvenancePayload(
         source=source,
         output=output,
         source_frame_indices=indices,
-        decoder_timestamp_offset_num=decoder_offset.numerator,
-        decoder_timestamp_offset_den=decoder_offset.denominator,
-        encoder_timestamp_offset_num=offset.numerator,
-        encoder_timestamp_offset_den=offset.denominator,
+        decoder_timestamp_offset_num=decoder_offset[0],
+        decoder_timestamp_offset_den=decoder_offset[1],
+        encoder_timestamp_offset_num=encoder_offset[0],
+        encoder_timestamp_offset_den=encoder_offset[1],
     )
 
 

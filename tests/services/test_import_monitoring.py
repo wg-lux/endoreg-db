@@ -18,12 +18,17 @@ from endoreg_db.services.hub.upload_job_state_machine import mark_upload_job_err
 
 
 def test_retry_delay_is_bounded_exponential_backoff() -> None:
-    assert [retry_delay_seconds(value) for value in (0, 1, 2, 10)] == [
+    assert [retry_delay_seconds(value) for value in (0, 1, 2, 3, 4, 5, 2**31 - 1)] == [
         30,
         60,
         120,
+        240,
+        480,
+        900,
         900,
     ]
+    with pytest.raises(ValueError, match="retry_count must not be negative"):
+        retry_delay_seconds(-1)
 
 
 @pytest.mark.parametrize("error_code", UploadJob.ErrorCode)

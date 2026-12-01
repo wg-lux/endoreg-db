@@ -362,6 +362,20 @@ def test_wait_for_watcher_file_ready_rejects_atomic_handoff_marker(
     assert "path_sha256=" in str(error.value)
 
 
+@pytest.mark.parametrize(
+    ("path", "in_progress"),
+    [
+        ("nested.tmp/aufnahme.mp4", False),
+        ("Ä\udcff.PART.MP4", True),
+        ("Ä\udcff.PARTIAL.MP4", False),
+        ("Ä\udcff.PARTIAL", True),
+    ],
+)
+@pytest.mark.unit
+def test_watcher_temporary_name_admission(path: str, in_progress: bool) -> None:
+    assert is_in_progress_handoff_path(path) is in_progress
+
+
 @pytest.mark.unit
 def test_wait_for_watcher_file_ready_rejects_symbolic_link(tmp_path: Path) -> None:
     source = tmp_path / "source.mp4"
@@ -504,6 +518,88 @@ def test_wait_for_watcher_file_ready_honors_full_stability_window(
 
     assert result.st_size == len(b"video")
     assert clock["now"] >= 2.5
+
+
+@pytest.mark.parametrize("last_snapshot_changed", [False, True])
+@pytest.mark.unit
+def test_watcher_compares_snapshot_and_emits_change_before_deadline_decision(
+    tmp_path: Path,
+    last_snapshot_changed: bool,
+) -> None:
+    watched_file = tmp_path / "watcher-source.mp4"
+    watched_file.write_bytes(b"source")
+    empty = (2**120, 2**96, 0, -3)
+    content = (2**120, 2**96, 6, -2)
+    last = (2**120, 2**96 + int(last_snapshot_changed), 6, -2)
+    snapshots = iter((empty, content, content, last))
+    clock_values = iter((0.0, 0.0, 0.5, 1.0, 1.5))
+    observations: list[str] = []
+
+    def snapshot(_stat: os.stat_result) -> tuple[int, int, int, int]:
+        observations.append("snapshot")
+        return next(snapshots)
+
+    def monotonic() -> float:
+        observations.append("clock")
+        return next(clock_values)
+
+    def record_sleep(_seconds: float) -> None:
+        observations.append("sleep")
+
+    def record_emit(*_args: object, **_kwargs: object) -> None:
+        observations.append("change")
+
+    with (
+        patch.object(watcher_handoff, "watcher_stat_snapshot", side_effect=snapshot),
+        patch.object(watcher_handoff.time, "monotonic", side_effect=monotonic),
+        patch.object(
+            watcher_handoff.time,
+            "sleep",
+            side_effect=record_sleep,
+        ) as sleep,
+        patch.object(
+            watcher_handoff,
+            "emit_structured_event",
+            side_effect=record_emit,
+        ) as emit,
+    ):
+        if last_snapshot_changed:
+            with pytest.raises(WatcherFileNotReadyError, match="did not become stable"):
+                watcher_handoff.wait_for_watcher_file_ready(
+                    watched_file,
+                    stable_after_seconds=1.0,
+                    poll_interval_seconds=0.5,
+                    timeout_seconds=0.1,
+                )
+        else:
+            result = watcher_handoff.wait_for_watcher_file_ready(
+                watched_file,
+                stable_after_seconds=1.0,
+                poll_interval_seconds=0.5,
+                timeout_seconds=0.1,
+            )
+            assert result.st_size == len(b"source")
+
+    assert observations == [
+        "clock",
+        "snapshot",
+        "clock",
+        "sleep",
+        "snapshot",
+        "clock",
+        "change",
+        "sleep",
+        "snapshot",
+        "clock",
+        "sleep",
+        "snapshot",
+        "clock",
+    ] + (["change"] if last_snapshot_changed else [])
+    assert [call.args for call in sleep.call_args_list] == [(0.5,)] * 3
+    first_change = emit.call_args_list[0]
+    assert first_change.args[1] == "watcher.file_changed_during_settle"
+    assert first_change.kwargs["previous_size_bytes"] == 0
+    assert first_change.kwargs["current_mtime_ns"] == -2
 
 
 @pytest.mark.django_db

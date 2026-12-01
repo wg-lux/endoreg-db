@@ -16,8 +16,8 @@ source_documents:
   note: Review method; static findings are candidates, not deletion authority.
 - path: docs/hub_ingest_operations.md
   disposition: reference
-  note: UploadJob lifecycle operations; the authoritative reducers are rust/endoreg_rust_backend/src/lifecycle_state.rs
-    (lifecycle_state_v3) and import_state.rs.
+  note: UploadJob lifecycle operations; the authoritative reducers are rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs
+    (lifecycle_state_v3) and imports/anonymization_status.rs.
 definition_of_done:
 - id: model_state_write_guards
   category: security
@@ -98,6 +98,11 @@ definition_of_done:
   - The admission keeps the row-lock and fencing-token snapshot check, and accepts an IMPORT_INTERRUPTED
     job only through this explicit recovery path.
   - Redundant retry-budget arithmetic is removed; the retry budget is never raised by an operator resume.
+  - The Rust upload retry contract selects the legal outcome, increments the retry counter only when scheduling,
+    and caps automatic backoff at 15 minutes. Both upload retry entry points use this contract. Django
+    persists under the row lock and rejects stale retry-budget snapshots.
+  - Tests cover the last available retry, exhaustion, cancellation and lost-state refusal, capped backoff,
+    and rejection when the native contract is missing.
   - validate_upload_job_interruption derives its decision from the native reducer for the actual current
     status instead of reducing a constant path behind a Python status set.
   required: true
@@ -105,14 +110,22 @@ definition_of_done:
     kind: command
     command:
     - .devenv/state/venv/bin/pytest
+    - tests/services/test_upload_job_state_machine.py
+    - tests/services/test_import_monitoring.py
     - tests/services/test_upload_job_import_lease.py
     - tests/import_files/test_import_checkpoints.py
     - tests/import_files/test_import_checkpoint_duplicate_execution.py
     - -q
     timeout_seconds: 1200
   assessment:
-    status: not_assessed
-    evidence: []
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: '2026-11-30: pre-extension Rust suite 63 passed. Focused PostgreSQL lane with RUN_VIDEO_TESTS=true:
+        459 passed, 3 skipped, 2 failures in new retry test fixtures rejected by existing constraints.
+        Fixtures corrected. Final suite deferred for user execution.'
+    assessed_by: codex-rust-20261130-7f3c
+    assessed_at: '2026-11-30T08:56:43.650072Z'
 - id: migration_lost_marking
   category: operations
   title: Migration cleanup marks LOST only through the fenced state machine
@@ -264,7 +277,7 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: rust/endoreg_rust_backend/src/state_vocabulary.rs
+      reference: rust/endoreg_rust_backend/src/runtime/state_vocabulary.rs
     - kind: code
       reference: endoreg_db/services/runtime/native_state_vocabulary.py
     - kind: test
@@ -312,13 +325,13 @@ definition_of_done:
     - kind: code
       reference: endoreg_db/services/runtime/status_writers.py
     - kind: code
-      reference: rust/endoreg_rust_backend/src/status_transition.rs
+      reference: rust/endoreg_rust_backend/src/runtime/status_transition.rs
     - kind: code
       reference: quality/state_mutation_owners.yml
     - kind: code
       reference: endoreg_db/services/streaming/hls_artifact_state.py
     - kind: code
-      reference: rust/endoreg_rust_backend/src/hub_transfer_state.rs
+      reference: rust/endoreg_rust_backend/src/hub/transfer_state.rs
     - kind: code
       reference: endoreg_db/services/hub/outbound_transfer_state.py
     - kind: test

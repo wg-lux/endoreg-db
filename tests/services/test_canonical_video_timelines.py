@@ -76,6 +76,21 @@ def test_native_timestamp_equivalence_rejects_shift_drop_and_insertion(
         )
 
 
+def test_native_timestamp_equivalence_preserves_arbitrary_integer_ticks() -> None:
+    origin = 2**180
+    before = snapshot([2 * origin + 1, 2 * origin + 3], denominator=2)
+    service.assert_canonical_timeline_equivalence(
+        before, snapshot([origin, origin + 1], denominator=1)
+    )
+    with pytest.raises(
+        VideoStorageNormalizationError,
+        match="Canonical presentation timestamp changed at frame 1",
+    ):
+        service.assert_canonical_timeline_equivalence(
+            before, snapshot([origin, origin + 3], denominator=1)
+        )
+
+
 @pytest.mark.parametrize("proof_kind", ["valid", "missing", "shifted", "incomplete"])
 @pytest.mark.parametrize("rate_kind", ["nominal", "average", "both"])
 def test_rate_metadata_difference_requires_complete_native_proof(

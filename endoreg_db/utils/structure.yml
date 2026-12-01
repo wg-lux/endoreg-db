@@ -7,36 +7,60 @@ responsibilities:
 boundaries:
 - Use get_runtime_paths and get_file_hash; filesystem side effects go through typed file_operations wrappers.
 files:
+- file: cors.py
+  role: Adapt request headers and configured origins to native protected-response origin selection.
+- file: workload_timing.py
+  role: Build bounded structured timing events over native task, retry and duration policy.
+- file: api_urls.py
+  role: Public mount constants and thin adapters to native route-prefix policy.
+- file: media_urls.py
+  role: Typed public media URL adapters over native route and query construction.
+- file: nginx_accel.py
+  role: Apply native offload header formatting after path confinement and before typed response validation.
+- file: ninja_openapi.py
+  role: Documents shared request models for Ninja handlers that parse JSON bodies themselves, without changing parsing or error responses.
 - file: encryption/encrypted.py
   role: Encrypted storage with collision-resolved publication intent before artifact creation; callers own durable attempt inventory and recovery.
 - file: storage/files.py
   role: Canonical FileField materialization and save helpers with explicit publication intent and no unsupported-backend fallback.
 - file: rust_backend.py
-  role: Fail-closed typed native adapters, including hub acknowledgement/failure decisions and retry classification; no Python reducer fallback.
+  role: Fail-closed typed native adapters for lifecycle decisions, retries, authenticated record writing and reading, and media primitives.
 - file: video/timeline.py
-  role: Initialization-free canonical frame/time rules, exact rational timestamp conversion and persisted-coordinate validation.
+  role: Typed frame and time adapter over native scalar and indexed frame mapping, exact clock arithmetic and observed adjacent durations.
 - file: operation_log.py
   role: Required operation audit persistence; save failures propagate to caller-owned clinical transactions.
+- file: structured_logging.py
+  role: Adapt Python logging and recursive container traversal to native scalar redaction, collection bounds and event message policy with canonical identifier hashing.
 - file: verify_salt.py
-  role: Shared identity salt strength validation preserving established UTF-8 key material.
+  role: Adapt configured text and byte inputs to native identity salt strength validation while preserving UTF-8 key material.
 - file: video/executable_discovery.py
   role: Shared media executable discovery and bounded worker/deployment preflight.
 - file: file_operations.py
-  role: Actual atomic filesystem wrapper implementation.
+  role: Atomic filesystem wrappers, native capacity arithmetic and protected snapshot descriptor validation and publication.
 - file: storage_profile.py
   role: Versioned media storage limits.
 - file: storage_streaming.py
-  role: Protected streaming adapters.
+  role: Protected streaming adapters using shared native HTTP byte response metadata and bounded read planning.
 - file: frame_stream.py
   role: Shared exact-timestamp JPEG and lossless pixel decoding, including persisted-frame identity validation and authenticated ranges.
 - file: video/frame_extraction.py
   role: Sparse exact-timestamp frame extraction using shared rational timeline validation and container-relative seek translation, plus single-decode selected-frame extraction by zero-based decode index.
+- file: video/masking_filters.py
+  role: Validate region-of-interest and frame bounds, use native mask expressions, and execute blackening through audited filesystem wrappers.
+- file: transcode_execution.py
+  role: Supervise FFmpeg execution and audited cleanup using native timestamp failure and bounded retry policy.
+- file: video/command_construction.py
+  role: Thin typed adapters to native FFmpeg and ffprobe command planners and sparse-frame selection.
+- file: video/encoder_policy.py
+  role: Runtime encoder detection and cache around native software and NVIDIA encoder option planning.
 - file: profiling.py
   role: Opt-in function profiling.
 - file: encryption/__init__.py
   role: Encryption utilities.
 - file: encryption/encryption.py
-  role: Shared LXENC v1/v2 stream orchestration and single production encoder; native format rules supply chunk validation, nonces and associated data.
+  role: Shared LXENC v1/v2 stream adapters over native headers, key selection, record progression and authentication with bounded output slices and no intermediate range slice.
+- file: encryption/rotation.py
+  role: Audited ciphertext replacement and native source-key selection and streamed plaintext hashing.
 - file: storage/__init__.py
   role: Encrypted storage integration.
 entrypoints:
@@ -48,16 +72,25 @@ entrypoints:
   purpose: Center-scoped keyed UUIDv8 derivation for new hash-based local patient identities; hub derivation uses separate domain inputs.
 - name: get_runtime_paths
   file: paths.py
-  purpose: Canonical typed runtime path topology.
+  purpose: Canonical runtime path topology and real-path confinement around native lexical path classification.
+- name: build_manifest_path
+  file: paths.py
+  purpose: Confine SAP import manifests to migration staging using native Unicode filename token policy.
 - name: get_file_hash
   file: hashs.py
-  purpose: Canonical file content hashing.
+  purpose: Canonical file content hashing, including bounded FieldFile streams and one-pass native hashing of caller-owned snapshot descriptors.
 - name: get_bytes_hash
   file: hashs.py
-  purpose: SHA-256 of serialized byte payloads; keyed identity helpers remain separate.
+  purpose: Native SHA-256 of contiguous serialized payload buffers.
 - name: get_identity_hash
   file: hashs.py
-  purpose: Domain-separated HMAC-SHA-256 with centrally validated active or enrolled identity salts.
+  purpose: Native domain-separated HMAC-SHA-256 with centrally validated active or enrolled identity salts.
+- name: encode_patient_identity
+  file: hashs.py
+  purpose: Convert the clinical calendar date and delegate persisted identity tuple encoding to Rust.
+- name: get_legacy_identity_hash
+  file: hashs.py
+  purpose: Reproduce historical date fields and digest inputs for enrolled identity recovery through Rust.
 dependencies:
   internal:
   - endoreg_db/models
@@ -66,6 +99,27 @@ dependencies:
   - endoreg_db/services/streaming
   - endoreg_db/config
   - endoreg_db/schemas
+  - rust/endoreg_rust_backend/src/media/frame_intervals.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_index.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_arithmetic.rs
+  - rust/endoreg_rust_backend/src/video_files/ffmpeg_commands.rs
+  - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
+  - rust/endoreg_rust_backend/src/video_files/roi_filters.rs
+  - rust/endoreg_rust_backend/src/video_files/transcode_policy.rs
+  - rust/endoreg_rust_backend/src/encryption/format.rs
+  - rust/endoreg_rust_backend/src/encryption/range.rs
+  - rust/endoreg_rust_backend/src/encryption/stream_records.rs
+  - rust/endoreg_rust_backend/src/streaming/byte_range.rs
+  - rust/endoreg_rust_backend/src/streaming/read_cursor.rs
+  - rust/endoreg_rust_backend/src/streaming/url_policy.rs
+  - rust/endoreg_rust_backend/src/runtime/log_redaction.rs
+  - rust/endoreg_rust_backend/src/runtime/workload_metrics.rs
+  - rust/endoreg_rust_backend/src/storage/binary_digest.rs
+  - rust/endoreg_rust_backend/src/storage/file_copy.rs
+  - rust/endoreg_rust_backend/src/storage/file_identity.rs
+  - rust/endoreg_rust_backend/src/storage/identity_encoding.rs
+  - rust/endoreg_rust_backend/src/storage/path_policy.rs
+  - rust/endoreg_rust_backend/src/storage/salt_validation.rs
   external:
   - django
   - lx_dtypes
@@ -77,5 +131,7 @@ contracts:
 tests:
   directory: tests/utils
   fast_lane_command: .devenv/state/venv/bin/pytest tests/utils
+  files:
+  - tests/utils/test_structured_logging.py
 parent: ../structure.yml
 submodules: []

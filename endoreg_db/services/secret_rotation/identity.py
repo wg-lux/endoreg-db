@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import json
 import logging
 from datetime import date, datetime
 from functools import wraps
@@ -22,8 +19,10 @@ from endoreg_db.config.identity_hashing import (
 )
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
 from endoreg_db.utils.hashs import (
+    get_enrolled_examiner_fingerprint,
     get_examiner_hash,
     get_identity_salt_fingerprint as salt_fingerprint,
+    get_legacy_identity_hash as legacy_hash,
     get_patient_identity_fingerprint,
     get_patient_examination_hash,
 )
@@ -111,24 +110,6 @@ def require_identity_center(center: Center) -> None:
         and ring.center_id != center.center_key
     ):
         raise ValueError("Identity salt keyring does not belong to this center")
-
-
-def legacy_hash(
-    first: str,
-    last: str,
-    dob: date | None,
-    center: str,
-    examination: date | None,
-    salt: bytes,
-    *,
-    double_hash: bool = True,
-) -> str:
-    """Exact historical encoding, restricted to migration/compatibility resolution."""
-    birthday = dob.strftime("%Y-%m-%d") if dob and dob != date(1900, 1, 1) else ""
-    exam = examination.strftime("%Y-%m-%d") if examination else ""
-    payload = f"{first}{last}{birthday}{center}{birthday}{exam}".encode("utf-8") + salt
-    digest = hashlib.sha256(payload).hexdigest()
-    return hashlib.sha256(digest.encode("utf-8")).hexdigest() if double_hash else digest
 
 
 def calculate_legacy_hash(
@@ -524,12 +505,9 @@ def migrate_identity_group(
 def _examiner_fingerprint(
     first: str, last: str, center_identifier: str | int, salt: bytes
 ) -> str:
-    payload = json.dumps(
-        ["examiner-identity-v1", first, last, str(center_identifier)],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hmac.new(salt, payload, hashlib.sha256).hexdigest()
+    return get_enrolled_examiner_fingerprint(
+        first, last, str(center_identifier), salt=salt
+    )
 
 
 def examiner_identity_fields(

@@ -14,6 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 from lx_dtypes.models.contracts.ffmpeg_metadata import FfmpegProbeDataPayload
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
 from endoreg_db.models.aidataset.aidataset import AIModelTrainingRun
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -448,28 +449,6 @@ def _degrade_video_to_encrypted(
     _mark_video_warning(video, f"downgraded to encrypted mode: {detail}")
 
 
-def _is_valid_fps(value: Any) -> bool:
-    try:
-        fps = float(value)
-    except (TypeError, ValueError):
-        return False
-    return math.isfinite(fps) and fps > 0
-
-
-def _parse_frame_rate(frame_rate: Any) -> tuple[int | None, int | None]:
-    if not isinstance(frame_rate, str) or "/" not in frame_rate:
-        return None, None
-    num_str, den_str = frame_rate.split("/", 1)
-    try:
-        numerator = int(num_str)
-        denominator = int(den_str)
-    except ValueError:
-        return None, None
-    if denominator == 0:
-        return None, None
-    return numerator, denominator
-
-
 def _probe_fps(probe_data: dict[str, Any] | None) -> float | None:
     if not probe_data:
         return None
@@ -479,19 +458,15 @@ def _probe_fps(probe_data: dict[str, Any] | None) -> float | None:
     video_stream = _first_video_stream(cast(list[Any], streams))
     if video_stream is None:
         return None
-    for key in ("avg_frame_rate", "r_frame_rate"):
-        numerator, denominator = _parse_frame_rate(video_stream.get(key))
-        if numerator is not None and denominator:
-            fps = numerator / denominator
-            if _is_valid_fps(fps):
-                return float(fps)
-    return None
+    return native.select_integrity_probe_fps(
+        video_stream.get("avg_frame_rate"), video_stream.get("r_frame_rate")
+    )
 
 
 def _ffmpeg_meta_fps(video: VideoFile) -> float | None:
     ffmpeg_meta = getattr(getattr(video, "video_meta", None), "ffmpeg_meta", None)
     fps = getattr(ffmpeg_meta, "fps", None)
-    if not _is_valid_fps(fps) or not isinstance(fps, (int, float)):
+    if not native.is_positive_integrity_fps(fps) or not isinstance(fps, (int, float)):
         return None
     return float(fps)
 
@@ -542,20 +517,6 @@ def _select_ffmpeg_probe_source(
     )
 
 
-def _int_or_none(value: Any) -> int | None:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _float_or_none(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _create_ffmpeg_meta_from_probe_data(probe_data: dict[str, Any]) -> FFMpegMeta:
     normalized_probe_data = FfmpegProbeDataPayload.model_validate(
         probe_data, extra="ignore"
@@ -567,29 +528,18 @@ def _create_ffmpeg_meta_from_probe_data(probe_data: dict[str, Any]) -> FFMpegMet
     if video_stream is None:
         raise RuntimeError("Cannot create FFMpegMeta without a video stream")
 
-    duration_value = video_stream.get("duration")
-    format_value = normalized_probe_data.get("format")
-    if duration_value is None and isinstance(format_value, dict):
-        duration_value = cast(dict[str, Any], format_value).get("duration")
-
-    frame_rate_str = video_stream.get("r_frame_rate")
-    if not frame_rate_str or frame_rate_str == "0/0":
-        frame_rate_str = video_stream.get("avg_frame_rate")
-    frame_rate_num, frame_rate_den = _parse_frame_rate(frame_rate_str)
-
-    bit_rate_value = video_stream.get("bit_rate")
-    if bit_rate_value is None and isinstance(format_value, dict):
-        bit_rate_value = cast(dict[str, Any], format_value).get("bit_rate")
-
+    metadata = native.project_integrity_probe_metadata(
+        video_stream, normalized_probe_data.get("format")
+    )
     return FFMpegMeta.objects.create(
-        width=_int_or_none(video_stream.get("width")),
-        height=_int_or_none(video_stream.get("height")),
-        duration=_float_or_none(duration_value),
-        frame_rate_num=frame_rate_num,
-        frame_rate_den=frame_rate_den,
+        width=metadata.width,
+        height=metadata.height,
+        duration=metadata.duration,
+        frame_rate_num=metadata.frame_rate_num,
+        frame_rate_den=metadata.frame_rate_den,
         codec_name=video_stream.get("codec_name"),
         pixel_format=video_stream.get("pix_fmt"),
-        bit_rate=_int_or_none(bit_rate_value),
+        bit_rate=metadata.bit_rate,
         raw_probe_data=normalized_probe_data,
     )
 
@@ -602,7 +552,7 @@ def reconcile_ffmpeg_metadata(
 ) -> tuple[int, dict[str, Any]]:
     existing_ffmpeg_fps = _ffmpeg_meta_fps(video)
     video_fps = video.fps
-    if video_fps is not None and _is_valid_fps(video_fps):
+    if video_fps is not None and native.is_positive_integrity_fps(video_fps):
         existing_video_fps = float(video_fps)
     else:
         existing_video_fps = None

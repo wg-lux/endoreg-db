@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     FramePresentationTimestamp,
     MeasuredAverageFrameRate,
@@ -460,8 +461,9 @@ def _parse_frame_probe_payload(
 def _parse_frame_timestamp_row(
     row: _FrameProbeRow,
     *,
-    index: int,
+    timeline: native.FrameProbeTimeline,
 ) -> FramePresentationTimestamp:
+    index = timeline.frame_count
     raw_timestamp = row.best_effort_timestamp_time
     raw_tick = row.best_effort_timestamp
     if raw_timestamp is None or raw_tick is None:
@@ -475,41 +477,23 @@ def _parse_frame_timestamp_row(
         raise VideoStorageNormalizationError(
             f"Frame {index} has an invalid presentation timestamp"
         ) from exc
-    if not math.isfinite(timestamp) or timestamp < 0 or tick < 0:
-        raise VideoStorageNormalizationError(
-            f"Frame {index} has an invalid presentation timestamp"
-        )
+    try:
+        timeline.observe(tick, timestamp)
+    except ValueError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from None
     return FramePresentationTimestamp(
         presentation_timestamp=tick,
         presentation_time_seconds=timestamp,
     )
 
 
-def _require_strictly_increasing_frame_timestamp(
-    previous: FramePresentationTimestamp,
-    current: FramePresentationTimestamp,
-) -> None:
-    if (
-        current.presentation_time_seconds <= previous.presentation_time_seconds
-        or current.presentation_timestamp <= previous.presentation_timestamp
-    ):
-        raise VideoStorageNormalizationError(
-            "Frame presentation timestamps must be strictly increasing"
-        )
-
-
 def _parse_frame_timestamp_rows(
     payload: _FrameProbePayload,
 ) -> list[FramePresentationTimestamp]:
-    timestamps: list[FramePresentationTimestamp] = []
-    for index, row in enumerate(payload.frames):
-        timestamp = _parse_frame_timestamp_row(row, index=index)
-        if timestamps:
-            _require_strictly_increasing_frame_timestamp(
-                timestamps[-1],
-                timestamp,
-            )
-        timestamps.append(timestamp)
+    timeline = native.FrameProbeTimeline()
+    timestamps = [
+        _parse_frame_timestamp_row(row, timeline=timeline) for row in payload.frames
+    ]
     if not timestamps:
         raise VideoStorageNormalizationError("ffprobe returned no frame timestamps")
     return timestamps
@@ -573,19 +557,19 @@ def _build_streaming_frame_timestamp_probe_command(
 def _parse_streaming_timestamp_line(
     line: str,
     *,
-    frame_number: int,
+    timeline: native.FrameProbeTimeline,
 ) -> FramePresentationTimestamp:
     values = [value.strip() for value in line.strip().split(",")]
     if len(values) != 2:
         raise VideoStorageNormalizationError(
-            f"Frame {frame_number} has an invalid presentation timestamp row"
+            f"Frame {timeline.frame_count} has an invalid presentation timestamp row"
         )
     return _parse_frame_timestamp_row(
         _FrameProbeRow(
             best_effort_timestamp=values[0],
             best_effort_timestamp_time=values[1],
         ),
-        index=frame_number,
+        timeline=timeline,
     )
 
 
@@ -612,32 +596,16 @@ def probe_video_presentation_timeline(
         process.kill()
         raise VideoStorageNormalizationError("ffprobe PTS stdout is unavailable")
 
-    first: FramePresentationTimestamp | None = None
-    previous: FramePresentationTimestamp | None = None
-    minimum_cadence = math.inf
-    maximum_cadence = 0.0
-    frame_count = 0
+    timeline = native.FrameProbeTimeline()
     try:
         for line in process.stdout:
             if time.monotonic() - started_at > 3600:
                 raise TimeoutError("ffprobe PTS summary timed out")
             if not line.strip():
                 continue
-            current = _parse_streaming_timestamp_line(
-                line,
-                frame_number=frame_count,
-            )
-            if first is None:
-                first = current
-            if previous is not None:
-                _require_strictly_increasing_frame_timestamp(previous, current)
-                cadence = (
-                    current.presentation_time_seconds
-                    - previous.presentation_time_seconds
-                )
-                minimum_cadence = min(minimum_cadence, cadence)
-                maximum_cadence = max(maximum_cadence, cadence)
-            for boundary in requested.get(frame_count, []):
+            frame_number = timeline.frame_count
+            current = _parse_streaming_timestamp_line(line, timeline=timeline)
+            for boundary in requested.get(frame_number, []):
                 sampled.append(
                     boundary.model_copy(
                         update={
@@ -645,8 +613,6 @@ def probe_video_presentation_timeline(
                         }
                     )
                 )
-            previous = current
-            frame_count += 1
         return_code = process.wait(timeout=10)
         if return_code != 0:
             stderr = process.stderr.read() if process.stderr is not None else ""
@@ -665,7 +631,8 @@ def probe_video_presentation_timeline(
         if process.stderr is not None:
             process.stderr.close()
 
-    if first is None or previous is None or frame_count < 2:
+    cadence = timeline.summary()
+    if cadence is None:
         raise VideoStorageNormalizationError(
             "ffprobe returned insufficient frame timestamps"
         )
@@ -674,10 +641,11 @@ def probe_video_presentation_timeline(
         raise VideoStorageNormalizationError(
             f"PTS timeline is missing persisted boundary frames: {missing}"
         )
+    first_seconds, last_seconds, minimum_cadence, maximum_cadence = cadence
     return PresentationTimestampTimeline(
-        frame_count=frame_count,
-        first_timestamp_seconds=first.presentation_time_seconds,
-        last_timestamp_seconds=previous.presentation_time_seconds,
+        frame_count=timeline.frame_count,
+        first_timestamp_seconds=first_seconds,
+        last_timestamp_seconds=last_seconds,
         minimum_cadence_seconds=minimum_cadence,
         maximum_cadence_seconds=maximum_cadence,
         boundaries=sampled,

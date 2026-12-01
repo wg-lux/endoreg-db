@@ -2,19 +2,34 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import uuid4, uuid5
 
 import pytest
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from lx_dtypes.models.contracts.cohort_definition import CohortDefinitionFields
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordPersistencePayload,
+)
+from lx_dtypes.models.contracts.package_snapshot import (
+    PackageSnapshot,
+    build_package_snapshot,
 )
 from lx_dtypes.models.contracts.reference_catalog import CatalogIdentity, ReferenceKind
 from lx_dtypes.models.contracts.reference_migration import (
     ReferenceMigrationCatalog,
     ReferenceMigrationRule,
     ReferenceMigrationTarget,
+)
+from lx_dtypes.models.contracts.study import StudyDefinition
+from lx_dtypes.models.contracts.study_exchange import (
+    StudyExchangeBundle,
+    StudyExchangeCohort,
+    StudyExchangeStudy,
+)
+from lx_dtypes.models.contracts.study_metadata import (
+    StudyMetadata,
+    StudyTerminologyRequirement,
 )
 from lx_dtypes.models.knowledge_base.examination import Examination as DtypesExamination
 from lx_dtypes.packages import create_package, load_package
@@ -289,7 +304,11 @@ def test_workbook_uses_compatible_active_terminology(
     assert replayed.pk == entry.pk
     assert entry.patient_examination.pk == examination.pk
     assert entry.package_import.version == "2.0.0"
-    assert entry.uuid != bundle.collections[0].record_uuid
+    context = (("exchange_test", "1.0.0", "2.0.0"),)
+    assert entry.uuid == uuid5(
+        bundle.collections[0].record_uuid,
+        f"{entry.validated_record().package_snapshot_id}:{context}",
+    )
     assert entry.validated_record().record.knowledge_base_version == "2.0.0"
     assert (
         entry.validated_record().evaluation.issues
@@ -311,6 +330,75 @@ def test_workbook_uses_compatible_active_terminology(
     assert (
         study_exchange_from_xlsx(workbook).collections[0].record.knowledge_base_version
         == "1.0.0"
+    )
+
+
+def test_exchange_migration_keeps_first_position_for_converging_releases(
+    tmp_path: Path,
+) -> None:
+    def snapshot(module: str, version: str) -> PackageSnapshot:
+        return build_package_snapshot(
+            load_package(
+                create_package(
+                    tmp_path / f"{module}-{version}",
+                    name=module,
+                    version=version,
+                    records=[
+                        DtypesExamination(
+                            name="inspection",
+                            name_de="Untersuchung",
+                            name_en="Inspection",
+                        )
+                    ],
+                )
+            )
+        )
+
+    first = snapshot("exchange_test", "1.0.0")
+    second = snapshot("exchange_test", "2.0.0")
+    current = snapshot("exchange_test", "3.0.0")
+    separate = snapshot("separate_package", "1.0.0")
+    study = StudyExchangeStudy(
+        study_uuid=uuid4(),
+        definition=StudyDefinition(
+            name="Study", hypothesis="Preserve requirement order"
+        ),
+    )
+    requirements = [
+        StudyTerminologyRequirement(
+            module=item.identity.knowledge_base_module,
+            version=item.identity.knowledge_base_version,
+        )
+        for item in (second, separate, first)
+    ]
+    cohort = StudyExchangeCohort(
+        cohort_uuid=uuid4(),
+        study_uuid=study.study_uuid,
+        definition=CohortDefinitionFields(
+            name="Cohort",
+            hypothesis="Use two releases of the same package",
+            study_metadata=StudyMetadata(terminology_requirements=requirements),
+        ),
+    )
+    bundle = StudyExchangeBundle(
+        studies=[study], cohorts=[cohort], packages=[second, separate, first]
+    )
+
+    migrated = exchange_migration.migrate_study_exchange(
+        bundle, {first.snapshot_id: current, second.snapshot_id: current}
+    )
+
+    assert [package.snapshot_id for package in migrated.packages] == [
+        current.snapshot_id,
+        separate.snapshot_id,
+    ]
+    assert migrated.cohorts[0].definition.study_metadata.terminology_requirements == [
+        StudyTerminologyRequirement(module="exchange_test", version="3.0.0"),
+        requirements[1],
+    ]
+    assert (
+        bundle.cohorts[0].definition.study_metadata.terminology_requirements
+        == requirements
     )
 
 

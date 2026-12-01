@@ -10,8 +10,6 @@ anonymization validation and reused by every export.
 from __future__ import annotations
 
 import logging
-import re
-import unicodedata
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -19,6 +17,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
     VideoExportFileName,
@@ -33,23 +32,6 @@ logger = logging.getLogger(__name__)
 
 EXPORT_VIDEO_SUFFIX = ".mp4"
 RECORDING_TIME_FILE_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
-MINIMUM_NAME_PART_LENGTH = 2
-
-_GERMAN_TRANSLITERATION = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
-_NAME_PART_SEPARATORS = re.compile(r"[\s\-_.,']+")
-_UNSAFE_FILE_NAME_CHARACTERS = re.compile(r"[\x00-\x1f\x7f/\\:*?\"<>|]")
-
-
-def _comparable_variants(text: str) -> set[str]:
-    """Casefolded alphanumeric forms with and without German transliteration."""
-    folded = text.casefold()
-    variants = {folded, folded.translate(_GERMAN_TRANSLITERATION)}
-    comparable: set[str] = set()
-    for variant in variants:
-        decomposed = unicodedata.normalize("NFKD", variant)
-        ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-        comparable.add("".join(ch for ch in ascii_only if ch.isalnum()))
-    return comparable
 
 
 def file_name_contains_patient_name(
@@ -57,28 +39,15 @@ def file_name_contains_patient_name(
 ) -> bool:
     """Return whether any name part occurs in the file name, ignoring case,
     accents, umlaut transliteration and separators."""
-    file_variants = _comparable_variants(PurePosixPath(file_name).stem)
-    for name in (first_name, last_name):
-        if not name:
-            continue
-        for part in _NAME_PART_SEPARATORS.split(name):
-            for part_variant in _comparable_variants(part):
-                if len(part_variant) < MINIMUM_NAME_PART_LENGTH:
-                    continue
-                if any(part_variant in variant for variant in file_variants):
-                    return True
-    return False
+    return native.export_file_stem_contains_patient_name(
+        PurePosixPath(file_name).stem, first_name, last_name
+    )
 
 
 def _safe_original_file_name(original_file_name: str) -> str:
     # Only the final component is meaningful; directories never leave the system.
     base_name = PurePosixPath(original_file_name.replace("\\", "/")).name
-    stem, dot, _extension = base_name.rpartition(".")
-    if not dot:
-        stem = base_name
-    stem = _UNSAFE_FILE_NAME_CHARACTERS.sub("_", stem).strip().lstrip(".")
-    if not stem:
-        raise ValueError("Original file name has no usable stem")
+    stem = native.sanitize_export_video_file_stem(base_name)
     return f"{stem}{EXPORT_VIDEO_SUFFIX}"
 
 

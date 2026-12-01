@@ -907,3 +907,22 @@ def test_should_run_startup_reconciliation_only_allows_runtime_commands(
         )
         is False
     )
+
+
+def test_startup_reconciliation_uses_executable_basename_and_pytest_presence(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    import endoreg_db.services.runtime.reconciliation as reconciliation_module
+
+    argv = ["/venv/pytest-directory/bin/python", "runserver"]
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert reconciliation_module.should_run_startup_reconciliation(argv) is True
+    assert reconciliation_module.should_run_startup_reconciliation(argv[:1]) is False
+    assert (
+        reconciliation_module.should_run_startup_reconciliation(
+            ["/venv/bin/custom-pytest", "runserver"]
+        )
+        is False
+    )
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "")
+    assert reconciliation_module.should_run_startup_reconciliation(argv) is False

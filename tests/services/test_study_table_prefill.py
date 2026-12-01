@@ -21,6 +21,7 @@ from endoreg_db.services.studies.table_parser import (
 from endoreg_db.services.studies.table_prefill import (
     TablePrefill,
     default_prefill_rules,
+    suggest_mapping,
 )
 
 SEMICOLON = TableSource(delimiter=";")
@@ -78,6 +79,37 @@ def test_headers_and_date_formats_prefill_without_spacy() -> None:
     }
     assert {("w", "female"), ("m", "male")} <= spellings
     assert inspection.values == []
+
+
+def test_header_ranking_preserves_synonym_priority_and_exact_name_reuse() -> None:
+    rules = default_prefill_rules().model_copy(
+        update={
+            "fields": {
+                "last_name": ["Straße", "Name"],
+                "first_name": ["strasse"],
+                "examination": ["strasse", "kennung"],
+                "finding": ["source.strasse", "marked\ud800"],
+            }
+        }
+    )
+    header = (
+        "Name",
+        "Source.STRASSE",
+        "Source.STRASSE",
+        "STRAẞE",
+        "Report.\x1c_Kennung:",
+        "Review.Marked\ud800",
+    )
+
+    prefill = suggest_mapping(header, {}, rules, extractor=_never_called)
+
+    assert [(item.field, item.column) for item in prefill.fields] == [
+        ("last_name", "Source.STRASSE"),
+        ("first_name", "STRAẞE"),
+        ("examination", "Report.\x1c_Kennung:"),
+        ("finding", "Review.Marked\ud800"),
+    ]
+    assert prefill.patient_line_detection == "not_needed"
 
 
 def test_spacy_detects_patient_line_and_the_prefill_imports(

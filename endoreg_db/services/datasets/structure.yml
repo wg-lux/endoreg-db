@@ -18,7 +18,7 @@ entrypoints:
   purpose: Select operator-requested prediction candidates for human review.
 files:
 - file: annotation_archive.py
-  role: Typed Full Export CSV, manifest and bounded directory or ZIP member reader.
+  role: Typed Full Export CSV and bounded file reader with native ZIP member indexing.
 - file: annotation_import.py
   role: Verify and restore each processed generation and its frame and segment records transactionally, then materialize streaming.
 - file: membership.py
@@ -26,16 +26,15 @@ files:
 - file: __init__.py
   role: Trainingsauswahl, Active Learning und Datensatzexporte.
 - file: active_learning.py
-  role: Exports select_active_learning_candidates_locally, select_active_learning_frame_indices_from_candidates,
-    select_active_learning_frame_indices.
+  role: Adapt active-learning candidates and selector results to native frame grouping and request-bound result validation.
 - file: active_learning_shortlist.py
   role: Prepare an operator-requested shortlist; predictions remain review suggestions.
 - file: exports.py
   role: Build scoped dataset exports using the shared batched ledger segment builder and exact timeline coordinates.
 - file: frame_buckets.py
-  role: Typed dataset summaries reuse the annotation owner's target, annotation and segment bucket queries.
+  role: Build typed dataset summaries from the annotation owner's bucket queries and native distinct-frame counts.
 - file: training_manifests.py
-  role: Exports infer_training_label_set_from_annotations, build_frame_format_manifest, build_frame_multilabel_training_manifest.
+  role: Builds typed training manifests from reviewed annotations with native masked label frequencies and frame provenance projection.
 - file: training_selection.py
   role: Shared, dataset-bounded selection of manual or confirmed training labels.
 dependencies:
@@ -51,6 +50,10 @@ dependencies:
   - endoreg_db/services/video_storage
   - endoreg_db/services/streaming
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/annotations/active_learning.rs
+  - rust/endoreg_rust_backend/src/annotations/archive_index.rs
+  - rust/endoreg_rust_backend/src/annotations/frame_buckets.rs
+  - rust/endoreg_rust_backend/src/annotations/training_manifest.rs
   external:
   - django
   - lx_dtypes
@@ -67,6 +70,8 @@ tests:
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_aidataset_training_selection.py tests/services/test_lx_video_contracts.py
     tests/services/test_aidataset_frame_buckets_unit.py
   files:
+  - tests/ai/test_aidataset_active_learning.py
+  - tests/ai/test_aidataset_training_manifest.py
   - tests/services/test_annotation_export_import.py
   - tests/services/test_aidataset_training_selection.py
   - tests/services/test_lx_video_contracts.py

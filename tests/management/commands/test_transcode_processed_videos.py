@@ -234,6 +234,13 @@ def test_transcode_processed_videos_skips_output_that_is_not_smaller(
     old_hash = cast(str, video.processed_video_hash)
     _patch_transcode_and_streamable(monkeypatch, output_payload=b"larger-output")
 
+    hashed_paths: list[Path] = []
+
+    def record_file_hash(path: Path) -> str:
+        hashed_paths.append(path)
+        return get_file_hash(path)
+
+    monkeypatch.setattr(service, "get_file_hash", record_file_hash)
     stdout = StringIO()
     call_command(
         "transcode_processed_videos",
@@ -247,8 +254,57 @@ def test_transcode_processed_videos_skips_output_that_is_not_smaller(
     payload = json.loads(stdout.getvalue())
     assert payload["summary"]["skipped"] == 1
     assert payload["results"][0]["status"] == "skipped_not_smaller"
+    assert payload["results"][0]["new_hash"] == ""
+    assert len(hashed_paths) == 1
+    assert hashed_paths[0].name != "candidate.mp4"
     video.refresh_from_db()
     assert video.processed_video_hash == old_hash
+
+
+@pytest.mark.parametrize(
+    ("statuses", "counts"),
+    [
+        ([], (0, 0, 0, 0, 0)),
+        (
+            [
+                "changed",
+                "changed",
+                "dry_run",
+                "skipped_missing_processed_file",
+                "skipped_not_smaller",
+                "skipped_same_hash",
+                "failed",
+            ],
+            (7, 2, 1, 3, 1),
+        ),
+    ],
+)
+def test_processed_transcode_summary_preserves_counts_and_field_order(
+    statuses: list[service.TranscodeStatus], counts: tuple[int, int, int, int, int]
+) -> None:
+    results = [
+        service.ProcessedVideoTranscodeResult(
+            video_id=index,
+            status=status,
+            old_hash="",
+            new_hash="",
+            old_size=0,
+            new_size=0,
+            old_processed_name="",
+            new_processed_name="",
+            old_streamable_relative_path="",
+            new_streamable_relative_path="",
+        )
+        for index, status in enumerate(statuses, 1)
+    ]
+
+    summary = service.summarize_processed_video_transcode_results(results)
+
+    assert list(summary.as_dict().items()) == list(
+        zip(
+            ("selected", "changed", "dry_run", "skipped", "failed"), counts, strict=True
+        )
+    )
 
 
 @pytest.mark.django_db(transaction=True)

@@ -52,6 +52,63 @@ def test_recovery_admission_rejects_a_superseded_snapshot() -> None:
     assert job.max_retries == 3
 
 
+@pytest.mark.django_db
+def test_model_retry_cannot_overwrite_a_newer_retry_in_the_same_status() -> None:
+    from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseLost
+
+    job = UploadJob.objects.create(max_retries=2)
+    assert job.schedule_retry(
+        "first", error_code="dispatch_unavailable", delay_seconds=1
+    )
+    stale = UploadJob.objects.get(pk=job.pk)
+    assert job.schedule_retry(
+        "current", error_code="dispatch_unavailable", delay_seconds=1
+    )
+    with pytest.raises(UploadJobImportLeaseLost, match="retry snapshot was superseded"):
+        stale.schedule_retry(
+            "stale", error_code="dispatch_unavailable", delay_seconds=1
+        )
+    job.refresh_from_db()
+    assert job.retry_count == 2
+    assert job.error_detail == "current"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", [UploadJob.Status.LOST, UploadJob.Status.CANCELLED])
+def test_model_retry_rejects_terminal_jobs(status: UploadJob.Status) -> None:
+    job = UploadJob.objects.create(
+        status=status,
+        error_code=UploadJob.ErrorCode.SOURCE_MISSING
+        if status == UploadJob.Status.LOST
+        else UploadJob.ErrorCode.NONE,
+    )
+    with pytest.raises(ValueError, match="invalid UploadJob status transition"):
+        job.schedule_retry("late", error_code="dispatch_unavailable", delay_seconds=1)
+    job.refresh_from_db()
+    assert job.status == status
+    assert job.retry_count == 0
+
+
+@pytest.mark.django_db
+def test_model_retry_requires_native_capability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from endoreg_db.utils import rust_backend
+
+    def unavailable(_name: str, _contract_version: str) -> bool:
+        return False
+
+    monkeypatch.setattr(rust_backend, "has_native_capability", unavailable)
+    job = UploadJob.objects.create()
+    with pytest.raises(RuntimeError, match="upload_job_retry_v1"):
+        job.schedule_retry(
+            "dispatch", error_code="dispatch_unavailable", delay_seconds=1
+        )
+    job.refresh_from_db()
+    assert job.status == UploadJob.Status.PENDING
+    assert job.retry_count == 0
+
+
 @pytest.mark.parametrize(
     ("current_status", "target_status"),
     [

@@ -23,6 +23,8 @@ files:
   role: Examination revision endpoints.
 - file: report/reimport.py
   role: Report reimport and inference-job endpoints.
+- file: report/report_stream.py
+  role: Scope report access and stream local or remote artifacts using one native range plan per response.
 - file: patient_report/patient_examination_report.py
   role: Django Ninja examination-report router; selector and export frames add German finding names from the pinned terminology.
 dependencies:

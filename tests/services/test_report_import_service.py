@@ -18,19 +18,19 @@ import pytest
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-from endoreg_db.models import Center, PatientExamination, RawPdfFile
+from endoreg_db.models import Center, Gender, PatientExamination, RawPdfFile
 from endoreg_db.import_files.report_import_service import ReportImportService
 from endoreg_db.services.reports.materialization import (
     upsert_anonym_examination_report_from_pdf,
 )
 from endoreg_db.utils.file_operations import atomic_write_file
 from tests.helpers.default_objects import (
+    DEFAULT_CENTER_NAME,
+    DEFAULT_GENDER,
     DEFAULT_PATIENT_BIRTH_DATE,
     DEFAULT_PATIENT_FIRST_NAME,
     DEFAULT_PATIENT_GENDER_NAME,
     DEFAULT_PATIENT_LAST_NAME,
-    get_default_center,
-    get_default_processor,
 )
 
 pytestmark = pytest.mark.expensive
@@ -49,14 +49,12 @@ _OCR_FALLBACK_BELOW = 50
 class TestReportImportService(TransactionTestCase):
     """Test cases for report import service."""
 
-    def setUp(self):
-        """Load fixtures outside a test-wide transaction for heartbeat threads."""
+    def setUp(self) -> None:
+        """Seed only the center and identity values visible to heartbeat threads."""
         super().setUp()
-        from endoreg_db.helpers.data_load_orchestrator import load_base_db_data
-
-        load_base_db_data()
-        self.center = get_default_center()
-        self.processor = get_default_processor()
+        self.center, _ = Center.objects.get_or_create(name=DEFAULT_CENTER_NAME)
+        for name in (DEFAULT_GENDER, DEFAULT_PATIENT_GENDER_NAME):
+            Gender.objects.get_or_create(name=name)
         self.source_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def _write_report(self, text: str) -> Path:

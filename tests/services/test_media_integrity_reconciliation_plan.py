@@ -1,3 +1,4 @@
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 
 import uuid
@@ -395,6 +396,100 @@ def test_ffmpeg_report_records_db_fps_source(tmp_path: Path):
     assert report["fps_provenance"] == "fps_from_existing_db"
     assert report["existing_video_fps"] == 42.0
     assert report["action"] == "probe_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("average_rate", "nominal_rate", "expected"),
+    [
+        ("٢_٤/٢", "60/2", 12.0),
+        ("-125/-5", "60/2", 25.0),
+        ("25/0", "60/2", 30.0),
+        (f"1/{10**400}", "60/2", 30.0),
+        (f"{10**400 + 1}/{10**399 + 1}", "60/2", (10**400 + 1) / (10**399 + 1)),
+        ("-125/5", "invalid", None),
+    ],
+)
+def test_ffmpeg_integrity_probe_uses_first_positive_video_rate(
+    average_rate: str, nominal_rate: str, expected: float | None
+) -> None:
+    probe = {
+        "streams": [
+            {"codec_type": "audio", "avg_frame_rate": "100/1"},
+            {
+                "codec_type": "video",
+                "avg_frame_rate": average_rate,
+                "r_frame_rate": nominal_rate,
+            },
+        ]
+    }
+
+    assert media_integrity._probe_fps(probe) == expected
+
+
+def test_ffmpeg_integrity_probe_propagates_ratio_overflow() -> None:
+    with pytest.raises(OverflowError, match="integer division result too large"):
+        media_integrity._probe_fps(
+            {
+                "streams": [
+                    {
+                        "codec_type": "video",
+                        "avg_frame_rate": f"{10**400}/1",
+                        "r_frame_rate": "50/1",
+                    }
+                ]
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    (
+        "nominal_rate",
+        "stream_duration",
+        "stream_bit_rate",
+        "ratio",
+        "duration",
+        "bit_rate",
+    ),
+    [
+        ("120/2", None, None, (120, 2), 13.5, 800_000),
+        ("0/0", "", "0", (60000, 1001), None, 0),
+        ("invalid", "9.5", "invalid", (None, None), 9.5, None),
+    ],
+)
+def test_ffmpeg_metadata_persists_nominal_ratio_and_uses_format_for_missing_fields(
+    nominal_rate: str,
+    stream_duration: str | None,
+    stream_bit_rate: str | None,
+    ratio: tuple[int | None, int | None],
+    duration: float | None,
+    bit_rate: int | None,
+) -> None:
+    metadata = media_integrity._create_ffmpeg_meta_from_probe_data(
+        {
+            "streams": [
+                {"codec_type": "audio"},
+                {
+                    "codec_type": "video",
+                    "codec_name": "h264",
+                    "pix_fmt": "yuv420p",
+                    "width": 640,
+                    "height": 480,
+                    "r_frame_rate": nominal_rate,
+                    "avg_frame_rate": "60000/1001",
+                    "duration": stream_duration,
+                    "bit_rate": stream_bit_rate,
+                },
+            ],
+            "format": {"duration": "13.5", "bit_rate": "800000"},
+        }
+    )
+
+    assert (metadata.frame_rate_num, metadata.frame_rate_den) == ratio
+    assert metadata.duration == duration
+    assert metadata.bit_rate == bit_rate
+    assert (metadata.codec_name, metadata.pixel_format) == ("h264", "yuv420p")
+    assert (metadata.width, metadata.height) == (640, 480)
+    assert metadata.raw_probe_data["streams"][1]["r_frame_rate"] == nominal_rate
 
 
 def test_ffmpeg_report_does_not_use_streamable_fallback_source(

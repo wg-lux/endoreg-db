@@ -202,13 +202,13 @@ Its `--dry-run` variant never provisions registry files. Both module
 and version can be selected explicitly. No command imports patient data, creates
 user-owned cohorts or changes study activation.
 
-Historical catalogues without terminology dependency snapshots reuse a receipt
-with the same catalogue digest when all bound rows still exist; they do not
-compare persisted fields or relations. Dependency-backed catalogues, including
-2.0.0, always reconcile both dependency and application rows before reuse.
-Their catalogue digest uses the validated package snapshot ID, excluding runtime
-UUIDs while pinning clinical content.
-Use `--verify` for a full comparison, or `--dry-run` for a full write-free plan.
+The loader reuses an existing receipt when the catalogue digest matches and
+every bound row still exists. Dependency-backed catalogues such as 2.0.0 also
+require a matching terminology receipt and all of its bound rows. The catalogue
+digest includes the validated dependency package snapshot ID, so changing the
+YAML parser must preserve the snapshot identity of an unchanged release.
+A receipt match checks row existence. Use `--verify` to compare stored fields
+and relations, or `--dry-run` for a write-free reconciliation plan.
 `load_base_db_data --reconcile-legacy` and `migrate_reference_catalog` now
 use the same strict 2.0.0 reconciliation as ordinary bootstrap. Neither command
 replays the historical colorectal relationship repair. Scope remains in [DataLoading.yml](../../feature-tracking/DataLoading.yml).

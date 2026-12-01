@@ -10,6 +10,7 @@ from endoreg_db.utils.video.timeline import (
     VideoTimelineMappingError,
     frame_number_to_seconds,
     seconds_to_frame_number,
+    validate_display_frame_number,
 )
 from endoreg_db.utils.rust_backend import (
     NativeTimelineIndex,
@@ -122,6 +123,50 @@ def test_native_index_matches_constant_rate_fallback(origin: float) -> None:
         assert native.seconds_to_frame_number(probe) == seconds_to_frame_number(
             mapping, probe, neighboring_timestamps={}
         )
+
+
+@pytest.mark.unit
+def test_scalar_mapping_retains_arbitrary_precision_ordinals() -> None:
+    frame_number = 2**80
+    mapping = VideoTimelineMapping(1, frame_number + 2, None, False)
+
+    validate_display_frame_number(frame_number, frame_number + 2)
+    assert frame_number_to_seconds(
+        mapping, frame_number, persisted_timestamp=None
+    ) == float(frame_number)
+    assert (
+        seconds_to_frame_number(mapping, float(frame_number), neighboring_timestamps={})
+        == frame_number
+    )
+    assert (
+        seconds_to_frame_number(
+            mapping,
+            1.5,
+            neighboring_timestamps={frame_number + 1: 2.0, frame_number: 1.0},
+        )
+        == frame_number
+    )
+
+
+@pytest.mark.unit
+def test_scalar_mapping_preserves_zero_duration_terminal_rules() -> None:
+    mapping = VideoTimelineMapping(25.0, 3, 0.0, False, 2.0)
+    assert frame_number_to_seconds(mapping, 3, persisted_timestamp=None) == 2.12
+    assert seconds_to_frame_number(mapping, 2.0, neighboring_timestamps={}) == 3
+    assert seconds_to_frame_number(mapping, 2.0, neighboring_timestamps={0: 2.0}) == 0
+
+
+@pytest.mark.unit
+def test_scalar_mapping_validates_requested_time_before_invalid_neighbors() -> None:
+    mapping = VideoTimelineMapping(25.0, 3, 1.0, True, 2.0)
+    with pytest.raises(
+        VideoTimelineMappingError, match="Timestamp 3.5s exceeds video duration 3s"
+    ):
+        seconds_to_frame_number(mapping, 3.5, neighboring_timestamps={-1: 2.0})
+    with pytest.raises(
+        VideoTimelineMappingError, match="Frame number must be non-negative"
+    ):
+        frame_number_to_seconds(mapping, True, persisted_timestamp=-1.0)
 
 
 @pytest.mark.unit

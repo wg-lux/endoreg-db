@@ -45,6 +45,10 @@ def _recording_time(
         ("Jose_Garcia.mp4", "José", "García"),
         ("video_schmidtpeter.mp4", "Anna-Maria", "Schmidt"),
         ("maria.mp4", "Anna-Maria", "Schmidt"),
+        ("Ｖｉｄｅｏ_Ａｌｅｘ.mp4", "Alex", None),
+        ("video_𐐨𐐩.mp4", "𐐀𐐁", None),
+        ("tess.mp4", "Anne\x1cTess", None),
+        ("vi\udcffdeo_jo\ud800se.mp4", "José", None),
     ],
 )
 def test_patient_name_is_detected_across_case_accents_and_transliteration(
@@ -86,6 +90,7 @@ def test_file_names_without_patient_names_are_not_flagged(
         ("../../etc/room2.mp4", "room2.mp4"),
         ("C:\\exports\\room2.mp4", "room2.mp4"),
         ("room:2?.mp4", "room_2_.mp4"),
+        ("\u2003..room\x1c2.mov", "room_2.mp4"),
     ],
 )
 def test_original_file_name_is_kept_as_plain_mp4_name(

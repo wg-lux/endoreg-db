@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from typing import TYPE_CHECKING, Protocol, cast
 
 from lx_dtypes.models.contracts.aidataset_frame_buckets import (
@@ -12,6 +11,7 @@ from lx_dtypes.models.contracts.aidataset_frame_buckets import (
     AIDataSetTargetFrameBucket,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.annotations.buckets import (
     build_annotation_frame_buckets,
     build_dataset_target_buckets,
@@ -60,7 +60,7 @@ def _label_allowed_by_set(label_id: int | None, label_set: LabelSet | None) -> b
 
 
 def _serialize_label_frame_buckets(
-    buckets: dict[int, set[int]],
+    counts: dict[int, int],
     *,
     label_names_by_id: dict[int, str],
 ) -> list[AIDataSetLabelFrameBucketCount]:
@@ -68,35 +68,18 @@ def _serialize_label_frame_buckets(
         AIDataSetLabelFrameBucketCount(
             label_id=label_id,
             label_name=label_names_by_id.get(label_id, f"Label {label_id}"),
-            frame_count=len(frame_ids),
+            frame_count=frame_count,
         )
-        for label_id, frame_ids in sorted(
-            buckets.items(),
+        for label_id, frame_count in sorted(
+            counts.items(),
             key=lambda item: (
-                -len(item[1]),
+                -item[1],
                 label_names_by_id.get(item[0], ""),
                 item[0],
             ),
         )
-        if frame_ids
+        if frame_count
     ]
-
-
-def _merge_label_frame_buckets(
-    *bucket_maps: dict[int, set[int]],
-) -> dict[int, set[int]]:
-    merged: dict[int, set[int]] = defaultdict(set)
-    for bucket_map in bucket_maps:
-        for label_id, frame_ids in bucket_map.items():
-            merged[label_id].update(frame_ids)
-    return {label_id: frame_ids for label_id, frame_ids in merged.items() if frame_ids}
-
-
-def _union_frame_bucket_values(bucket_map: dict[int, set[int]]) -> set[int]:
-    frame_ids: set[int] = set()
-    for bucket_frame_ids in bucket_map.values():
-        frame_ids.update(bucket_frame_ids)
-    return frame_ids
 
 
 def _build_target_frame_buckets(
@@ -219,7 +202,12 @@ def build_frame_bucket_distribution(
         label_set=label_set,
         prediction_segments_only=prediction_segments_only,
     )
-    merged_frame_buckets = _merge_label_frame_buckets(
+    (
+        annotation_frame_count,
+        segment_frame_count,
+        merged_frame_count,
+        merged_label_counts,
+    ) = native.summarize_dataset_frame_buckets(
         annotation_frame_buckets,
         segment_frame_buckets,
     )
@@ -227,17 +215,12 @@ def build_frame_bucket_distribution(
     label_ids = set(label_distribution)
     label_ids.update(annotation_frame_buckets)
     label_ids.update(segment_frame_buckets)
-    label_ids.update(merged_frame_buckets)
     label_names_by_id: dict[int, str] = {
         int(row["id"]): str(row["name"])
         for row in Label.objects.filter(id__in=label_ids).values("id", "name")
     }
     for label_id, entry in label_distribution.items():
         label_names_by_id.setdefault(label_id, entry.label_name)
-
-    annotation_frame_ids = _union_frame_bucket_values(annotation_frame_buckets)
-    segment_frame_ids = _union_frame_bucket_values(segment_frame_buckets)
-    merged_frame_ids = _union_frame_bucket_values(merged_frame_buckets)
 
     return AIDataSetFrameBucketDistribution.model_validate(
         {
@@ -269,9 +252,9 @@ def build_frame_bucket_distribution(
             "summary": {
                 "image_annotation_count": dataset.image_annotations.count(),
                 "video_annotation_count": dataset.video_annotations.count(),
-                "annotation_frame_count": len(annotation_frame_ids),
-                "segment_frame_count": len(segment_frame_ids),
-                "merged_frame_count": len(merged_frame_ids),
+                "annotation_frame_count": annotation_frame_count,
+                "segment_frame_count": segment_frame_count,
+                "merged_frame_count": merged_frame_count,
                 "video_count": dataset.get_related_videos_queryset().count(),
                 "label_count": len(label_ids),
             },
@@ -291,15 +274,21 @@ def build_frame_bucket_distribution(
                 ),
             ),
             "annotation_frame_buckets": _serialize_label_frame_buckets(
-                annotation_frame_buckets,
+                {
+                    label_id: len(frames)
+                    for label_id, frames in annotation_frame_buckets.items()
+                },
                 label_names_by_id=label_names_by_id,
             ),
             "segment_frame_buckets": _serialize_label_frame_buckets(
-                segment_frame_buckets,
+                {
+                    label_id: len(frames)
+                    for label_id, frames in segment_frame_buckets.items()
+                },
                 label_names_by_id=label_names_by_id,
             ),
             "merged_frame_buckets": _serialize_label_frame_buckets(
-                merged_frame_buckets,
+                merged_label_counts,
                 label_names_by_id=label_names_by_id,
             ),
         }

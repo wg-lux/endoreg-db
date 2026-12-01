@@ -1,6 +1,6 @@
 """Encrypted activation imports and explicit wall-clock to PTS bindings."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, ROUND_CEILING
 import os
 import re
@@ -28,7 +28,10 @@ from endoreg_db.models.media.video.electrosurgical_activation import (
     VideoElectrosurgicalActivationLog,
 )
 from endoreg_db.schemas.electrosurgical_activation import ActivationSourceFormat
-from endoreg_db.services.electrical.activation_alignment import align_activation_export
+from endoreg_db.services.electrical.activation_alignment import (
+    activation_frame_coverage,
+    align_activation_export,
+)
 from endoreg_db.services.electrical.activation_storage import (
     import_activation_export,
     load_activation_export,
@@ -71,6 +74,71 @@ SYNC = RecordingSynchronization(
     uncertainty_num=1,
     uncertainty_den=1000,
 )
+
+
+@pytest.mark.parametrize(
+    ("start_us", "duration", "status", "bounds"),
+    [
+        (-101, "0", "outside_synchronization", (None, None)),
+        (-51, "0", "outside_recording", (None, None)),
+        (-50, "0", "mapped", (0, 0)),
+        (-49, "0.000049", "mapped", (0, 2)),
+        (-49, "0.0000491", "mapped", (0, 3)),
+        (-49, "0.0001", "unbounded_interval", (None, None)),
+        (50, "0", "mapped", (3, 3)),
+    ],
+)
+def test_activation_coverage_preserves_exact_window_boundaries(
+    start_us: int,
+    duration: str,
+    status: str,
+    bounds: tuple[int | None, int | None],
+) -> None:
+    origin = 2**60
+    synchronization = SYNC.model_copy(
+        update={
+            "anchors": [
+                SynchronizationAnchor(
+                    video_timestamp=origin, electrical_timestamp=-100
+                ),
+                SynchronizationAnchor(
+                    video_timestamp=origin + 40, electrical_timestamp=100
+                ),
+            ]
+        }
+    )
+    activation = ElectrosurgicalActivation(
+        source_row_index=1,
+        started_at=datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=start_us),
+        mode_label="cut",
+        effect=Decimal(1),
+        duration_s=Decimal(duration),
+        average_power_w=Decimal(0),
+        energy_j=Decimal(0),
+        slot_number=1,
+        instrument="test instrument",
+    )
+    output = VideoFrameTimeline(
+        content_hash=GENERATION,
+        time_base_num=1,
+        time_base_den=4,
+        presentation_timestamps=[0, 1, 2, 3],
+    )
+
+    coverage = activation_frame_coverage(
+        activation,
+        activation_index=0,
+        synchronization=synchronization,
+        recording_starts=[origin + 10, origin + 10, origin + 20, origin + 30],
+        output=output,
+    )
+
+    assert coverage.status == status
+    assert (coverage.first_frame, coverage.end_frame_exclusive) == bounds
+    assert (coverage.start_seconds, coverage.end_seconds) == tuple(
+        None if index is None else index / 4 for index in bounds
+    )
+    assert coverage.summary == (activation if status == "mapped" else None)
 
 
 @pytest.fixture

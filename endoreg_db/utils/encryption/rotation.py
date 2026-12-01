@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
-import hashlib
 import os
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -25,10 +22,13 @@ from endoreg_db.utils.encryption.encryption import (
     MAGIC,
     build_file_header,
     encrypt_chunks,
+    find_file_master_key,
     iter_decrypted_chunks,
     read_header,
     unwrap_file_dek,
 )
+
+from endoreg_db.utils.hashs import get_bytes_hash, new_streaming_file_digest
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def _identity(path: Path) -> tuple[int, int, int, int, int]:
 
 def _digest(path: Path, key: bytes) -> tuple[int, str]:
     size = 0
-    digest = hashlib.sha256()
+    digest = new_streaming_file_digest()
     with path.open("rb") as source:
         for chunk in iter_decrypted_chunks(source, master_key=key):
             size += len(chunk)
@@ -84,14 +84,9 @@ def rotate_encrypted_file(
         snapshot = _identity(path)
         with path.open("rb") as source:
             header, _ = read_header(source)
-        source_key: bytes | None = None
-        for candidate in (active_key, *retiring_keys):
-            try:
-                unwrap_file_dek(header, candidate)
-                source_key = candidate
-                break
-            except InvalidTag:
-                continue
+        source_key = find_file_master_key(
+            header, (active_key, *retiring_keys), stop_at_identifier_match=False
+        )
         if source_key is None:
             raise InvalidTag("File does not authenticate with the enrolled generations")
         resolved_key = source_key
@@ -111,7 +106,7 @@ def rotate_encrypted_file(
                 )
             return RotationResult(False, size, digest)
         size = 0
-        source_digest = hashlib.sha256()
+        source_digest = new_streaming_file_digest()
         staging = path.parent / f".lx-rotation-{uuid4().hex}.stage"
         new_header = build_file_header(
             master_key=active_key, chunk_size=header.chunk_size

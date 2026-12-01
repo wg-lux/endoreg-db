@@ -1227,9 +1227,13 @@ def test_start_reset_video_reprocesses_existing_identity(
 @pytest.mark.parametrize("processing", [False, True])
 @pytest.mark.parametrize("media_type", ["video", "pdf"])
 def test_polling_reports_actual_lock(
-    media_type: str, processing: bool, locked: bool
+    media_type: str, processing: bool, locked: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from endoreg_db.services.runtime.polling_coordinator import PollingCoordinator
+    from endoreg_db.services.runtime import polling_coordinator
+
+    PollingCoordinator = polling_coordinator.PollingCoordinator
+    now = polling_coordinator.timezone.now()
+    monkeypatch.setattr(polling_coordinator.timezone, "now", lambda: now)
 
     cache.clear()
     center = Center.objects.create(name="polling-lock")
@@ -1261,6 +1265,13 @@ def test_polling_reports_actual_lock(
             response.data["anonymization_status"]
             == media.state.anonymization_status.value
         )
+        throttled = anonymization_status(request, file_id=media.pk)
+        assert throttled.status_code == 429
+        assert throttled.data == {
+            "detail": "Status check rate limited. Please wait before checking again.",
+            "file_id": media.pk,
+            "cooldown_active": True,
+        }
     finally:
         if locked:
             PollingCoordinator.release_processing_lock(media.pk, media_type)

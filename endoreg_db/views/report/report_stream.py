@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.utils.decorators import method_decorator
@@ -22,13 +23,15 @@ from endoreg_db.utils.nginx_accel import (
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 from endoreg_db.utils.storage_streaming import (
-    BoundedStreamingHttpResponse,
     add_cors_headers,
     build_partial_content_response,
+    build_planned_content_response,
     field_file_is_local_encrypted_without_reader,
     field_file_has_decrypting_storage,
     field_file_size,
-    parse_byte_range,
+    iter_field_file_bytes,
+    parse_byte_range as parse_byte_range,
+    plan_media_byte_response,
 )
 from endoreg_db.views.access_control import assert_center_scope_allowed
 from lx_dtypes.models.contracts.media_streaming import (
@@ -105,13 +108,13 @@ class _RemotePathIterator:
         manager: ExitStack,
         path: Path,
         start: int,
-        length: int,
+        end: int,
         chunk_size: int = 1024 * 1024,
     ) -> None:
         self._manager = manager
         self._handle: BinaryIO | None = path.open("rb")
         self._handle.seek(start)
-        self._remaining = length
+        self._cursor = native.ByteStreamReadCursor(start, end)
         self._chunk_size = chunk_size
         self._closed = False
 
@@ -119,15 +122,16 @@ class _RemotePathIterator:
         return self
 
     def __next__(self) -> bytes:
-        if self._closed or self._remaining == 0:
+        size = None if self._closed else self._cursor.next_read_size(self._chunk_size)
+        if size is None:
             self.close()
             raise StopIteration
         assert self._handle is not None
-        chunk = self._handle.read(min(self._chunk_size, self._remaining))
+        chunk = self._handle.read(size)
         if not chunk:
             self.close()
             raise IOError("remote processed report ended before expected size")
-        self._remaining -= len(chunk)
+        self._cursor.record_read(len(chunk))
         return chunk
 
     def close(self) -> None:
@@ -158,45 +162,38 @@ def _serve_remote_processed_report(
         file_size = path.stat().st_size
         if file_size <= 0:
             raise FileNotFoundError("remote processed report is empty")
-        if range_header:
-            try:
-                byte_range = parse_byte_range(range_header, file_size)
-            except ValueError:
-                response = HttpResponse(status=416, content_type="application/pdf")
-                response["Content-Range"] = f"bytes */{file_size}"
-                response["Accept-Ranges"] = "bytes"
-                return _add_cors_headers_if_configured(response, frontend_origin)
-            start = byte_range.start
-            length = byte_range.length
-            status_code = 206
-        else:
-            start = 0
-            length = file_size
-            status_code = 200
+        try:
+            plan = plan_media_byte_response(file_size, range_header or None)
+        except ValueError:
+            return _invalid_report_range(file_size, "application/pdf", frontend_origin)
         manager = stack.pop_all()
 
     try:
         iterator = _RemotePathIterator(
             manager=manager,
             path=path,
-            start=start,
-            length=length,
+            start=plan.start,
+            end=plan.end,
         )
     except OSError:
         manager.close()
         raise
-    response = BoundedStreamingHttpResponse(
+    response = build_planned_content_response(
         iterator,
-        status=status_code,
+        plan,
         content_type="application/pdf",
+        disposition=disposition,
+        filename=f"processed-report-{report_id}.pdf",
     )
-    if status_code == 206:
-        response["Content-Range"] = f"bytes {start}-{start + length - 1}/{file_size}"
-    response["Content-Length"] = str(length)
+    return _add_cors_headers_if_configured(response, frontend_origin)
+
+
+def _invalid_report_range(
+    file_size: int, content_type: str, frontend_origin: str | None
+) -> HttpResponse:
+    response = HttpResponse(status=416, content_type=content_type)
+    response["Content-Range"] = f"bytes */{file_size}"
     response["Accept-Ranges"] = "bytes"
-    response["Content-Disposition"] = (
-        f'{disposition}; filename="processed-report-{report_id}.pdf"'
-    )
     return _add_cors_headers_if_configured(response, frontend_origin)
 
 
@@ -326,20 +323,15 @@ class ReportStreamView(APIView):
             if nginx_response is not None:
                 return nginx_response
 
-        if range_header:
-            try:
-                parse_byte_range(range_header, file_size)
-            except ValueError:
-                response = HttpResponse(status=416, content_type=content_type)
-                response["Content-Range"] = f"bytes */{file_size}"
-                response["Accept-Ranges"] = "bytes"
-                return _add_cors_headers_if_configured(response, frontend_origin)
+        try:
+            plan = plan_media_byte_response(file_size, range_header or None)
+        except ValueError:
+            return _invalid_report_range(file_size, content_type, frontend_origin)
 
-        streaming_response = build_partial_content_response(
-            field_file=field_file,
+        streaming_response = build_planned_content_response(
+            iter_field_file_bytes(field_file, start=plan.start, end=plan.end),
+            plan,
             content_type=content_type,
-            file_size=file_size,
-            range_header=range_header,
             disposition=disposition,
             filename=filename,
         )

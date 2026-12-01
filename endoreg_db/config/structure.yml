@@ -14,20 +14,26 @@ files:
 - file: exception_reporter.py
   role: Shared Django error-report filtering for identity salts and injected bundles.
 - file: env.py
-  role: Typed environment access.
+  role: Typed environment access with native value parsing, encoder quality normalization, production profile classification, and proxy and broker admission.
 - file: secret_keyring.py
-  role: Private local keyring validation, test-profile-only inline media keys, rejection of central identity injection, and active-only signing credentials.
+  role: Resolve and parse keyring sources and delegate file admission, material validation, and generation uniqueness to Rust.
 - file: identity_hashing.py
   role: Identity salt validation and keyring access.
 dependencies:
   internal:
   - endoreg_db/utils
   - endoreg_db/services/privacy
+  - rust/endoreg_rust_backend/src/runtime/config.rs
+  - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
+  - rust/endoreg_rust_backend/src/encryption/keyring_file.rs
   external:
   - pydantic
   - yaml
 tests:
   directory: tests/environment
   fast_lane_command: .devenv/state/venv/bin/pytest tests/environment
+  files:
+  - tests/environment/test_env.py
+  - tests/environment/test_secret_resolution.py
 parent: ../structure.yml
 submodules: []

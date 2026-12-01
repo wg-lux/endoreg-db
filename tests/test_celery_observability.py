@@ -1,9 +1,9 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
-import inspect
 import hashlib
 import logging
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -12,8 +12,10 @@ from unittest.mock import patch
 import pytest
 from _pytest.logging import LogCaptureFixture
 
+import endoreg_db
 from endoreg_db import celery_observability
 from endoreg_db.apps import EndoregDbConfig
+from endoreg_db.services.runtime import startup_reconciliation
 
 
 @dataclass
@@ -301,9 +303,32 @@ def test_failure_signal_dispatch_reaches_structured_error_handler(
     assert "private" not in caplog.text
 
 
-def test_app_ready_registers_celery_timing_before_runtime_early_returns() -> None:
-    source = inspect.getsource(EndoregDbConfig.ready)
+@pytest.mark.no_db
+def test_app_ready_registers_celery_timing_before_runtime_early_returns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    should_run = startup_reconciliation.should_run_startup_reconciliation
 
-    assert source.index("register_celery_timing_signals()") < source.index(
-        '"pytest" in executable'
+    def register() -> None:
+        calls.append("register")
+
+    def check_reconciliation_admission() -> bool:
+        calls.append("admission")
+        allowed = should_run()
+        assert allowed is False
+        return allowed
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(
+        celery_observability, "register_celery_timing_signals", register
     )
+    monkeypatch.setattr(
+        startup_reconciliation,
+        "should_run_startup_reconciliation",
+        check_reconciliation_admission,
+    )
+    EndoregDbConfig("endoreg_db", endoreg_db).ready()
+
+    assert calls == ["register", "admission"]

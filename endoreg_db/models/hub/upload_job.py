@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, TYPE_CHECKING, Protocol, TypeAlias, Unpack, cast
 
 from django.contrib.auth.models import User
@@ -604,7 +604,7 @@ class UploadJob(models.Model):
         """Returns True if the job completed successfully."""
         return self.status == self.Status.ANONYMIZED.value
 
-    def _require_cleanup_not_in_progress(self) -> None:
+    def require_cleanup_not_in_progress(self) -> None:
         if self.cleanup_status == self.CleanupStatus.DELETING.value:
             raise RuntimeError(
                 f"UploadJob {self.pk} source cleanup exclusively owns the persisted source"
@@ -612,7 +612,7 @@ class UploadJob(models.Model):
 
     def mark_processing(self) -> None:
         """Mark the job as processing."""
-        self._require_cleanup_not_in_progress()
+        self.require_cleanup_not_in_progress()
         self.status = self.Status.PROCESSING.value
         self.error_code = self.ErrorCode.NONE.value
         self.error_detail = ""
@@ -633,7 +633,7 @@ class UploadJob(models.Model):
 
     def mark_completed(self, sensitive_meta: UploadJobSensitiveMeta = None) -> None:
         """Mark the job as successfully completed."""
-        self._require_cleanup_not_in_progress()
+        self.require_cleanup_not_in_progress()
         self.status = self.Status.ANONYMIZED.value
         self.error_code = self.ErrorCode.NONE.value
         self.error_detail = ""
@@ -687,7 +687,7 @@ class UploadJob(models.Model):
         error_code: str = ErrorCode.PROCESSING_FAILED,
     ) -> None:
         """Mark the job as failed with error details."""
-        self._require_cleanup_not_in_progress()
+        self.require_cleanup_not_in_progress()
         self.status = self.Status.ERROR.value
         self.error_detail = error_detail
         self.error_code = error_code
@@ -711,7 +711,7 @@ class UploadJob(models.Model):
         error_code: str = ErrorCode.SOURCE_MISSING,
     ) -> None:
         """Mark the job as unrecoverably inconsistent with on-disk state."""
-        self._require_cleanup_not_in_progress()
+        self.require_cleanup_not_in_progress()
         self.status = self.Status.LOST.value
         self.error_detail = error_detail
         self.error_code = error_code
@@ -745,35 +745,15 @@ class UploadJob(models.Model):
         delay_seconds: int,
         max_retries: int | None = None,
     ) -> bool:
-        """Persist a bounded retry or transition to a coded terminal error."""
-        self._require_cleanup_not_in_progress()
-        retry_limit = self.max_retries if max_retries is None else max_retries
-        if retry_limit < 1:
-            raise ValueError("max_retries must be positive")
-        if delay_seconds < 1:
-            raise ValueError("delay_seconds must be positive")
-
-        self.max_retries = retry_limit
-        if self.retry_count >= retry_limit:
-            self.mark_error(error_detail, error_code=error_code)
-            return False
-
-        self.retry_count += 1
-        self.status = self.Status.RETRYING.value
-        self.error_detail = error_detail
-        self.error_code = error_code
-        self.retryable = True
-        self.next_retry_at = timezone.now() + timedelta(seconds=delay_seconds)
-        self.save(
-            update_fields=[
-                "status",
-                "error_detail",
-                "error_code",
-                "retryable",
-                "retry_count",
-                "max_retries",
-                "next_retry_at",
-                "updated_at",
-            ]
+        """Schedule a retry through the owning upload service."""
+        from endoreg_db.services.hub.upload_job_state_machine import (
+            schedule_upload_job_retry,
         )
-        return True
+
+        return schedule_upload_job_retry(
+            self,
+            error_detail,
+            error_code=error_code,
+            delay_seconds=delay_seconds,
+            max_retries=max_retries,
+        )

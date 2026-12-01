@@ -15,6 +15,9 @@ from endoreg_db.schemas.sensitive_meta_verification import (
         ({"names_verified": False}, None, False),
         ({"dob_verified": " yes ", "names_verified": "0"}, True, False),
         ({"dob_verified": False}, False, None),
+        ({"dob_verified": "\u2003TrUe\u2003", "names_verified": "NO"}, True, False),
+        ({"dob_verified": "\ud800", "names_verified": "false"}, None, False),
+        ({"dob_verified": "on", "names_verified": False}, None, False),
     ],
 )
 def test_sensitive_meta_verification_command_preserves_legacy_normalization(
@@ -34,6 +37,7 @@ def test_sensitive_meta_verification_command_preserves_legacy_normalization(
         {},
         {"dob_verified": 1},
         {"dob_verified": "not-a-boolean"},
+        {"dob_verified": "on", "names_verified": "off"},
     ],
 )
 def test_sensitive_meta_verification_command_rejects_missing_valid_update(

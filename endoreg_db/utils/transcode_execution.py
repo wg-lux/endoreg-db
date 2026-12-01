@@ -14,6 +14,7 @@ from lx_dtypes.models.contracts.media_streaming import (
 from lx_dtypes.models.contracts.json_types import JsonObject
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import get_ffmpeg_transcode_timeout_seconds
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
@@ -92,24 +93,7 @@ def _transcode_output_is_valid(output_path: Path) -> bool:
 
 
 def _stderr_indicates_timestamp_fault(stderr_output: str) -> bool:
-    normalized = stderr_output.lower()
-    if not normalized:
-        return False
-    has_timestamp_signal = any(
-        pattern in normalized for pattern in ("timestamp", "pts", "dts")
-    )
-    has_fault_signal = any(
-        pattern in normalized
-        for pattern in (
-            "invalid",
-            "too large",
-            "out of range",
-            "non monotonically increasing",
-            "overflow",
-            "clipping",
-        )
-    )
-    return has_timestamp_signal and has_fault_signal
+    return native.ffmpeg_stderr_indicates_timestamp_fault(stderr_output)
 
 
 def _run_ffmpeg_command(command: list[str]) -> tuple[int, str]:
@@ -322,15 +306,22 @@ def transcode_video(
             )
             logger.error("FFmpeg stderr:\n%s", stderr_output)
 
-            if _stderr_indicates_timestamp_fault(stderr_output):
-                if "-copyts" in extra_args:
-                    logger.error(
-                        "Native timestamp preservation forbids automatic timestamp repair."
-                    )
-                    _delete_partial_output(
-                        output_path, reason="invalid native timestamps"
-                    )
-                    return None
+            reject_repair, repair_timestamps, retry_software = (
+                native.ffmpeg_transcode_retry_plan(
+                    _stderr_indicates_timestamp_fault(stderr_output),
+                    extra_args,
+                    encoder_type,
+                    force_cpu,
+                )
+            )
+            if reject_repair:
+                logger.error(
+                    "Native timestamp preservation forbids automatic timestamp repair."
+                )
+                _delete_partial_output(output_path, reason="invalid native timestamps")
+                return None
+
+            if repair_timestamps:
                 logger.warning(
                     "FFmpeg reported corrupt timestamps for %s; "
                     "retrying with timestamp repair.",
@@ -352,8 +343,7 @@ def transcode_video(
                 if repaired_result is not None:
                     return repaired_result
 
-            # Try fallback to CPU if NVENC failed
-            if encoder_type == "nvenc" and not force_cpu:
+            if retry_software:
                 logger.warning("NVENC transcoding failed, trying CPU fallback...")
                 return _transcode_video_fallback(
                     input_path,
@@ -402,127 +392,85 @@ def _transcode_video_with_timestamp_repair(
     custom_crf: Optional[int],
     force_cpu: bool,
 ) -> Optional[Path]:
-    for mode in _TIMESTAMP_REPAIR_SEQUENCE:
-        _delete_partial_output(
-            output_path,
-            reason=f"before timestamp repair {mode.value}",
-        )
-        command = _build_transcode_command(
-            ffmpeg_executable=ffmpeg_executable,
-            input_path=input_path,
-            output_path=output_path,
-            encoder_args=encoder_args,
-            audio_codec=audio_codec,
-            audio_bitrate=audio_bitrate,
-            extra_args=extra_args,
-            timestamp_repair_mode=mode,
-        )
-        logger.info(
-            "Retrying FFmpeg transcode for %s with timestamp repair mode %s.",
-            input_path.name,
-            mode.value,
-        )
-        logger.debug("Timestamp repair FFmpeg command: %s", " ".join(command))
-        try:
-            returncode, stderr_output = _run_ffmpeg_command(command)
-        except subprocess.TimeoutExpired:
-            logger.exception(
-                "Timestamp repair transcode timed out for %s with mode %s after %ss.",
+    retry_encoder_args = encoder_args
+    for retry_with_software in native.ffmpeg_timestamp_repair_passes(
+        encoder_type, force_cpu
+    ):
+        if retry_with_software:
+            logger.warning(
+                "Timestamp repair with NVENC failed for %s; trying CPU timestamp repair.",
                 input_path.name,
-                mode.value,
-                FFMPEG_TRANSCODE_TIMEOUT_SECONDS,
             )
-            _delete_partial_output(output_path, reason="timed-out timestamp repair")
-            continue
-
-        if returncode == 0:
-            if not _transcode_output_is_valid(output_path):
-                _delete_partial_output(
-                    output_path,
-                    reason=f"invalid timestamp repair {mode.value}",
-                )
-                continue
-            logger.info(
-                "Timestamp repair transcode succeeded for %s with mode %s.",
-                input_path.name,
-                mode.value,
+            retry_encoder_args, _ = _build_encoder_args(
+                quality_mode,
+                fallback=True,
+                custom_crf=custom_crf,
+                encoder_type_override="cpu",
             )
-            return output_path
 
-        logger.warning(
-            "Timestamp repair mode %s failed for %s with return code %d.",
-            mode.value,
-            input_path.name,
-            returncode,
+        reason_label = (
+            "CPU timestamp repair" if retry_with_software else "timestamp repair"
         )
-        logger.debug("Timestamp repair stderr:\n%s", stderr_output)
-
-    if encoder_type == "nvenc" and not force_cpu:
-        logger.warning(
-            "Timestamp repair with NVENC failed for %s; trying CPU timestamp repair.",
-            input_path.name,
-        )
-        cpu_encoder_args, _ = _build_encoder_args(
-            quality_mode,
-            fallback=True,
-            custom_crf=custom_crf,
-            encoder_type_override="cpu",
-        )
+        message_label = reason_label[0].upper() + reason_label[1:]
         for mode in _TIMESTAMP_REPAIR_SEQUENCE:
             _delete_partial_output(
                 output_path,
-                reason=f"before CPU timestamp repair {mode.value}",
+                reason=f"before {reason_label} {mode.value}",
             )
             command = _build_transcode_command(
                 ffmpeg_executable=ffmpeg_executable,
                 input_path=input_path,
                 output_path=output_path,
-                encoder_args=cpu_encoder_args,
+                encoder_args=retry_encoder_args,
                 audio_codec=audio_codec,
                 audio_bitrate=audio_bitrate,
                 extra_args=extra_args,
                 timestamp_repair_mode=mode,
             )
             logger.info(
-                "Retrying CPU FFmpeg transcode for %s with timestamp repair mode %s.",
+                "Retrying %sFFmpeg transcode for %s with timestamp repair mode %s.",
+                "CPU " if retry_with_software else "",
                 input_path.name,
                 mode.value,
             )
+            if not retry_with_software:
+                logger.debug("Timestamp repair FFmpeg command: %s", " ".join(command))
             try:
                 returncode, stderr_output = _run_ffmpeg_command(command)
             except subprocess.TimeoutExpired:
                 logger.exception(
-                    "CPU timestamp repair transcode timed out for %s with mode %s after %ss.",
+                    "%s transcode timed out for %s with mode %s after %ss.",
+                    message_label,
                     input_path.name,
                     mode.value,
                     FFMPEG_TRANSCODE_TIMEOUT_SECONDS,
                 )
-                _delete_partial_output(
-                    output_path,
-                    reason="timed-out CPU timestamp repair",
-                )
+                _delete_partial_output(output_path, reason=f"timed-out {reason_label}")
                 continue
 
             if returncode == 0:
                 if not _transcode_output_is_valid(output_path):
                     _delete_partial_output(
                         output_path,
-                        reason=f"invalid CPU timestamp repair {mode.value}",
+                        reason=f"invalid {reason_label} {mode.value}",
                     )
                     continue
                 logger.info(
-                    "CPU timestamp repair transcode succeeded for %s with mode %s.",
+                    "%s transcode succeeded for %s with mode %s.",
+                    message_label,
                     input_path.name,
                     mode.value,
                 )
                 return output_path
+
             logger.warning(
-                "CPU timestamp repair mode %s failed for %s with return code %d.",
+                "%s mode %s failed for %s with return code %d.",
+                message_label,
                 mode.value,
                 input_path.name,
                 returncode,
             )
-            logger.debug("CPU timestamp repair stderr:\n%s", stderr_output)
+            logger.debug("%s stderr:\n%s", message_label, stderr_output)
 
     _delete_partial_output(output_path, reason="failed timestamp repair")
     return None

@@ -6,6 +6,7 @@ from enum import StrEnum
 import json
 from uuid import UUID
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
@@ -80,7 +81,7 @@ class RotationVerificationRequest:
     idempotency_key: str
 
     def __post_init__(self) -> None:
-        _validate_receipt_request(
+        native.validate_storage_rotation_receipt_request(
             expected_size_bytes=self.expected_size_bytes,
             sha256=self.sha256,
             placement_generation=self.placement_generation,
@@ -111,7 +112,7 @@ class RotationCleanupRequest:
     idempotency_key: str
 
     def __post_init__(self) -> None:
-        _validate_receipt_request(
+        native.validate_storage_rotation_receipt_request(
             expected_size_bytes=self.expected_size_bytes,
             sha256=self.sha256,
             placement_generation=self.placement_generation,
@@ -123,53 +124,6 @@ class RotationCleanupRequest:
                 ("idempotency_key", self.idempotency_key),
             ),
         )
-
-
-def _validate_receipt_request(
-    *,
-    expected_size_bytes: int,
-    sha256: str,
-    placement_generation: int,
-    required_values: tuple[tuple[str, str], ...],
-) -> None:
-    if expected_size_bytes <= 0:
-        raise ValueError("expected_size_bytes must be positive")
-    normalized_hash = sha256.lower()
-    if len(normalized_hash) != 64 or any(
-        character not in "0123456789abcdef" for character in normalized_hash
-    ):
-        raise ValueError("sha256 must be a 64-character hexadecimal digest")
-    if placement_generation <= 0:
-        raise ValueError("placement_generation must be positive")
-    for name, value in required_values:
-        if not value.strip():
-            raise ValueError(f"{name} must not be blank")
-
-
-_NEXT_STATES: dict[str, frozenset[str]] = {
-    StorageRotation.State.REQUESTED: frozenset(
-        {StorageRotation.State.COPYING, StorageRotation.State.FAILED}
-    ),
-    StorageRotation.State.COPYING: frozenset(
-        {StorageRotation.State.COPIED, StorageRotation.State.FAILED}
-    ),
-    StorageRotation.State.COPIED: frozenset(
-        {StorageRotation.State.VERIFIED, StorageRotation.State.FAILED}
-    ),
-    StorageRotation.State.VERIFIED: frozenset(
-        {StorageRotation.State.COMMITTED, StorageRotation.State.FAILED}
-    ),
-    StorageRotation.State.COMMITTED: frozenset(
-        {
-            StorageRotation.State.CLEANUP_DEFERRED,
-            StorageRotation.State.CLEANED,
-            StorageRotation.State.FAILED,
-        }
-    ),
-    StorageRotation.State.CLEANUP_DEFERRED: frozenset(
-        {StorageRotation.State.CLEANED, StorageRotation.State.FAILED}
-    ),
-}
 
 
 def _fingerprint(value: dict[str, str | int]) -> str:
@@ -245,7 +199,7 @@ def _transition_fingerprint(
             "target_state": target_state.value,
             "verification_receipt_id": str(verification_receipt_id or ""),
             "cleanup_receipt_id": str(cleanup_receipt_id or ""),
-            "failure_reason": failure_reason.strip(),
+            "failure_reason": failure_reason,
         }
     )
 
@@ -349,7 +303,7 @@ def record_storage_rotation_verification(
             .get(pk=request.rotation_id)
         )
         target = rotation.target_placement
-        if rotation.state != StorageRotation.State.COPIED:
+        if not native.storage_rotation_allows_receipt(rotation.state, is_cleanup=False):
             raise RotationError(
                 RotationErrorCode.INVALID_EVIDENCE,
                 "Verification evidence is accepted only after persisted copy completion.",
@@ -459,10 +413,9 @@ def record_storage_rotation_cleanup_readiness(
             )
             .first()
         )
-        if verification is None or rotation.state not in {
-            StorageRotation.State.COMMITTED,
-            StorageRotation.State.CLEANUP_DEFERRED,
-        }:
+        if verification is None or not native.storage_rotation_allows_receipt(
+            rotation.state, is_cleanup=True
+        ):
             raise RotationError(
                 RotationErrorCode.CLEANUP_BLOCKED,
                 "Cleanup readiness requires a committed rotation and its verification receipt.",
@@ -634,45 +587,28 @@ def _matching_transition_replay(
 
 def _transition_receipts(
     rotation: StorageRotation,
-    target_state: StorageRotation.State,
     verification_receipt_id: UUID | None,
     cleanup_receipt_id: UUID | None,
 ) -> tuple[
     StorageRotationVerificationReceipt | None, StorageRotationCleanupReceipt | None
 ]:
     verification = None
-    if target_state in {
-        StorageRotation.State.VERIFIED,
-        StorageRotation.State.COMMITTED,
-    }:
-        if verification_receipt_id is not None:
-            verification = StorageRotationVerificationReceipt.objects.filter(
-                pk=verification_receipt_id,
-                rotation=rotation,
-                target_placement=rotation.target_placement,
-                transfer_evidence__placement=rotation.target_placement,
-                transfer_evidence__rotation=rotation,
-                transfer_evidence__state=StorageTransferEvidence.State.VERIFIED,
-            ).first()
-        if verification is None:
-            raise RotationError(
-                RotationErrorCode.TARGET_NOT_VERIFIED,
-                "Transition requires persisted matching verification evidence.",
-            )
-
+    if verification_receipt_id is not None:
+        verification = StorageRotationVerificationReceipt.objects.filter(
+            pk=verification_receipt_id,
+            rotation=rotation,
+            target_placement=rotation.target_placement,
+            transfer_evidence__placement=rotation.target_placement,
+            transfer_evidence__rotation=rotation,
+            transfer_evidence__state=StorageTransferEvidence.State.VERIFIED,
+        ).first()
     cleanup = None
-    if target_state == StorageRotation.State.CLEANED:
-        if cleanup_receipt_id is not None:
-            cleanup = StorageRotationCleanupReceipt.objects.filter(
-                pk=cleanup_receipt_id,
-                rotation=rotation,
-                source_transfer_evidence__state=StorageTransferEvidence.State.DELETED,
-            ).first()
-        if cleanup is None:
-            raise RotationError(
-                RotationErrorCode.CLEANUP_BLOCKED,
-                "Cleanup requires a persisted reconciler-produced readiness receipt.",
-            )
+    if cleanup_receipt_id is not None:
+        cleanup = StorageRotationCleanupReceipt.objects.filter(
+            pk=cleanup_receipt_id,
+            rotation=rotation,
+            source_transfer_evidence__state=StorageTransferEvidence.State.DELETED,
+        ).first()
 
     return verification, cleanup
 
@@ -689,6 +625,7 @@ def advance_storage_rotation(
 ) -> StorageRotationTransition:
     if not idempotency_key.strip():
         raise ValueError("idempotency_key must not be blank")
+    failure_reason = failure_reason.strip()
     transition_fingerprint = _transition_fingerprint(
         rotation_id=rotation_id,
         expected_state=expected_state,
@@ -726,28 +663,20 @@ def advance_storage_rotation(
             return _matching_transition_replay(
                 concurrent_replay, transition_fingerprint
             )
-        if rotation.state != expected_state:
-            raise RotationError(
-                RotationErrorCode.COMPARE_AND_SET_CONFLICT,
-                "Rotation state changed before the requested transition.",
-            )
-        if target_state not in _NEXT_STATES.get(rotation.state, frozenset()):
-            raise RotationError(
-                RotationErrorCode.INVALID_TRANSITION,
-                f"Transition from {rotation.state} to {target_state} is not allowed.",
-            )
-        if target_state == StorageRotation.State.FAILED and not failure_reason.strip():
-            raise RotationError(
-                RotationErrorCode.INVALID_TRANSITION,
-                "A terminal failure requires a stable failure reason.",
-            )
-
+        receipt_kind, rejection = native.plan_storage_rotation_transition(
+            rotation.state,
+            expected_state.value,
+            target_state.value,
+            bool(failure_reason),
+        )
         verification, cleanup = _transition_receipts(
             rotation,
-            target_state,
-            verification_receipt_id,
-            cleanup_receipt_id,
+            verification_receipt_id if receipt_kind == "verification" else None,
+            cleanup_receipt_id if receipt_kind == "cleanup" else None,
         )
+        if rejection is not None and verification is None and cleanup is None:
+            code, message = rejection
+            raise RotationError(RotationErrorCode(code), message)
 
         try:
             with transaction.atomic():
@@ -759,7 +688,7 @@ def advance_storage_rotation(
                     request_fingerprint=transition_fingerprint,
                     verification_receipt=verification,
                     cleanup_receipt=cleanup,
-                    terminal_failure_reason=failure_reason.strip(),
+                    terminal_failure_reason=failure_reason,
                 )
         except IntegrityError as exc:
             concurrent_replay = StorageRotationTransition.objects.filter(

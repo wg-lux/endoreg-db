@@ -40,7 +40,7 @@ def test_resolve_response_origin_returns_trimmed_allowed_request_origin(
 
     assert (
         cors.resolve_response_origin(
-            SimpleNamespace(headers={"Origin": " https://frontend.example "})
+            SimpleNamespace(headers={"Origin": "\u2003https://frontend.example\x1f"})
         )
         == "https://frontend.example"
     )

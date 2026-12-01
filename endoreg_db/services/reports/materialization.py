@@ -7,6 +7,7 @@ from lx_dtypes.models.contracts import DocumentType as DocumentTypeContract
 from lx_dtypes.models.contracts import ReportContext
 from lx_dtypes.models.contracts.json_types import JsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import (
@@ -81,29 +82,23 @@ def resolve_report_text(
 ) -> str:
     payload_obj = payload or {}
 
-    anonymized_text = pdf.anonymized_text
-    if anonymized_text and anonymized_text.strip():
-        return anonymized_text
+    def read_sensitive_text() -> str | None:
+        sensitive_meta = pdf.sensitive_meta
+        if sensitive_meta is None:
+            return None
+        return cast(_SensitiveMetaLike, sensitive_meta).anonymized_text
 
-    payload_text = payload_obj.get("anonymized_text")
-    if isinstance(payload_text, str) and payload_text.strip():
-        return payload_text
-
-    sensitive_meta = pdf.sensitive_meta
-    if sensitive_meta is not None:
-        sensitive_meta_ref = cast(_SensitiveMetaLike, sensitive_meta)
-        if (
-            sensitive_meta_ref.anonymized_text
-            and sensitive_meta_ref.anonymized_text.strip()
-        ):
-            return sensitive_meta_ref.anonymized_text
-
-    if allow_empty:
-        return ""
-
-    raise ValueError(
-        "Cannot materialize a structured report without non-empty anonymized text"
+    text = native.select_report_materialization_text(
+        pdf.anonymized_text,
+        lambda: payload_obj.get("anonymized_text"),
+        read_sensitive_text,
+        allow_empty,
     )
+    if text is None:
+        raise ValueError(
+            "Cannot materialize a structured report without non-empty anonymized text"
+        )
+    return text
 
 
 def resolve_pdf_document_type_name(

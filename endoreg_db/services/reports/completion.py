@@ -1,7 +1,7 @@
 """Read-only report completion evidence projected from the canonical native attempt."""
 
 import json
-from typing import Literal, cast
+from typing import cast
 
 from django.db import transaction
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -9,6 +9,7 @@ from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from pydantic import ValidationError
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.pdf.report_llm_job import ReportLlmInferenceJob
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.schemas.report_llm import (
@@ -44,55 +45,49 @@ def report_completion_projection(
     ).first()
     if attempt is None:
         return ReportCompletionProjection(attempt="missing")
-    projected_attempt: Literal["current", "published"] = "current"
-    if attempt.fencing_token != reference.fencing_token:
-        if (
-            reference.fencing_token > attempt.fencing_token
-            or attempt.status != ReportImportAttempt.STATUS_SUCCEEDED
-            or job.status != ReportLlmInferenceJob.STATUS_SUCCESS
-        ):
-            return ReportCompletionProjection(attempt="superseded")
-        # A later successful reuse owns a new execution token, not the earlier
-        # job's immutable publication receipt. Require that exact receipt below;
-        # this never authorizes a superseded worker to perform a mutation.
-        projected_attempt = "published"
+    projected_attempt = native.project_report_completion_attempt(
+        reference.fencing_token,
+        attempt.fencing_token,
+        attempt.status == ReportImportAttempt.STATUS_SUCCEEDED,
+        job.status == ReportLlmInferenceJob.STATUS_SUCCESS,
+    )
+    if projected_attempt == "superseded":
+        return ReportCompletionProjection(attempt=projected_attempt)
     # No state reduction here: expose precisely the canonical persisted value.
     status = str(attempt.status)
     receipt_payload = (report.raw_meta or {}).get("report_extraction_receipt")
-    if receipt_payload is None:
-        legacy_reuse = (
-            projected_attempt == "current"
-            and reference.reused
-            and reference.extraction_attempt_id is None
-            and reference.staged_artifact_sha256 is None
-        )
+    receipt: ReportExtractionReceipt | None = None
+    if receipt_payload is not None:
+        try:
+            receipt = ReportExtractionReceipt.model_validate_json(
+                json.dumps(receipt_payload)
+            )
+        except (ValidationError, TypeError, ValueError):
+            return ReportCompletionProjection(
+                attempt=projected_attempt, canonical_status=status, extraction="invalid"
+            )
+    extraction = native.project_report_completion_extraction(
+        projected_attempt,
+        reference.reused,
+        result.processed_file_sha256,
+        (
+            reference.content_hash,
+            reference.extraction_attempt_id,
+            reference.staged_artifact_sha256,
+        ),
+        (receipt.source_sha256, receipt.attempt_id, receipt.staged_artifact_sha256)
+        if receipt is not None
+        else None,
+    )
+    if receipt is None or extraction != "validated":
         return ReportCompletionProjection(
-            attempt=projected_attempt,
-            canonical_status=status,
-            extraction="legacy_unverified" if legacy_reuse else "invalid",
-        )
-    try:
-        receipt = ReportExtractionReceipt.model_validate_json(
-            json.dumps(receipt_payload)
-        )
-    except (ValidationError, TypeError, ValueError):
-        return ReportCompletionProjection(
-            attempt=projected_attempt, canonical_status=status, extraction="invalid"
-        )
-    if (
-        receipt.source_sha256 != reference.content_hash
-        or receipt.staged_artifact_sha256 != result.processed_file_sha256
-        or receipt.attempt_id != reference.extraction_attempt_id
-        or receipt.staged_artifact_sha256 != reference.staged_artifact_sha256
-    ):
-        return ReportCompletionProjection(
-            attempt=projected_attempt, canonical_status=status, extraction="invalid"
+            attempt=projected_attempt, canonical_status=status, extraction=extraction
         )
     evidence = receipt.extraction_evidence
     return ReportCompletionProjection(
         attempt=projected_attempt,
         canonical_status=status,
-        extraction="validated",
+        extraction=extraction,
         extraction_outcome=evidence.outcome,
         provider_failure=evidence.provider_failure.value
         if evidence.provider_failure
@@ -110,11 +105,11 @@ def require_report_job_completion(job: ReportLlmInferenceJob) -> None:
         ).first()
         report.refresh_from_db()
     projection = report_completion_projection(job)
-    if (
-        job.status != ReportLlmInferenceJob.STATUS_SUCCESS
-        or projection.attempt not in {"current", "published"}
-        or projection.canonical_status != ReportImportAttempt.STATUS_SUCCEEDED
-        or projection.extraction == "invalid"
+    if not native.report_completion_is_verified(
+        job.status == ReportLlmInferenceJob.STATUS_SUCCESS,
+        projection.attempt,
+        projection.canonical_status == ReportImportAttempt.STATUS_SUCCEEDED,
+        projection.extraction,
     ):
         raise ReportCompletionUnverifiedError(
             "Report completion is unverified "

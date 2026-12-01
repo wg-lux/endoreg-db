@@ -30,6 +30,8 @@ from lx_dtypes.study_exchange import parse_study_exchange
 from lx_dtypes.validation import assess_examination
 from packaging.version import InvalidVersion, Version
 
+from endoreg_db.endoreg_rust_backend import StudyReleaseProjection
+
 
 class StudyTerminologyMigrationError(ValueError):
     """The source and destination packages cannot safely share the evidence."""
@@ -100,7 +102,7 @@ def migrate_study_exchange(
     replacements: dict[str, PackageSnapshot],
 ) -> StudyExchangeBundle:
     """Build a separate version of the exchange while retaining its study links."""
-    versions: dict[tuple[str, str], str] = {}
+    releases: list[tuple[str, str, str]] = []
     packages: dict[str, PackageSnapshot] = {}
     for source in bundle.packages:
         destination = replacements.get(source.snapshot_id)
@@ -108,11 +110,15 @@ def migrate_study_exchange(
             packages[source.snapshot_id] = source
             continue
         _check_package_compatibility(source, destination)
-        versions[
-            source.identity.knowledge_base_module,
-            source.identity.knowledge_base_version,
-        ] = destination.identity.knowledge_base_version
+        releases.append(
+            (
+                source.identity.knowledge_base_module,
+                source.identity.knowledge_base_version,
+                destination.identity.knowledge_base_version,
+            )
+        )
         packages[destination.snapshot_id] = destination
+    projection = StudyReleaseProjection(releases)
 
     def update_reference[
         T: StudyTerminologyRequirement
@@ -120,22 +126,24 @@ def migrate_study_exchange(
         | StudyClassificationTextRule
         | StudyAnalysisDefinition
     ](reference: T) -> T:
-        version = versions.get((reference.module, reference.version))
+        version = projection.updated_version(reference.module, reference.version)
         return (
             reference.model_copy(update={"version": version}) if version else reference
         )
 
     def update_metadata(metadata: StudyMetadata) -> StudyMetadata:
-        requirements = [
-            update_reference(item) for item in metadata.terminology_requirements
-        ]
+        requirements = metadata.terminology_requirements
+        projected_requirements = projection.project_requirements(
+            [(item.module, item.version) for item in requirements]
+        )
         return metadata.model_copy(
             update={
-                "terminology_requirements": list(
-                    {
-                        (item.module, item.version): item for item in requirements
-                    }.values()
-                ),
+                "terminology_requirements": [
+                    requirements[index].model_copy(update={"version": version})
+                    if version is not None
+                    else requirements[index]
+                    for index, version in projected_requirements
+                ],
                 "inclusion_criteria": [
                     criterion.model_copy(
                         update={
@@ -178,9 +186,7 @@ def migrate_study_exchange(
         for item in bundle.cohorts
     ]
     collections: list[StudyCollectionRecord] = []
-    context = tuple(
-        sorted((module, version, new) for (module, version), new in versions.items())
-    )
+    context = tuple(projection.ordered_releases())
     for item in bundle.collections:
         definition = item.cohort_definition
         if definition is not None:

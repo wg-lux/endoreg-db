@@ -59,7 +59,7 @@ definition_of_done:
     status: verified
     evidence:
     - kind: code
-      reference: rust/endoreg_rust_backend/src/clinical_workflow.rs
+      reference: rust/endoreg_rust_backend/src/clinical_lifecycle/workflow.rs
     - kind: test
       reference: tests/services/test_clinical_lifecycle_state_machine.py
     - kind: test

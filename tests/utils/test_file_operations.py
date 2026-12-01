@@ -19,6 +19,7 @@ from pytest import MonkeyPatch
 
 from endoreg_db.utils import file_operations
 from endoreg_db.exceptions import InsufficientStorageError
+from endoreg_db.utils.hashs import new_streaming_file_digest
 from endoreg_db.utils.paths import get_runtime_paths
 
 from endoreg_db.utils.file_operations import (
@@ -144,6 +145,22 @@ class _MockFieldFile:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.name = str(path)
+
+
+@pytest.mark.unit
+def test_streaming_file_digest_matches_hashlib_after_each_update() -> None:
+    digest = new_streaming_file_digest()
+    expected = hashlib.sha256()
+    assert digest.hexdigest() == expected.hexdigest()
+
+    for chunk in (b"start", memoryview(b"body" * 1024), bytearray(b"end")):
+        digest.update(chunk)
+        expected.update(chunk)
+        assert digest.hexdigest() == expected.hexdigest()
+
+    with pytest.raises(BufferError):
+        digest.update(memoryview(b"strided")[::2])
+    assert digest.hexdigest() == expected.hexdigest()
 
 
 @pytest.mark.unit

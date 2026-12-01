@@ -6,6 +6,7 @@ from typing import Protocol, cast
 
 from django.db.models import Prefetch, Q
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
@@ -202,9 +203,8 @@ def get_patient_finding_summaries(
     patient_examination_ids: list[int],
 ) -> dict[int, list[PatientFindingHistoryData]]:
     """Load active clinical context for reports and cohorts in three queries."""
-    summaries: dict[int, list[PatientFindingHistoryData]] = {}
     if not patient_examination_ids:
-        return summaries
+        return {}
     findings = (
         PatientFinding.objects.filter(
             patient_examination_id__in=patient_examination_ids,
@@ -227,12 +227,13 @@ def get_patient_finding_summaries(
             ),
         )
     )
-    for finding in findings:
-        finding_ref = cast(_PatientFindingSummaryLike, finding)
-        summaries.setdefault(finding_ref.patient_examination_id, []).append(
-            _serialize_patient_finding_summary(finding)
+    return native.group_report_history_findings(
+        (
+            cast(_PatientFindingSummaryLike, finding).patient_examination_id,
+            _serialize_patient_finding_summary(finding),
         )
-    return summaries
+        for finding in findings
+    )
 
 
 def get_patient_examination_history_context(
@@ -247,8 +248,7 @@ def get_patient_examination_history_context(
     undated current examination therefore has no historical context. This is
     read-only derived context, not an immutable snapshot of past clinical state.
     """
-    if type(limit) is not int or not 1 <= limit <= 50:
-        raise ValueError("history limit must be an integer between 1 and 50.")
+    native.validate_report_history_limit(limit)
     patient = patient_examination.patient
     assert patient is not None, "PatientExamination must have an associated patient."
     patient_ref = cast(_IdentifiedLike, patient)
@@ -280,23 +280,21 @@ def get_patient_examination_history_context(
         [row.pk for row in prior_examinations]
     )
 
-    previous_examinations: list[PreviousPatientExaminationHistoryData] = []
-    for patient_examination_row in prior_examinations:
-        pe = cast(_PatientExaminationHistoryLike, patient_examination_row)
-        previous_examination: PreviousPatientExaminationHistoryDisplayData = {
-            "patient_examination_id": pe.id,
-            "examination_id": pe.examination_id,
-            "examination_name": _related_name(pe.examination),
-            "examination_name_de": _related_name_de(pe.examination),
-            "date_start": _temporal_value(pe.date_start),
-            "date_end": _temporal_value(pe.date_end),
-            "findings": findings_by_examination.get(pe.id, []),
-        }
-        previous_examinations.append(previous_examination)
-
-    return {
-        "patient_id": patient_ref.id,
-        "patient_examination_id": patient_examination_ref.id,
-        "history_depth": limit,
-        "previous_examinations": previous_examinations,
-    }
+    prior_examination_facts = [
+        (
+            pe.id,
+            pe.examination_id,
+            _related_name(pe.examination),
+            _related_name_de(pe.examination),
+            _temporal_value(pe.date_start),
+            _temporal_value(pe.date_end),
+        )
+        for pe in cast(Iterable[_PatientExaminationHistoryLike], prior_examinations)
+    ]
+    return native.project_report_history(
+        patient_ref.id,
+        patient_examination_ref.id,
+        limit,
+        prior_examination_facts,
+        findings_by_examination,
+    )

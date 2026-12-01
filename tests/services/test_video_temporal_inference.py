@@ -238,6 +238,61 @@ def test_build_lx_temporal_options_rejects_invalid_model():
         jobs.build_lx_temporal_options({"temporal_model": "unknown"})
 
 
+def test_legacy_temporal_option_precedence_and_canonical_roundtrip():
+    canonical = jobs.normalize_temporal_options(
+        {
+            "temporal_model": "\u2003VITERBI\u2003",
+            "threshold": {"polyp": 0.8},
+            "thresholds": ("\u0660.\u0662\u0665", 1),
+            "low_threshold": (0.15,),
+            "low_thresholds": {"polyp": 0.2},
+            "transition_matrix": [[0.8, 0.2], [0.1, 0.9]],
+            "include_uncertainty": " YES ",
+        }
+    )
+
+    assert canonical.lx_options == {
+        "temporal_model": "viterbi",
+        "include_score_vectors": False,
+        "min_length": 1,
+        "max_gap": 0,
+        "smoothing_window": 1,
+        "threshold": 0.5,
+        "thresholds": [0.25, 1.0],
+        "low_thresholds": {"polyp": 0.2},
+        "transition_matrix": [[0.8, 0.2], [0.1, 0.9]],
+        "include_uncertainty": True,
+    }
+    assert jobs.normalize_temporal_options(canonical.to_dict()) == canonical
+
+
+@pytest.mark.parametrize(
+    "payload, message",
+    [
+        (
+            {"unexpected": True, "another": True, "temporal_model": None},
+            "unknown temporal options: another, unexpected",
+        ),
+        (
+            {"temporal_smoothing_enabled": False, "smoothing_window_seconds": -1},
+            "smoothing_window_seconds must be non-negative.",
+        ),
+        (
+            {"threshold": {"∞": -0.1}, "thresholds": [0.5]},
+            "threshold.∞ must be between 0 and 1.",
+        ),
+        ({"low_thresholds": [0.2, None]}, "low_thresholds[1] is required."),
+    ],
+)
+def test_legacy_temporal_options_preserve_validation_order_and_messages(
+    payload: dict[str, object],
+    message: str,
+):
+    with pytest.raises(jobs.TemporalInferenceConfigError) as raised:
+        jobs.normalize_temporal_options(payload)
+    assert str(raised.value) == message
+
+
 def test_temporal_options_boundary_normalizes_legacy_mapping_once():
     options = jobs.normalize_temporal_options(
         {
@@ -397,6 +452,123 @@ def test_segments_use_presentation_time_for_gap_and_minimum_duration():
     )
 
     assert sequences == {"finding": [(10, 14)]}
+
+
+def test_score_segments_preserve_label_order_and_sparse_terminal_boundary():
+    timeline = jobs.TemporalScoreTimeline(
+        frame_numbers=(3, 8, 9, 17),
+        timestamps=(2.0, 2.1, 2.4, 2.5),
+        terminal_frame_number=18,
+        terminal_timestamp=2.8,
+    )
+    segments = [
+        types.SimpleNamespace(label="z", start_frame=2, end_frame=3),
+        types.SimpleNamespace(label="a", start_frame=1, end_frame=1),
+        types.SimpleNamespace(label="short", start_frame=2, end_frame=2),
+        types.SimpleNamespace(label="z", start_frame=0, end_frame=0),
+    ]
+
+    sequences = jobs._segments_to_sequences(
+        segments,
+        timeline=timeline,
+        min_length_seconds=0.3,
+        max_gap_seconds=0.3,
+    )
+
+    assert list(sequences.items()) == [("z", [(3, 18)]), ("a", [(8, 9)])]
+
+
+@pytest.mark.parametrize(
+    ("frame_numbers", "message", "lookup"),
+    [
+        (
+            [0, True],
+            "Frame-score frame numbers must be complete and strictly increasing.",
+            False,
+        ),
+        (
+            [0, 0],
+            "Frame-score frame numbers must be complete and strictly increasing.",
+            False,
+        ),
+        (
+            [0, 2**128],
+            "Frame-score frame numbers exceed the annotation generation.",
+            True,
+        ),
+    ],
+)
+def test_resolve_score_timeline_preserves_frame_validation_order(
+    monkeypatch: MonkeyPatch,
+    frame_numbers: list[int],
+    message: str,
+    lookup: bool,
+):
+    boundaries = Mock(return_value=(2.0, 2.1, 2.2))
+    monkeypatch.setattr(jobs, "prediction_frame_boundaries", boundaries)
+    score_result = VideoFrameScoreResult(
+        labels=["finding"],
+        frame_scores=_score_array([[0.1], [0.9]]),
+        device="cpu",
+        frame_count=2,
+        frame_numbers=frame_numbers,
+        timestamps=[2.0, 2.1],
+    )
+
+    with pytest.raises(jobs.TemporalInferenceConfigError) as raised:
+        jobs._resolve_score_timeline(VideoFile(frame_count=2), score_result)
+
+    assert str(raised.value) == message
+    assert boundaries.call_count == int(lookup)
+
+
+def test_resolve_score_timeline_uses_canonical_coordinates_within_tolerance(
+    monkeypatch: MonkeyPatch,
+):
+    monkeypatch.setattr(
+        jobs, "prediction_frame_boundaries", Mock(return_value=(2.0, 2.1, 2.2, 2.8))
+    )
+    score_result = VideoFrameScoreResult(
+        labels=["finding"],
+        frame_scores=_score_array([[0.1], [0.9]]),
+        device="cpu",
+        frame_count=2,
+        frame_numbers=[0, 2],
+        timestamps=[2.0 + 0.99e-6, 2.2 - 0.99e-6],
+        terminal_boundary=(3, 2.8 + 0.99e-6),
+    )
+
+    timeline = jobs._resolve_score_timeline(VideoFile(frame_count=3), score_result)
+
+    assert timeline == jobs.TemporalScoreTimeline((0, 2), (2.0, 2.2), 3, 2.8)
+
+
+def test_resolve_score_timeline_preserves_nonfinite_timestamp_causes(
+    monkeypatch: MonkeyPatch,
+):
+    monkeypatch.setattr(
+        jobs, "prediction_frame_boundaries", Mock(return_value=(2.0, 2.1, 2.2))
+    )
+    score_result = VideoFrameScoreResult(
+        labels=["finding"],
+        frame_scores=_score_array([[0.1], [0.9]]),
+        device="cpu",
+        frame_count=2,
+        frame_numbers=[0, 1],
+        timestamps=[2.0, float("nan")],
+    )
+
+    with pytest.raises(jobs.TemporalInferenceConfigError) as raised:
+        jobs._resolve_score_timeline(VideoFile(frame_count=2), score_result)
+
+    assert str(raised.value) == (
+        "Frame-score presentation timestamps must be complete, finite, and non-negative."
+    )
+    mapping_failure = raised.value.__cause__
+    assert isinstance(mapping_failure, jobs.VideoTimelineMappingError)
+    assert str(mapping_failure) == "Timestamp must be finite and non-negative."
+    assert isinstance(mapping_failure.__cause__, ValueError)
+    assert str(mapping_failure.__cause__) == str(mapping_failure)
 
 
 @pytest.mark.django_db

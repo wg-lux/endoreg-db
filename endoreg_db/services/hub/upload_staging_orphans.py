@@ -18,6 +18,7 @@ from pathlib import Path
 
 from django.db.models import Q
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.services.hub.cleanup import stored_media_name_referenced
@@ -25,7 +26,6 @@ from endoreg_db.services.hub.upload_job_files import LEGACY_FILE_FIELDS
 from endoreg_db.services.hub.watcher_handoff import is_in_progress_handoff_path
 from endoreg_db.services.runtime.transient_artifact_cleanup import (
     snapshot_staging_tree,
-    staging_children,
 )
 from endoreg_db.utils.file_operations import safe_rmtree
 from endoreg_db.utils.paths import get_runtime_paths
@@ -88,24 +88,10 @@ def _tier_roots() -> tuple[Path, ...]:
 
 def _staging_units(root: Path) -> list[tuple[Path, uuid.UUID | None]]:
     """Return job directories with their id; other entries carry ``None``."""
-    units: list[tuple[Path, uuid.UUID | None]] = []
-    for prefix_dir in staging_children(root):
-        if not prefix_dir.is_dir() or prefix_dir.is_symlink():
-            units.append((prefix_dir, None))
-            continue
-        for job_dir in staging_children(prefix_dir):
-            job_id: uuid.UUID | None = None
-            if job_dir.is_dir() and not job_dir.is_symlink():
-                try:
-                    job_id = uuid.UUID(job_dir.name)
-                except ValueError:
-                    job_id = None
-            if job_id is not None and (
-                str(job_id) != job_dir.name or job_dir.name[:2] != prefix_dir.name
-            ):
-                job_id = None
-            units.append((job_dir, job_id))
-    return units
+    return [
+        (Path(path), uuid.UUID(job_id) if job_id is not None else None)
+        for path, job_id in native.plan_upload_staging_units(root)
+    ]
 
 
 def _is_referenced(job_dir: Path) -> bool:
@@ -151,7 +137,7 @@ def classify_upload_staging_unit(
         return _item(UploadStagingOrphanDecision.IN_PROGRESS_HANDOFF)
     if _is_referenced(unit):
         return _item(UploadStagingOrphanDecision.REFERENCED)
-    if now - snapshot.newest_mtime < grace_seconds:
+    if snapshot.is_too_recent(now=now, grace_seconds=grace_seconds):
         return _item(UploadStagingOrphanDecision.TOO_RECENT)
     return _item(UploadStagingOrphanDecision.DELETE)
 

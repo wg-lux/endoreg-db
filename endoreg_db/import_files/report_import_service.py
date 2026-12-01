@@ -12,7 +12,6 @@ from endoreg_db.services.imports.checkpoints import (
 )
 
 import logging
-from html import escape
 from contextvars import ContextVar
 from functools import partial
 from pathlib import Path
@@ -22,6 +21,7 @@ from uuid import uuid4
 import pymupdf
 from pydantic import TypeAdapter
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.profiling import profiled_function
 from endoreg_db.import_files.context.file_lock import (
     content_hash_lock,
@@ -222,7 +222,7 @@ class ReportImportService:
         path = Path(file_path)
         if not path.exists():
             raise FileNotFoundError(f"Report file not found: {file_path}")
-        if path.suffix.lower() not in {".pdf", ".txt"}:
+        if not native.is_report_source_suffix(path.suffix):
             raise ValueError("Report import only accepts PDF or TXT files.")
 
         self.logger.info("validating and preparing file")
@@ -354,10 +354,10 @@ class ReportImportService:
                     )
                     get_or_create_raw_pdf_state(ctx.current_report)
 
-                if (processed and needs_processing) or retry:
-                    ctx.retry = True
-
-                if not needs_processing and not ctx.retry:
+                ctx.retry, run_import = native.plan_report_import_attempt(
+                    processed, needs_processing, retry, ctx.retry
+                )
+                if not run_import:
                     self._cleanup_duplicate_staging(ctx)
                     with report_import_finalization_guard(fence):
                         if self.lifecycle is not None:
@@ -462,13 +462,11 @@ class ReportImportService:
     @staticmethod
     def _render_report_pdf(text: str) -> bytes:
         """Paginate escaped text and verify content and word boundaries."""
-        html = (
-            '<html><body><pre style="white-space:pre-wrap">'
-            + escape(text)
-            + "</pre></body></html>"
-        )
         document = cast(
-            PdfDocument, pymupdf.open(stream=html.encode("utf-8"), filetype="html")
+            PdfDocument,
+            pymupdf.open(
+                stream=native.prepare_report_render_html(text), filetype="html"
+            ),
         )
         try:
             document.layout(width=595, height=842, fontsize=10)
@@ -480,7 +478,7 @@ class ReportImportService:
             extracted = "".join(
                 result[index].get_text() for index in range(result.page_count)
             )
-            if " ".join(extracted.split()) != " ".join(text.split()):
+            if not native.report_text_matches_extracted(text, extracted):
                 raise InvalidReportDocumentError(
                     "TXT conversion did not preserve the complete report text."
                 )
@@ -492,12 +490,7 @@ class ReportImportService:
 
     @staticmethod
     def _read_txt_content(txt_path: Path) -> str:
-        for encoding in ("utf-8", "cp1252", "latin-1"):
-            try:
-                return txt_path.read_text(encoding=encoding)
-            except UnicodeDecodeError:
-                continue
-        raise InvalidReportDocumentError("TXT report cannot be decoded losslessly.")
+        return native.decode_report_txt(txt_path.read_bytes())
 
     @staticmethod
     def _validate_pdf_document(file_path: Path) -> None:

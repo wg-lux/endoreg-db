@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import timedelta
 from threading import Barrier
+from uuid import UUID
+
 import pytest
 from django.db import close_old_connections, connection
 from django.utils import timezone
@@ -39,6 +42,7 @@ def _node(
     reachable: bool = True,
     observed_age: timedelta = timedelta(0),
     committed_bytes: int = 0,
+    usable_bytes: int = 10_000,
 ) -> StorageNodeState:
     observed_at = timezone.now() - observed_age
     return StorageNodeState.objects.create(
@@ -52,9 +56,9 @@ def _node(
         last_probe_at=observed_at,
         failure_domain=f"rack-{key}",
         residency_key="de",
-        total_bytes=10_000,
-        filesystem_free_bytes=10_000,
-        policy_usable_bytes=10_000,
+        total_bytes=usable_bytes,
+        filesystem_free_bytes=usable_bytes,
+        policy_usable_bytes=usable_bytes,
         committed_bytes=committed_bytes,
         observed_at=observed_at,
     )
@@ -66,12 +70,13 @@ def _placement(
     key: str = "artifact-1",
     state: StorageArtifactPlacement.State = StorageArtifactPlacement.State.COMMITTED,
     generation: int = 2,
+    role: StorageArtifactPlacement.Role = StorageArtifactPlacement.Role.PRIMARY,
 ) -> StorageArtifactPlacement:
     return StorageArtifactPlacement.objects.create(
         storage_node=node,
         artifact_key=key,
         artifact_kind=StorageArtifactKind.ANONYMIZED_VIDEO,
-        role=StorageArtifactPlacement.Role.PRIMARY,
+        role=role,
         state=state,
         generation=generation,
         expected_size_bytes=100,
@@ -175,8 +180,8 @@ def _request(
             True,
             True,
             2,
-            2,
-            "a" * 64,
+            1,
+            "b" * 64,
             StorageReconciliationClassification.DUPLICATE,
             StorageReconciliationAlertCode.DUPLICATE,
         ),
@@ -185,7 +190,7 @@ def _request(
             True,
             1,
             1,
-            "a" * 64,
+            "b" * 64,
             StorageReconciliationClassification.STALE_GENERATION,
             StorageReconciliationAlertCode.STALE_GENERATION,
         ),
@@ -341,20 +346,71 @@ def test_authorized_absence_links_exact_cleanup_receipt() -> None:
 
 
 @pytest.mark.django_db
-def test_reconciliation_rejects_mismatched_placement_evidence_atomically() -> None:
+@pytest.mark.parametrize(
+    ("placement_exists", "expected_error"),
+    [
+        (True, "Observation identity does not match the persisted placement."),
+        (False, "Referenced storage placement does not exist."),
+    ],
+)
+def test_reconciliation_rejects_bad_placement_before_reporting_unreachable(
+    placement_exists: bool, expected_error: str
+) -> None:
     expected_node = _node(key="expected")
     wrong_node = _node(key="wrong")
     placement = _placement(node=expected_node)
-    evidence = _evidence(node=wrong_node, placement=placement)
+    evidence = _evidence(
+        node=wrong_node, placement=placement, reachable=False, present=False
+    )
+    if not placement_exists:
+        evidence = replace(evidence, placement_id=UUID(int=0))
 
     with pytest.raises(StorageReconciliationError) as exc_info:
         reconcile_storage_state(request=_request(evidence), policy=_policy())
 
+    assert str(exc_info.value) == expected_error
     assert (
         exc_info.value.code
         is StorageReconciliationErrorCode.PLACEMENT_EVIDENCE_MISMATCH
     )
     assert StorageReconciliationObservation.objects.count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("peer_state", "alert_code"),
+    [
+        (
+            StorageArtifactPlacement.State.VERIFIED,
+            StorageReconciliationAlertCode.DATABASE_ONLY,
+        ),
+        (
+            StorageArtifactPlacement.State.COPYING,
+            StorageReconciliationAlertCode.ONLY_VERIFIED_COPY_LOST,
+        ),
+    ],
+)
+def test_reconciliation_requires_verified_peer_to_downgrade_missing_primary_alert(
+    peer_state: StorageArtifactPlacement.State,
+    alert_code: StorageReconciliationAlertCode,
+) -> None:
+    node = _node()
+    placement = _placement(node=node)
+    _placement(
+        node=_node(key="storage-peer"),
+        state=peer_state,
+        role=StorageArtifactPlacement.Role.REPLICA,
+    )
+
+    run = reconcile_storage_state(
+        request=_request(_evidence(node=node, placement=placement, present=False)),
+        policy=_policy(),
+    )
+
+    outcome = StorageReconciliationOutcome.objects.get(observation__run=run)
+    assert outcome.classification == StorageReconciliationClassification.DATABASE_ONLY
+    assert outcome.alert_code == alert_code
+    assert outcome.requires_operator_approval is True
 
 
 @pytest.mark.django_db
@@ -521,6 +577,43 @@ def test_health_snapshot_and_stuck_rotation_events_are_structured() -> None:
         run=run,
         alert_code=StorageReconciliationAlertCode.IMBALANCE,
     ).exists()
+
+
+@pytest.mark.django_db
+def test_health_alerts_keep_exact_capacity_thresholds_and_event_order() -> None:
+    first = _node(
+        key="unreachable-zero",
+        reachable=False,
+        observed_age=timedelta(minutes=10),
+        usable_bytes=0,
+    )
+    fractional = _node(key="fractional", usable_bytes=10_001, committed_bytes=8_000)
+    last = _node(key="reachable-zero", usable_bytes=0)
+
+    run = reconcile_storage_state(
+        request=_request(),
+        policy=_policy(max_utilization_skew_basis_points=2_001),
+    )
+
+    alerts = list(
+        StorageReconciliationEvent.objects.filter(run=run)
+        .order_by("sequence")
+        .values_list("storage_node_id", "alert_code")
+    )
+    assert alerts == [
+        (first.pk, StorageReconciliationAlertCode.UNREACHABLE_NODE),
+        (first.pk, StorageReconciliationAlertCode.STALE_HEALTH),
+        (first.pk, StorageReconciliationAlertCode.STOP_CAPACITY),
+        (fractional.pk, StorageReconciliationAlertCode.LOW_CAPACITY),
+        (last.pk, StorageReconciliationAlertCode.STOP_CAPACITY),
+        (None, StorageReconciliationAlertCode.IMBALANCE),
+    ]
+    snapshot = StorageHealthSnapshot.objects.get(run=run)
+    assert snapshot.unreachable_node_count == 1
+    assert snapshot.stale_health_count == 1
+    assert snapshot.low_capacity_count == 1
+    assert snapshot.stop_capacity_count == 2
+    assert snapshot.critical_alert_count == snapshot.warning_alert_count == 3
 
 
 @pytest.mark.django_db(transaction=True, available_apps=["endoreg_db"])

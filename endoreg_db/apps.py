@@ -1,7 +1,4 @@
-import os
-import sys
 from importlib import import_module
-from pathlib import Path
 from typing import Protocol, cast
 from logging import getLogger
 from django.apps import AppConfig
@@ -113,47 +110,28 @@ class EndoregDbConfig(AppConfig):
         from endoreg_db.services.runtime.native_state_vocabulary import (
             verify_native_state_vocabularies,
         )
-
-        # Rust owns every state vocabulary; a drifted Python mirror must not start.
-        verify_native_state_vocabularies()
-        executable = Path(sys.argv[0]).name if sys.argv else ""
-        if (
-            "pytest" in executable
-            or executable == "py.test"
-            or "PYTEST_CURRENT_TEST" in os.environ
-            or len(sys.argv) < 2
-        ):
-            return
-        runtime_commands = {
-            "runserver",
-            "run_gunicorn",
-            "gunicorn",
-            "uvicorn",
-            "daphne",
-        }
-        if sys.argv[1] not in runtime_commands:
-            return
-
-        from endoreg_db.services.runtime.reconciliation import (
-            ReconciliationService,
+        from endoreg_db.services.runtime.startup_reconciliation import (
             should_run_startup_reconciliation,
         )
 
-        if should_run_startup_reconciliation():
+        # Rust owns every state vocabulary; a drifted Python mirror must not start.
+        verify_native_state_vocabularies()
+        if not should_run_startup_reconciliation():
+            return
 
-            def _run_reconciliation(
-                *,
-                signal: Signal,
-                sender: type[BaseDatabaseWrapper],
-                connection: BaseDatabaseWrapper,
-                **kwargs: object,
-            ) -> None:
-                ReconciliationService().run_once()
+        from endoreg_db.services.runtime.reconciliation import ReconciliationService
 
-            typed_connection_created = cast(
-                _ConnectionCreatedSignal, connection_created
-            )
-            typed_connection_created.connect(
-                _run_reconciliation,
-                dispatch_uid="endoreg_db_startup_reconciliation",
-            )
+        def _run_reconciliation(
+            *,
+            signal: Signal,
+            sender: type[BaseDatabaseWrapper],
+            connection: BaseDatabaseWrapper,
+            **kwargs: object,
+        ) -> None:
+            ReconciliationService().run_once()
+
+        typed_connection_created = cast(_ConnectionCreatedSignal, connection_created)
+        typed_connection_created.connect(
+            _run_reconciliation,
+            dispatch_uid="endoreg_db_startup_reconciliation",
+        )

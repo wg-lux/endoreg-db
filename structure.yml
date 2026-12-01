@@ -22,7 +22,7 @@ files:
 - file: CLAUDE.md
   role: Symlink to AGENTS.md so Claude Code loads the same single instruction source
 - file: pyproject.toml
-  role: Project dependencies and packaging; large model data is deployment-provisioned.
+  role: Project dependencies, packaging and editable Rust rebuild inputs; large model data is deployment-provisioned.
 - file: pyrightconfig.json
   role: Strict type checking against installed locked dependencies without sibling source overrides.
 - file: .pre-commit-config.yaml

@@ -1,7 +1,8 @@
 """Binding acceptance for the public media hash boundary; see docs/code_quality.md."""
 
+from array import array
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Buffer, Callable
 from typing import cast
 import hashlib
 import json
@@ -47,6 +48,31 @@ def test_serialized_bytes_and_file_hashes_match(tmp_path: Path, payload: bytes) 
     expected = hashlib.sha256(payload).hexdigest()
     assert hashs.get_bytes_hash(payload) == expected
     assert hashs.get_file_hash(path) == expected
+
+
+class _SimpleOnlyBuffer:
+    def __buffer__(self, flags: int) -> memoryview:
+        if flags:
+            raise BufferError("only simple exports are supported")
+        return memoryview(b"simple export")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        bytearray(b"binary"),
+        array("I", [257, 4196]),
+        memoryview(b"buffer"),
+        _SimpleOnlyBuffer(),
+    ],
+)
+def test_serialized_hash_preserves_contiguous_buffer_protocol(payload: Buffer) -> None:
+    assert hashs.get_bytes_hash(payload) == hashlib.sha256(payload).hexdigest()
+
+
+def test_serialized_hash_rejects_noncontiguous_buffer() -> None:
+    with pytest.raises(BufferError, match="not C-contiguous"):
+        hashs.get_bytes_hash(memoryview(b"buffer")[::2])
 
 
 @pytest.mark.parametrize(

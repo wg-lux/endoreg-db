@@ -91,7 +91,7 @@ dependencies = [
   "lx-ai-core[torch]==0.0.4",
   "celery-types>=0.26.0",
   "lightning-fabric>=2.6.5",
-  "lx-dtypes>=0.7.6",
+  "lx-dtypes==0.8.0",
   "snakemake==9.23.1",
   "psutil>=7.2.2",
 ]
@@ -151,6 +151,7 @@ packages = ["endoreg_db", "workflow", "workflow.scripts"]
 manifest-path = "rust/endoreg_rust_backend/Cargo.toml"
 module-name = "endoreg_db.endoreg_rust_backend"
 bindings = "pyo3"
+features = ["extension-module"]
 python-source = "."
 python-packages = ["endoreg_db", "workflow"]
 include = [
@@ -180,8 +181,8 @@ exclude = [
   "lx-data-models/**",
   "storage",
   "storage/**",
-  "tools",
-  "tools/**",
+  "lx-report-generator",
+  "lx-report-generator/**",
   "workflow/**/__pycache__",
   "workflow/**/*.pyc",
 ]
@@ -242,6 +243,13 @@ disable_error_code = [
 test-features = "feature-tracking/tracker.py"
 
 [tool.uv]
+# Editable installs must rebuild the extension when native sources change.
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "rust/endoreg_rust_backend/Cargo.toml" },
+  { file = "rust/endoreg_rust_backend/Cargo.lock" },
+  { file = "rust/endoreg_rust_backend/src/**/*.rs" },
+]
 # The native anonymizer and the devenv runtime target Linux with CPython.
 environments = [
   "sys_platform == 'linux' and platform_machine == 'x86_64' and platform_python_implementation == 'CPython'",

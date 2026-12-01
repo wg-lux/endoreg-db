@@ -22,6 +22,7 @@ from lx_dtypes.models.contracts.examination_revision import (
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.ledger.medical.Write import PatientLabValueCreate
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Case,
     Examination,
@@ -488,7 +489,26 @@ def test_workbook_rejects_ambiguous_identity_and_unfinalized_content() -> None:
         case_export_workbook(conflicting)
 
 
-@pytest.mark.parametrize("text", ["x" * 32768, "control\x00character"])
+def test_native_revision_projection_preserves_scalar_types_and_pointer_order() -> None:
+    exact_integer = 10**80
+    value: JsonObject = {
+        "~/": {"ß": "literal", "a": None},
+        "z": {},
+        "a": [False, exact_integer, 1.25, []],
+    }
+
+    assert native.study_revision_leaves(value, b"/prefix") == [
+        (b"/prefix/a/0", False, "boolean"),
+        (b"/prefix/a/1", exact_integer, "number"),
+        (b"/prefix/a/2", 1.25, "number"),
+        (b"/prefix/a/3", None, "empty_list"),
+        (b"/prefix/z", None, "empty_object"),
+        (b"/prefix/~0~1/a", None, "null"),
+        ("/prefix/~0~1/ß".encode(), "literal", "string"),
+    ]
+
+
+@pytest.mark.parametrize("text", ["x" * 32768, "🟢" * 16384, "control\x00character"])
 def test_workbook_rejects_content_excel_would_truncate_or_corrupt(text: str) -> None:
     payload = _workbook_payload()
     payload["center_key"] = text

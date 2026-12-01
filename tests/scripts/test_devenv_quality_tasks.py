@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import tomllib
 
 import pytest
 
@@ -101,6 +102,15 @@ def test_shell_reload_cannot_recreate_or_resync_the_active_environment() -> None
     ]
     assert "${SYNC_CMD}" in _task_body(source, "agent:sync")
     assert "exec = SYNC_CMD;" in _task_body(source, "test:sync")
+
+
+def test_editable_build_cache_tracks_native_sources() -> None:
+    with (REPO_ROOT / "pyproject.toml").open("rb") as source:
+        cache_keys = tomllib.load(source)["tool"]["uv"]["cache-keys"]
+
+    assert {"file": "pyproject.toml"} in cache_keys
+    for native_input in ("Cargo.toml", "Cargo.lock", "src/**/*.rs"):
+        assert {"file": f"rust/endoreg_rust_backend/{native_input}"} in cache_keys
 
 
 def test_default_commit_hooks_cannot_start_full_repository_checks() -> None:

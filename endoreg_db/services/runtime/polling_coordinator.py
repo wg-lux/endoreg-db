@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime
 from collections.abc import Callable
 from typing import Any, Literal, Optional, cast
 
@@ -10,6 +10,8 @@ from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
+
+from endoreg_db import endoreg_rust_backend as native
 
 logger = logging.getLogger(__name__)
 
@@ -131,27 +133,14 @@ class PollingCoordinator:
         Returns:
             True if status check is allowed, False if still in cooldown
         """
-        cache_key = f"{cls.LAST_CHECK_PREFIX}{file_type}:{file_id}"
-        last_check = cache.get(cache_key)
-
-        if last_check is None:
-            # First check or cooldown expired - allowed
+        remaining = cls._status_check_cooldown(file_id, file_type)
+        if remaining is None:
             cls._record_status_check(file_id, file_type)
             return True
-
-        # Check if cooldown period has passed
-        last_check_time = datetime.fromisoformat(last_check.replace("Z", "+00:00"))
-        cooldown_end = last_check_time + timedelta(seconds=cls.CHECK_COOLDOWN)
-
-        if timezone.now() > cooldown_end:
-            cls._record_status_check(file_id, file_type)
-            return True
-        else:
-            remaining_cooldown = (cooldown_end - timezone.now()).total_seconds()
-            logger.debug(
-                f"Status check cooldown active for {file_type}:{file_id}, {remaining_cooldown:.1f}s remaining"
-            )
-            return False
+        logger.debug(
+            f"Status check cooldown active for {file_type}:{file_id}, {remaining[0]:.1f}s remaining"
+        )
+        return False
 
     @classmethod
     def get_remaining_cooldown_seconds(
@@ -167,22 +156,22 @@ class PollingCoordinator:
         Returns:
             Remaining cooldown in seconds (0 if no cooldown active)
         """
-        cache_key = f"{cls.LAST_CHECK_PREFIX}{file_type}:{file_id}"
-        last_check = cache.get(cache_key)
+        remaining = cls._status_check_cooldown(file_id, file_type)
+        return remaining[1] if remaining is not None else 0
 
+    @classmethod
+    def _status_check_cooldown(
+        cls, file_id: int, file_type: str
+    ) -> tuple[float, int] | None:
+        last_check = cache.get(f"{cls.LAST_CHECK_PREFIX}{file_type}:{file_id}")
         if last_check is None:
-            return 0
-
-        # Check if cooldown period has passed
+            return None
+        # Older cache entries also used the ISO 8601 UTC suffix.
         last_check_time = datetime.fromisoformat(last_check.replace("Z", "+00:00"))
-        cooldown_end = last_check_time + timedelta(seconds=cls.CHECK_COOLDOWN)
-
-        if timezone.now() > cooldown_end:
-            return 0
-        else:
-            remaining_cooldown = (cooldown_end - timezone.now()).total_seconds()
-            # Round up to at least 1 second
-            return max(1, int(remaining_cooldown) + 1)
+        elapsed = timezone.now() - last_check_time
+        return native.polling_cooldown_remaining(
+            elapsed.days, elapsed.seconds, elapsed.microseconds, cls.CHECK_COOLDOWN
+        )
 
     @classmethod
     def _record_status_check(cls, file_id: int, file_type: str = "video") -> None:

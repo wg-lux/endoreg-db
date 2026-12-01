@@ -114,6 +114,36 @@ def test_streamable_media_state_centralizes_artifact_decisions(
     assert processed_decision.target_path is None
 
 
+@pytest.mark.parametrize(
+    ("include_raw", "named_source"), [(False, True), (True, False)]
+)
+def test_streamable_media_state_resolves_targets_only_for_included_named_sources(
+    video: DummyVideo,
+    monkeypatch: pytest.MonkeyPatch,
+    include_raw: bool,
+    named_source: bool,
+) -> None:
+    if not named_source:
+        video.raw_file = DummyFieldFile("")
+    video.raw_streamable_relative_path = "streamable_videos/raw/legacy.mp4"
+    monkeypatch.setattr(sm, "resolve_storage_policy", _fs_streamable_policy)
+
+    def unexpected_target(*_args: object, **_kwargs: object) -> Path:
+        raise AssertionError("Ignored derivative resolved a target")
+
+    monkeypatch.setattr(sm, "_video_streamable_target", unexpected_target)
+
+    state = sm.resolve_streamable_media_state(
+        video, include_raw=include_raw, include_processed=False
+    )
+
+    assert all(
+        decision.disposition == sm.StreamableArtifactDisposition.IGNORE
+        and decision.target_path is None
+        for decision in state.artifacts
+    )
+
+
 def test_sync_does_not_materialize_plaintext_raw_or_set_streamable_mode(
     video: DummyVideo,
     streamable_roots: StreamableRoots,

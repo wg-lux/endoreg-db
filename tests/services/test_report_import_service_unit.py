@@ -17,6 +17,7 @@ from django.db import OperationalError
 from pydantic import ValidationError
 
 import endoreg_db.import_files.report_import_service as report_import_module
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.report_import_service import (
     InvalidReportDocumentError,
@@ -123,6 +124,11 @@ class TestTextAndPdfHelpers:
         [
             ("Grüße".encode(), "Grüße"),
             (b"Preis: \x80", "Preis: €"),
+            (
+                b"\xef\xbb\xbfGr\xc3\xbc\xc3\x9fe\r\nBefund\rEnde",
+                "\ufeffGrüße\nBefund\nEnde",
+            ),
+            (b"Preis: \x80\r\r\nBefund: \x96", "Preis: €\n\nBefund: –"),
             (b"", ""),
         ],
     )
@@ -139,33 +145,36 @@ class TestTextAndPdfHelpers:
         # Assert
         assert result == expected
 
-    def test_rejects_text_when_all_strict_decoders_fail(self) -> None:
-        # Arrange
-        path = Mock(spec=Path)
-        decode_error = UnicodeDecodeError(
-            "utf-8",
-            b"\xff",
-            0,
-            1,
-            "invalid byte",
-        )
-        path.read_text.side_effect = [
-            decode_error,
-            decode_error,
-            decode_error,
-            "replacement text",
-        ]
+    @pytest.mark.parametrize("undefined", [0x81, 0x8D, 0x8F, 0x90, 0x9D])
+    def test_uses_latin_1_for_entire_report_if_cp1252_is_undefined(
+        self, tmp_path: Path, undefined: int
+    ) -> None:
+        path = tmp_path / "report.txt"
+        path.write_bytes(b"\x80\r\n" + bytes((undefined, 0x96)))
 
-        # Act
-        with pytest.raises(InvalidReportDocumentError, match="losslessly"):
+        assert (
             ReportImportService._read_txt_content(path)
+            == "\x80\n" + chr(undefined) + "\x96"
+        )
 
-        # Assert
-        assert path.read_text.call_args_list == [
-            call(encoding="utf-8"),
-            call(encoding="cp1252"),
-            call(encoding="latin-1"),
-        ]
+    def test_missing_txt_preserves_file_io_error(self, tmp_path: Path) -> None:
+        with pytest.raises(FileNotFoundError):
+            ReportImportService._read_txt_content(tmp_path / "missing.txt")
+
+    @pytest.mark.parametrize(
+        ("source", "extracted", "expected"),
+        [
+            ("\x1c Grüß\x1eelf\u2003", "Grüß\nelf", True),
+            ("Befund ohne", "Befundohne", False),
+            ("A\u200bB", "A B", False),
+            ("Ä", "A\u0308", False),
+            (" \x1f\u0085", "", True),
+        ],
+    )
+    def test_pdf_fidelity_compares_words_exactly(
+        self, source: str, extracted: str, expected: bool
+    ) -> None:
+        assert native.report_text_matches_extracted(source, extracted) is expected
 
     def test_escapes_pdf_control_characters(self) -> None:
         # Arrange / Act

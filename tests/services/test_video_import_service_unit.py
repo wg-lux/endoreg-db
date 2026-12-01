@@ -270,11 +270,11 @@ class TestQualityModeConfiguration:
         # Assert
         assert result == "balanced"
 
+    @pytest.mark.parametrize("configured_mode", ["balanced", "fast", "quality"])
     def test_normalizes_a_supported_django_setting(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, configured_mode: str
     ) -> None:
         # Arrange
-        configured_mode = next(iter(sut.FFMPEG_TRANSCODE_QUALITY_MODES))
         monkeypatch.setattr(
             sut,
             "settings",
@@ -538,7 +538,9 @@ class TestStorageBudget:
         def disk_usage(_path: Path) -> SimpleNamespace:
             return SimpleNamespace(total=100, used=100 - free_space, free=free_space)
 
-        monkeypatch.setattr(sut.shutil, "disk_usage", disk_usage)
+        monkeypatch.setattr(
+            "endoreg_db.utils.file_operations.shutil.disk_usage", disk_usage
+        )
         service = sut.VideoImportService()
 
         # Act / Assert

@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
+from endoreg_db.utils import api_urls
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,
     build_patient_timeline_path,
     build_pdf_stream_path,
+    build_video_hls_key_path,
     build_video_hls_playlist_path,
+    build_video_hls_segment_base_path,
     build_video_frame_decoded_stream_path,
     build_video_frame_stream_path,
     build_video_stream_path,
@@ -22,8 +27,6 @@ def test_build_video_stream_path_returns_legacy_compat_stream_url() -> None:
 
 
 def test_build_video_stream_path_rejects_removed_mp4_modes() -> None:
-    import pytest
-
     with pytest.raises(ValueError, match="only available for processed video"):
         build_video_stream_path(7, file_type="raw")
     with pytest.raises(ValueError, match="do not support download mode"):
@@ -35,6 +38,37 @@ def test_build_video_hls_playlist_path_supports_processed_type() -> None:
         build_video_hls_playlist_path(7, file_type="processed")
         == "/endoreg-api/media/videos/7/hls/playlist.m3u8?type=processed"
     )
+
+
+def test_media_url_preserves_configured_mount_and_opaque_path_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_urls, "ENDOREG_API_PREFIX", "///clinic//registry///")
+    identifier = 2**120
+    key = "key/β\udcff"
+    video_base = f"/clinic//registry/media/videos/{identifier}/hls/"
+    assert build_video_hls_key_path(identifier, key) == f"{video_base}key/{key}/"
+    assert (
+        build_video_hls_segment_base_path(identifier, key)
+        == f"{video_base}segments/{key}/"
+    )
+    assert (
+        build_video_hls_playlist_path(identifier, file_type="\x1c PROCESSED\u2003")
+        == f"{video_base}playlist.m3u8?type=processed"
+    )
+    assert build_pdf_stream_path(4, file_type="") == (
+        "/clinic//registry/media/pdfs/4/stream/?type="
+    )
+
+
+def test_video_url_validation_keeps_download_and_mount_precedence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_urls, "ENDOREG_API_PREFIX", "///")
+    with pytest.raises(ValueError, match="do not support download mode"):
+        build_video_stream_path(7, file_type="raw", download=True)
+    with pytest.raises(ValueError, match="API prefix must not be empty"):
+        build_video_stream_path(7, file_type="raw")
 
 
 def test_build_pdf_stream_path_supports_type_and_download() -> None:

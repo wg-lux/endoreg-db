@@ -11,6 +11,7 @@ from rest_framework.routers import DefaultRouter
 
 from endoreg_db.authz.views_auth import auth_bootstrap
 from endoreg_db.utils.django_static import static
+from endoreg_db.utils.ninja_openapi import DocumentedBodyNinjaAPI
 from endoreg_db.views import PatientExaminationViewSet
 from endoreg_db.views.patient_report import patient_examination_report
 
@@ -72,7 +73,7 @@ router.register(r"patient-examinations", PatientExaminationViewSet)
 
 # Ninja endpoints
 _release_ninja_api_namespace(NINJA_API_NAMESPACE)
-ninja_api = NinjaAPI(
+ninja_api = DocumentedBodyNinjaAPI(
     title="Endoreg DB API",
     version="1.0.0",
     urls_namespace=NINJA_API_NAMESPACE,

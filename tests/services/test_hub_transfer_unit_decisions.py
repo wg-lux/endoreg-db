@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 
 from endoreg_db.models import Center, NetworkNode, TransferJob
 from endoreg_db.models.administration.person.patient.patient import Patient
@@ -323,10 +323,75 @@ def test_privacy_boundary_rejects_pseudonymous_linkage_fields() -> None:
                 "sensitive_meta": {
                     "patient_hash": "patient-hash",
                     "examination_hash": "examination-hash",
+                    "patient_first_name": "direct identity",
                 },
-                "reports": [{"anonymized_text": "validated anonymous report"}],
+                "reports": "invalid list",
             }
         )
+
+
+@pytest.mark.parametrize(
+    ("resource_rows", "expected"),
+    [
+        (
+            {"sensitive_meta": {"z": "private", "ä": "private", "\ud800": "private"}},
+            "Direct identity fields are prohibited in hub transfers: z, ä, \ud800",
+        ),
+        (
+            {
+                "raw_pdf_file": {"text": "private"},
+                "video_file": {"meta": "private"},
+                "reports": "invalid list",
+            },
+            "Raw report text is prohibited in hub transfers; only validated "
+            "anonymized_text is accepted.",
+        ),
+        (
+            {
+                "video_file": {"original_file_name": "private", "meta": "private"},
+                "reports": [{"title": "private"}],
+            },
+            "Unsafe video metadata fields are prohibited in hub transfers: "
+            "meta, original_file_name",
+        ),
+        (
+            {"reports": {"title": "private"}},
+            "resource_rows.reports must be a JSON list",
+        ),
+        (
+            {"reports": [{"title": "private"}, None]},
+            "resource_rows.reports[1] must be a JSON object",
+        ),
+        (
+            {"reports": [{"updated_by": "private", "created_by": "private"}]},
+            "Unsafe structured report fields are prohibited in hub transfers: "
+            "created_by, updated_by",
+        ),
+    ],
+)
+def test_privacy_boundary_preserves_diagnostics(
+    resource_rows: JsonObject, expected: str
+) -> None:
+    with pytest.raises(ValueError) as error:
+        transfers._assert_privacy_preserving_resource_rows(resource_rows)
+    assert str(error.value) == expected
+
+
+def test_privacy_boundary_accepts_allowed_fields_on_decoded_subclasses() -> None:
+    class ObjectRow(dict[str, JsonValue]):
+        pass
+
+    class ReportRows(list[JsonValue]):
+        pass
+
+    transfers._assert_privacy_preserving_resource_rows(
+        ObjectRow(
+            sensitive_meta=ObjectRow(patient_uuid="patient", examination_uuid="exam"),
+            raw_pdf_file=ObjectRow(anonymized_text="anonymous text"),
+            video_file=ObjectRow(processed_video_hash="f" * 64),
+            reports=ReportRows([ObjectRow(anonymized_text="anonymous text")]),
+        )
+    )
 
 
 @pytest.mark.parametrize(

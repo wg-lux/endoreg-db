@@ -15,6 +15,7 @@ from lx_dtypes.terminology.terminology_service import TerminologyError
 from lx_dtypes.models.ledger.p_examination.Pydantic import PExamination
 from pydantic import ValidationError as PydanticValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 
 
@@ -38,23 +39,15 @@ def validate_final_report_submission(
     template_name: str,
 ) -> ReportJsonObject:
     """Run the published template validators against the persisted ledger snapshot."""
-    module_name = patient_examination.knowledge_base_module.strip()
-    version = patient_examination.knowledge_base_version.strip()
-    if not module_name or not version:
+    identity = native.normalize_report_runtime_terminology(
+        patient_examination.knowledge_base_module,
+        patient_examination.knowledge_base_version,
+    )
+    if identity is None:
         raise ReportRuntimeValidationError(
-            {
-                "ok": False,
-                "issues": [
-                    {
-                        "code": "missing_knowledge_base_identity",
-                        "message": (
-                            "Ein finaler Bericht benötigt eine festgelegte "
-                            "Terminologie (Modul und Version)."
-                        ),
-                    }
-                ],
-            }
+            native.report_runtime_validation_issue("missing_knowledge_base_identity")
         )
+    module_name, version = identity
 
     try:
         persisted = parse_dtypes_record_persistence_payload(
@@ -62,33 +55,16 @@ def validate_final_report_submission(
         )
     except PydanticValidationError as exc:
         raise ReportRuntimeValidationError(
-            {
-                "ok": False,
-                "issues": [
-                    {
-                        "code": "invalid_persisted_report_ledger",
-                        "message": "Der gespeicherte Berichtsdatensatz ist ungültig.",
-                    }
-                ],
-            }
+            native.report_runtime_validation_issue("invalid_persisted_report_ledger")
         ) from exc
-    if (
-        persisted.knowledge_base_module != module_name
-        or persisted.knowledge_base_version != version
+    if not native.report_runtime_terminology_matches(
+        module_name,
+        version,
+        persisted.knowledge_base_module,
+        persisted.knowledge_base_version,
     ):
         raise ReportRuntimeValidationError(
-            {
-                "ok": False,
-                "issues": [
-                    {
-                        "code": "knowledge_base_identity_mismatch",
-                        "message": (
-                            "Gespeicherter Berichtsdatensatz und Untersuchung "
-                            "verwenden unterschiedliche Terminologien."
-                        ),
-                    }
-                ],
-            }
+            native.report_runtime_validation_issue("knowledge_base_identity_mismatch")
         )
 
     payload = PExamination.model_validate(
@@ -110,20 +86,11 @@ def validate_final_report_submission(
         result = result_value
     except (TerminologyError, KeyError, ValueError) as exc:
         raise ReportRuntimeValidationError(
-            {
-                "ok": False,
-                "issues": [
-                    {
-                        "code": "report_template_validation_unavailable",
-                        "message": (
-                            "Die versionierte Berichtsvorlage konnte nicht "
-                            "geprüft werden."
-                        ),
-                    }
-                ],
-            }
+            native.report_runtime_validation_issue(
+                "report_template_validation_unavailable"
+            )
         ) from exc
-    if result.get("ok") is not True:
+    if not native.report_runtime_validation_result_is_admitted(result):
         raise ReportRuntimeValidationError(result)
     return result
 

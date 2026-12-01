@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.core.exceptions import FieldError
 from django.db import DatabaseError, transaction
+from django.test import Client
 from lx_dtypes.models.meta.VideoMeta import VideoMetadataStatsPayload
 from pydantic import ValidationError
 from rest_framework.test import APIRequestFactory
@@ -27,10 +28,10 @@ def metadata_center() -> Center:
 
 
 @pytest.mark.django_db
-def test_video_metadata_view_returns_pydantic_validated_payload(
-    metadata_center: Center,
+@pytest.mark.parametrize("prefix", ["/endoreg-api", "/api"])
+def test_video_metadata_view_preserves_wire_payload(
+    metadata_center: Center, client: Client, prefix: str
 ) -> None:
-    factory = APIRequestFactory()
     state = create_media_state(VideoState, anonymized=True, was_created=False)
     video = VideoFile.objects.create(
         center=metadata_center,
@@ -44,26 +45,30 @@ def test_video_metadata_view_returns_pydantic_validated_payload(
         height=1080,
     )
 
-    request = factory.get(f"/api/media/videos/{video.pk}/metadata/")
-    response = VideoMetadataStatsView.as_view()(request, pk=video.pk)
+    response = client.get(f"{prefix}/media/videos/{video.pk}/metadata/")
 
     data = json.loads(response.content.decode())
 
     assert response.status_code == 200
     assert response["content-type"] == "application/json"
 
-    payload = VideoMetadataStatsPayload.model_validate(data)
-    assert payload.id == video.pk
-    assert payload.original_file_name == "metadata_view.mp4"
-    assert payload.status == "anonymized"
-    assert payload.anonymized is True
-    assert payload.duration == 12.5
-    assert payload.fps == 25.0
-    assert payload.total_frames == 313
-    assert payload.resolution == "1920x1080"
-    assert payload.center_name == "metadata-view-center"
-    assert payload.processor_name == "Unbekannt"
-    assert payload.outside_frame_count == 0
+    assert data == {
+        "id": video.pk,
+        "original_file_name": "metadata_view.mp4",
+        "status": "anonymized",
+        "assigned_user": "BLANK",
+        "anonymized": True,
+        "duration": 12.5,
+        "fps": 25.0,
+        "has_roi": False,
+        "outside_frame_count": 0,
+        "center_name": "metadata-view-center",
+        "processor_name": "Unbekannt",
+        "sensitive_frame_count": None,
+        "total_frames": 313,
+        "sensitive_ratio": None,
+        "resolution": "1920x1080",
+    }
 
 
 @pytest.mark.parametrize(
@@ -74,6 +79,7 @@ def test_video_metadata_view_returns_pydantic_validated_payload(
         ([(2, 7), (5, 10)], 8),
         ([(2, 10), (4, 7)], 8),
         ([(2, 7), (7, 10)], 8),
+        ([(7, 10), (2, 7), (3, 5), (15, 16)], 9),
         ([(2, 3)], 1),
     ],
 )

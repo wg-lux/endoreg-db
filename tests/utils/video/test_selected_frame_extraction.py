@@ -60,6 +60,11 @@ def test_select_expression_uses_eq_and_between_terms() -> None:
     )
 
 
+def test_select_expression_rejects_empty_runs() -> None:
+    with pytest.raises(ValueError, match="At least one frame run is required"):
+        _selected_frame_select_expression([])
+
+
 def test_selected_frames_command_preserves_decoded_frame_identity() -> None:
     command = _build_extract_selected_frames_command(
         ffmpeg_executable="ffmpeg",
@@ -70,11 +75,32 @@ def test_selected_frames_command_preserves_decoded_frame_identity() -> None:
         ext="jpg",
     )
 
-    assert command[command.index("-fps_mode") + 1] == "passthrough"
-    assert command[command.index("-frames:v") + 1] == "4"
-    assert command[command.index("-vf") + 1] == "select='eq(n,2)+between(n,7,9)'"
-    assert command[command.index("-map") + 1] == "0:v:0"
-    assert command[command.index("-qscale:v") + 1] == "2"
+    assert command == [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "/media/in.mp4",
+        "-map",
+        "0:v:0",
+        "-an",
+        "-sn",
+        "-dn",
+        "-vf",
+        "select='eq(n,2)+between(n,7,9)'",
+        "-fps_mode",
+        "passthrough",
+        "-frames:v",
+        "4",
+        "-qscale:v",
+        "2",
+        "-start_number",
+        "0",
+        "-y",
+        "/tmp/out/selected_%07d.jpg",
+    ]
 
 
 def test_extract_selected_frames_rejects_empty_selection(tmp_path: Path) -> None:

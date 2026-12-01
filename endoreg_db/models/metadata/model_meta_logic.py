@@ -10,7 +10,6 @@ from collections.abc import Generator
 from uuid import uuid4
 
 from django.db import transaction
-from torch import nn
 
 # Assuming ModelMeta, AiModel, LabelSet are importable from the correct locations
 # Adjust imports based on your project structure if necessary
@@ -33,6 +32,8 @@ logger = getLogger("ai_model")
 _DEFAULT_HF_WEIGHT_FILENAME = "colo_segmentation_RegNetX800MF_base.safetensors"
 
 if TYPE_CHECKING:
+    from torch import nn
+
     from endoreg_db.models.metadata.model_meta import ModelMeta
 
 
@@ -272,6 +273,9 @@ def create_from_file_logic(
 # (get_latest_version_number_logic, get_activation_function_logic, etc.)
 # Placeholder for get_activation_function_logic
 def get_activation_function_logic(activation_name: str) -> nn.Module:
+    # torch is imported on use: importing the model layer must not load it.
+    from torch import nn
+
     if activation_name.lower() == "sigmoid":
         return nn.Sigmoid()
     elif activation_name.lower() == "softmax":

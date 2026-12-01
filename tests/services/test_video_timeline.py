@@ -28,6 +28,7 @@ from endoreg_db.utils.video.timeline import (
     presentation_timestamp_fraction,
     presentation_timestamp_seconds,
     validate_presentation_timestamp_seconds,
+    validate_persisted_frame_timestamp,
     validate_display_frame_number,
 )
 
@@ -63,6 +64,7 @@ def test_optional_source_timeline_read_never_attempts_recovery() -> None:
         (144_224, 1, 90_000, Fraction(9014, 5625)),
         (2000, 1, 1000, Fraction(2)),
         (7, 1001, 30_000, Fraction(7007, 30_000)),
+        (10**400, 7, 10**399, Fraction(70)),
     ],
 )
 def test_tick_conversion_keeps_exact_clock_arithmetic(
@@ -72,6 +74,29 @@ def test_tick_conversion_keeps_exact_clock_arithmetic(
     assert presentation_timestamp_seconds(tick, numerator, denominator) == float(
         expected
     )
+
+
+@pytest.mark.parametrize(
+    ("tick", "denominator", "expected"),
+    [
+        (2**53 + 1, 2**53, 1.0),
+        (2**53 + 3, 2**53, 1.0 + 2**-51),
+        (1, 2**1075, 0.0),
+        (3, 2**1075, 2**-1073),
+        (2**1024 - 2**971, 1, float.fromhex("0x1.fffffffffffffp+1023")),
+    ],
+)
+def test_tick_conversion_rounds_exact_ratios_to_nearest_even(
+    tick: int, denominator: int, expected: float
+) -> None:
+    assert presentation_timestamp_seconds(tick, 1, denominator).hex() == expected.hex()
+
+
+def test_tick_conversion_rejects_seconds_overflow() -> None:
+    with pytest.raises(
+        VideoTimelineMappingError, match="Presentation timestamp exceeds finite seconds"
+    ):
+        presentation_timestamp_seconds(2**1024, 1, 1)
 
 
 @pytest.mark.parametrize(
@@ -129,6 +154,32 @@ def test_partial_frame_durations_do_not_bridge_missing_or_invalid_timing() -> No
     )
 
 
+def test_frame_durations_preserve_large_indices_and_exact_integer_differences() -> None:
+    start = 2**160
+    timestamp = 2**90
+    durations = frame_durations(
+        {start + 1: timestamp + 3, start: timestamp, 0: 1.0, 1: 2},
+        terminal_frame_number=start + 2,
+        terminal_timestamp=timestamp + 5,
+    )
+    assert list(durations.items()) == [(start + 1, 2), (start, 3), (0, 1.0)]
+    assert type(durations[start]) is int
+
+
+def test_terminal_boundary_only_replaces_the_successor_timestamp() -> None:
+    timestamps = {5: 1.0, 6: 2.0, 7: 4.0}
+    assert frame_durations(
+        timestamps, terminal_frame_number=6, terminal_timestamp=3.0
+    ) == {5: 2.0, 6: 2.0}
+    assert frame_durations(timestamps, terminal_frame_number=6) == {5: 1.0, 6: 2.0}
+
+
+def test_frame_durations_check_timestamp_range_only_for_an_observed_pair() -> None:
+    assert frame_durations({0: 10**400, 2: 1.0}) == {}
+    with pytest.raises(OverflowError, match="int too large to convert to float"):
+        frame_durations({0: 10**400, 1: 1.0})
+
+
 @pytest.mark.parametrize(
     ("frame_number", "timestamp"), [(0, 1.99), (3, 2.2), (3, 2.3), (4, 2.1), (4, 2.3)]
 )
@@ -144,6 +195,53 @@ def test_persisted_coordinates_respect_nonzero_origin_and_exclusive_terminal(
     )
     with pytest.raises(VideoTimelineMappingError):
         frame_number_to_seconds(mapping, frame_number, persisted_timestamp=timestamp)
+
+
+@pytest.mark.parametrize(
+    ("frame", "timestamp", "message"),
+    [
+        (0, True, "Timestamp must be finite and non-negative."),
+        (0, math.nan, "Timestamp must be finite and non-negative."),
+        (0, 1.0, "Persisted frame timestamp precedes the timeline origin."),
+        (1, 2.5, "Persisted display timestamp must precede the timeline end."),
+        (2, 2.4, "Persisted terminal timestamp disagrees with the timeline end."),
+    ],
+)
+def test_scalar_persisted_coordinate_preserves_validation_error(
+    frame: int, timestamp: float, message: str
+) -> None:
+    mapping = VideoTimelineMapping(None, 2, 0.5, True, 2.0)
+    with pytest.raises(VideoTimelineMappingError) as failure:
+        validate_persisted_frame_timestamp(mapping, frame, timestamp)
+    assert str(failure.value) == message
+
+
+def test_terminal_tolerance_preserves_persisted_coordinate() -> None:
+    mapping = VideoTimelineMapping(None, 2, 0.5, True, 2.0)
+    timestamp = 2.5 + 5e-10
+    assert validate_persisted_frame_timestamp(mapping, 2, timestamp) == timestamp
+
+
+def test_float_persisted_coordinate_respects_exact_integer_bounds() -> None:
+    origin = 2**53 + 1
+    timestamp = float(origin)
+    mapping = VideoTimelineMapping(None, 2, 4, True, origin)
+    with pytest.raises(VideoTimelineMappingError, match="precedes the timeline origin"):
+        validate_persisted_frame_timestamp(mapping, 0, timestamp)
+
+    # Use an integer origin to keep the Python terminal boundary exact.
+    mapping = VideoTimelineMapping(None, 2, origin, True, 0)
+    assert validate_persisted_frame_timestamp(mapping, 0, timestamp) == timestamp
+
+
+def test_overflowing_integer_terminal_preserves_earlier_validation() -> None:
+    mapping = VideoTimelineMapping(None, 2, 10**308, True, 10**308)
+    with pytest.raises(VideoTimelineMappingError, match="finite and non-negative"):
+        validate_persisted_frame_timestamp(mapping, 2, math.nan)
+    with pytest.raises(VideoTimelineMappingError, match="precedes the timeline origin"):
+        validate_persisted_frame_timestamp(mapping, 2, 0.0)
+    with pytest.raises(OverflowError, match="int too large to convert to float"):
+        validate_persisted_frame_timestamp(mapping, 2, 1.5e308)
 
 
 @pytest.mark.parametrize("timestamp_mapping", ["rational_cfr", "ffprobe_pts"])

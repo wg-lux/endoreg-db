@@ -7,10 +7,13 @@ import pytest
 
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage, LazyEncryptedStorage
 from endoreg_db.utils.encryption.encryption import (
+    build_chunk_index,
     encrypt_stream,
     inspect_encrypted_file_layout,
     iter_decrypted_byte_range,
+    read_header,
 )
+from tests.helpers.legacy_encryption import legacy_v1_encrypted
 
 
 @pytest.mark.unit
@@ -135,6 +138,74 @@ def test_encrypted_layout_and_range_reads_do_not_require_full_plaintext(
     )
 
     assert selected == plaintext[start : end + 1]
+
+
+def _encrypted_fixture(payload: bytes, version: int) -> bytes:
+    master_key = b"k" * 32
+    if version == 1:
+        return legacy_v1_encrypted(payload, master_key, chunk_size=32)
+    destination = BytesIO()
+    encrypt_stream(BytesIO(payload), destination, master_key=master_key, chunk_size=32)
+    return destination.getvalue()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("payload_size", [0, 1, 32, 33, 64, 69])
+def test_layout_and_index_preserve_record_geometry(
+    version: int, payload_size: int
+) -> None:
+    data = _encrypted_fixture(bytes(payload_size), version)
+    source = BytesIO(data)
+    _, encoded_header = read_header(source)
+    data_offset = source.tell()
+    source.seek(0)
+    layout = inspect_encrypted_file_layout(source)
+    full_chunks, remainder = divmod(payload_size, 32)
+    partial_terminal = bool(remainder) or (version == 2 and payload_size == 0)
+    expected_sizes = [32] * full_chunks + ([remainder] if partial_terminal else [])
+    assert layout.plaintext_size == payload_size
+    assert layout.chunk_count == len(expected_sizes)
+    assert layout.data_offset == data_offset
+    assert source.tell() == (
+        data_offset + full_chunks * 52 + 4 if partial_terminal else len(data)
+    )
+
+    header, actual_header, index, actual_size = build_chunk_index(BytesIO(data))
+    assert header.version == version and actual_header == encoded_header
+    assert actual_size == payload_size
+    assert [
+        (
+            entry.counter,
+            entry.ciphertext_offset,
+            entry.ciphertext_length,
+            entry.plaintext_offset,
+            entry.plaintext_length,
+        )
+        for entry in index
+    ] == [
+        (counter, data_offset + counter * 52 + 4, size + 16, counter * 32, size)
+        for counter, size in enumerate(expected_sizes)
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("version", [1, 2])
+def test_layout_rejects_partial_record_extent_and_length_disagreement(
+    version: int,
+) -> None:
+    data = _encrypted_fixture(bytes(33), version)
+    with pytest.raises(ValueError, match="Encrypted final chunk record is truncated"):
+        inspect_encrypted_file_layout(BytesIO(data[:-2]))
+
+    partial_record = len(data) - 21
+    invalid_size = (
+        data[:partial_record] + (18).to_bytes(4, "big") + data[partial_record + 4 :]
+    )
+    with pytest.raises(
+        ValueError, match="Encrypted final chunk length does not match file size"
+    ):
+        inspect_encrypted_file_layout(BytesIO(invalid_size))
 
 
 @pytest.mark.unit

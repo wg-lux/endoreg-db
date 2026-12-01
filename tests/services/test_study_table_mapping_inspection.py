@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import datetime
+from collections.abc import Iterator
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,9 @@ from lx_dtypes.models.contracts.table_import import TableExtractionError, TableS
 from openpyxl import Workbook
 from rest_framework.test import APIClient
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.other.gender import Gender
+from endoreg_db.services.studies import table_parser
 from endoreg_db.services.studies.table_mappings import mapping_vocabulary
 from endoreg_db.services.studies.table_parser import (
     MAX_INSPECTED_VALUES,
@@ -135,6 +138,120 @@ def test_inspection_bounds_and_rejections() -> None:
         inspect_table(CSV, ".ods", SEMICOLON)
 
 
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (b"ignore\nid;code\nonly_one_column\n", (3, "table", "row_width_mismatch")),
+        (b"ignore\nid;id\n1;a\n", (2, "header", "empty_or_duplicate_header")),
+        (b"ignore\nid;other\n1;a\n", (2, "header", "source_column_missing")),
+        (b"ignore\nid;code\n\n1;a\n;\n", (5, "table", "table_limit_exceeded")),
+    ],
+)
+def test_inspection_reports_layout_errors_at_the_original_row(
+    monkeypatch: pytest.MonkeyPatch,
+    content: bytes,
+    expected: tuple[int, str, str],
+) -> None:
+    monkeypatch.setattr(table_parser, "MAX_TABLE_ROWS", 2)
+    source = TableSource(delimiter=";", header_row=2)
+
+    with pytest.raises(TableExtractionError) as caught:
+        inspect_table(content, ".csv", source, value_columns=["code"])
+
+    error = caught.value
+    assert (error.row_number, error.field, error.code) == expected
+
+
+def test_inspection_counts_characters_and_preserves_first_distinct_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(table_parser, "MAX_INSPECTED_VALUES", 3)
+    accepted = "🟢" * table_parser.MAX_INSPECTED_VALUE_CHARS
+    long_value = accepted + "🟢"
+    content = f"code\n{long_value}\nz\n{accepted}\né\nz\na\n".encode()
+
+    inspection = inspect_table(content, ".csv", SEMICOLON, value_columns=["code"])
+
+    (value,) = inspection.values
+    assert value.values == ["z", "é", accepted]
+    assert value.truncated is True
+    assert inspection.row_count == 6
+
+
+def test_csv_normalization_counts_python_code_points(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(table_parser, "MAX_CELL_CHARS", 4)
+    content = "\x1c\u2003code\x1f\n\u00a0🟢🟢🟢🟢\u2003\n".encode()
+
+    inspection = inspect_table(content, ".csv", SEMICOLON, value_columns=["code"])
+
+    assert inspection.columns == ["code"]
+    assert inspection.values[0].values == ["🟢🟢🟢🟢"]
+
+
+@pytest.mark.parametrize("value", ["🟢🟢🟢🟢🟢", "a\x00b"])
+def test_csv_normalization_rejects_cells_before_layout_validation(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setattr(table_parser, "MAX_CELL_CHARS", 4)
+
+    with pytest.raises(
+        ValueError, match="Cell exceeds limits or contains a null character"
+    ):
+        inspect_table(f"code\n{value};ok\n".encode(), ".csv", SEMICOLON)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, ""),
+        (True, "true"),
+        (False, "false"),
+        (-0.0, "0"),
+        (1e-7, "1e-07"),
+        (float(2**100), "1267650600228229401496703205376"),
+        (datetime(2026, 1, 10, tzinfo=timezone(timedelta(hours=1))), "2026-01-10"),
+        (
+            datetime(2026, 1, 10, 1, 2, 3, 125000, tzinfo=timezone.utc),
+            "2026-01-10T01:02:03.125000+00:00",
+        ),
+        (" \udfff\u00a0", "\udfff"),
+    ],
+)
+def test_cell_normalization_preserves_exact_scalar_text(
+    value: object, expected: str
+) -> None:
+    assert native.normalize_study_table_cell(value, 100) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        (float("inf"), "Non-finite numeric cell"),
+        (float("-inf"), "Non-finite numeric cell"),
+        (float("nan"), "Non-finite numeric cell"),
+        (time(1, 2), "Unsupported spreadsheet cell type"),
+    ],
+)
+def test_cell_normalization_preserves_input_errors(value: object, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason) as error:
+        native.normalize_study_table_cell(value, 100)
+
+    assert type(error.value) is ValueError
+
+
+def test_row_normalization_stops_at_first_invalid_cell() -> None:
+    def cells() -> Iterator[object]:
+        yield "invalid\x00cell"
+        pytest.fail("Later spreadsheet cells must remain undecoded after a cell error")
+
+    with pytest.raises(
+        ValueError, match="Cell exceeds limits or contains a null character"
+    ):
+        native.normalize_study_table_row(cells(), 100)
+
+
 def test_vocabulary_lists_template_identifiers(packaged_registry: Path) -> None:
     del packaged_registry
     vocabulary = mapping_vocabulary(
@@ -159,6 +276,21 @@ def test_vocabulary_lists_template_identifiers(packaged_registry: Path) -> None:
         for choices in classifications.values()
         for choice in choices
     )
+
+
+def test_native_vocabulary_order_preserves_display_fallback_and_alias_precedence() -> (
+    None
+):
+    order = native.study_vocabulary_term_order(
+        [
+            (b"z", (b"unknown", b"")),
+            (b"a", (b"", b"english")),
+            (b"a", (b"de", b"english")),
+        ],
+        [b"a", b"z", b"a"],
+    )
+
+    assert order == [(1, 1, 2), (2, 0, 2), (0, None, 1)]
 
 
 @pytest.mark.django_db

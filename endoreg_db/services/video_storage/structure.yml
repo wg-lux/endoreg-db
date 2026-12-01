@@ -22,15 +22,15 @@ files:
 - file: __init__.py
   role: Internal modules for the video storage normalization service.
 - file: canonical_timelines.py
-  role: Capture complete canonical raw/processed timestamp proof before shared output validation; streaming builds are excluded.
+  role: Capture complete raw and processed timestamp proof and validate exact sequence equality in Rust.
 - file: contracts.py
   role: Exports configured_video_storage_profile, video_storage_capacity, evidence_as_json.
 - file: dimension_backfill.py
   role: Exports backfill_video_anonymized_dimensions, backfill_anonymized_video_dimensions.
 - file: format_reconciliation.py
-  role: Exports default_managed_video_roots, legacy_compatibility_video_roots, reconcile_video_formats.
+  role: Inspect or reconcile video formats using native first-stream projection and compatibility checks.
 - file: frame_provenance.py
-  role: Capture decoder ancestry and resolve chains from the original recording identity, or explicit unresolved receipts, for hub and ledger exports.
+  role: Stream encoder statistics into native exact clock and ancestry validation, persist evidence, and resolve recorded chains for hub and ledger exports.
 - file: generation_cleanup.py
   role: Recheck validation and integrity under lock before raw cleanup; retire committed superseded generations and reconcile rollback receipts.
 - file: hls_encoding.py
@@ -40,11 +40,11 @@ files:
 - file: normalization.py
   role: Exports ensure_video_file_profile, normalize_video_file.
 - file: probes.py
-  role: Complete decoded timestamp probes with four decoder threads and an offline MP4-only probe that disables external references.
+  role: Complete decoded timestamp probes with native incremental ordering and cadence validation; offline MP4 probes disable external references.
 - file: processed_timelines.py
-  role: Processed-video remapping using shared exact timestamp conversion and exclusive-end validation; original raw sequences remain in canonical history.
+  role: Adapt generation-bound evidence and publication to native processed-video boundary remapping and drift checks.
 - file: processed_transcode.py
-  role: Exports transcode_processed_video_for_storage_pressure, ensure_local_processed_video_file, summarize_processed_video_transcode_results.
+  role: Coordinates leased processed-generation replacement with native candidate rejection and result aggregation.
 - file: provenance_cleaner.py
   role: Configure lx-anonymizer with host-owned timestamp-preserving execution and provenance persistence; frame-drop filters belong to the pinned library.
 - file: recording_time.py
@@ -54,7 +54,7 @@ files:
 - file: transcoding.py
   role: Directory transcoding preserving native timestamps without a numerical source FPS limit.
 - file: validation.py
-  role: Validate decoded timestamp identity, terminal duration and storage compliance; rate estimates gate only metadata without decoded proof.
+  role: Typed evidence and storage validation over native temporal-equivalence, duration and annotation resampling policy.
 - file: workflow.py
   role: Backward-compatible facade for video storage normalization.
 dependencies:
@@ -67,6 +67,12 @@ dependencies:
   - endoreg_db/services/streaming
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/video_storage/frame_probe.rs
+  - rust/endoreg_rust_backend/src/video_storage/format_reconciliation.rs
+  - rust/endoreg_rust_backend/src/video_storage/frame_provenance.rs
+  - rust/endoreg_rust_backend/src/video_storage/processed_transcode_policy.rs
+  - rust/endoreg_rust_backend/src/video_storage/timeline_validation.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
   external:
   - django
   - lx_anonymizer
@@ -92,3 +98,4 @@ tests:
   - tests/services/test_canonical_video_timelines.py
   - tests/services/test_processed_timelines.py
   - tests/services/test_video_transcoding.py
+  - tests/management/commands/test_transcode_processed_videos.py

@@ -37,6 +37,7 @@ def _storage_node(
     is_draining: bool = False,
     observed_age: timedelta = timedelta(0),
     filesystem_free_bytes: int = 9_000,
+    policy_usable_bytes: int = 8_000,
 ) -> StorageNodeState:
     node = NetworkNode.objects.create(
         node_key=key,
@@ -52,9 +53,9 @@ def _storage_node(
         failure_domain=key,
         residency_key="de",
         placement_weight=placement_weight,
-        total_bytes=10_000,
+        total_bytes=max(10_000, policy_usable_bytes),
         filesystem_free_bytes=filesystem_free_bytes,
-        policy_usable_bytes=8_000,
+        policy_usable_bytes=policy_usable_bytes,
         committed_bytes=committed_bytes,
         observed_at=timezone.now() - observed_age,
     )
@@ -110,6 +111,22 @@ def test_equal_scores_use_immutable_node_key() -> None:
     reservation = reserve_storage_placement(request=_request(), policy=_policy())
 
     assert reservation.storage_node_id == expected.pk
+
+
+@pytest.mark.django_db
+def test_nearly_equal_large_scores_preserve_exact_order() -> None:
+    large_use = 2**62
+    for key, committed in (("storage-a", large_use + 1), ("storage-b", large_use)):
+        _storage_node(
+            key=key,
+            committed_bytes=committed,
+            policy_usable_bytes=large_use + 10_000,
+            placement_weight=2**31 - 1,
+        )
+
+    plan = plan_storage_placement(request=_request(), policy=_policy())
+
+    assert plan.storage_node_key == "storage-b"
 
 
 @pytest.mark.django_db

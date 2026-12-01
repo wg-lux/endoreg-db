@@ -3,8 +3,10 @@ from __future__ import annotations
 # pyright: reportPrivateUsage=false
 
 import json
+import os
 import signal
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,6 +16,9 @@ import yaml
 from endoreg_db.services.runtime import offline_batch_runner as runner
 from endoreg_db.utils import rust_backend
 from endoreg_db.utils.file_operations import advisory_file_lock
+
+
+pytestmark = pytest.mark.no_db
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +68,8 @@ def _write_config(
     resources: dict[str, int] | None = None,
     lock_path: str = "state/runner.lock",
     max_runtime_seconds: float = 10,
+    file_identity_version: str = "batch_file_identity_v1",
+    include_video_jobs: bool = True,
 ) -> Path:
     workflow_root = tmp_path / "workflow-root"
     workflow_root.mkdir()
@@ -110,7 +117,9 @@ def _write_config(
                         "center_name": "center",
                         "processor_name": "processor",
                     }
-                },
+                }
+                if include_video_jobs
+                else {},
                 "report_imports": {
                     "report-job": {
                         "source": "report.pdf",
@@ -122,12 +131,16 @@ def _write_config(
                         "video_id": 1,
                         "apply": True,
                     }
-                },
+                }
+                if include_video_jobs
+                else {},
                 "video_hls_materializations": {
                     "hls-job": {
                         "video_id": 1,
                     }
-                },
+                }
+                if include_video_jobs
+                else {},
             },
             sort_keys=True,
         ),
@@ -151,7 +164,7 @@ def _write_config(
                 "required_native_capabilities": [
                     {
                         "name": "batch_file_identity",
-                        "contract_version": "batch_file_identity_v1",
+                        "contract_version": file_identity_version,
                     }
                 ],
                 "resources": resources
@@ -201,6 +214,61 @@ def test_load_config_resolves_reviewed_paths_and_builds_bounded_command(
     )
 
 
+def test_command_preserves_filesystem_encoding_and_large_resource_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    large_value = 10**80
+    config = runner.load_offline_batch_runner_config(
+        _write_config(
+            tmp_path,
+            resources={
+                "cores": large_value,
+                "mem_mb": large_value + 1,
+                "gpu": 1,
+                "rust_workers": large_value,
+            },
+        )
+    )
+    snakefile = config.snakefile.with_name(os.fsdecode(b"Snakefile\xff"))
+    config = config.model_copy(update={"snakefile": snakefile})
+
+    assert config.command(batch_id="test-batch") == (
+        sys.executable,
+        "-m",
+        "snakemake",
+        "--snakefile",
+        str(snakefile),
+        "--profile",
+        str(config.profile),
+        "--configfile",
+        str(config.workflow_config),
+        "--cores",
+        str(large_value),
+        "--resources",
+        f"mem_mb={large_value + 1}",
+        "gpu=1",
+        f"rust_workers={large_value}",
+        "--config",
+        "batch_id=test-batch",
+    )
+
+    def extra_resources(_budget: runner.OfflineBatchResourceBudget) -> tuple[str, ...]:
+        return ("extra=1",)
+
+    monkeypatch.setattr(
+        runner.OfflineBatchResourceBudget,
+        "resource_arguments",
+        extra_resources,
+    )
+    assert config.command(batch_id="test-batch")[11:] == (
+        "--resources",
+        "extra=1",
+        "--config",
+        "batch_id=test-batch",
+    )
+
+
 @pytest.mark.parametrize(
     ("resources", "message"),
     [
@@ -231,6 +299,53 @@ def test_load_config_rejects_invalid_resource_budgets(
 
     with pytest.raises(runner.OfflineBatchConfigurationError, match=message):
         runner.load_offline_batch_runner_config(config_path)
+
+
+def test_load_config_preserves_stage_and_resource_failure_order(tmp_path: Path) -> None:
+    config_path = _write_config(
+        tmp_path,
+        resources={"cores": 2, "mem_mb": 100, "gpu": 0, "rust_workers": 2},
+        file_identity_version="batch_file_identity_v0",
+    )
+
+    with pytest.raises(runner.OfflineBatchConfigurationError) as error:
+        runner.load_offline_batch_runner_config(config_path)
+
+    assert str(error.value) == (
+        "Runner resource budget cannot schedule configured video_import jobs: "
+        "threads=4 > cores=2, mem_mb=16000 > mem_mb=100, gpu=1 > gpu=0, "
+        "rust_workers=4 > rust_workers=2."
+    )
+
+
+def test_load_config_requires_exact_file_identity_capability(tmp_path: Path) -> None:
+    config_path = _write_config(
+        tmp_path, file_identity_version="batch_file_identity_v0"
+    )
+
+    with pytest.raises(runner.OfflineBatchConfigurationError) as error:
+        runner.load_offline_batch_runner_config(config_path)
+
+    assert str(error.value) == (
+        "Configured video imports require native capability "
+        "batch_file_identity/batch_file_identity_v1."
+    )
+
+
+def test_load_config_validates_only_enabled_stages_with_python_int_precision(
+    tmp_path: Path,
+) -> None:
+    memory_budget = 1 << 100
+    config_path = _write_config(
+        tmp_path,
+        resources={"cores": 1, "mem_mb": memory_budget, "gpu": 0, "rust_workers": 1},
+        file_identity_version="batch_file_identity_v0",
+        include_video_jobs=False,
+    )
+
+    config = runner.load_offline_batch_runner_config(config_path)
+
+    assert config.resources.mem_mb == memory_budget
 
 
 def test_load_config_rejects_lock_outside_approved_workflow_root(
@@ -392,6 +507,55 @@ def test_runner_runtime_limit_terminates_and_reaps_process_group(
 
     assert signals == [signal.SIGTERM]
     assert process.returncode == -signal.SIGTERM
+
+
+def test_runner_rebases_late_heartbeat_and_bounds_wait_at_deadline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config = runner.load_offline_batch_runner_config(_write_config(tmp_path))
+    config = config.model_copy(
+        update={
+            "heartbeat_seconds": 2.0,
+            "max_runtime_seconds": 6.0,
+            "poll_interval_seconds": 2.0,
+        }
+    )
+    clocks = iter((10.0, 13.0, 13.0, 14.999, 15.99975))
+    waits: list[float | None] = []
+
+    class ScriptedClock:
+        @staticmethod
+        def monotonic() -> float:
+            return next(clocks)
+
+    class PollingProcess(_FakeProcess):
+        def wait(self, timeout: float | None = None) -> int:
+            waits.append(timeout)
+            if len(waits) == 3:
+                self.wait_result = 0
+            return super().wait(timeout)
+
+    process = PollingProcess(wait_result=None)
+    monkeypatch.setattr(runner, "time", ScriptedClock)
+    with caplog.at_level("INFO", logger=runner.__name__):
+        result = runner._wait_for_process(
+            process,
+            config=config,
+            batch_id="test-batch",
+            shutdown_state=runner._ShutdownState(),
+            started_at=10.0,
+        )
+
+    assert result == 0
+    assert waits == [2.0, 2.0, 0.001]
+    heartbeats = _event_payloads(caplog)
+    assert [payload["event"] for payload in heartbeats] == [
+        "offline_batch.runner.heartbeat",
+    ]
+    assert heartbeats[0]["elapsed_seconds"] == 3.0
+    assert heartbeats[0]["metric_name"] == "offline_batch_active"
 
 
 @pytest.mark.skipif(

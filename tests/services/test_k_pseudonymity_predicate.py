@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from sys import float_info
 
 import pytest
 from lx_dtypes.models.contracts.json_types import JsonScalar
@@ -13,6 +14,10 @@ from endoreg_db.services.privacy.k_pseudonymity import (
     ReleaseRow,
     evaluate_release_predicate,
 )
+
+_WASSERSTEIN_LEFT = (-8.0, -8.0, 0.1, 0.2, 14.0)
+_WASSERSTEIN_RIGHT = (-8.0, 0.1, 0.3, 0.3, 0.3, 11.0, 14.0)
+_WASSERSTEIN_SCORE_HEX = "0x1.a08c6f2d593c3p+1"
 
 
 def _config(
@@ -148,6 +153,88 @@ def test_predicate_preserves_conservative_t_closeness_tolerance(
     assert has_t_violation is expects_violation
 
 
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        (_WASSERSTEIN_LEFT, _WASSERSTEIN_RIGHT, _WASSERSTEIN_SCORE_HEX),
+        ((2**80, 2**80 + 1), (2**80 + 1, 2**80 + 2), "0x1.0000000000000p+0"),
+        ((-0.0,), (0.0,), "0x0.0p+0"),
+        (
+            (-0.0, 0.0, 0.0, 4.0, 4.0, 4.0),
+            (0.0, 1.0, 1.0, 1.0, 1.0, 4.0),
+            "0x1.5555555555554p+0",
+        ),
+        ((-float_info.max,), (float_info.max,), "inf"),
+        (
+            (-float_info.max, float_info.max),
+            (-float_info.max, float_info.max),
+            "nan",
+        ),
+    ],
+)
+def test_wasserstein_preserves_binary64_reductions(
+    left: tuple[float, ...], right: tuple[float, ...], expected: str
+) -> None:
+    assert predicate.wasserstein_1_distance(left, right).hex() == expected
+
+
+def test_wasserstein_preserves_python_nan_identity_and_width_semantics() -> None:
+    shared = float("nan")
+    assert (
+        predicate.wasserstein_1_distance((shared, shared), (shared,)).hex()
+        == "0x0.0p+0"
+    )
+    assert math.isnan(predicate.wasserstein_1_distance((shared,), (float("nan"),)))
+
+
+@pytest.mark.parametrize(("left", "right"), [((), (1.0,)), ((1.0,), ())])
+def test_wasserstein_preserves_empty_sample_error(
+    left: tuple[float, ...], right: tuple[float, ...]
+) -> None:
+    with pytest.raises(
+        KPseudonymityInputError,
+        match="Wasserstein distance requires two non-empty samples",
+    ):
+        predicate.wasserstein_1_distance(left, right)
+
+
+@pytest.mark.parametrize(
+    ("threshold_offset", "feasible"), [(0.0, True), (0.5e-12, True), (2e-12, False)]
+)
+def test_continuous_utility_preserves_release_threshold(
+    threshold_offset: float, feasible: bool
+) -> None:
+    expected = float.fromhex(_WASSERSTEIN_SCORE_HEX)
+
+    def rows(values: tuple[float, ...]) -> list[ReleaseRow]:
+        return [
+            {"center": "a", "diagnosis": "y" if index % 2 else "x", "score": value}
+            for index, value in enumerate(values)
+        ]
+
+    audit = evaluate_release_predicate(
+        reference_rows=rows(_WASSERSTEIN_LEFT),
+        candidate_rows=rows(_WASSERSTEIN_RIGHT),
+        config=_config(
+            t_closeness=None,
+            tau_max=expected - threshold_offset,
+            release_columns=["center", "diagnosis", "score"],
+            quasi_identifiers=["center"],
+            utility_features=[
+                {
+                    "name": "score",
+                    "kind": "continuous",
+                    "weight": 1.0,
+                    "normalization_scale": 1.0,
+                }
+            ],
+        ),
+    )
+
+    assert audit.d_util.hex() == expected.hex()
+    assert audit.feasible is feasible
+
+
 def test_predicate_preserves_utility_feature_and_projection_order() -> None:
     config = _config(
         t_closeness=None,
@@ -266,3 +353,106 @@ def test_predicate_preserves_canonical_type_distinctions() -> None:
         for violation in audit.violations
         if violation.startswith("k:")
     } == {"bool", "int", "float", "str", "none"}
+
+
+def test_equivalence_classes_preserve_first_seen_and_row_order() -> None:
+    rows: list[ReleaseRow] = [
+        {"qid": 1.0, "diagnosis": "x"},
+        {"qid": True, "diagnosis": "x"},
+        {"qid": "Ö", "diagnosis": "x"},
+        {"qid": 1, "diagnosis": "x"},
+        {"qid": 1.0, "diagnosis": "y"},
+        {"qid": True, "diagnosis": "y"},
+        {"qid": -0.0, "diagnosis": "x"},
+        {"qid": 0.0, "diagnosis": "x"},
+    ]
+
+    groups = predicate.equivalence_classes(rows, ("qid",))
+
+    assert list(groups) == [
+        ("float:0x1.0000000000000p+0",),
+        ("bool:true",),
+        ("str:Ö",),
+        ("int:1",),
+        ("float:-0x0.0p+0",),
+        ("float:0x0.0p+0",),
+    ]
+    assert [[id(row) for row in group] for group in groups.values()] == [
+        [id(rows[index]) for index in indexes]
+        for indexes in ((0, 4), (1, 5), (2,), (3,), (6,), (7,))
+    ]
+
+
+def test_categorical_distribution_preserves_order_and_scalar_identity() -> None:
+    rows: list[ReleaseRow] = [
+        {"value": "\ud800"},
+        {"value": True},
+        {"value": 1},
+        {"value": "\ud800"},
+        {"value": -0.0},
+        {"value": 0.0},
+    ]
+
+    assert list(predicate.categorical_distribution(rows, "value").items()) == [
+        ("str:\ud800", 2 / 6),
+        ("bool:true", 1 / 6),
+        ("int:1", 1 / 6),
+        ("float:-0x0.0p+0", 1 / 6),
+        ("float:0x0.0p+0", 1 / 6),
+    ]
+    assert predicate.categorical_distribution([], "value") == {}
+
+
+def test_total_variation_preserves_compensation_and_exact_integer_difference() -> None:
+    tiny = 2.0**-54
+    left = {"large": 1.0, "a": tiny, "b": tiny, "c": tiny, "d": tiny}
+    assert predicate.total_variation_distance(left, {}).hex() == "0x1.0000000000001p-1"
+    assert predicate.total_variation_distance({"key": 2**80 + 1}, {"key": 2**80}) == 0.5
+
+
+def test_jensen_shannon_preserves_the_numeric_domain_error() -> None:
+    # The midpoint overflows binary64 and the positive mass ratio rounds to zero.
+    with pytest.raises(ValueError, match="math domain error"):
+        predicate.jensen_shannon_divergence(
+            {"key": float_info.max}, {"key": float_info.max}
+        )
+
+
+@pytest.mark.parametrize("minimum_size", [2, 2**100])
+def test_projection_counts_preserve_declared_column_order(minimum_size: int) -> None:
+    rows: list[ReleaseRow] = [
+        {"region": "a", "level": "x", "room": "i", "diagnosis": "x"},
+        {"region": "a", "level": "x", "room": "j", "diagnosis": "y"},
+        {"region": "a", "level": "y", "room": "i", "diagnosis": "x"},
+        {"region": "b", "level": "x", "room": "i", "diagnosis": "x"},
+        {"region": "b", "level": "x", "room": "i", "diagnosis": "y"},
+    ]
+    config = _config(
+        release_columns=["region", "level", "room", "diagnosis"],
+        quasi_identifiers=["region", "level", "room"],
+    ).model_copy(update={"k": minimum_size})
+
+    audit = evaluate_release_predicate(
+        reference_rows=rows, candidate_rows=rows, config=config
+    )
+
+    assert [
+        (
+            item.quasi_identifiers,
+            item.class_count,
+            item.minimum_class_size,
+            item.underprotected_class_count,
+        )
+        for item in audit.projection_diagnostics
+    ] == [
+        (fields, groups, smallest, underprotected if minimum_size == 2 else groups)
+        for fields, groups, smallest, underprotected in (
+            (("region",), 2, 2, 0),
+            (("level",), 2, 1, 1),
+            (("room",), 2, 1, 1),
+            (("region", "level"), 3, 1, 1),
+            (("region", "room"), 3, 1, 1),
+            (("level", "room"), 3, 1, 2),
+            (("region", "level", "room"), 4, 1, 3),
+        )
+    ]

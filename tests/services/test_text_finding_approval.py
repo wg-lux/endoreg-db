@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-import spacy
 from django.contrib.auth.models import User
 from lx_dtypes.models.contracts.finding_extraction import (
     ClassificationTextRule,
     FindingMention,
 )
 from rest_framework.exceptions import ValidationError
+
+if TYPE_CHECKING:
+    import spacy
 
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -28,6 +31,9 @@ from endoreg_db.services.reports.finding_extraction import (
 
 
 def _language() -> spacy.language.Language:
+    # spaCy loads torch; import it only when a test builds a pipeline.
+    import spacy
+
     language = spacy.blank("de")
     language.add_pipe("sentencizer")
     return language
@@ -66,6 +72,48 @@ def test_classification_without_present_mention_is_dropped() -> None:
         )
         == []
     )
+
+
+def test_classification_preserves_character_offsets_and_distinct_choices() -> None:
+    text = "Ödem gestielt. Polyp gestielt."
+    start = text.index("Polyp")
+    rule = ClassificationTextRule(
+        classification="paris", choice="ip", pattern=[{"LOWER": "gestielt"}]
+    )
+    result = extract_classification_mentions(
+        text,
+        {"polyp": [rule, rule.model_copy(update={"choice": "alternative"}), rule]},
+        [
+            FindingMention(
+                finding="polyp", presence="present", start=start, end=start + 5
+            )
+        ],
+        nlp=_language(),
+    )
+
+    expected = text.rindex("gestielt")
+    assert [(item.choice, item.start, item.end) for item in result] == [
+        ("alternative", expected, expected + len("gestielt")),
+        ("ip", expected, expected + len("gestielt")),
+    ]
+
+
+@pytest.mark.parametrize("start", [14, 2**64])
+def test_classification_rejects_present_offsets_outside_sentences(start: int) -> None:
+    rule = ClassificationTextRule(
+        classification="paris", choice="ip", pattern=[{"LOWER": "gestielt"}]
+    )
+    with pytest.raises(ValueError, match="Mention lies outside the parsed report text"):
+        extract_classification_mentions(
+            "Ödem gestielt. Polyp gestielt.",
+            {"polyp": [rule]},
+            [
+                FindingMention(
+                    finding="polyp", presence="present", start=start, end=start + 1
+                )
+            ],
+            nlp=_language(),
+        )
 
 
 def _linked_report() -> tuple[RawPdfFile, PatientExamination, Finding]:

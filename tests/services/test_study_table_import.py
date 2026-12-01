@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -72,6 +73,7 @@ def test_parser_creates_stable_lx_records(packaged_registry: Path) -> None:
     "content,code",
     [
         (HEADER + ROW + ROW, "duplicate_source_identity"),
+        (HEADER + ROW + ROW.replace("Erika,", ","), "required_value_missing"),
         (HEADER.replace("first", "last") + ROW, "empty_or_duplicate_header"),
         (HEADER + ROW.replace("Erika,", ","), "required_value_missing"),
         (
@@ -111,11 +113,34 @@ def test_invalid_mapping_rejected(raw: str) -> None:
         parse_table_mapping(raw)
 
 
-def test_grouped_columns_and_injected_extractor(packaged_registry: Path) -> None:
+def test_parser_reports_first_missing_source_column_in_mapping_order(
+    packaged_registry: Path,
+) -> None:
+    del packaged_registry
+    raw = SPEC.replace(
+        "first_name: first", "first_name: [first, absent_first]"
+    ).replace("last_name: last", "last_name: [last, absent_last]")
+
+    with pytest.raises(TableExtractionError) as caught:
+        extract_table_records(parse_table_mapping(raw), (HEADER + ROW).encode(), ".csv")
+
+    error = caught.value
+    assert (error.row_number, error.field, error.code) == (
+        1,
+        "first_name",
+        "source_column_missing",
+    )
+
+
+@pytest.mark.parametrize("separator", [" ", "\u2002—\u00a0", "\x1c\x1f"])
+def test_grouped_columns_and_injected_extractor(
+    packaged_registry: Path, separator: str
+) -> None:
     del packaged_registry
     raw = SPEC.replace(
         "first_name: first",
-        "first_name: {columns: [first, last], separator: ' ', extractor: names, output: first_name}",
+        "first_name: {columns: [first, last], "
+        f"separator: {json.dumps(separator)}, extractor: names, output: first_name}}",
     )
     received: list[str] = []
 
@@ -130,7 +155,7 @@ def test_grouped_columns_and_injected_extractor(packaged_registry: Path) -> None
         extractors={"names": names},
     )
     assert records[0].patient.first_name == "Erika"
-    assert received == ["Erika Mustermann"]
+    assert received == [f"Erika{separator}Mustermann"]
 
 
 def test_spacy_adapter_does_not_reuse_patient_state() -> None:

@@ -28,11 +28,11 @@ from endoreg_db.models.state.video import VideoState
 from endoreg_db.services.privacy.workflow import AnonymizationService
 from endoreg_db.utils.operation_log import record_operation
 from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.rust_backend import render_single_page_pdf
 from endoreg_db.views.anonymization.overview import start_anonymization
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
 from endoreg_db.services.video_storage import generation_cleanup
 from tests.helpers.default_objects import get_default_processor
+from tests.helpers.pdf import render_single_page_pdf
 
 from endoreg_db.views.video.segments_crud import (
     video_segment_validate,
@@ -138,7 +138,6 @@ def test_segment_validation_and_audit_roll_back_together(bulk: bool) -> None:
 def test_pdf_redaction_database_changes_roll_back_when_audit_storage_fails() -> None:
     center = Center.objects.create(name="atomic-redaction-audit")
     content = render_single_page_pdf("Sample report")
-    assert content is not None
     state = create_media_state(
         RawPdfState,
         anonymized=True,

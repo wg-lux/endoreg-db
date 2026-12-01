@@ -2,17 +2,17 @@
 
 import csv
 import io
-import stat
 from collections import defaultdict
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import IO, Annotated, Literal
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZipFile, ZipInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.frame_annotation_export import (
     FRAME_ANNOTATION_EXPORT_MANIFEST_NAME,
     FrameAnnotationExportManifest,
@@ -173,33 +173,13 @@ def open_export(path: Path) -> Generator[ExportFiles]:
         entries = archive.infolist()
         if len(entries) > _ZIP_MEMBER_LIMIT:
             raise ValueError("The export contains too many ZIP members")
-        members: dict[str, ZipInfo] = {}
-        names: set[str] = set()
-        for entry in entries:
-            name = _member_path(entry.orig_filename.removesuffix("/"))
-            mode = stat.S_IFMT(entry.external_attr >> 16)
-            if name in names or mode not in {0, stat.S_IFDIR, stat.S_IFREG}:
-                raise ValueError(
-                    "The export contains a duplicate or special ZIP member"
-                )
-            if entry.flag_bits & 1 or entry.compress_type not in {
-                ZIP_STORED,
-                ZIP_DEFLATED,
-            }:
-                raise ValueError(
-                    "The export ZIP uses unsupported encryption or compression"
-                )
-            names.add(name)
-            if not entry.is_dir():
-                members[name] = entry
-        manifests = [
-            name
-            for name in members
-            if PurePosixPath(name).name == FRAME_ANNOTATION_EXPORT_MANIFEST_NAME
-        ]
-        if len(manifests) != 1 or len(PurePosixPath(manifests[0]).parts) > 2:
-            raise ValueError("Expected one Full Export manifest in the ZIP")
-        prefix = manifests[0].removesuffix(FRAME_ANNOTATION_EXPORT_MANIFEST_NAME)
+        members, prefix = native.index_annotation_export_members(
+            (
+                (_member_path(entry.orig_filename.removesuffix("/")), entry)
+                for entry in entries
+            ),
+            FRAME_ANNOTATION_EXPORT_MANIFEST_NAME,
+        )
         yield ExportFiles(path, archive, members, prefix)
 
 

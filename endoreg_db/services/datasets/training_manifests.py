@@ -9,6 +9,7 @@ from typing import Literal, TYPE_CHECKING, Protocol, cast
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.datasets.training_selection import (
     ANNOTATION_SOURCE_SCOPE_ALL,
     frames_for_training_segments,
@@ -107,6 +108,7 @@ class _FrameProvenance:
     frame_numbers: list[int]
     frame_numbers_by_video_uuid: dict[str, list[int]]
     source_video_kind_by_video_uuid: dict[str, str]
+    source_video_kind: str
 
 
 def infer_training_label_set_from_annotations(
@@ -709,57 +711,40 @@ def _annotation_source_names(
 
 
 def _frame_provenance(frames: Sequence[_TrainingFrame]) -> _FrameProvenance:
-    frame_ids: list[int] = []
-    frame_numbers: list[int] = []
-    frame_numbers_by_video_uuid: dict[str, list[int]] = defaultdict(list)
+    frame_ids, frame_numbers, by_video, source_kind = (
+        native.project_training_frame_provenance(
+            [
+                (
+                    int(frame.pk) if frame.pk is not None else None,
+                    int(frame.frame_number),
+                    str(frame.video.uuid).encode("utf-8", "surrogatepass"),
+                    bool(getattr(frame.video, "is_processed", False)),
+                )
+                for frame in frames
+            ]
+        )
+    )
+    frame_numbers_by_video_uuid: dict[str, list[int]] = {}
     source_video_kind_by_video_uuid: dict[str, str] = {}
-    for frame in frames:
-        if frame.pk is not None:
-            frame_ids.append(int(frame.pk))
-        frame_numbers.append(int(frame.frame_number))
-        video_uuid = str(frame.video.uuid)
-        frame_numbers_by_video_uuid[video_uuid].append(int(frame.frame_number))
-        source_video_kind_by_video_uuid[video_uuid] = _source_video_kind(frame.video)
+    for uuid_bytes, numbers, kind in by_video:
+        video_uuid = uuid_bytes.decode("utf-8", "surrogatepass")
+        frame_numbers_by_video_uuid[video_uuid] = numbers
+        source_video_kind_by_video_uuid[video_uuid] = kind
     return _FrameProvenance(
         frame_ids,
         frame_numbers,
-        dict(frame_numbers_by_video_uuid),
+        frame_numbers_by_video_uuid,
         source_video_kind_by_video_uuid,
-    )
-
-
-def _source_video_kind(video: _TrainingVideo) -> str:
-    return (
-        "processed"
-        if getattr(video, "is_processed", False)
-        else "extracted_frame_cache"
+        source_kind,
     )
 
 
 def _class_frequencies(
     samples: Sequence[AITrainingSample], label_count: int
 ) -> list[float]:
-    positive_counts = [0.0] * label_count
-    known_counts = [0.0] * label_count
-    for sample in samples:
-        _add_sample_counts(sample, positive_counts, known_counts)
-    return [
-        positive_counts[index] / known_counts[index]
-        if known_counts[index] > 0.0
-        else 0.0
-        for index in range(label_count)
-    ]
-
-
-def _add_sample_counts(
-    sample: AITrainingSample,
-    positive_counts: list[float],
-    known_counts: list[float],
-) -> None:
-    for label_index, (value, mask) in enumerate(zip(sample.labels, sample.label_mask)):
-        if mask:
-            known_counts[label_index] += 1.0
-            positive_counts[label_index] += float(value)
+    return native.training_label_frequencies(
+        label_count, [(sample.labels, sample.label_mask) for sample in samples]
+    )
 
 
 def _manifest_provenance(
@@ -786,9 +771,7 @@ def _manifest_provenance(
         "annotation_source_scope": annotation_source_scope,
         "annotation_selection_policy": "manual_or_confirmed_v1",
         "frame_source_mode": "selected_frame_materialization",
-        "source_video_kind": _aggregate_source_video_kind(
-            frame_provenance.source_video_kind_by_video_uuid
-        ),
+        "source_video_kind": frame_provenance.source_video_kind,
         "source_video_kind_by_video_uuid": (
             frame_provenance.source_video_kind_by_video_uuid
         ),
@@ -797,14 +780,6 @@ def _manifest_provenance(
         "frame_numbers_by_video_uuid": frame_provenance.frame_numbers_by_video_uuid,
         "materialization_timestamp": timezone.now().isoformat(),
     }
-
-
-def _aggregate_source_video_kind(source_kinds: dict[str, str]) -> str:
-    return (
-        "processed"
-        if set(source_kinds.values()) == {"processed"}
-        else "mixed_or_frame_cache"
-    )
 
 
 __all__ = [

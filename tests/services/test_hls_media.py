@@ -1,6 +1,7 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
+import errno
 import hashlib
 import math
 import subprocess
@@ -23,10 +24,47 @@ from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.video_storage.contracts import VideoStorageNormalizationError
 from endoreg_db.utils import transcode_execution
 from endoreg_db.utils.ffmpeg_wrapper import resolve_ffmpeg_executable
-from endoreg_db.utils.paths import EndoregPathsModel
+from endoreg_db.utils.file_operations import atomic_write_file, ensure_directory
+from endoreg_db.utils.paths import EndoregPathsModel, get_runtime_paths
 from tests.helpers.hls import FakeHlsOutputRecorder
 
 pytestmark = pytest.mark.django_db
+
+
+def test_output_progress_observes_only_segment_and_playlist_files(
+    tmp_path: Path,
+) -> None:
+    segment = atomic_write_file(destination=tmp_path / "seg_.ts", content=[b"abc"])
+    playlist = atomic_write_file(destination=tmp_path / "index.m3u8", content=[b"data"])
+    atomic_write_file(destination=tmp_path / "seg_file.TS", content=[b"ignore"])
+    ensure_directory(tmp_path / "seg_directory.ts")
+    (tmp_path / "seg_broken.ts").symlink_to(tmp_path / "missing")
+    (tmp_path / "seg_link.ts").symlink_to(segment)
+
+    assert hls_media._hls_output_progress(
+        segment_dir=tmp_path, playlist_path=playlist
+    ) == hls_media._HlsOutputProgress(
+        file_count=3,
+        total_bytes=10,
+        latest_mtime_ns=max(segment.stat().st_mtime_ns, playlist.stat().st_mtime_ns),
+    )
+
+
+def test_output_progress_ignores_absent_paths(tmp_path: Path) -> None:
+    assert hls_media._hls_output_progress(
+        segment_dir=tmp_path / "missing", playlist_path=tmp_path / "missing.m3u8"
+    ) == hls_media._HlsOutputProgress(0, 0, 0)
+
+
+def test_output_progress_propagates_matched_file_stat_errors(tmp_path: Path) -> None:
+    loop = tmp_path / "seg_loop.ts"
+    loop.symlink_to(loop)
+    with pytest.raises(OSError) as exc_info:
+        hls_media._hls_output_progress(
+            segment_dir=tmp_path, playlist_path=tmp_path / "missing.m3u8"
+        )
+    assert exc_info.value.errno == errno.ELOOP
+    assert exc_info.value.filename == str(loop)
 
 
 @pytest.mark.parametrize(
@@ -264,8 +302,9 @@ def test_ffmpeg_hls_command_uses_clinical_quality_h264_settings(
         "resolve_ffmpeg_executable",
         lambda: "/usr/bin/ffmpeg",
     )
+    monkeypatch.setattr(hls_media, "get_ffmpeg_thread_count", lambda: 3)
 
-    command = cast(Any, hls_media)._ffmpeg_command(
+    command = hls_media._ffmpeg_command(
         key_info_path=Path("/tmp/key_info.txt"),
         segment_pattern=Path("/tmp/seg_%03d.ts"),
         playlist_path=Path("/tmp/playlist.m3u8"),
@@ -274,25 +313,70 @@ def test_ffmpeg_hls_command_uses_clinical_quality_h264_settings(
         input_arg="pipe:0",
     )
 
-    assert command[command.index("-preset") + 1] == "medium"
-    assert command[command.index("-crf") + 1] == "18"
-    assert command[command.index("-maxrate") + 1] == "12000000"
-    assert command[command.index("-bufsize") + 1] == "24000000"
-    assert command[command.index("-profile:v") + 1] == hls_media.HLS_VIDEO_PROFILE
-    assert command[command.index("-pix_fmt") + 1] == hls_media.HLS_VIDEO_PIXEL_FORMAT
-    assert command[command.index("-color_range") + 1] == "pc"
-    assert command[command.index("-fps_mode") + 1] == "passthrough"
-    assert "-fpsmax" not in command
-    assert "-r" not in command
-    assert command[command.index("-vf") + 1] == (
-        "scale=iw:ih:in_range=auto:out_range=full,format=yuv420p"
-    )
-    assert "-an" in command
-    assert "-codec:a" not in command
-    assert "0:v:0" in command
-    assert "0:a?" not in command
-    assert "-level" not in command
-    assert "-b:a" not in command
+    assert command == [
+        "/usr/bin/ffmpeg",
+        "-hide_banner",
+        "-y",
+        "-i",
+        "pipe:0",
+        "-map",
+        "0:v:0",
+        "-codec:v",
+        "libx264",
+        "-threads",
+        "3",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-profile:v",
+        "high",
+        "-maxrate",
+        "12000000",
+        "-bufsize",
+        "24000000",
+        "-pix_fmt",
+        "yuv420p",
+        "-vf",
+        "scale=iw:ih:in_range=auto:out_range=full,format=yuv420p",
+        "-color_range",
+        "pc",
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base",
+        "demux",
+        "-an",
+        "-f",
+        "hls",
+        "-hls_time",
+        "4",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_key_info_file",
+        "/tmp/key_info.txt",
+        "-hls_base_url",
+        "/media/videos/1/hls/",
+        "-hls_segment_filename",
+        "/tmp/seg_%03d.ts",
+        "/tmp/playlist.m3u8",
+    ]
+
+
+@pytest.mark.parametrize(
+    "segment_name",
+    [
+        "",
+        "seg_000.TS",
+        "seg_000.ts/",
+        "seg_nested/seg_000.ts",
+        r"seg_nested\seg_000.ts",
+    ],
+)
+def test_segment_request_refuses_invalid_basenames_before_path_lookup(
+    segment_name: str,
+) -> None:
+    with pytest.raises(ValueError, match="Invalid HLS segment name"):
+        hls_media.hls_segment_path(VideoHlsArtifact(), segment_name)
 
 
 def _extract_hls_key_uri(playlist_text: str) -> str:
@@ -1138,6 +1222,48 @@ def test_materialized_playlist_uses_api_rooted_relative_key_and_segment_uris(
     assert segment_uris == [expected_segment_uri]
     for uri in [key_uri, *segment_uris]:
         _assert_api_rooted_relative_uri(uri)
+
+
+def test_local_validation_playlist_preserves_timing_and_public_bytes() -> None:
+    directory = get_runtime_paths().transcoding / str(uuid4())
+    playlist_path = directory / "playlist.m3u8"
+    key = bytes(hls_media.HLS_CONTENT_KEY_BYTES)
+    _, key_info_path = hls_media._write_transient_key_files(
+        temp_dir=directory,
+        cek=key,
+        key_uri="/endoreg-api/media/key",
+        iv_hex="00" * hls_media.HLS_CONTENT_KEY_BYTES,
+    )
+    segment_payload = b"segment"
+    atomic_write_file(
+        destination=directory / "seg_000.ts",
+        content=(segment_payload,),
+        required_bytes=len(segment_payload),
+    )
+    playlist = (
+        b"#EXTM3U\r\n"
+        b'#EXT-X-KEY:METHOD=AES-128,URI="/endoreg-api/media/key",IV=0x01\r\n'
+        b"#EXTINF:4.250,\r\n"
+        b"/endoreg-api/media/segments/seg_000.ts?generation=3\r\n"
+        b"#EXT-X-ENDLIST\r\n"
+    )
+    atomic_write_file(
+        destination=playlist_path, content=(playlist,), required_bytes=len(playlist)
+    )
+
+    validation_path = hls_media._local_hls_validation_playlist(
+        playlist_path=playlist_path, key_info_path=key_info_path
+    )
+
+    assert validation_path.read_bytes() == (
+        b"#EXTM3U\n"
+        b'#EXT-X-KEY:METHOD=AES-128,URI="./.profile-validation.key",IV=0x01\n'
+        b"#EXTINF:4.250,\n"
+        b"seg_000.ts\n"
+        b"#EXT-X-ENDLIST\n"
+    )
+    assert (directory / ".profile-validation.key").read_bytes() == key
+    assert playlist_path.read_bytes() == playlist
 
 
 def test_materialize_video_hls_ignores_existing_processed_streamable_source(

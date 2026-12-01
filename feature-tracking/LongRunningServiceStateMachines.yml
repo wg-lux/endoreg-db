@@ -104,7 +104,7 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: rust/endoreg_rust_backend/src/lifecycle_state.rs; endoreg_db/services/lifecycle_state_machine.py
+      reference: rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs; endoreg_db/services/lifecycle_state_machine.py
     - kind: test
       reference: tests/services/test_lifecycle_state_machine.py::test_service_lifecycle_matrix_is_exhaustive;
         tests/services/test_lifecycle_state_machine.py::test_operation_lifecycle_matrix_is_exhaustive
@@ -112,10 +112,10 @@ definition_of_done:
       reference: endoreg_db/services/hub/upload_job_state_machine.py; endoreg_db/services/hub/ingest.py;
         endoreg_db/services/jobs/model_training_jobs.py
     - kind: code
-      reference: rust/endoreg_rust_backend/src/lifecycle_state.rs; endoreg_db/services/lifecycle_state_machine.py;
+      reference: rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs; endoreg_db/services/lifecycle_state_machine.py;
         endoreg_db/services/hub/upload_job_state_machine.py; endoreg_db/services/hub/ingest.py
     - kind: code
-      reference: rust/endoreg_rust_backend/src/lifecycle_state.rs; endoreg_db/services/hub/upload_job_state_machine.py;
+      reference: rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs; endoreg_db/services/hub/upload_job_state_machine.py;
         endoreg_db/services/report_import_state_machine.py
     - kind: command
       reference: '2026-09-29: Gesamt-Pyright 0 Fehler/6 bestehende Warnungen; fokussierter Pyright 0 Fehler/0
@@ -163,7 +163,7 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: code
-      reference: rust/endoreg_rust_backend/src/lifecycle_state.rs; rust/endoreg_rust_backend/src/capabilities.rs;
+      reference: rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs; rust/endoreg_rust_backend/src/capabilities.rs;
         rust/endoreg_rust_backend/src/lib.rs; rust/endoreg_rust_backend/src/stubs.rs
     - kind: code
       reference: endoreg_db/endoreg_rust_backend.pyi; endoreg_db/utils/rust_backend.py; endoreg_db/services/lifecycle_state_machine.py
@@ -171,13 +171,13 @@ definition_of_done:
       reference: cargo check --manifest-path rust/endoreg_rust_backend/Cargo.toml (Exit-Code 0); maturin
         build --compatibility linux (Exit-Code 0)
     - kind: code
-      reference: rust/endoreg_rust_backend/src/lifecycle_state.rs; endoreg_db/services/hub/upload_job_state_machine.py;
+      reference: rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs; endoreg_db/services/hub/upload_job_state_machine.py;
         endoreg_db/services/jobs/model_training_jobs.py
     - kind: command
       reference: cargo check --manifest-path rust/endoreg_rust_backend/Cargo.toml (Exit-Code 0); maturin
         build --manifest-path rust/endoreg_rust_backend/Cargo.toml --compatibility linux (Exit-Code 0)
     - kind: code
-      reference: rust/endoreg_rust_backend/src/capabilities.rs; rust/endoreg_rust_backend/src/lifecycle_state.rs;
+      reference: rust/endoreg_rust_backend/src/capabilities.rs; rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs;
         endoreg_db/utils/rust_backend.py
     - kind: command
       reference: cargo check --manifest-path rust/endoreg_rust_backend/Cargo.toml und maturin build --compatibility
@@ -259,6 +259,10 @@ definition_of_done:
     oder LOST; Prozesspräsenz allein gilt weder als RUNNING- noch als Erfolgsevidenz.
   - Retry-Policy verwendet begrenzte Versuche, klassifizierte Fehler und Backoff mit Jitter; nicht wiederholbare
     Integritäts-, Sicherheits- oder Vertragsfehler bleiben terminal und alarmiert.
+  - Upload-, Datenbank- und Trainings-Retries beziehen ihre begrenzten Wartezeiten aus einem gemeinsamen
+    Rust-Modul. Rust entscheidet, ob ein fehlgeschlagener Trainings-Dispatch das verbleibende Budget verbraucht
+    oder terminal endet. Django hält die Zeilensperre und persistiert Status und Termine. Tests prüfen
+    erschöpftes Budget und die Obergrenzen aller drei Wartezeiten.
   - Zwei konkurrierende Starter, Worker oder Reconciler sowie ein verspäteter alter Worker können zu keinem
     Zeitpunkt gleichzeitig gültiges Ownership oder Publikationsrecht besitzen.
   required: true
@@ -280,17 +284,22 @@ definition_of_done:
       reference: endoreg_db/services/jobs/model_training_jobs.py; endoreg_db/tasks.py; endoreg_db/config/settings/base.py;
         endoreg_db/services/hub/transfers.py
     - kind: test
-      reference: tests/services/test_model_training_jobs.py::test_model_training_dispatch_failure_enters_durable_retry_wait;
+      reference: tests/services/test_model_training_jobs.py::test_model_training_dispatch_failure_respects_retry_budget;
         tests/services/test_model_training_jobs.py::test_expired_model_training_lease_rejects_completion;
         tests/services/test_transfer_job_contract.py
     - kind: command
       reference: Training-/Task-Lane 56 passed; TransferJob-Lifecycle-Lane 38 passed plus 3 subtests
-    note: Training-Dispatchfehler wechseln persistent über RETRY_SCHEDULED nach RETRY_WAIT, werden durch
-      den Maintenance-Worker mit begrenztem Backoff erneut versandt und enden nach Erschöpfung FAILED.
-      Abgelaufene Training- und Transfer-Leases werden als verlorene Ownership behandelt; alte Worker
-      verlieren Kandidaten- und Abschlussrecht. Bestätigte Artefaktverluste bleiben davon getrennt LOST.
-    assessed_by: codex-state-machine-tracker
-    assessed_at: '2026-09-02T15:05:19.614973Z'
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/runtime/retry_policy.rs; rust/endoreg_rust_backend/src/runtime/status_transition.rs
+    - kind: command
+      reference: '2026-11-30: cargo check --locked --all-targets passed. Final Rust and pytest execution
+        deferred at user request.'
+    note: Der native Rust-Kern entscheidet beim fehlgeschlagenen Trainings-Dispatch zwischen RETRY_WAIT
+      und FAILED. Der Maintenance-Worker versendet RETRY_WAIT mit begrenztem Backoff erneut. Abgelaufene
+      Training- und Transfer-Leases werden als verlorene Ownership behandelt. Alte Worker verlieren Kandidaten-
+      und Abschlussrecht. Bestätigte Artefaktverluste bleiben davon getrennt LOST.
+    assessed_by: codex-rust-20261130-7f3c
+    assessed_at: '2026-11-30T08:57:26.045861Z'
 - id: security_boundaries
   category: security
   title: Zustandsübergänge bewahren Identitäts-, Mandanten- und Speichergrenzen

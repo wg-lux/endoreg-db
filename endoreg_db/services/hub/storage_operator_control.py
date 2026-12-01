@@ -5,13 +5,13 @@ from enum import StrEnum
 import json
 from uuid import UUID
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
 
 from endoreg_db.models.hub.storage_balancing import (
     StorageBalanceWorkItem,
-    StorageBalanceWorkStatus,
     StorageBalancingControlState,
     StorageOperatorAction,
     StorageOperatorControlReceipt,
@@ -150,7 +150,7 @@ def _safe_retry_rows(
             "Storage balance work item does not exist.",
         )
     if (
-        work_item.status != StorageBalanceWorkStatus.ROTATION_REQUESTED
+        not native.storage_balance_work_allows_retry(work_item.status)
         or work_item.rotation_id is None
         or work_item.target_placement_id is None
         or work_item.reservation_id is None
@@ -169,20 +169,16 @@ def _safe_retry_rows(
     reservation = StorageReservation.objects.select_for_update().get(
         pk=work_item.reservation_id
     )
-    if (
-        rotation.state != StorageRotation.State.FAILED
-        or rotation.committed_at is not None
-        or rotation.source_placement_id != source.pk
-        or rotation.target_placement_id != target.pk
-        or source.role != StorageArtifactPlacement.Role.PRIMARY
-        or source.state != StorageArtifactPlacement.State.COMMITTED
-        or target.state != StorageArtifactPlacement.State.FAILED
-        or reservation.status
-        not in {
-            StorageReservation.Status.RELEASED,
-            StorageReservation.Status.EXPIRED,
-        }
-        or target.reservation_id != reservation.pk
+    if not native.storage_rotation_allows_retry(
+        rotation_state=rotation.state,
+        was_committed=rotation.committed_at is not None,
+        matches_source=rotation.source_placement_id == source.pk,
+        matches_target=rotation.target_placement_id == target.pk,
+        source_role=source.role,
+        source_state=source.state,
+        target_state=target.state,
+        reservation_status=reservation.status,
+        matches_reservation=target.reservation_id == reservation.pk,
     ):
         raise StorageOperatorControlError(
             StorageOperatorControlErrorCode.RETRY_NOT_SAFE,

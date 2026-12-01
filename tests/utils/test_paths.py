@@ -182,6 +182,26 @@ def test_build_upload_job_relative_path_returns_storage_relative_name() -> None:
 
 
 @pytest.mark.parametrize(
+    ("stem", "expected"),
+    [
+        (" Ä/Ö--²__ ", "ä_ö--²"),
+        ("İ", "i\u0307"),
+        ("\u001c___\u001f", "artifact"),
+        ("part::next", "part__next"),
+        ("part\udcffnext", "part_next"),
+    ],
+)
+def test_manifest_path_preserves_runtime_token_spelling(
+    stem: str, expected: str
+) -> None:
+    root = paths_module.get_runtime_paths().manifest_dir
+
+    assert paths_module.build_manifest_path(
+        command_name="../Import SAP", stem=stem
+    ) == (root / "import_sap" / f"{expected}.json")
+
+
+@pytest.mark.parametrize(
     "tier",
     [
         paths_module.StorageTier.MANIFEST,
@@ -296,6 +316,42 @@ def test_resolve_protected_media_path_rejects_unsafe_input(
         paths_module.resolve_protected_media_path(relative_path)
 
 
+@pytest.mark.parametrize(
+    ("relative_path", "normalized"),
+    [
+        ("\x1c\u00a0./folder//scan.mp4/.", "folder/scan.mp4"),
+        (Path("folder/scan.mp4"), "folder/scan.mp4"),
+        ("folder/archive\\frame.png", "folder/archive\\frame.png"),
+        ("folder//name\udcff.png", "folder/name\udcff.png"),
+        ("./a/..named/.partial", "a/..named/.partial"),
+    ],
+)
+def test_protected_path_normalization_preserves_posix_names(
+    relative_path: str | Path, normalized: str
+) -> None:
+    assert (
+        paths_module.normalize_protected_media_relative_path(relative_path)
+        == normalized
+    )
+
+
+@pytest.mark.parametrize(
+    ("relative_path", "message"),
+    [
+        ("./.", "Protected media path must not be empty"),
+        (" //some/archive ", "Protected media path must be relative"),
+        (" folder/../unsafe ", "Protected media path is not safe:  folder/../unsafe "),
+    ],
+)
+def test_protected_path_normalization_preserves_validation_messages(
+    relative_path: str, message: str
+) -> None:
+    with pytest.raises(ValueError) as error:
+        paths_module.normalize_protected_media_relative_path(relative_path)
+
+    assert str(error.value) == message
+
+
 def test_to_storage_relative_is_strict() -> None:
     paths = paths_module.get_runtime_paths()
 
@@ -330,6 +386,12 @@ def test_runtime_relative_helpers_round_trip() -> None:
 def test_resolve_runtime_path_rejects_unsafe_input(relative_path: str) -> None:
     with pytest.raises(ValueError):
         paths_module.resolve_runtime_path(relative_path)
+
+
+def test_resolve_runtime_path_keeps_explicit_dot_root() -> None:
+    root = paths_module.get_runtime_paths().runtime_root
+
+    assert paths_module.resolve_runtime_path(" ././ ") == root
 
 
 def test_resolve_protected_runtime_path_accepts_absolute_and_relative_paths() -> None:

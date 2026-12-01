@@ -5,6 +5,10 @@ description: >-
   Use one canonical language field to select all localized clinical data-point
   names and report-template validator runtime messages across lx-dtypes,
   endoreg-db, and lx-annotate without changing stable semantic identifiers.
+  External reference: the cross-layer validation guide in the guides folder of
+  the lx-data-models repository holds the canonical ownership rules for
+  localization, report language, terminology labels, validation boundaries,
+  and stable semantic names.
 owners:
   - lx-dtypes maintainers
   - endoreg_db maintainers
@@ -13,12 +17,6 @@ production_critical: true
 tracking:
   state: active
   history: []
-source_documents:
-  - path: ../lx-data-models/docs/guides/cross-layer-validation.md
-    disposition: reference
-    note: >-
-      Canonical ownership rules for localization, report language, terminology
-      labels, validation boundaries, and stable semantic names.
 definition_of_done:
   - id: canonical_language_contract
     category: requirements

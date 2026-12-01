@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import (
     advisory_file_lock,
     atomic_write_file,
@@ -54,10 +55,8 @@ class OfflineBatchResourceBudget(BaseModel):
     rust_workers: int = Field(ge=1)
 
     def resource_arguments(self) -> tuple[str, ...]:
-        return (
-            f"mem_mb={self.mem_mb}",
-            f"gpu={self.gpu}",
-            f"rust_workers={self.rust_workers}",
+        return native.offline_batch_resource_arguments(
+            self.mem_mb, self.gpu, self.rust_workers
         )
 
 
@@ -100,22 +99,14 @@ class OfflineBatchRunnerConfig(BaseModel):
         self._workflow_config_sha256 = workflow_config_sha256
 
     def command(self, *, batch_id: str) -> tuple[str, ...]:
-        return (
+        return native.plan_offline_batch_command(
             sys.executable,
-            "-m",
-            "snakemake",
-            "--snakefile",
             str(self.snakefile),
-            "--profile",
             str(self.profile),
-            "--configfile",
             str(self.workflow_config),
-            "--cores",
             str(self.resources.cores),
-            "--resources",
-            *self.resources.resource_arguments(),
-            "--config",
-            f"batch_id={batch_id}",
+            self.resources.resource_arguments(),
+            batch_id,
         )
 
 
@@ -264,89 +255,43 @@ def _require_path_within_directory(
         raise OfflineBatchConfigurationError(f"{label} must stay inside workflow_root.")
 
 
-def _assert_job_resources_fit_budget(
-    *,
-    stage: str,
-    job_identifiers: tuple[str, ...],
-    required: RuleResources,
-    available: OfflineBatchResourceBudget,
-) -> None:
-    if not job_identifiers:
-        return
-    exceeded: list[str] = []
-    if required.threads > available.cores:
-        exceeded.append(f"threads={required.threads} > cores={available.cores}")
-    if required.mem_mb > available.mem_mb:
-        exceeded.append(f"mem_mb={required.mem_mb} > mem_mb={available.mem_mb}")
-    if required.gpu > available.gpu:
-        exceeded.append(f"gpu={required.gpu} > gpu={available.gpu}")
-    if required.rust_workers > available.rust_workers:
-        exceeded.append(
-            "rust_workers="
-            f"{required.rust_workers} > rust_workers={available.rust_workers}"
-        )
-    if exceeded:
-        detail = ", ".join(exceeded)
-        raise OfflineBatchConfigurationError(
-            f"Runner resource budget cannot schedule configured {stage} jobs: {detail}."
-        )
+def _stage_resource_limits(resources: RuleResources) -> tuple[int, int, int, int]:
+    return resources.threads, resources.mem_mb, resources.gpu, resources.rust_workers
 
 
-def _validate_workflow_resource_budgets(
-    workflow_config: WorkflowConfig,
-    runner_resources: OfflineBatchResourceBudget,
-) -> None:
-    stages = (
-        (
-            "video_import",
-            tuple(workflow_config.video_imports),
-            workflow_config.resources.video,
-        ),
-        (
-            "report_import",
-            tuple(workflow_config.report_imports),
-            workflow_config.resources.report,
-        ),
-        (
-            "video_transcode",
-            tuple(workflow_config.video_transcodes),
-            workflow_config.resources.resolved_video_transcode,
-        ),
-        (
-            "video_hls_materialization",
-            tuple(workflow_config.video_hls_materializations),
-            workflow_config.resources.resolved_video_hls,
-        ),
-    )
-    for stage, job_identifiers, required in stages:
-        _assert_job_resources_fit_budget(
-            stage=stage,
-            job_identifiers=job_identifiers,
-            required=required,
-            available=runner_resources,
-        )
-
-
-def _validate_native_capability_policy(
+def _validate_workflow_policy(
     workflow_config: WorkflowConfig,
     config: OfflineBatchRunnerConfig,
 ) -> None:
-    required_pairs = {
-        (requirement.name, requirement.contract_version)
-        for requirement in config.required_native_capabilities
-    }
-    if (
-        workflow_config.video_imports
-        and (
-            "batch_file_identity",
-            "batch_file_identity_v1",
-        )
-        not in required_pairs
-    ):
-        raise OfflineBatchConfigurationError(
-            "Configured video imports require native capability "
-            "batch_file_identity/batch_file_identity_v1."
-        )
+    budget = config.resources
+    resources = workflow_config.resources
+    error = native.offline_batch_workflow_policy_error(
+        budget=(budget.cores, budget.mem_mb, budget.gpu, budget.rust_workers),
+        stages=(
+            (
+                bool(workflow_config.video_imports),
+                _stage_resource_limits(resources.video),
+            ),
+            (
+                bool(workflow_config.report_imports),
+                _stage_resource_limits(resources.report),
+            ),
+            (
+                bool(workflow_config.video_transcodes),
+                _stage_resource_limits(resources.resolved_video_transcode),
+            ),
+            (
+                bool(workflow_config.video_hls_materializations),
+                _stage_resource_limits(resources.resolved_video_hls),
+            ),
+        ),
+        declared_capabilities=[
+            (requirement.name, requirement.contract_version)
+            for requirement in config.required_native_capabilities
+        ],
+    )
+    if error is not None:
+        raise OfflineBatchConfigurationError(error)
 
 
 def _assert_runtime_readiness(config: OfflineBatchRunnerConfig) -> None:
@@ -452,7 +397,9 @@ def load_offline_batch_runner_config(path: Path) -> OfflineBatchRunnerConfig:
         raise OfflineBatchConfigurationError(
             "poll_interval_seconds cannot exceed heartbeat_seconds."
         )
-    if resolved.resources.rust_workers > resolved.resources.cores:
+    if native.offline_batch_runner_exceeds_core_budget(
+        resolved.resources.rust_workers, resolved.resources.cores
+    ):
         raise OfflineBatchConfigurationError(
             "rust_workers cannot exceed the runner core budget."
         )
@@ -466,8 +413,7 @@ def load_offline_batch_runner_config(path: Path) -> OfflineBatchRunnerConfig:
         raise OfflineBatchConfigurationError(
             f"Invalid Snakemake workflow configuration: {exc}"
         ) from exc
-    _validate_workflow_resource_budgets(workflow_config, resolved.resources)
-    _validate_native_capability_policy(workflow_config, resolved)
+    _validate_workflow_policy(workflow_config, resolved)
     resolved.attach_configuration_sha256(
         supervisor_config_sha256=_configuration_digest(config_path),
         workflow_config_sha256=workflow_config.configuration_sha256(),
@@ -568,8 +514,12 @@ def _wait_for_process(
     shutdown_state: _ShutdownState,
     started_at: float,
 ) -> int:
-    next_heartbeat = started_at + config.heartbeat_seconds
-    deadline = started_at + config.max_runtime_seconds
+    schedule = native.OfflineBatchPollSchedule(
+        started_at,
+        config.max_runtime_seconds,
+        config.heartbeat_seconds,
+        config.poll_interval_seconds,
+    )
     while True:
         now = time.monotonic()
         if shutdown_state.signal_number is not None:
@@ -591,7 +541,8 @@ def _wait_for_process(
                 grace_seconds=config.shutdown_grace_seconds,
             )
             raise OfflineBatchInterrupted(signal_number)
-        if now >= deadline:
+        wait_seconds = schedule.wait_timeout(now)
+        if wait_seconds is None:
             _stop_process(
                 process,
                 batch_id=batch_id,
@@ -602,25 +553,20 @@ def _wait_for_process(
                 "Offline batch exceeded its configured maximum runtime."
             )
 
-        wait_seconds = min(
-            config.poll_interval_seconds,
-            max(deadline - now, 0.001),
-        )
         try:
             return process.wait(timeout=wait_seconds)
         except subprocess.TimeoutExpired:
-            now = time.monotonic()
-            if now >= next_heartbeat:
+            elapsed_seconds = schedule.heartbeat_elapsed(time.monotonic())
+            if elapsed_seconds is not None:
                 emit_structured_event(
                     logger,
                     "offline_batch.runner.heartbeat",
                     batch_id=batch_id,
                     child_pid=process.pid,
-                    elapsed_seconds=now - started_at,
+                    elapsed_seconds=elapsed_seconds,
                     metric_name="offline_batch_active",
                     metric_value=1,
                 )
-                next_heartbeat = now + config.heartbeat_seconds
 
 
 def _terminal_summary(

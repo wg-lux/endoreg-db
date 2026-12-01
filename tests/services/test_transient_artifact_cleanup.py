@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Generator
 from datetime import timedelta
@@ -12,6 +14,7 @@ import pytest
 from django.core.files.base import ContentFile
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.import_files.context.file_lock import content_hash_lock
 from endoreg_db.models import Center, VideoFile, VideoState
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -24,8 +27,11 @@ from endoreg_db.services.runtime.transient_artifact_cleanup import (
     TransientArtifactDecision,
     TransientArtifactOwnerKind,
     classify_transient_artifact,
+    list_transient_artifact_units,
     reap_transient_artifact,
     run_transient_artifact_cleanup,
+    snapshot_staging_tree,
+    staging_children,
 )
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
@@ -78,6 +84,55 @@ def _classify(unit: Path, kind: TransientArtifactOwnerKind):
     return classify_transient_artifact(
         unit, kind, grace_seconds=GRACE_SECONDS, now=time.time()
     )
+
+
+def test_staging_tree_snapshot_preserves_exact_grace_boundary(tmp_path: Path) -> None:
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    first = tmp_path / "first"
+    first.write_bytes(b"first")
+    newest = nested / "newest"
+    newest.write_bytes(b"newest")
+    old_mtime = 1_600_000_000
+    newest_mtime = old_mtime + 0.25
+    for path in (tmp_path, nested, first):
+        os.utime(path, (old_mtime, old_mtime))
+    os.utime(newest, (newest_mtime, newest_mtime))
+
+    snapshot = snapshot_staging_tree(tmp_path)
+
+    assert snapshot.size_bytes == 11
+    assert snapshot.newest_mtime == newest_mtime
+    assert snapshot.contains_symlink is False
+    assert snapshot.is_too_recent(now=newest_mtime + 9.75, grace_seconds=10)
+    assert not snapshot.is_too_recent(now=newest_mtime + 10, grace_seconds=10)
+
+
+def test_staging_tree_snapshot_keeps_disappearing_entries_recent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disappearing = tmp_path / "disappearing"
+    disappearing.write_bytes(b"unpublished")
+    _backdate(tmp_path, STALE_AGE_SECONDS)
+    current_time = time.time()
+    original_lstat = os.lstat
+
+    def lstat_or_vanish(
+        path: str | Path, *, dir_fd: int | None = None
+    ) -> os.stat_result:
+        if path == disappearing:
+            raise FileNotFoundError(disappearing)
+        return original_lstat(path, dir_fd=dir_fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "lstat", lstat_or_vanish)
+        patch.setattr(time, "time", lambda: current_time)
+        snapshot = snapshot_staging_tree(tmp_path)
+
+    assert snapshot.size_bytes == 0
+    assert snapshot.newest_mtime == current_time
+    assert snapshot.contains_symlink is False
+    assert snapshot.is_too_recent(now=current_time, grace_seconds=GRACE_SECONDS)
 
 
 def _hls_unit(created_paths: list[Path], video: VideoFile, key_id: str) -> Path:
@@ -146,6 +201,119 @@ def test_active_media_lease_blocks_terminal_hls_directory(
     item = _classify(unit, TransientArtifactOwnerKind.HLS_BUILD)
 
     assert item.decision is TransientArtifactDecision.OWNER_ACTIVE
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("a" * 64 + "\n", TransientArtifactOwnerKind.VIDEO_RAW_HASH),
+        (
+            "anonymizing_" + "0" * 64 + "_attempt",
+            TransientArtifactOwnerKind.VIDEO_RAW_HASH,
+        ),
+        ("a" * 65, TransientArtifactOwnerKind.UNKNOWN),
+        ("A" * 64, TransientArtifactOwnerKind.UNKNOWN),
+        ("a" * 32 + ".D4\n", TransientArtifactOwnerKind.PROCESS_SCOPED),
+        ("a" * 32 + ".ü", TransientArtifactOwnerKind.UNKNOWN),
+        ("report-archive", TransientArtifactOwnerKind.PROCESS_SCOPED),
+    ],
+)
+def test_staging_unit_scan_preserves_basename_rules(
+    created_paths: list[Path],
+    name: str,
+    expected: TransientArtifactOwnerKind,
+) -> None:
+    unit = _write(get_runtime_paths().transcoding / name)
+    created_paths.append(unit)
+
+    assert (unit, expected) in list_transient_artifact_units()
+
+
+def test_staging_unit_scan_keeps_configured_paths_and_never_descends_child_links(
+    tmp_path: Path,
+) -> None:
+    actual_root = tmp_path / "actual"
+    outside = tmp_path / "outside"
+    ensure_directory(outside / "outside-attempt")
+    ensure_directory(actual_root / "hls_output" / "10" / "b-attempt")
+    ensure_directory(actual_root / "hls_output" / "10" / "a-attempt")
+    ensure_directory(actual_root / "processed_storage_pressure" / "video")
+    ensure_directory(actual_root / "\ue000")
+    undecodable = os.fsdecode(b"\xff")
+    # Simulate an external filesystem writer creating a name the logger cannot encode.
+    (actual_root / undecodable).mkdir()
+    (actual_root / "hls_output" / "20").symlink_to(outside, target_is_directory=True)
+    root = tmp_path / "configured"
+    root.symlink_to(actual_root, target_is_directory=True)
+
+    assert staging_children(root)[-2:] == [root / undecodable, root / "\ue000"]
+    assert native.plan_transient_staging_units(
+        root, ("hls_output",), "processed_storage_pressure"
+    ) == [
+        (str(root / "hls_output" / "10" / "a-attempt"), "hls_build"),
+        (str(root / "hls_output" / "10" / "b-attempt"), "hls_build"),
+        (str(root / "hls_output" / "20"), "unknown"),
+        (str(root / "processed_storage_pressure" / "video"), "processed_transcode"),
+        (str(root / undecodable), "unknown"),
+        (str(root / "\ue000"), "unknown"),
+    ]
+
+
+def test_staging_inventory_distinguishes_removed_directories_from_invalid_roots(
+    tmp_path: Path,
+) -> None:
+    assert staging_children(tmp_path / "removed") == []
+    file = _write(tmp_path / "file")
+    with pytest.raises(NotADirectoryError) as failure:
+        staging_children(file)
+    assert failure.value.filename == str(file)
+
+
+def test_staging_inventory_preserves_paths_under_ascii_filesystem_encoding(
+    tmp_path: Path,
+) -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            r"""
+import os
+import sys
+from pathlib import Path
+
+from endoreg_db import endoreg_rust_backend as native
+
+assert sys.getfilesystemencoding() == "ascii"
+raw_name = b"\xc3\xa9"
+name = os.fsdecode(raw_name)
+root = Path(sys.argv[1]) / name
+# An external writer can create names the filesystem encoding cannot decode.
+os.mkdir(os.fsencode(root))
+unit = root / name
+with open(os.fsencode(unit), "wb"):
+    pass
+assert native.ordered_staging_names(root) == [name]
+assert native.plan_transient_staging_units(root, ("hls_output",), "processed") == [
+    (str(unit), "unknown"),
+]
+assert native.plan_upload_staging_units(root) == [(str(unit), None)]
+try:
+    native.ordered_staging_names(unit)
+except NotADirectoryError as error:
+    assert error.filename == str(unit)
+else:
+    raise AssertionError("Expected the regular file to be rejected as a directory")
+""",
+            str(tmp_path),
+        ],
+        env={
+            **os.environ,
+            "LC_ALL": "C",
+            "PYTHONCOERCECLOCALE": "0",
+            "PYTHONUTF8": "0",
+        },
+        check=True,
+    )
 
 
 @pytest.mark.parametrize("processing_status", ["running", "pending", "success", None])

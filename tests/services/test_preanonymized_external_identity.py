@@ -17,6 +17,7 @@ from endoreg_db.models import (
 )
 from endoreg_db.services.hub import ingest
 from endoreg_db.utils.hashs import get_patient_uuid
+from tests.helpers.data_loader import load_gender_data
 
 
 class _AttachExternalIdentity(Protocol):
@@ -44,7 +45,6 @@ _attach_external_id_to_sensitive_meta = cast(
     ],
 )
 def test_external_identity_is_reused_only_in_its_source_scope(
-    base_db_data: bool,
     second_origin: str,
     second_id: str,
     same_patient: bool,
@@ -93,7 +93,7 @@ def test_external_identity_is_reused_only_in_its_source_scope(
 
 
 @pytest.mark.django_db
-def test_external_identity_rejects_cross_center_mapping(base_db_data: bool) -> None:
+def test_external_identity_rejects_cross_center_mapping() -> None:
     first_center = Center.objects.create(name="external-first-center")
     second_center = Center.objects.create(name="external-second-center")
     patient = Patient.objects.create(center=first_center, patient_hash="existing")
@@ -115,7 +115,6 @@ def test_external_identity_rejects_cross_center_mapping(base_db_data: bool) -> N
     "field", ["patient_hash", "pseudo_patient", "examination_hash"]
 )
 def test_external_identity_rejects_inconsistent_links_on_save(
-    base_db_data: bool,
     field: str,
 ) -> None:
     center = Center.objects.create(name="external-inconsistent-links")
@@ -141,9 +140,8 @@ def test_external_identity_rejects_inconsistent_links_on_save(
 
 
 @pytest.mark.django_db
-def test_external_identity_does_not_block_demographic_identity_enrollment(
-    base_db_data: bool,
-) -> None:
+def test_external_identity_does_not_block_demographic_identity_enrollment() -> None:
+    load_gender_data()
     center = Center.objects.create(name="external-before-demographics")
     meta = SensitiveMeta.objects.create(center=center)
     _attach_external_id_to_sensitive_meta(
@@ -161,9 +159,7 @@ def test_external_identity_does_not_block_demographic_identity_enrollment(
 
 
 @pytest.mark.django_db
-def test_external_identity_rolls_back_patient_if_examination_conflicts(
-    base_db_data: bool,
-) -> None:
+def test_external_identity_rolls_back_patient_if_examination_conflicts() -> None:
     center = Center.objects.create(name="external-rollback-center")
     other_patient = Patient.objects.create(center=center, patient_hash="other")
     examination_hash = hashlib.sha256(

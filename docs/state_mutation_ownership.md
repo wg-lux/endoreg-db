@@ -57,7 +57,7 @@ Current native single writers:
 - Shared status writers and validation for the remaining tables:
   [`status_writers.py`](../endoreg_db/services/runtime/status_writers.py), backed
   by the Rust tables in
-  [`status_transition.rs`](../rust/endoreg_rust_backend/src/status_transition.rs)
+  [`status_transition.rs`](../rust/endoreg_rust_backend/src/runtime/status_transition.rs)
   (capability `status_transition_v2`).
 
 ## Native status tables
@@ -101,13 +101,13 @@ status from a new row.
 Video and report imports share the [import entry points](../endoreg_db/import_files/import_service.md).
 For uploads, Rust owns the remaining preparation, publication and completion
 stages and their checkpoint identity in
-[`import_processing.rs`](../rust/endoreg_rust_backend/src/import_processing.rs).
+[`import_processing.rs`](../rust/endoreg_rust_backend/src/imports/processing_stack.rs).
 Reimport completion adopts the published media identity and completes an existing stack in the same transaction as the upload status. The upload job and report attempt tables in `status_transition.rs` govern
 execution ownership. Lease recovery permits a new processing claim from
 pending, processing or retrying. A cancellation request can still be recorded
 as interrupted when its owner expires.
 
-The clinical workflow follows the media beyond import. Its [Rust reducer](../rust/endoreg_rust_backend/src/clinical_workflow.rs)
+The clinical workflow follows the media beyond import. Its [Rust reducer](../rust/endoreg_rust_backend/src/clinical_lifecycle/workflow.rs)
 projects persisted media, identity and approval facts onto the privacy,
 annotation and release tracks. It checks identity evidence before validation
 and requires raw-source purge and validated annotations before export approval.
@@ -116,7 +116,7 @@ resolves the stored state against those facts, compares the read version on writ
 and journals the accepted transition. The feature definition is
 [MediaWorkflowStateMachine.yml](../feature-tracking/MediaWorkflowStateMachine.yml).
 
-The [native media decisions](../rust/endoreg_rust_backend/src/media_decisions.rs)
+The [native media decisions](../rust/endoreg_rust_backend/src/media/decisions.rs)
 evaluate validation eligibility, identifier erasure, video cleanup evidence and
 hub transfer integrity. The [human validation workflow](human_validation_workflow.md)
 describes where Django obtains evidence, locks records and applies those decisions,

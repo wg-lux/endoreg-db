@@ -9,6 +9,8 @@ responsibilities:
 boundaries:
 - Do not place secrets, patient information or parallel readiness records in messages.
 files:
+- file: reports/rust_function_audit.yml
+  role: Function-level evidence for the Rust migration criterion, including reviewed integration boundaries and unresolved policy extractions.
 - file: reports/publication_preparation_20261124.yml
   role: Reviewed publication cleanup cohorts and verification evidence; feature definitions retain readiness authority.
 - file: ElectricalToVideoMapping.yml

@@ -29,6 +29,7 @@ from lx_dtypes.models.contracts.anonymization_quality import (
     AnonymizationQualityResult,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import BASE_DIR
 from endoreg_db.models.label.annotation.frame_box import FrameBoxAnnotation
 from endoreg_db.models.media.anonymization_metrics import AnonymizationFieldMetric
@@ -53,7 +54,6 @@ _UNSAFE_MEDIA_FILENAME_RE = re.compile(
     r"(?i)\.(avi|m4v|mkv|mov|mp4|mpg|mpeg|pdf|txt|csv|json)\b"
 )
 _UNSAFE_PATH_RE = re.compile(r"(^|[\s=:])(/|[A-Za-z]:\\|\\\\)")
-_SAFE_PUBLIC_LABEL_RE = re.compile(r"^[a-zA-Z0-9_.:-]{1,128}$")
 
 
 @dataclass(frozen=True)
@@ -356,15 +356,20 @@ def _video_descriptor_payload(
     context: _EvaluationRunContext,
 ) -> dict[str, object]:
     videos = list(_video_map(video_ids).values())
-    frame_counts = [_positive_int_or_none(video.frame_count) for video in videos]
-    durations = [_positive_float_or_none(video.duration) for video in videos]
+    frame_counts = [
+        native.evaluation_manifest_nonnegative_integer(video.frame_count)
+        for video in videos
+    ]
+    durations = [
+        native.evaluation_manifest_nonnegative_float(video.duration) for video in videos
+    ]
     resolutions: dict[str, int] = {}
     codecs: dict[str, int] = {}
     processor_profiles: dict[str, int] = {}
     center_refs: set[str] = set()
     for video in videos:
-        width = _positive_int_or_none(video.width)
-        height = _positive_int_or_none(video.height)
+        width = native.evaluation_manifest_nonnegative_integer(video.width)
+        height = native.evaluation_manifest_nonnegative_integer(video.height)
         if width is not None and height is not None:
             key = f"{width}x{height}"
             resolutions[key] = resolutions.get(key, 0) + 1
@@ -668,8 +673,8 @@ def _safe_public_label(
     namespace: str,
     context: _EvaluationRunContext,
 ) -> str:
-    stripped = value.strip()
-    if stripped and _SAFE_PUBLIC_LABEL_RE.match(stripped):
+    stripped, public = native.evaluation_manifest_public_label(value)
+    if public:
         return stripped
     return _hash_identifier(context, namespace=namespace, value=stripped)
 
@@ -691,38 +696,6 @@ def _count_map_payload(counts: Mapping[str, int]) -> list[dict[str, object]]:
         {"value": value, "count": counts[value]}
         for value in sorted(counts, key=lambda item: (counts[item], item), reverse=True)
     ]
-
-
-def _positive_int_or_none(value: object) -> int | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int):
-        result = value
-    elif isinstance(value, float):
-        result = int(value)
-    elif isinstance(value, str):
-        try:
-            result = int(value)
-        except ValueError:
-            return None
-    else:
-        return None
-    return result if result >= 0 else None
-
-
-def _positive_float_or_none(value: object) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int | float):
-        result = float(value)
-    elif isinstance(value, str):
-        try:
-            result = float(value)
-        except ValueError:
-            return None
-    else:
-        return None
-    return result if result >= 0 else None
 
 
 def _quality_cohort_status(payload: AnonymizationQualityPayload) -> str:
@@ -838,21 +811,16 @@ def _now_iso() -> str:
 
 
 def _assert_manifest_is_phi_safe(value: object, *, path: str = "$") -> None:
-    if isinstance(value, Mapping):
-        mapping = cast(Mapping[object, object], value)
-        for key, child in mapping.items():
-            _assert_manifest_is_phi_safe(child, path=f"{path}.{key}")
+    unsafe_path = native.evaluation_manifest_unsafe_path(
+        value,
+        Mapping,
+        Sequence,
+        _UNSAFE_PATH_RE.search,
+        _UNSAFE_MEDIA_FILENAME_RE.search,
+        sys.getrecursionlimit(),
+    )
+    if unsafe_path is None:
         return
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-        sequence = cast(Sequence[object], value)
-        for index, child in enumerate(sequence):
-            _assert_manifest_is_phi_safe(child, path=f"{path}[{index}]")
-        return
-    if isinstance(value, str) and _unsafe_manifest_string(value):
-        raise ValueError(f"Unsafe manifest string at {path}")
-
-
-def _unsafe_manifest_string(value: str) -> bool:
-    if _UNSAFE_PATH_RE.search(value):
-        return True
-    return _UNSAFE_MEDIA_FILENAME_RE.search(value) is not None
+    for part in unsafe_path:
+        path = f"{path}[{part}]" if isinstance(part, int) else f"{path}.{part}"
+    raise ValueError(f"Unsafe manifest string at {path}")

@@ -17,15 +17,15 @@ from enum import StrEnum
 from functools import lru_cache
 from logging import getLogger
 from pathlib import Path
+from typing import cast
 
 from lx_dtypes.models.base.file.pydantic.FilesAndDirs import FilesAndDirsModel
 
 from endoreg_db.config.env import (
-    DEFAULT_DJANGO_SETTINGS_MODULE,
-    DJANGO_SETTINGS_MODULE_ENV,
     RUNTIME_ROOT_ENV,
     env_str,
     get_runtime_root,
+    is_production_runtime,
 )
 
 logger = getLogger(__name__)
@@ -349,18 +349,30 @@ def protected_media_root() -> Path:
     return get_runtime_paths().storage
 
 
+def _normalize_relative_path(raw: str, original: str | Path, *, label: str) -> str:
+    from endoreg_db import endoreg_rust_backend as native
+
+    # Validate the runtime token even though the generated stub lists the current values.
+    status, normalized = cast(
+        tuple[str, bytes],
+        native.normalize_relative_posix_path(str.encode(raw, "utf-8", "surrogatepass")),
+    )
+    match status:
+        case "absolute":
+            raise ValueError(f"{label} path must be relative")
+        case "parent_traversal":
+            raise ValueError(f"{label} path is not safe: {original}")
+        case "relative":
+            return normalized.decode("utf-8", "surrogatepass")
+        case _:
+            raise RuntimeError("Unexpected native relative-path result")
+
+
 def normalize_protected_media_relative_path(relative_path: str | Path) -> str:
-    candidate = Path(str(relative_path or "").strip())
-
-    if str(candidate) == "":
-        raise ValueError("Protected media path must not be empty")
-    if candidate.is_absolute():
-        raise ValueError("Protected media path must be relative")
-    if any(part in {"", ".", ".."} for part in candidate.parts):
-        raise ValueError(f"Protected media path is not safe: {relative_path}")
-
-    normalized = candidate.as_posix()
-    if normalized in {"", "."}:
+    normalized = _normalize_relative_path(
+        str(relative_path or "").strip(), relative_path, label="Protected media"
+    )
+    if not normalized:
         raise ValueError("Protected media path must not be empty")
 
     return normalized
@@ -414,27 +426,10 @@ def resolve_runtime_path(relative_path: str | Path) -> Path:
     raw_value = str(relative_path).strip()
     if not raw_value:
         raise ValueError("Runtime-relative path must not be empty")
-    candidate = Path(raw_value)
-    if candidate.is_absolute():
-        raise ValueError("Runtime-relative path must be relative")
-    if any(part in {"", ".", ".."} for part in candidate.parts):
-        raise ValueError(f"Runtime-relative path is not safe: {relative_path}")
-
-    return ensure_within_runtime_root(get_runtime_paths().runtime_root / candidate)
-
-
-def _sanitize_path_token(value: str) -> str:
-    allowed: list[str] = []
-    for char in value.strip():
-        if char.isalnum():
-            allowed.append(char.lower())
-        elif char in {"-", "_"}:
-            allowed.append(char)
-        else:
-            allowed.append("_")
-
-    collapsed = "".join(allowed).strip("_")
-    return collapsed or "artifact"
+    normalized = _normalize_relative_path(
+        raw_value, relative_path, label="Runtime-relative"
+    )
+    return ensure_within_runtime_root(get_runtime_paths().runtime_root / normalized)
 
 
 def _coerce_storage_tier(tier: str | StorageTier) -> StorageTier:
@@ -487,8 +482,10 @@ def build_upload_job_relative_path(
 
 
 def build_manifest_path(*, command_name: str, stem: str) -> Path:
-    command_token = _sanitize_path_token(command_name)
-    stem_token = _sanitize_path_token(stem)
+    from endoreg_db import endoreg_rust_backend as native
+
+    command_token = native.sanitize_runtime_manifest_token(command_name)
+    stem_token = native.sanitize_runtime_manifest_token(stem)
 
     return resolve_storage_tier_path(
         StorageTier.MANIFEST,
@@ -520,25 +517,12 @@ def resolve_protected_runtime_path(
     return ensure_within_runtime_root(candidate)
 
 
-def _is_production_runtime() -> bool:
-    settings_module = os.environ.get(
-        DJANGO_SETTINGS_MODULE_ENV,
-        DEFAULT_DJANGO_SETTINGS_MODULE,
-    ).strip()
-
-    return (
-        os.environ.get("DJANGO_ENV", "").strip().lower() == "production"
-        or settings_module.endswith(".prod")
-        or settings_module.endswith(".settings_prod")
-    )
-
-
 def validate_runtime_storage_contract() -> None:
     """Validate the one-root runtime topology without repairing it implicitly."""
 
     paths = get_runtime_paths()
 
-    if _is_production_runtime() and not os.environ.get(RUNTIME_ROOT_ENV, "").strip():
+    if is_production_runtime() and not os.environ.get(RUNTIME_ROOT_ENV, "").strip():
         raise RuntimeError(
             f"{RUNTIME_ROOT_ENV} must be explicitly configured in production."
         )

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, time
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Disease,
     DiseaseClassification,
@@ -32,7 +34,62 @@ from endoreg_db.services.interoperability.medical_ledger import (
     create_patient_medical_ledger,
 )
 from lx_dtypes.models.ledger.medical import PatientMedicalLedger
+from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.ledger.medical.Write import PatientMedicalLedgerCreate
+
+
+@pytest.mark.no_db
+def test_native_ledger_request_keeps_explicit_values_and_exact_json() -> None:
+    candidate: JsonObject = {
+        "patient": "1",
+        "case_id": None,
+        "medications": [
+            {
+                "start_at": "2026-01-02T03:04:05Z",
+                "end_at": None,
+                "pzn": "01234567",
+                "substances": [],
+                "dosage_form": None,
+                "dosage_form_code": None,
+                "unit_code": None,
+                "notes": "Größe",
+                "bound_note": None,
+                "dosing": {"morning": -0.0, "weekday": None},
+            }
+        ],
+        "medication_schedules": [{"blocks": []}, {"blocks": [{"kind": "note"}]}],
+        "lab_values": [{"value": 1.2345678901234568e-18}],
+    }
+    expected = {
+        "patient": "1",
+        "medications": [
+            {
+                "start_at": "2026-01-02T03:04:05Z",
+                "pzn": "01234567",
+                "notes": "Größe",
+                "dosing": {"morning": -0.0, "weekday": None},
+            }
+        ],
+        "medication_schedules": [{}, {"blocks": [{"kind": "note"}]}],
+        "lab_values": [{"value": 1.2345678901234568e-18}],
+    }
+    assert native.canonical_medical_ledger_request_json(candidate) == json.dumps(
+        expected,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+@pytest.mark.no_db
+def test_native_ledger_write_admission_preserves_unicode_and_retry_markers() -> None:
+    key = "é" * 255
+    assert native.normalize_medical_ledger_idempotency_key(f"\u2003{key}\x1c") == key
+    assert native.normalize_medical_ledger_idempotency_key(key + "é") is None
+    assert native.normalize_medical_ledger_idempotency_key("\u2003\x1c") is None
+    assert native.medical_ledger_lock_error_is_retryable("ERROR: Deadlock detected")
+    assert not native.medical_ledger_lock_error_is_retryable("Invalid connection")
 
 
 def _pk(instance: object) -> int:

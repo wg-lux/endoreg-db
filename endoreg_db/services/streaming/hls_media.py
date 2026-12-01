@@ -13,7 +13,6 @@ import logging
 import os
 import re
 import subprocess
-import stat
 import threading
 import time
 from collections import deque
@@ -29,6 +28,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.db import transaction
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from django.db.models import QuerySet
 from django.db.models.fields.files import FieldFile
@@ -181,7 +181,6 @@ HLS_VIDEO_PROFILE = STANDARD_VIDEO_ENCODING.profile
 HLS_VIDEO_PIXEL_FORMAT = STANDARD_VIDEO_ENCODING.pixel_format
 HLS_VIDEO_COLOR_RANGE = STANDARD_VIDEO_ENCODING.color_range
 HLS_FFMPEG_THREADS_ENV = "LX_ANNOTATE_HLS_FFMPEG_THREADS"
-HLS_KEY_URI_PATTERN = re.compile(r'URI="[^"]+"')
 # Mirror of the native hls_in_flight_status vocabulary, verified at startup.
 HLS_IN_FLIGHT_STATUSES = (
     VideoHlsArtifact.Status.QUEUED.value,
@@ -1282,24 +1281,8 @@ def _hls_output_progress(
     segment_dir: Path,
     playlist_path: Path,
 ) -> _HlsOutputProgress:
-    file_count = 0
-    total_bytes = 0
-    latest_mtime_ns = 0
-    candidates = tuple(segment_dir.glob("seg_*.ts")) + (playlist_path,)
-    for path in candidates:
-        try:
-            stat_result = path.stat()
-        except FileNotFoundError:
-            continue
-        if not stat.S_ISREG(stat_result.st_mode):
-            continue
-        file_count += 1
-        total_bytes += int(stat_result.st_size)
-        latest_mtime_ns = max(latest_mtime_ns, int(stat_result.st_mtime_ns))
     return _HlsOutputProgress(
-        file_count=file_count,
-        total_bytes=total_bytes,
-        latest_mtime_ns=latest_mtime_ns,
+        *native.scan_hls_output_progress(segment_dir, playlist_path)
     )
 
 
@@ -1385,46 +1368,27 @@ def _ffmpeg_command(
 
     if ffmpeg_executable is None:
         raise RuntimeError("ffmpeg executable is not available")
-    return [
+    return native.hls_ffmpeg_command(
         ffmpeg_executable,
-        "-hide_banner",
-        "-y",
-        "-i",
         input_arg,
-        "-map",
-        "0:v:0",
-        *encoding_profile.ffmpeg_encoder_args(cpu_threads=threads),
-        "-profile:v",
-        HLS_VIDEO_PROFILE,
-        "-maxrate",
-        str(storage_profile.max_bit_rate_bps),
-        "-bufsize",
-        str(storage_profile.max_bit_rate_bps * 2),
-        "-pix_fmt",
-        HLS_VIDEO_PIXEL_FORMAT,
-        "-vf",
-        STANDARD_VIDEO_ENCODING.filter_chain(),
-        "-color_range",
-        HLS_VIDEO_COLOR_RANGE,
-        "-fps_mode",
-        "passthrough",
-        "-enc_time_base",
-        "demux",
-        "-an",
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-hls_playlist_type",
-        "vod",
-        "-hls_key_info_file",
-        str(key_info_path),
-        "-hls_base_url",
-        segment_base_url,
-        "-hls_segment_filename",
-        str(segment_pattern),
-        str(playlist_path),
-    ]
+        encoding_profile.ffmpeg_encoder_args(cpu_threads=threads),
+        (
+            HLS_VIDEO_PROFILE,
+            str(storage_profile.max_bit_rate_bps),
+            str(storage_profile.max_bit_rate_bps * 2),
+        ),
+        (
+            HLS_VIDEO_PIXEL_FORMAT,
+            STANDARD_VIDEO_ENCODING.filter_chain(),
+            HLS_VIDEO_COLOR_RANGE,
+        ),
+        (
+            str(key_info_path),
+            segment_base_url,
+            str(segment_pattern),
+            str(playlist_path),
+        ),
+    )
 
 
 def _local_hls_validation_playlist(
@@ -1448,34 +1412,20 @@ def _local_hls_validation_playlist(
         dir_mode=HLS_TEMP_DIRECTORY_MODE,
     )
 
-    rewritten_lines: list[str] = []
-    key_rewritten = False
-    for line in playlist_path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("#EXT-X-KEY:"):
-            rewritten, replacements = HLS_KEY_URI_PATTERN.subn(
-                'URI="./.profile-validation.key"',
-                line,
-                count=1,
-            )
-            if replacements != 1:
-                raise RuntimeError("HLS playlist key URI is missing")
-            rewritten_lines.append(rewritten)
-            key_rewritten = True
-            continue
-        if not line or line.startswith("#"):
-            rewritten_lines.append(line)
-            continue
-
-        segment_name = Path(urlsplit(line).path).name
+    rewritten_lines, segment_indices, error = native.hls_validation_playlist_plan(
+        playlist_path.read_text(encoding="utf-8")
+    )
+    for line_index in segment_indices:
+        segment_name = Path(urlsplit(rewritten_lines[line_index]).path).name
         segment_path = ensure_within_runtime_root(playlist_path.parent / segment_name)
         if not segment_path.is_file() or segment_path.stat().st_size <= 0:
             raise RuntimeError(
                 f"HLS profile validation segment is missing: {segment_name}"
             )
-        rewritten_lines.append(segment_path.name)
+        rewritten_lines[line_index] = segment_path.name
 
-    if not key_rewritten:
-        raise RuntimeError("HLS playlist has no encryption key declaration")
+    if error is not None:
+        raise RuntimeError(error)
     payload = ("\n".join(rewritten_lines) + "\n").encode("utf-8")
     validation_path = playlist_path.with_name(".profile-validation.m3u8")
     atomic_write_file(
@@ -1745,13 +1695,12 @@ def _ready_artifact_paths_exist(artifact: VideoHlsArtifact) -> bool:
     if int(artifact.segment_count) <= 0:
         return False
     try:
-        playlist_lines = playlist_path.read_text(encoding="utf-8").splitlines()
+        playlist_text = playlist_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return False
     referenced_segments = [
-        urlsplit(line.strip()).path
-        for line in playlist_lines
-        if line.strip() and not line.startswith("#")
+        urlsplit(reference).path
+        for reference in native.hls_playlist_segment_references(playlist_text)
     ]
     referenced_segment_names = [
         Path(segment_path).name for segment_path in referenced_segments
@@ -1765,9 +1714,7 @@ def _ready_artifact_paths_exist(artifact: VideoHlsArtifact) -> bool:
         return False
     for segment_name in referenced_segment_names:
         if (
-            not segment_name.startswith("seg_")
-            or Path(segment_name).name != segment_name
-            or Path(segment_name).suffix != ".ts"
+            not native.is_hls_segment_name(segment_name, allow_backslash=True)
             or not (segment_dir / segment_name).is_file()
         ):
             return False
@@ -2515,9 +2462,7 @@ def hls_playlist_path(artifact: VideoHlsArtifact) -> Path:
 
 def hls_segment_path(artifact: VideoHlsArtifact, segment_name: str) -> Path:
     normalized = str(segment_name).strip()
-    if "/" in normalized or "\\" in normalized or normalized != Path(normalized).name:
-        raise ValueError("Invalid HLS segment name")
-    if not normalized.startswith("seg_") or Path(normalized).suffix != ".ts":
+    if not native.is_hls_segment_name(normalized, allow_backslash=False):
         raise ValueError("Invalid HLS segment name")
 
     segment_dir = resolve_existing_protected_media_path(

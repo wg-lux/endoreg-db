@@ -17,10 +17,11 @@ import signal
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from django.views.decorators.debug import sensitive_variables
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import resolve_runtime_path
 
@@ -35,7 +36,7 @@ Outcome = Literal[
 ]
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _NAME = re.compile(r"[a-zA-Z0-9_,\-]{1,180}\Z")
-_LIMIT = 65536
+_LIMIT = native.matching_worker_output_limit()
 
 
 class MatchingBackendError(RuntimeError):
@@ -89,33 +90,15 @@ def parse_backend_output(
     output: bytes, *, party: Party, candidate_count: int
 ) -> BackendResult:
     """Accept one aggregate marker only, after the caller checks successful exit."""
-    if party not in (0, 1) or not 1 <= candidate_count <= 100 or len(output) > _LIMIT:
-        raise MatchingBackendError("Invalid backend output envelope")
     try:
-        text = output.decode("utf-8", errors="strict")
-    except UnicodeDecodeError:
-        raise MatchingBackendError("Invalid backend output encoding") from None
-    markers = [line for line in text.splitlines() if "LX_MATCH" in line]
-    if party == 0:
-        if markers != ["LX_MATCH_COMPLETE"]:
-            raise MatchingBackendError("Unexpected source worker output")
-        return BackendResult("complete")
-    if len(markers) != 1 or not re.fullmatch(
-        r"LX_MATCH_RESULT=(0|[1-9][0-9]{0,2})", markers[0]
-    ):
-        raise MatchingBackendError("Missing or malformed aggregate result")
-    value = int(markers[0].split("=", 1)[1])
-    if value == 0:
-        return BackendResult("no_match")
-    if 1 <= value <= candidate_count:
-        return BackendResult("single_match", value - 1)
-    if value == candidate_count + 1:
-        return BackendResult("ambiguous_matches")
-    if value == candidate_count + 2:
-        return BackendResult("key_epoch_invalid")
-    if value == candidate_count + 3:
-        return BackendResult("context_invalid")
-    raise MatchingBackendError("Aggregate result is outside its approved batch")
+        outcome, candidate_index = native.parse_matching_worker_output(
+            output, party, candidate_count
+        )
+    except native.NativeValidationError as exc:
+        raise MatchingBackendError(str(exc)) from None
+    except OverflowError:
+        raise MatchingBackendError("Invalid backend output envelope") from None
+    return BackendResult(cast(Outcome, outcome), candidate_index)
 
 
 def _verify_artifacts(job: BackendJob) -> None:

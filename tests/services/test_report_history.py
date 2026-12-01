@@ -271,12 +271,26 @@ class ReportHistoryContextTests(TestCase):
             context = report_history.get_patient_examination_history_context(
                 self.current
             )
-        assert context["previous_examinations"][0]["findings"] == summaries[earlier.pk]
+        previous = context["previous_examinations"][0]
+        assert list(previous) == [
+            "patient_examination_id",
+            "examination_id",
+            "examination_name",
+            "examination_name_de",
+            "date_start",
+            "date_end",
+            "findings",
+        ]
+        assert previous["findings"] == summaries[earlier.pk]
 
     def test_history_limit_rejects_invalid_values(self) -> None:
-        for limit in (0, -1, 51, True):
+        class IntegerSubclass(int):
+            pass
+
+        for limit in (0, -1, 51, True, 2**200, IntegerSubclass(1)):
             with (
-                self.subTest(limit=limit),
+                self.subTest(limit=repr(limit), limit_type=type(limit).__name__),
+                self.assertNumQueries(0),
                 pytest.raises(ValueError, match="between 1 and 50"),
             ):
                 report_history.get_patient_examination_history_context(

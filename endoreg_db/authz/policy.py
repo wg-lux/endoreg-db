@@ -34,6 +34,8 @@ type RouteResourceMap = dict[str, str]
 type RouteRoles = dict[str, dict[str, str]]
 from lx_dtypes.models.contracts.authz import validate_authz_route_lookup
 
+from endoreg_db import endoreg_rust_backend as native
+
 type MethodRoles = dict[str, str]
 
 # ------------------------------------------------------------
@@ -258,33 +260,7 @@ def satisfies(user_roles: set[str], needed: str) -> bool:
         satisfies(..., "patient:write") → True
         satisfies(..., "patient:read")  → True (write ⇒ read)
     """
-    if not needed:
-        return False
-
-    #  Global override: any user with role "endoregdb_user" passes all checks
-    if "endoregdb_user" in user_roles:
-        return True
-
-    # 1) exact role match
-    if needed in user_roles:
-        return True
-
-    # 1b) backward-compatible global data roles
-    # Keep legacy data:* roles valid while resource-specific roles roll out.
-    if needed.endswith(":read") and (
-        "data:read" in user_roles or "data:write" in user_roles
-    ):
-        return True
-    if needed.endswith(":write") and "data:write" in user_roles:
-        return True
-
-    # 2) write⇒read shortcut
-    if needed.endswith(":read"):
-        base = needed.rsplit(":", 1)[0]
-        if f"{base}:write" in user_roles:
-            return True
-
-    return False
+    return native.authz_role_satisfies(user_roles, needed)
 
 
 # ------------------------------------------------------------
@@ -310,22 +286,11 @@ def get_needed_role(route_name: str, method: str) -> str:
             "method": method,
         }
     )
-    route_name = lookup.route_name
-    method = lookup.method
-
-    # 1) explicit per-route overrides
-    per_route = REQUIRED_ROLES.get(route_name, {})
-    role = per_route.get(method, "")
-    if role:
-        return role
-
-    # 2) resource-based default
-    resource = ROUTE_RESOURCE.get(route_name)
-    if resource in RESOURCE_ROLES:
-        op = "read" if method in ("GET", "HEAD", "OPTIONS") else "write"
-        role = RESOURCE_ROLES[resource].get(op)
-        if role:
-            return role
-
-    # 3) global fallback by method
-    return DEFAULT_ROLE_BY_METHOD.get(method, "")
+    return native.authz_select_needed_role(
+        lookup.route_name,
+        lookup.method,
+        REQUIRED_ROLES,
+        ROUTE_RESOURCE,
+        RESOURCE_ROLES,
+        DEFAULT_ROLE_BY_METHOD,
+    )

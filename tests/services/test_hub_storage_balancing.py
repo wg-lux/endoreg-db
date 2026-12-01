@@ -8,6 +8,7 @@ import pytest
 from django.db import close_old_connections, connection
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     NetworkNode,
     StorageArtifactKind,
@@ -149,6 +150,53 @@ def test_capacity_pressure_selects_largest_until_target_relief() -> None:
 
     assert [item.artifact_key for item in candidates] == ["artifact-other"]
     assert candidates[0].reason is StorageBalanceReason.CAPACITY_PRESSURE
+
+
+def test_native_capacity_preserves_thresholds_and_unbounded_signed_relief() -> None:
+    policy = (9_000, 7_000, 1_000)
+    assert native.storage_balance_capacity(
+        (10_000, 1_200, 100, 100, 8_799), policy
+    ) == (
+        False,
+        1_999,
+    )
+    assert native.storage_balance_capacity(
+        (10_000, 1_200, 100, 100, 8_800), policy
+    ) == (
+        True,
+        2_000,
+    )
+    assert native.storage_balance_capacity((10_003, 9_000, 0, 0, 9_003), policy) == (
+        True,
+        2_001,
+    )
+    giant_headroom = 2**100
+    assert native.storage_balance_capacity(
+        (10_000, 100, 400, 150, 2_000), (9_000, 7_000, giant_headroom)
+    ) == (True, giant_headroom + 450)
+    assert native.storage_balance_prefix_count([4, 5], 0) == 1
+    assert native.storage_balance_prefix_count([4, 5], giant_headroom) == 2
+
+
+@pytest.mark.django_db
+def test_negative_filesystem_headroom_counts_pending_bytes_in_relief() -> None:
+    source = _node(
+        key="storage-source",
+        failure_domain="rack-source",
+        committed_bytes=2_000,
+        filesystem_free_bytes=100,
+    )
+    source.reserved_bytes = 500
+    source.save(update_fields=["reserved_bytes"])
+    _placement(state=source, key="artifact-small", size=800)
+    _placement(state=source, key="artifact-large", size=1_200)
+
+    candidates = plan_storage_balancing(policy=_policy())
+
+    assert [item.artifact_key for item in candidates] == [
+        "artifact-large",
+        "artifact-small",
+    ]
 
 
 @pytest.mark.django_db

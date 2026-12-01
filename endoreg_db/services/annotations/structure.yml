@@ -22,19 +22,19 @@ files:
 - file: label_presentation.py
   role: Bulk label catalog resolution and optional owner-scoped study label whitelist enforcement.
 - file: comparisons.py
-  role: Read-only named practitioner overlap and finalized report snapshot comparisons using central generation-bound timeline durations.
+  role: Read-only practitioner and finalized report snapshot comparisons using native measures, modality-aware finding projection, and generation-bound timeline durations.
 - file: __init__.py
   role: Frame- und Segmentannotation, Auswahl und Validierungsabläufe.
 - file: annotation_access.py
   role: Exports can_override_annotation_principal, resolve_trusted_annotation_principal, validate_interactive_annotation_source.
 - file: buckets.py
-  role: Request-local frame membership queries without per-row relation lookups.
+  role: Request-local Django frame queries over native sorted half-open segment membership batches.
 - file: label_video_segment_states.py
   role: Exports ensure_label_video_segment_states.
 - file: sampling.py
-  role: Share eligibility work and random-sampling pools for one task batch.
+  role: Django eligibility and Python random draws over request-local native candidate pools.
 - file: segment_annotations.py
-  role: Exports annotation expansion and the shared request/worker completion integrity check.
+  role: Annotation expansion and shared request/worker completion checks over native half-open frame membership.
 - file: segment_frame_annotations.py
   role: Exports sync_frame_annotations_for_segment, delete_frame_annotations_for_segment.
 - file: segment_identity.py
@@ -46,7 +46,7 @@ files:
 - file: segments_bulk_mutation.py
   role: Exports bulk_mutate_video_segments, validate_bulk_segment_mutation_payload.
 - file: workflow.py
-  role: Exports normalize_frame_task_mode, normalize_frame_sampling_strategy, resolve_request_annotator.
+  role: Normalize annotation task requests and assemble queues using native balanced label ranking.
 dependencies:
   internal:
   - endoreg_db/helpers
@@ -56,6 +56,10 @@ dependencies:
   - endoreg_db/services/media
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/annotations/frame_buckets.rs
+  - rust/endoreg_rust_backend/src/annotations/comparisons.rs
+  - rust/endoreg_rust_backend/src/annotations/queue_selection.rs
+  - rust/endoreg_rust_backend/src/annotations/segment_frame_rows.rs
   external:
   - django
   - lx_dtypes

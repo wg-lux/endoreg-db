@@ -16,6 +16,9 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
+from lx_dtypes.models.contracts.dtypes_record_persistence import (
+    parse_dtypes_record_persistence_payload,
+)
 from lx_dtypes.models.contracts.patient_examination_report import (
     ReportExportFrameDetailData,
     ReportPersistedArtifactsData,
@@ -31,6 +34,7 @@ from lx_dtypes.terminology.terminology_service import TerminologyService
 from endoreg_db.models import (
     Center,
     Examination,
+    ExaminationIndication,
     Finding,
     FindingIntervention,
     Frame,
@@ -38,6 +42,7 @@ from endoreg_db.models import (
     LabelVideoSegment,
     Patient,
     PatientExamination,
+    PatientExaminationIndication,
     PatientExaminationReport,
     PatientFinding,
     RawPdfFile,
@@ -741,6 +746,79 @@ def test_save_submission_returns_history_and_warnings(
     assert data["persisted_pdf_artifact_id"] is None
     assert data["persisted_artifacts"] is None
     assert data["report"]["id"] == fake_report.pk
+
+
+@pytest.mark.django_db
+def test_text_only_report_preserves_study_observations_until_explicit_clear(
+    logged_in_client: Client,
+    patient_examination: PatientExamination,
+    packaged_registry: Path,
+) -> None:
+    del packaged_registry
+    finding = Finding.objects.create(name="structured_study_finding")
+    indication = ExaminationIndication.objects.create(
+        name="structured_study_indication"
+    )
+    examination = patient_examination.examination_safe
+    examination.findings.add(finding)
+    examination.indications.add(indication)
+    observation = PatientFinding.objects.create(
+        patient_examination=patient_examination, finding=finding
+    )
+    PatientExaminationIndication.objects.create(
+        patient_examination=patient_examination, examination_indication=indication
+    )
+    submission = {
+        "patient_examination_id": patient_examination.pk,
+        "template_name": "star_upper_gi_main",
+        "knowledge_base_module": "star_upper_gi",
+        "knowledge_base_version": "0.1.2",
+        "rendered_text": "Updated report text",
+    }
+    response = logged_in_client.post(
+        f"{API_PREFIX}/save-submission",
+        data=submission,
+        content_type="application/json",
+    )
+
+    assert response.status_code == 201, response.content
+    first_data = response.json()
+    first = PatientExaminationReport.objects.get(pk=first_data["report"]["id"])
+    assert first.dtypes_record
+    patient_examination.refresh_from_db()
+    assert first.dtypes_record == patient_examination.dtypes_record
+    assert first.dtypes_record == first_data["persisted_dtypes_record"]
+    snapshot = parse_dtypes_record_persistence_payload(first.dtypes_record)
+    assert [item.finding for item in snapshot.patient_findings] == [finding.name]
+    assert [item.indication for item in snapshot.patient_indications] == [
+        indication.name
+    ]
+    filters = StudyCohortFilters(finding=finding.name)
+    scope = PatientExamination.objects.filter(pk=patient_examination.pk)
+    cohort = build_study_cohort_payload(
+        filters, case_scope=scope, include_without_media=True
+    )
+    assert [row["patient_examination_id"] for row in cohort["cases"]] == [
+        patient_examination.pk
+    ]
+
+    response = logged_in_client.post(
+        f"{API_PREFIX}/save-submission",
+        data={**submission, "findings": [], "indications": []},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 201, response.content
+    current = response.json()["persisted_dtypes_record"]
+    assert current["patient_findings"] == []
+    assert current["patient_indications"] == []
+    observation.refresh_from_db()
+    assert not observation.is_active
+    assert not build_study_cohort_payload(
+        filters, case_scope=scope, include_without_media=True
+    )["cases"]
+    first.refresh_from_db()
+    assert first.dtypes_record == first_data["persisted_dtypes_record"]
 
 
 @pytest.mark.django_db

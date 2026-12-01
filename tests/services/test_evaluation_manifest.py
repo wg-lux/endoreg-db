@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from collections import UserDict, UserList
 from datetime import date, datetime
 from pathlib import Path
-from uuid import uuid4
+from sys import getrecursionlimit
 from typing import Any, cast
+from uuid import uuid4
 
 from django.core.files.base import ContentFile
 from django.utils import timezone
@@ -32,17 +34,74 @@ from endoreg_db.services.privacy.quality_evaluation import (
     evaluate_anonymization_quality,
 )
 from endoreg_db.services.privacy.evaluation_manifest import (
+    _assert_manifest_is_phi_safe,  # pyright: ignore[reportPrivateUsage]
     write_performance_evaluation_manifest,
     write_quality_evaluation_manifest,
 )
 
 
-@pytest.fixture(autouse=True)
-def _reference_data(base_db_data: bool) -> bool:
-    return base_db_data
+@pytest.mark.no_db
+def test_manifest_walk_reports_first_path_without_reading_later_values() -> None:
+    class Field:
+        def __format__(self, spec: str) -> str:
+            assert spec == ""
+            return "custom"
+
+    class OrderedMapping(UserDict[object, object]):
+        def __getitem__(self, key: object) -> object:
+            if key == "later":
+                raise AssertionError("Manifest walk read a later mapping value")
+            return super().__getitem__(key)
+
+    payload = OrderedMapping(
+        {Field(): UserList[object]([b"asset.pdf", "asset.PDF"]), "later": "/later"}
+    )
+    with pytest.raises(ValueError) as error:
+        _assert_manifest_is_phi_safe(payload, path="manifest")
+    assert str(error.value) == "Unsafe manifest string at manifest.custom[1]"
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("value", "unsafe"),
+    [
+        ("label\u00a0/private", True),
+        ("asset.MKV!", True),
+        ("asset.pdf\ud800", True),
+        ("asset.pdf_label", False),
+        ("asset\ud800", False),
+        (bytearray(b"/private/asset.pdf"), False),
+    ],
+)
+def test_manifest_walk_preserves_python_regex_and_text_boundaries(
+    value: object, unsafe: bool
+) -> None:
+    if unsafe:
+        with pytest.raises(ValueError, match=r"^Unsafe manifest string at \$\[0\]$"):
+            _assert_manifest_is_phi_safe([value])
+    else:
+        _assert_manifest_is_phi_safe([value])
+
+
+@pytest.mark.no_db
+def test_manifest_walk_rejects_cycles_and_excess_depth_and_allows_aliases() -> None:
+    shared = {"file_hash": "content_digest"}
+    _assert_manifest_is_phi_safe([shared, shared])
+
+    cyclic: list[object] = []
+    cyclic.append({"nested": cyclic})
+    with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
+        _assert_manifest_is_phi_safe(cyclic)
+
+    deep: object = shared
+    for _ in range(getrecursionlimit() + 1):
+        deep = [deep]
+    with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
+        _assert_manifest_is_phi_safe(deep)
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("base_db_data")
 def test_quality_manifest_is_phi_safe_and_includes_phi_region_matrix(
     tmp_path: Path,
 ) -> None:
@@ -150,6 +209,7 @@ def test_quality_manifest_is_phi_safe_and_includes_phi_region_matrix(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("base_db_data")
 def test_performance_manifest_is_sanitized_and_keeps_denominators(
     tmp_path: Path,
 ) -> None:

@@ -2,9 +2,10 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from io import BytesIO
-from typing import cast
+from sys import getrecursionlimit
+from typing import SupportsIndex, cast
 from unittest.mock import patch
 
 import pytest
@@ -25,6 +26,8 @@ from endoreg_db.services.privacy.response_boundary import (
     HeaderValidatedCsvResponse,
     IdentityHashResponseMiddleware,
     IdentityValidatedJsonFileResponse,
+    reject_identity_hash_fields,
+    reject_transferred_identity_hashes,
 )
 from endoreg_db.services.studies.revision_export import case_export_workbook
 
@@ -62,6 +65,93 @@ def test_nested_browser_identity_is_withheld(field: str) -> None:
     assert_withheld(guarded(JsonResponse({"results": [{field: HASH}]})))
 
 
+@pytest.mark.parametrize(
+    ("field", "blocked"),
+    [
+        ("patieNt-haſh_display", True),
+        ("prefix\ud800-case pseudonymes", True),
+        ("patient\u00a0hash", False),
+        ("patient\thash", False),
+        ("patienthash_display_count", False),
+        ("wrapped_file_hash", False),
+    ],
+)
+def test_identity_field_classifier_preserves_unicode_and_suffixes(
+    field: str, blocked: bool
+) -> None:
+    if blocked:
+        with pytest.raises(ValueError, match="must remain on the source node"):
+            reject_identity_hash_fields((field,))
+    else:
+        reject_identity_hash_fields((field,))
+
+
+def test_identity_field_rejection_stops_before_consuming_later_fields() -> None:
+    class RenamedField(str):
+        def replace(self, old: str, new: str, count: SupportsIndex = -1, /) -> str:
+            assert (old, new, count.__index__()) == ("_", "", -1)
+            return "examination hash"
+
+    def fields() -> Iterator[object]:
+        yield 17
+        yield RenamedField("irrelevant")
+        raise AssertionError("Identity rejection consumed a later field")
+
+    with pytest.raises(ValueError, match="must remain on the source node"):
+        reject_identity_hash_fields(fields())
+
+
+def test_identity_mapping_checks_keys_before_reading_values() -> None:
+    class ForbiddenKeyMapping(Mapping[str, object]):
+        def __getitem__(self, key: str) -> object:
+            raise AssertionError("Identity rejection read a mapping value")
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(("patient_hash",))
+
+        def __len__(self) -> int:
+            return 1
+
+    with pytest.raises(ValueError, match="must remain on the source node"):
+        reject_transferred_identity_hashes([("allowed", ForbiddenKeyMapping())])
+
+
+def test_identity_mapping_visits_each_child_before_reading_the_next() -> None:
+    class OrderedValueMapping(Mapping[str, object]):
+        def __getitem__(self, key: str) -> object:
+            if key == "first":
+                return {"nested": ["case_hash"]}
+            raise AssertionError("Identity rejection read a later mapping value")
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(("first", "later"))
+
+        def __len__(self) -> int:
+            return 2
+
+    with pytest.raises(ValueError, match="must remain on the source node"):
+        reject_transferred_identity_hashes(OrderedValueMapping())
+
+
+def test_identity_payload_rejects_cycles_but_allows_shared_containers() -> None:
+    shared = {"file_hash": HASH}
+    reject_transferred_identity_hashes((shared, shared))
+
+    cycle: list[object] = []
+    cycle.append({"child": cycle})
+    with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
+        reject_transferred_identity_hashes(cycle)
+
+
+def test_identity_payload_fails_closed_at_the_configured_depth_limit() -> None:
+    payload: object = {"file_hash": HASH}
+    for _ in range(getrecursionlimit() + 1):
+        payload = [payload]
+
+    with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
+        reject_transferred_identity_hashes(payload)
+
+
 def test_validation_error_cannot_echo_hash_through_input_field() -> None:
     assert_withheld(
         guarded(JsonResponse({"errors": [{"loc": ["patient_hash"], "input": HASH}]}))
@@ -75,6 +165,25 @@ def test_non_json_identity_response_is_withheld(content_type: str) -> None:
     assert_withheld(
         guarded(HttpResponse(f"patient_hash: {HASH}", content_type=content_type))
     )
+
+
+@pytest.mark.parametrize(
+    ("body", "blocked"),
+    [
+        (b"\xffPatient-PsEuDoNyM\x00", True),
+        (b"prefix IDENTITY fingerprint suffix", True),
+        (b"patient__hash", False),
+        ("patient-haſh".encode(), False),
+    ],
+)
+def test_buffered_markup_uses_exact_ascii_separator_policy(
+    body: bytes, blocked: bool
+) -> None:
+    response = HttpResponse(body, content_type="text/html")
+    if blocked:
+        assert_withheld(guarded(response))
+    else:
+        assert guarded(response) is response
 
 
 @pytest.mark.django_db

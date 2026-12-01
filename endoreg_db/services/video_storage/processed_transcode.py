@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
@@ -69,13 +70,13 @@ from endoreg_db.utils.file_operations import (
     atomic_create_file,
     ensure_disk_capacity,
     safe_delete_field_file,
-    get_file_hash,
     safe_rmtree,
     set_path_mode,
 )
 from endoreg_db.utils.encryption.storage_materialization import (
     materialized_plaintext_field_file,
 )
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.storage import save_local_file
 from endoreg_db.utils.transcode_execution import transcode_video
@@ -412,41 +413,34 @@ def _validate_candidate_policy(
     new_size: int,
     allow_larger: bool,
 ) -> tuple[str, str]:
-    if not allow_larger and new_size >= old_size:
-        _stop_transcode(
-            video,
-            original,
-            status="skipped_not_smaller",
-            old_size=old_size,
-            new_size=new_size,
-            detail="transcoded output is not smaller",
+    def hash_conflicts(new_hash: str) -> bool:
+        return (
+            type(video)
+            .objects.filter(processed_video_hash=new_hash)
+            .exclude(pk=video.pk)
+            .exists()
         )
-    new_hash = get_file_hash(candidate_path)
-    if new_hash == original.content_hash:
+
+    status, new_hash, detail = native.evaluate_processed_transcode_candidate(
+        old_size,
+        new_size,
+        allow_larger,
+        original.content_hash,
+        lambda: get_file_hash(candidate_path),
+        hash_conflicts,
+    )
+    if status is not None:
         _stop_transcode(
             video,
             original,
-            status="skipped_same_hash",
+            status=status,
             old_size=old_size,
             new_size=new_size,
             new_hash=new_hash,
-            new_processed_name=original.processed_name,
-            detail="transcoded output hash matches existing processed hash",
-        )
-    if (
-        type(video)
-        .objects.filter(processed_video_hash=new_hash)
-        .exclude(pk=video.pk)
-        .exists()
-    ):
-        _stop_transcode(
-            video,
-            original,
-            status="failed",
-            old_size=old_size,
-            new_size=new_size,
-            new_hash=new_hash,
-            detail="processed_video_hash already exists on another video",
+            new_processed_name=original.processed_name
+            if status == "skipped_same_hash"
+            else "",
+            detail=detail,
         )
     return new_hash, _processed_storage_name(video=video, content_hash=new_hash)
 
@@ -926,12 +920,13 @@ def _transcode_under_lease(
 def summarize_processed_video_transcode_results(
     results: list[ProcessedVideoTranscodeResult],
 ) -> ProcessedVideoTranscodeSummary:
-    changed = sum(1 for result in results if result.status == "changed")
-    dry_run = sum(1 for result in results if result.status == "dry_run")
-    failed = sum(1 for result in results if result.status == "failed")
-    skipped = len(results) - changed - dry_run - failed
+    selected, changed, dry_run, skipped, failed = (
+        native.summarize_processed_transcode_statuses(
+            [result.status for result in results]
+        )
+    )
     return ProcessedVideoTranscodeSummary(
-        selected=len(results),
+        selected=selected,
         changed=changed,
         dry_run=dry_run,
         skipped=skipped,

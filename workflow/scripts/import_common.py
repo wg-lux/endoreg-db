@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -13,13 +11,14 @@ from typing import Generator, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
     set_path_mode,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 
-_JOB_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _SHA256_PATTERN = r"^[0-9a-f]{64}$"
 
 
@@ -35,10 +34,9 @@ class RuleResources(BaseModel):
 
     @model_validator(mode="after")
     def validate_thread_budgets(self) -> "RuleResources":
-        if self.rust_workers > self.threads:
-            raise ValueError("rust_workers cannot exceed threads")
-        if self.ffmpeg_threads > self.threads:
-            raise ValueError("ffmpeg_threads cannot exceed threads")
+        native.validate_workflow_thread_budgets(
+            self.threads, self.rust_workers, self.ffmpeg_threads
+        )
         return self
 
 
@@ -75,8 +73,7 @@ class ReportImportJob(ImportJob):
     @field_validator("source")
     @classmethod
     def validate_report_source_suffix(cls, source: Path) -> Path:
-        if source.suffix.lower() not in {".pdf", ".txt"}:
-            raise ValueError("report source must have a .pdf or .txt suffix")
+        native.validate_workflow_report_suffix(source.suffix)
         return source
 
 
@@ -124,11 +121,11 @@ class VideoHlsMaterializationJob(BaseModel):
 
 
 def _validate_exactly_one_video_reference(job: _VideoReference) -> None:
-    references = (job.video_id, job.import_job, job.transcode_job)
-    if sum(reference is not None for reference in references) != 1:
-        raise ValueError(
-            "exactly one of video_id, import_job, or transcode_job is required"
-        )
+    native.validate_workflow_video_reference(
+        job.video_id is not None,
+        job.import_job is not None,
+        job.transcode_job is not None,
+    )
 
 
 class WorkflowConfig(BaseModel):
@@ -156,63 +153,23 @@ class WorkflowConfig(BaseModel):
     @field_validator("batch_id")
     @classmethod
     def validate_batch_id(cls, value: str | None) -> str | None:
-        if value is not None and _JOB_ID_PATTERN.fullmatch(value) is None:
-            raise ValueError("batch_id must be a filesystem-safe identifier")
+        native.validate_workflow_batch_id(value)
         return value
 
     @model_validator(mode="after")
     def validate_job_identifiers(self) -> "WorkflowConfig":
-        invalid_identifiers = sorted(
-            identifier
-            for identifier in (
-                *self.video_imports,
-                *self.report_imports,
-                *self.video_transcodes,
-                *self.video_hls_materializations,
-            )
-            if _JOB_ID_PATTERN.fullmatch(identifier) is None
-        )
-        if invalid_identifiers:
-            invalid = ", ".join(invalid_identifiers)
-            raise ValueError(f"invalid import job identifiers: {invalid}")
-        missing_import_references = sorted(
+        native.validate_workflow_job_references(
+            list(self.video_imports),
+            list(self.report_imports),
             {
-                job.import_job
-                for job in (
-                    *self.video_transcodes.values(),
-                    *self.video_hls_materializations.values(),
-                )
-                if job.import_job is not None
-                and job.import_job not in self.video_imports
-            }
-        )
-        if missing_import_references:
-            missing = ", ".join(missing_import_references)
-            raise ValueError(f"unknown video import job references: {missing}")
-        missing_transcode_references = sorted(
+                identifier: (job.import_job, job.apply)
+                for identifier, job in self.video_transcodes.items()
+            },
             {
-                job.transcode_job
-                for job in self.video_hls_materializations.values()
-                if job.transcode_job is not None
-                and job.transcode_job not in self.video_transcodes
-            }
+                identifier: (job.import_job, job.transcode_job)
+                for identifier, job in self.video_hls_materializations.items()
+            },
         )
-        if missing_transcode_references:
-            missing = ", ".join(missing_transcode_references)
-            raise ValueError(f"unknown video transcode job references: {missing}")
-        non_applying_transcode_references = sorted(
-            {
-                job.transcode_job
-                for job in self.video_hls_materializations.values()
-                if job.transcode_job is not None
-                and not self.video_transcodes[job.transcode_job].apply
-            }
-        )
-        if non_applying_transcode_references:
-            invalid = ", ".join(non_applying_transcode_references)
-            raise ValueError(
-                f"HLS jobs cannot depend on non-applying video transcodes: {invalid}"
-            )
         return self
 
     def configuration_sha256(self) -> str:
@@ -222,7 +179,15 @@ class WorkflowConfig(BaseModel):
             sort_keys=True,
             separators=(",", ":"),
         ).encode("utf-8")
-        return hashlib.sha256(encoded).hexdigest()
+        return get_bytes_hash(encoded)
+
+    def receipt_target_plan(self) -> list[tuple[str, list[str]]]:
+        return native.plan_workflow_receipt_targets(
+            list(self.video_imports),
+            list(self.report_imports),
+            list(self.video_transcodes),
+            list(self.video_hls_materializations),
+        )
 
 
 class ReceiptProvenance(BaseModel):
@@ -238,16 +203,12 @@ class ReceiptProvenance(BaseModel):
     @field_validator("started_at", "completed_at")
     @classmethod
     def require_utc_timestamp(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("receipt timestamps must include a UTC offset")
-        if value.utcoffset() != timezone.utc.utcoffset(value):
-            raise ValueError("receipt timestamps must use UTC")
+        native.validate_workflow_utc_timestamp(value)
         return value
 
     @model_validator(mode="after")
     def validate_timestamp_order(self) -> "ReceiptProvenance":
-        if self.completed_at < self.started_at:
-            raise ValueError("completed_at cannot precede started_at")
+        native.validate_workflow_timestamp_order(self.started_at, self.completed_at)
         return self
 
 
@@ -288,18 +249,12 @@ class VideoTranscodeReceipt(ReceiptProvenance):
 
     @model_validator(mode="after")
     def validate_generation_transition(self) -> "VideoTranscodeReceipt":
-        if self.status in {"changed", "dry_run"}:
-            if self.candidate_processed_sha256 is None:
-                raise ValueError(f"{self.status} requires a candidate generation")
-        if self.status == "changed":
-            if self.candidate_processed_sha256 != self.published_processed_sha256:
-                raise ValueError(
-                    "changed transcode candidate must be the published generation"
-                )
-        elif self.published_processed_sha256 != self.previous_processed_sha256:
-            raise ValueError(
-                "a non-publishing transcode must retain the previous generation"
-            )
+        native.validate_workflow_transcode_transition(
+            self.status,
+            self.previous_processed_sha256,
+            self.published_processed_sha256,
+            self.candidate_processed_sha256,
+        )
         return self
 
 
@@ -473,10 +428,13 @@ def configure_stage_threads(
     Snakemake can reduce ``threads`` to the available cores, so every inner
     pool is capped by the effective value visible to the running rule.
     """
-    if allocated_threads < 1:
-        raise ValueError("Snakemake allocated_threads must be greater than zero")
-    rust_workers = min(allocated_threads, resources.rust_workers)
-    ffmpeg_threads = min(allocated_threads, resources.ffmpeg_threads)
+    try:
+        rust_workers, ffmpeg_threads = native.plan_workflow_stage_threads(
+            allocated_threads, resources.rust_workers, resources.ffmpeg_threads
+        )
+    except native.NativeValidationError as error:
+        # Stage events publish the Python exception class name.
+        raise ValueError(str(error)) from None
     os.environ["RAYON_NUM_THREADS"] = str(rust_workers)
     os.environ["LX_ANNOTATE_HLS_FFMPEG_THREADS"] = str(ffmpeg_threads)
     os.environ["OMP_NUM_THREADS"] = str(allocated_threads)
@@ -495,52 +453,66 @@ def require_source(expected_source: Path, snakemake_source: str) -> Path:
     return source
 
 
+def _require_video_reference(error: str | None) -> None:
+    if error is not None:
+        raise RuntimeError(error)
+
+
+def video_upstream_receipt_inputs(
+    directory: Path, job: VideoTranscodeJob | VideoHlsMaterializationJob
+) -> list[str]:
+    target = native.plan_workflow_upstream_receipt_target(
+        job.import_job, job.transcode_job
+    )
+    return [] if target is None else [str(directory / target)]
+
+
 def read_upstream_video_reference(
     paths: list[str],
     *,
     import_job: str | None,
     transcode_job: str | None,
 ) -> ResolvedVideoReference:
-    if len(paths) != 1:
-        raise RuntimeError("Exactly one upstream receipt is required.")
-    payload = Path(paths[0]).read_text(encoding="utf-8")
-    if import_job is not None:
+    _require_video_reference(
+        native.workflow_video_reference_input_error(False, len(paths))
+    )
+    path = paths[0]
+    payload = Path(path).read_text(encoding="utf-8")
+    receipt_plan = native.plan_workflow_upstream_receipt(import_job, transcode_job)
+    if receipt_plan is None:
+        raise RuntimeError("Upstream receipt has no configured stage identity.")
+    stage, expected_job = receipt_plan
+    if stage == "import":
         try:
             receipt = ImportReceipt.model_validate_json(payload)
         except ValueError as exc:
-            raise RuntimeError(
-                f"Invalid video import receipt schema: {paths[0]}"
-            ) from exc
-        if receipt.media_type != "video" or receipt.job_id != import_job:
-            raise RuntimeError(
-                "Video import receipt stage or job identity does not match "
-                f"the configured dependency: {paths[0]}"
+            raise RuntimeError(f"Invalid video import receipt schema: {path}") from exc
+        _require_video_reference(
+            native.workflow_upstream_receipt_error(
+                True, receipt.media_type, receipt.job_id, expected_job, path
             )
+        )
         return ResolvedVideoReference(
             video_id=receipt.database_id,
             source_video_hash=receipt.published_content_sha256,
         )
-    if transcode_job is not None:
-        try:
-            receipt = VideoTranscodeReceipt.model_validate_json(payload)
-        except ValueError as exc:
-            raise RuntimeError(
-                f"Invalid video transcode receipt schema: {paths[0]}"
-            ) from exc
-        if receipt.job_id != transcode_job:
-            raise RuntimeError(
-                "Video transcode receipt job identity does not match "
-                f"the configured dependency: {paths[0]}"
-            )
-        if receipt.status == "dry_run":
-            raise RuntimeError(
-                "A dry-run transcode receipt cannot authorize downstream HLS work."
-            )
-        return ResolvedVideoReference(
-            video_id=receipt.video_id,
-            processed_video_hash=receipt.published_processed_sha256,
+    try:
+        transcode_receipt = VideoTranscodeReceipt.model_validate_json(payload)
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid video transcode receipt schema: {path}") from exc
+    _require_video_reference(
+        native.workflow_upstream_receipt_error(
+            False,
+            transcode_receipt.status,
+            transcode_receipt.job_id,
+            expected_job,
+            path,
         )
-    raise RuntimeError("Upstream receipt has no configured stage identity.")
+    )
+    return ResolvedVideoReference(
+        video_id=transcode_receipt.video_id,
+        processed_video_hash=transcode_receipt.published_processed_sha256,
+    )
 
 
 def resolve_video_reference(
@@ -548,8 +520,9 @@ def resolve_video_reference(
     upstream_paths: list[str],
 ) -> ResolvedVideoReference:
     if job.video_id is not None:
-        if upstream_paths:
-            raise RuntimeError("Direct video_id jobs cannot have an upstream receipt.")
+        _require_video_reference(
+            native.workflow_video_reference_input_error(True, len(upstream_paths))
+        )
         return ResolvedVideoReference(video_id=job.video_id)
     return read_upstream_video_reference(
         upstream_paths,
@@ -562,21 +535,14 @@ def assert_video_reference_is_current(
     video: _PersistedVideoReference,
     reference: ResolvedVideoReference,
 ) -> None:
-    if (
-        reference.source_video_hash is not None
-        and str(video.raw_video_hash) != reference.source_video_hash
-    ):
-        raise RuntimeError(
-            "Upstream import receipt does not match the current source generation."
+    _require_video_reference(
+        native.workflow_current_generation_error(
+            reference.source_video_hash,
+            reference.processed_video_hash,
+            lambda: str(video.raw_video_hash),
+            lambda: str(video.processed_video_hash or ""),
         )
-    if (
-        reference.processed_video_hash is not None
-        and str(video.processed_video_hash or "") != reference.processed_video_hash
-    ):
-        raise RuntimeError(
-            "Upstream transcode receipt does not match the current processed "
-            "video generation."
-        )
+    )
 
 
 def completed_receipt(
@@ -619,7 +585,7 @@ def receipt_provenance(
             separators=(",", ":"),
             default=str,
         ).encode("utf-8")
-        config_sha256 = hashlib.sha256(encoded).hexdigest()
+        config_sha256 = get_bytes_hash(encoded)
     return ReceiptProvenance(
         batch_id=resolved_batch_id,
         attempt=attempt,

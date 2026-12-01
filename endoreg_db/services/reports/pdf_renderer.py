@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import get_report_pdf_renderer_bin
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
@@ -49,7 +50,7 @@ def build_report_template_pdf_payload(
     first_name = str(identity.get("first_name") or getattr(patient, "first_name", ""))
     last_name = str(identity.get("last_name") or getattr(patient, "last_name", ""))
     dob = identity.get("dob", getattr(patient, "dob", None))
-    header = {
+    header: dict[str, object] = {
         "center_name": getattr(getattr(patient, "center", None), "name", None),
         "patient_label": f"{first_name} {last_name}".strip() or None,
         "patient_birth_date": str(dob or "") or None,
@@ -58,60 +59,18 @@ def build_report_template_pdf_payload(
         "report_version": str(getattr(report, "version", "")) or None,
     }
 
-    blocks: list[dict[str, Any]] = []
-    if section_blocks:
-        blocks.extend(section_blocks)
-    elif report.rendered_text:
-        blocks.append({"type": "paragraph", "text": report.rendered_text})
-    else:
-        fallback_text = (
-            "Kein Befundtext verfügbar."
-            if report_language == "de"
-            else "No rendered report text available."
-        )
-        blocks.append(
-            {
-                "type": "sentence_group",
-                "section_title": "Befund" if report_language == "de" else "Report",
-                "variables": {},
-                "sentences": [
-                    {
-                        "template": "{text}",
-                        "enabled": True,
-                        "variables": {"text": fallback_text},
-                    }
-                ],
-            }
-        )
-
-    if frame_image_paths:
-        blocks.append(
-            {
-                "type": "image_grid",
-                "title": "Bilddokumentation" if report_language == "de" else "Frames",
-                "columns": 3,
-                "image_paths": frame_image_paths,
-                "captions": frame_captions
-                if frame_captions
-                else [
-                    f"Bild {i + 1}" if report_language == "de" else f"frame {i + 1}"
-                    for i in range(len(frame_image_paths))
-                ],
-            }
-        )
-
-    return {
-        "title": report.title
-        or (
-            f"{report.template_name} Befundbericht"
-            if report_language == "de"
-            else f"{report.template_name} report"
+    return native.assemble_report_pdf_payload(
+        report_language,
+        (
+            report.title,
+            report.template_name,
+            None if section_blocks else report.rendered_text,
         ),
-        "subtitle": report.template_name,
-        "header": header,
-        "assets_root": assets_root,
-        "blocks": blocks,
-    }
+        header,
+        assets_root,
+        section_blocks,
+        (frame_image_paths, frame_captions),
+    )
 
 
 def render_pdf_with_rust_renderer(

@@ -35,6 +35,7 @@ from lx_dtypes.models.contracts.anonymization_metrics import (
 )
 from lx_dtypes.models.contracts.json_types import JsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.label.annotation.frame_box import FrameBoxAnnotation
 from endoreg_db.models.media.anonymization_metrics import (
@@ -605,7 +606,7 @@ def _phi_region_payload(
     matched_count = None
     if matching_evaluated:
         matched_count = (
-            _matched_phi_region_count(
+            matched_phi_region_count(
                 _annotation_box_rows(proposal_qs),
                 _annotation_box_rows(human_qs),
             )
@@ -656,67 +657,34 @@ def annotation_box_rows(
     return _annotation_box_rows(queryset)
 
 
-def _matched_phi_region_count(
-    proposals: Sequence[Mapping[str, Any]],
-    human_annotations: Sequence[Mapping[str, Any]],
-) -> int:
-    humans_by_frame: dict[int, list[Mapping[str, Any]]] = {}
-    for human_annotation in human_annotations:
-        humans_by_frame.setdefault(int(human_annotation["frame_id"]), []).append(
-            human_annotation
-        )
-
-    matched_human_ids: set[int] = set()
-    matched_count = 0
-    for proposal in proposals:
-        candidates = humans_by_frame.get(int(proposal["frame_id"]), [])
-        best_candidate: Mapping[str, Any] | None = None
-        best_iou = 0.0
-        for candidate in candidates:
-            candidate_id = int(candidate["id"])
-            if candidate_id in matched_human_ids:
-                continue
-            iou = _box_iou(proposal, candidate)
-            if iou > best_iou:
-                best_candidate = candidate
-                best_iou = iou
-        if best_candidate is not None and best_iou >= PHI_REGION_IOU_THRESHOLD:
-            matched_human_ids.add(int(best_candidate["id"]))
-            matched_count += 1
-    return matched_count
-
-
 def matched_phi_region_count(
     proposals: Sequence[Mapping[str, object]],
     human_annotations: Sequence[Mapping[str, object]],
 ) -> int:
-    return _matched_phi_region_count(proposals, human_annotations)
+    return native.count_phi_region_matches(
+        [
+            (int(cast(int, row["frame_id"])), _phi_box_geometry(row))
+            for row in proposals
+        ],
+        [
+            (
+                int(cast(int, row["frame_id"])),
+                int(cast(int, row["id"])),
+                _phi_box_geometry(row),
+            )
+            for row in human_annotations
+        ],
+        PHI_REGION_IOU_THRESHOLD,
+    )
 
 
-def _box_iou(left: Mapping[str, Any], right: Mapping[str, Any]) -> float:
-    left_x = float(left["x"])
-    left_y = float(left["y"])
-    left_width = float(left["width"])
-    left_height = float(left["height"])
-    right_x = float(right["x"])
-    right_y = float(right["y"])
-    right_width = float(right["width"])
-    right_height = float(right["height"])
-    left_x2 = left_x + left_width
-    left_y2 = left_y + left_height
-    right_x2 = right_x + right_width
-    right_y2 = right_y + right_height
-    inter_x1 = max(left_x, right_x)
-    inter_y1 = max(left_y, right_y)
-    inter_x2 = min(left_x2, right_x2)
-    inter_y2 = min(left_y2, right_y2)
-    if inter_x2 <= inter_x1 or inter_y2 <= inter_y1:
-        return 0.0
-    intersection = (inter_x2 - inter_x1) * (inter_y2 - inter_y1)
-    left_area = left_width * left_height
-    right_area = right_width * right_height
-    union = left_area + right_area - intersection
-    return float(intersection / union) if union > 0 else 0.0
+def _phi_box_geometry(row: Mapping[str, object]) -> tuple[float, float, float, float]:
+    return (
+        float(cast(float, row["x"])),
+        float(cast(float, row["y"])),
+        float(cast(float, row["width"])),
+        float(cast(float, row["height"])),
+    )
 
 
 def _safe_rate(numerator: int, denominator: int) -> float | None:

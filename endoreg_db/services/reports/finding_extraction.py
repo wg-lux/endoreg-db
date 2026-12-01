@@ -13,6 +13,7 @@ from lx_dtypes.models.contracts.finding_extraction import (
 )
 from lx_dtypes.terminology.terminology_loader import get_terminology_service
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 
 if TYPE_CHECKING:
@@ -55,33 +56,18 @@ def extract_finding_mentions(
     for match_id, start, end in matcher(document):
         finding, rule = rules[match_id]
         span = document[start:end]
-        mention = FindingMention(
-            finding=finding,
-            presence=rule.presence,
-            start=span.start_char,
-            end=span.end_char,
-        )
-        if mention not in mentions:
-            mentions.append(mention)
-    return sorted(
-        (
-            mention
-            for mention in mentions
-            if not any(
-                other.finding == mention.finding
-                and other.start <= mention.start
-                and other.end >= mention.end
-                and (other.start < mention.start or other.end > mention.end)
-                for other in mentions
+        mentions.append(
+            FindingMention(
+                finding=finding,
+                presence=rule.presence,
+                start=span.start_char,
+                end=span.end_char,
             )
-        ),
-        key=lambda mention: (
-            mention.start,
-            mention.end,
-            mention.finding,
-            mention.presence,
-        ),
+        )
+    selected = native.select_report_finding_mentions(
+        [(item.start, item.end, item.finding, item.presence) for item in mentions]
     )
+    return [mentions[index] for index in selected]
 
 
 def extract_classification_mentions(
@@ -119,43 +105,37 @@ def extract_classification_mentions(
         (sentence.start_char, sentence.end_char) for sentence in document.sents
     ]
 
-    def sentence_of(start: int) -> int:
-        for index, (begin, end) in enumerate(sentences):
-            if begin <= start < end:
-                return index
+    present_mentions = [
+        (mention.start, mention.finding)
+        for mention in mentions
+        if mention.presence == "present"
+    ]
+    # Keep the report-span error for Python integers outside native offset bounds.
+    report_end = sentences[-1][1] if sentences else 0
+    if any(not 0 <= start < report_end for start, _ in present_mentions):
         raise ValueError("Mention lies outside the parsed report text")
-
-    present_sentences: dict[str, set[int]] = {}
-    for mention in mentions:
-        if mention.presence == "present":
-            present_sentences.setdefault(mention.finding, set()).add(
-                sentence_of(mention.start)
-            )
-    result: list[ClassificationMention] = []
+    candidates: list[tuple[int, int, str, str, str]] = []
     for match_id, start, end in matcher(document):
         finding, rule = keyed[match_id]
         span = document[start:end]
-        if sentence_of(span.start_char) not in present_sentences.get(finding, set()):
-            continue
-        candidate = ClassificationMention(
-            finding=finding,
-            classification=rule.classification,
-            choice=rule.choice,
-            start=span.start_char,
-            end=span.end_char,
+        candidates.append(
+            (span.start_char, span.end_char, finding, rule.classification, rule.choice)
         )
-        if candidate not in result:
-            result.append(candidate)
-    return sorted(
-        result,
-        key=lambda item: (
-            item.start,
-            item.end,
-            item.finding,
-            item.classification,
-            item.choice,
-        ),
+    selected = native.select_report_classification_mentions(
+        sentences, present_mentions, candidates
     )
+    return [
+        ClassificationMention(
+            finding=finding,
+            classification=classification,
+            choice=choice,
+            start=start,
+            end=end,
+        )
+        for start, end, finding, classification, choice in (
+            candidates[index] for index in selected
+        )
+    ]
 
 
 def record_report_finding_presence(report: RawPdfFile) -> None:

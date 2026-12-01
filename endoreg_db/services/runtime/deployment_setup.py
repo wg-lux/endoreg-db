@@ -17,10 +17,7 @@ from lx_dtypes.models.contracts.deployment_setup import (
     check_deployment_setup_kinds,
     migrate_deployment_setup_v1_to_v2,
 )
-from lx_dtypes.models.contracts.reference_catalog import (
-    CatalogRecordBase,
-    ReferenceKind,
-)
+from lx_dtypes.models.contracts.reference_catalog import CenterReference
 from lx_dtypes.models.contracts.reference_catalog_snapshot import (
     ReferenceCatalogSnapshot,
 )
@@ -33,6 +30,7 @@ from lx_dtypes.terminology.terminology_service import TerminologyService
 from lx_dtypes.utils.deployment_setup import ResolvedDeployment, resolve_deployment
 from pydantic import BaseModel, ConfigDict, Field
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.app_settings import ApplicationSettings
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.services.reference_data.clinical_projection import clinical_snapshot
@@ -156,67 +154,54 @@ def validate_deployment(
 
 def plan_deployment(resolved: ResolvedDeployment) -> DeploymentPlan:
     setup = resolved.lock.setup
-    conflicts: list[str] = []
-    records: dict[tuple[ReferenceKind, str, int | None], CatalogRecordBase] = {}
     snapshots = _catalogues(resolved)
-    for snapshot in snapshots:
-        for record in snapshot.payload.records:
-            previous = records.get(record.key)
-            if previous is not None and previous != record:
-                conflicts.append(
-                    f"incompatible package definitions: {record.kind}/{record.identity.name}"
-                )
-            records[record.key] = record
-            if record.kind == ReferenceKind.CENTER:
-                fields = record.model_dump()
-                if (
-                    fields.get("center_key") == setup.site.center_key
-                    and fields.get("name") != setup.site.name
-                ):
-                    conflicts.append(
-                        "site conflicts with a reference package center name"
-                    )
-                if (
-                    fields.get("name") == setup.site.name
-                    and fields.get("center_key") != setup.site.center_key
-                ):
-                    conflicts.append(
-                        "site name belongs to a different package center key"
-                    )
-    center = Center.objects.filter(center_key=setup.site.center_key).first()
-    site_action: Literal["create", "reuse", "conflict"] = (
-        "create" if center is None else "reuse"
+    records = (
+        (
+            record.key,
+            record,
+            (record.center_key, record.name)
+            if isinstance(record, CenterReference)
+            else None,
+        )
+        for snapshot in snapshots
+        for record in snapshot.payload.records
     )
-    if center is not None and center.name != setup.site.name:
-        conflicts.append("existing center_key has a different name")
-        site_action = "conflict"
-    if (
+    conflicts = native.deployment_package_conflicts(
+        records, setup.site.center_key, setup.site.name
+    )
+    center = Center.objects.filter(center_key=setup.site.center_key).first()
+    conflicting_name_exists = (
         Center.objects.filter(name=setup.site.name)
         .exclude(center_key=setup.site.center_key)
         .exists()
-    ):
-        conflicts.append("site name has an ambiguous or different center identity")
-        site_action = "conflict"
+    )
     selected = ApplicationSettings.objects.filter(pk=1).first()
-    default_action: Literal["select", "reuse"] = (
-        "reuse"
-        if center is not None and selected is not None and selected.center == center
-        else "select"
+    default_center_matches = (
+        center is not None and selected is not None and selected.center == center
     )
     plans = [
         plan_reference_catalog(snapshot, adopt_existing=setup.adopt_existing)
         for snapshot in snapshots
     ]
+    site_action, default_action, conflicts, can_apply, activation = (
+        native.finish_deployment_plan(
+            conflicts,
+            center.name if center is not None else None,
+            setup.site.name,
+            conflicting_name_exists,
+            default_center_matches,
+            [plan.can_import for plan in plans],
+            [package.activate for package in setup.report_template_packages],
+        )
+    )
     return DeploymentPlan(
         lock=resolved.lock,
         site_action=site_action,
         default_center_action=default_action,
         reference_plans=plans,
         conflicts=conflicts,
-        can_apply=not conflicts and all(p.can_import for p in plans),
-        activation="select"
-        if any(p.activate for p in setup.report_template_packages)
-        else "unchanged",
+        can_apply=can_apply,
+        activation=activation,
     )
 
 

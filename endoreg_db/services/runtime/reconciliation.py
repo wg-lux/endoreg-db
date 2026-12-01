@@ -1,6 +1,5 @@
 import logging
 import os
-import sys
 import time
 import uuid
 from pathlib import Path
@@ -19,6 +18,9 @@ from endoreg_db.models.state.anonymization import (
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.state.video import VideoState
 from endoreg_db.services.media.integrity import reconcile_media_integrity
+from endoreg_db.services.runtime.startup_reconciliation import (
+    should_run_startup_reconciliation as should_run_startup_reconciliation,
+)
 from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
@@ -557,33 +559,3 @@ class _exclusive_lock:
             os.close(self.fd)
         safe_unlink_file(self.path, missing_ok=True)
         return False
-
-
-def should_run_startup_reconciliation(argv: list[str] | None = None) -> bool:
-    """Return whether reconciliation should attach for the current entrypoint.
-
-    Reconciliation is runtime recovery logic, not migration or management
-    command logic. The startup hook therefore runs only for server-style
-    entrypoints and is suppressed for pytest and one-off management commands
-    such as `migrate` or `load_base_db_data`.
-    """
-
-    argv = argv or sys.argv
-    executable = Path(argv[0]).name if argv else ""
-    if (
-        "pytest" in executable
-        or executable == "py.test"
-        or "PYTEST_CURRENT_TEST" in os.environ
-    ):
-        return False
-    if len(argv) < 2:
-        return False
-
-    runtime_commands = {
-        "runserver",
-        "run_gunicorn",
-        "gunicorn",
-        "uvicorn",
-        "daphne",
-    }
-    return argv[1] in runtime_commands

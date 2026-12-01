@@ -972,7 +972,7 @@ definition_of_done:
         fokussierte Identitäts-/Import-/Parallelitätstests bestanden)
     - kind: test
       reference: tests/environment/test_secret_resolution.py; tests/rust_backend/test_encryption_status.py;
-        rust/endoreg_rust_backend/src/encryption_state.rs
+        rust/endoreg_rust_backend/src/encryption/status.rs
     - kind: test
       reference: tests/rust_backend/test_encrypted_contract.py; tests/environment/test_secret_resolution.py
         (zweite Secret-Runde, gemeinsame native Header- und Schlüsselverträge)

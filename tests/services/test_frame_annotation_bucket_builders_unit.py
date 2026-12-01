@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import random
+from unittest.mock import patch
+
 from django.test import TestCase
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     AIDataSet,
     Center,
@@ -458,6 +462,80 @@ class FrameAnnotationBucketBuilderUnitTests(TestCase):
             buckets, {self.segment_label.pk: {frame.pk for frame in self.frames[:4]}}
         )
 
+    def test_segment_batches_preserve_label_order_over_sparse_videos(self) -> None:
+        Frame.objects.filter(pk=self.frames[0].pk).update(is_extracted=False)
+        second_video = VideoFile.objects.create(
+            center=self.center,
+            raw_video_hash="queue-bucket-sparse-video",
+            frame_count=5,
+        )
+        second_frames = {
+            number: Frame.objects.create(
+                video=second_video,
+                frame_number=number,
+                relative_path=f"frame_{number:07d}.jpg",
+                is_extracted=number != 2,
+            )
+            for number in (0, 2, 4)
+        }
+        self.dataset.video_annotations.add(
+            self._segment(
+                label=self.segment_label,
+                source=self.manual_source,
+                start_frame_number=0,
+                end_frame_number=1,
+            ),
+            self._segment(
+                label=self.target_label,
+                source=self.manual_source,
+                start_frame_number=1,
+                end_frame_number=3,
+            ),
+            self._segment(
+                label=self.target_label,
+                source=self.manual_source,
+                start_frame_number=3,
+                end_frame_number=4,
+            ),
+            LabelVideoSegment.objects.create(
+                video_file=second_video,
+                label=self.segment_label,
+                source=self.manual_source,
+                start_frame_number=0,
+                end_frame_number=4,
+            ),
+        )
+
+        with patch("endoreg_db.services.annotations.buckets._NATIVE_ROW_BATCH_SIZE", 2):
+            with self.assertNumQueries(3):
+                extracted = build_segment_frame_buckets(
+                    dataset=self.dataset,
+                    label_set=self.label_set,
+                    only_prediction_segments=False,
+                    require_extracted_frames=True,
+                )
+            with self.assertNumQueries(3):
+                all_frames = build_segment_frame_buckets(
+                    dataset=self.dataset,
+                    label_set=self.label_set,
+                    only_prediction_segments=False,
+                    require_extracted_frames=False,
+                )
+
+        assert list(extracted) == [self.segment_label.pk, self.target_label.pk]
+        assert extracted == {
+            self.segment_label.pk: {second_frames[0].pk},
+            self.target_label.pk: {frame.pk for frame in self.frames[1:4]},
+        }
+        assert all_frames == {
+            self.segment_label.pk: {
+                self.frames[0].pk,
+                second_frames[0].pk,
+                second_frames[2].pk,
+            },
+            self.target_label.pk: {frame.pk for frame in self.frames[1:4]},
+        }
+
     def test_sampler_evaluates_candidate_eligibility_once_per_batch(self) -> None:
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
@@ -469,14 +547,57 @@ class FrameAnnotationBucketBuilderUnitTests(TestCase):
             queue_spec(limit=4, label_set=self.label_set, exclude_annotated=False),
             candidate_ids,
         )
-        excluded: set[int] = set()
-        with CaptureQueriesContext(connection) as queries:
-            for _ in range(4):
+        expected_ids = sorted(frame.pk for frame in self.frames[:4])
+        expected_rng = random.Random(802)
+        actual_rng = random.Random(802)
+        expected_order: list[int] = []
+        while expected_ids:
+            index = expected_rng.randint(0, len(expected_ids) - 1)
+            expected_order.append(expected_ids[index])
+            expected_ids[index] = expected_ids[-1]
+            expected_ids.pop()
+
+        excluded = {expected_order[0]}
+        actual_order: list[int] = []
+        with (
+            CaptureQueriesContext(connection) as queries,
+            patch(
+                "endoreg_db.services.annotations.sampling.random.randint",
+                actual_rng.randint,
+            ),
+        ):
+            for _ in range(3):
                 frame = sampler.pick(candidate_ids, excluded)
                 self.assertIsNotNone(frame)
                 if frame is not None:
                     excluded.add(frame.id)
+                    actual_order.append(frame.id)
             self.assertIsNone(sampler.pick(candidate_ids, excluded))
+        self.assertEqual(actual_order, expected_order[1:])
+        self.assertEqual(actual_rng.getstate(), expected_rng.getstate())
         self.assertEqual(excluded, {frame.pk for frame in self.frames[:4]})
-        self.assertEqual(len(queries), 5)
+        self.assertEqual(len(queries), 4)
         self.assertEqual(sum(" IN (" in query["sql"] for query in queries), 1)
+
+    def test_candidate_pool_draws_use_ordered_membership_and_cache_empty_pools(
+        self,
+    ) -> None:
+        pools = native.FrameQueueCandidatePools([8, 2, 3, 8, 7])
+        assert pools.pool_size(0) is None
+        assert pools.prepare_pool(({7, 2, 1}, 0)) == 2
+        assert pools.prepare_pool((None, 1)) == 4
+        assert pools.draw(0, -1) == (7, 1)
+        assert pools.draw(0, 0) == (2, 0)
+        assert pools.prepare_pool(({8}, 0)) == 0
+        assert pools.draw(1, 0) == (2, 3)
+        assert pools.draw(1, 0) == (8, 2)
+        with self.assertRaisesRegex(IndexError, "list index out of range"):
+            pools.draw(1, -3)
+        assert pools.pool_size(1) == 2
+
+    def test_balanced_label_rank_uses_selection_count_then_total_and_identity(
+        self,
+    ) -> None:
+        assert native.rank_annotation_queue_labels(
+            [(1, 1, 0), (10, 0, 7), (9, 0, 3), (2, 0, 7), (9, 0, 3)]
+        ) == [9, 9, 2, 10, 1]

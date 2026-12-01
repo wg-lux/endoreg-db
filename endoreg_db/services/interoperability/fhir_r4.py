@@ -3,11 +3,11 @@ from __future__ import annotations
 from endoreg_db.utils.hashs import get_bytes_hash
 
 import logging
-import re
 from enum import StrEnum
 
 from django.db.models import Prefetch
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import (
     FhirExportValidationError,
     describe_interoperability_error,
@@ -71,7 +71,7 @@ def _fhir_id(prefix: str, source_identity: object) -> str:
     if not identity:
         raise ValueError("FHIR resource source identity must not be empty")
     digest = get_bytes_hash(f"{prefix}:{identity}".encode())
-    return f"{prefix}-{digest[: 63 - len(prefix)]}"
+    return f"{prefix}-{native.fhir_id_digest_suffix(digest, len(prefix))}"
 
 
 def _patient_resource_id(examination: PatientExamination) -> str:
@@ -83,10 +83,9 @@ def _procedure_resource_id(examination: PatientExamination) -> str:
 
 
 def _code(value: str) -> str:
-    normalized = re.sub(r"[^a-z0-9.-]+", "-", value.strip().lower()).strip("-")
-    if not normalized:
-        raise ValueError("terminology name cannot be converted to a FHIR code")
-    return normalized
+    return native.normalize_fhir_code(
+        str.encode(value.strip().lower(), "utf-8", "surrogatepass")
+    )
 
 
 def _reference(resource_type: str, resource_id: str) -> FhirReference:

@@ -28,7 +28,7 @@ files:
 - file: __init__.py
   role: Explicit online rotation workflows; never provision or publish secrets.
 - file: identity.py
-  role: Transactional identity rotation with legacy and HMAC source resolution and canonical patient, examination and examiner HMAC targets.
+  role: Transactional identity rotation with legacy and HMAC source resolution and canonical targets using shared native identity encoding.
 - file: storage.py
   role: Exports rotate_storage.
 dependencies:

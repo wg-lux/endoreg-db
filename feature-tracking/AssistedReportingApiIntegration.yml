@@ -22,8 +22,8 @@ definition_of_done:
   acceptance:
   - /dtypes-api/terminology/bundles, /dtypes-api/examinations/{examination_id}/findings/, and /dtypes-api/patient-findings/
     are documented as canonical contracts implemented by lx_dtypes and hosted by endoreg_db.
-  - For the /endoreg-api/findings/ call, it is decided and documented whether an authorized endoreg_db list
-    contract will be implemented or the dead frontend call will be removed and replaced with a canonical,
+  - For the /endoreg-api/findings/ call, it is decided and documented whether an authorized endoreg_db
+    list contract will be implemented or the dead frontend call will be removed and replaced with a canonical,
     context-specific lx_dtypes call.
   - Path format, HTTP method, query parameters, snake_case wire format, and camelCase conversion at the
     centralized frontend boundary are defined for each contract.
@@ -38,7 +38,6 @@ definition_of_done:
     evidence:
     - kind: document
       reference: quality/assisted_reporting_route_contracts.yml
-
     - kind: command
       reference: devenv shell -- .devenv/state/venv/bin/pytest tests/docs/test_show_urls_contract.py tests/api/test_dtypes_record_persistence.py::test_dtypes_terminology_mutation_rejects_read_only_actor
         tests/api/test_dtypes_record_persistence.py::test_patient_finding_create_updates_dtypes_record
@@ -52,23 +51,23 @@ definition_of_done:
       and patient-related findings exclusively to lx_dtypes and demonstrates endoreg_db hosting under
       /dtypes-api/. The checker strictly validates schema, methods, snake_case path and query parameters,
       implementation markers, centralized Axios conversion, and the absence of the removed VITE_FINDINGS_BACKEND
-      switch and global /endoreg-api/findings/ calls in production frontend sources. Pyright, five checker unit
-      tests, ten focused backend tests, and 21 frontend tests passed.
+      switch and global /endoreg-api/findings/ calls in production frontend sources. Pyright, five checker
+      unit tests, ten focused backend tests, and 21 frontend tests passed.
     assessed_by: codex-contract-coverage-20260813
     assessed_at: '2026-08-13T09:09:13.956469Z'
 - id: host_adapter_configuration
   category: functionality
   title: The lx_dtypes host adapter is available in every supported runtime profile
   acceptance:
-  - Before the Django application starts, LX_DTYPES_HOST_MODELS_MODULE is set to
-    endoreg_db.integrations.lx_dtypes_host_models or provided equivalently and importably in the Django settings.
+  - Before the Django application starts, LX_DTYPES_HOST_MODELS_MODULE is set to endoreg_db.integrations.lx_dtypes_host_models
+    or provided equivalently and importably in the Django settings.
   - Development, tests, the wheel package, and the NixOS systemd service use the same host-adapter contract;
     production configuration must not depend on the devenv-only environment.
-  - Missing or non-importable adapter configuration prevents service startup with an actionable error message
-    instead of allowing requests to fail later with HTTP 500.
-  - In a packaged production profile, GET /dtypes-api/examinations/{examination_id}/findings/ and
-    GET /dtypes-api/patient-findings/?patient_examination={id} return the defined success response, a 4xx error,
-    or an empty list, but not a configuration error as HTTP 500.
+  - Missing or non-importable adapter configuration prevents service startup with an actionable error
+    message instead of allowing requests to fail later with HTTP 500.
+  - In a packaged production profile, GET /dtypes-api/examinations/{examination_id}/findings/ and GET
+    /dtypes-api/patient-findings/?patient_examination={id} return the defined success response, a 4xx
+    error, or an empty list, but not a configuration error as HTTP 500.
   required: true
   verification:
     kind: command
@@ -122,8 +121,7 @@ definition_of_done:
         tests/system/test_wheel_deployment_acceptance.py tests/system/test_console_scripts_contract.py
         tests/api/test_base_api_mount.py tests/api/test_urls_state.py -q (49 passed)
     - kind: command
-      reference: devenv shell -- npm run build (working directory /dev/lx-annotate/frontend;
-        exit 0)
+      reference: devenv shell -- npm run build (working directory /dev/lx-annotate/frontend; exit 0)
     - kind: command
       reference: 'nix build .#checks.x86_64-linux.package --no-link (exit 1: frontend production build
         TypeScript/module errors)'
@@ -132,25 +130,26 @@ definition_of_done:
         server and route smoke not reached)'
     note: 'Acceptance point 1: LX_DTYPES_HOST_MODELS_MODULE is importable in the source and test profiles;
       the package profile did not reach startup. Acceptance point 2: The devenv tests and frontend production
-      build passed in the working tree, but wheel/NixOS use of the contract is not yet demonstrated because the
-      Git-based package build does not include a required untracked source file. Acceptance point 3: The
-      fail-closed readiness checks passed in the source profile; packaged service startup was not reached.
-      Acceptance point 4: Not met; the two /dtypes-api/ routes could not be smoke-tested in any packaged
-      production profile. The status remains in_progress.'
+      build passed in the working tree, but wheel/NixOS use of the contract is not yet demonstrated because
+      the Git-based package build does not include a required untracked source file. Acceptance point
+      3: The fail-closed readiness checks passed in the source profile; packaged service startup was not
+      reached. Acceptance point 4: Not met; the two /dtypes-api/ routes could not be smoke-tested in any
+      packaged production profile. The status remains in_progress.'
     assessed_by: Codex
     assessed_at: '2026-07-31T11:24:43.304013Z'
 - id: terminology_registry_runtime
   category: functionality
   title: Terminology bundles from lx-terminology-editor are discoverable in the production profile
   acceptance:
-  - The registry references versioned export bundles from lx-terminology-editor that are readable by the service
-    and contains either an explicit active selection or a documented state with no active selection.
-  - GET /dtypes-api/terminology/bundles returns the typed bundle list; a missing registry is detected during
-    deployment instead of appearing only during use as a misleading route-level HTTP 404.
-  - Import and selection of a bundle remain restricted to the designated write roles and modify the registry atomically.
-  - The lx-dtypes release verifies the wheel and source distribution byte-for-byte against the complete knowledge-base
-    data tree and runs the semantic smoke test for the published German demo templates; endoreg-db and lx-annotate
-    are upgraded together to this version only after publication.
+  - The registry references versioned export bundles from lx-terminology-editor that are readable by the
+    service and contains either an explicit active selection or a documented state with no active selection.
+  - GET /dtypes-api/terminology/bundles returns the typed bundle list; a missing registry is detected
+    during deployment instead of appearing only during use as a misleading route-level HTTP 404.
+  - Import and selection of a bundle remain restricted to the designated write roles and modify the registry
+    atomically.
+  - The lx-dtypes release verifies the wheel and source distribution byte-for-byte against the complete
+    knowledge-base data tree and runs the semantic smoke test for the published German demo templates;
+    endoreg-db and lx-annotate are upgraded together to this version only after publication.
   required: true
   verification:
     kind: command
@@ -186,11 +185,10 @@ definition_of_done:
       reference: 'isolated wheel install: lx_dtypes.scripts.verify_packaged_report_templates passed for
         upper_gi_quality_2025 and colonoscopy_training_basic'
     - kind: test
-      reference: '/lx-data-models: release/API focused suites 40 passed; focused Pyright 0
-        errors'
+      reference: '/lx-data-models: release/API focused suites 40 passed; focused Pyright 0 errors'
     - kind: test
-      reference: '/dev/lx-annotate/frontend: template identity, API, editor, shell suites 62
-        passed; new test ESLint passed'
+      reference: '/dev/lx-annotate/frontend: template identity, API, editor, shell suites 62 passed; new
+        test ESLint passed'
     - kind: command
       reference: final candidate wheel sha256 c1bb0439a10b28f30f0d65d61aa8bd9e493b344de09a027c742e51579b1bd166;
         sdist sha256 bea8cb29aa4cb93c658815d7e5f89796acb02e9fe27460658e71391d60887412; artifact contracts
@@ -220,11 +218,11 @@ definition_of_done:
   acceptance:
   - Frontend tests demonstrate the canonical paths for the bundle list, examination findings, and patient-related
     findings; obsolete VITE_FINDINGS_BACKEND values cannot reactivate removed routes.
-  - Backend tests resolve the canonical paths under /dtypes-api/, demonstrate that removed /endoreg-api/ finding
-    paths are unsupported, and test success, empty results, unknown identifiers, invalid query parameters, and
-    structured error responses.
-  - A packaged deployment smoke test uses the built frontend and Python artifact combination and fails when a
-    route, host adapter, or terminology registry is missing.
+  - Backend tests resolve the canonical paths under /dtypes-api/, demonstrate that removed /endoreg-api/
+    finding paths are unsupported, and test success, empty results, unknown identifiers, invalid query
+    parameters, and structured error responses.
+  - A packaged deployment smoke test uses the built frontend and Python artifact combination and fails
+    when a route, host adapter, or terminology registry is missing.
   required: true
   verification:
     kind: manual
@@ -236,16 +234,24 @@ definition_of_done:
     evidence:
     - kind: test
       reference: /dev/lx-annotate/frontend/src/api/__tests__/findingsApi.test.ts
-    note: Frontend and lx_dtypes tests pass; the endoreg_db package run is blocked by the unrelated
-      Http403 change.
-    assessed_by: Codex
-    assessed_at: '2026-07-22T08:27:09.966888Z'
+    - kind: test
+      reference: 485 LX-Annotate reporting/API/router tests, 74 lx-dtypes graph/template/draft tests,
+        and 14 endoreg-db draft endpoint tests passed
+    - kind: code
+      reference: /home/admin/lx-data-models/lx_dtypes/models/contracts/knowledge_base_graph.py
+    note: The canonical reporting graph now emits an SHA-256 digest of each published template projection.
+      The frontend receives it through the existing API adapter and verifies restored draft identity without
+      altering revision-based persistence. Endoreg draft endpoint tests passed using the corresponding
+      local lx-dtypes source and its tomli-w dependency. Built artifact smoke testing and clinician browser
+      acceptance remain pending.
+    assessed_by: codex-reporting-11482
+    assessed_at: '2026-11-30T07:36:59.683373Z'
 - id: reporting_access_controls
   category: security
   title: Finding and terminology routes enforce the intended access context
   acceptance:
-  - Patient-related findings require authentication and are scoped by center or PatientExamination;
-    records belonging to other scopes are not disclosed.
+  - Patient-related findings require authentication and are scoped by center or PatientExamination; records
+    belonging to other scopes are not disclosed.
   - Finding-catalog and bundle read access have an explicit role decision; bundle import and activation
     require a documented explicit write role.
   - Error responses contain neither local registry paths nor patient or configuration secrets.
@@ -274,37 +280,37 @@ definition_of_done:
     declarative source.
   - Deployment evidence records lx-annotate, endoreg_db, and lx_dtypes versions together so that frontend/wheel
     drift can be diagnosed.
-  - Monitoring distinguishes missing routes, a missing registry, a missing host adapter, authorization errors,
-    and semantically empty results.
+  - Monitoring distinguishes missing routes, a missing registry, a missing host adapter, authorization
+    errors, and semantically empty results.
   required: true
   verification:
     kind: manual
-    instructions: Deploy a production profile first with intentionally missing configuration and then with complete
-      configuration; document fail-closed behavior and successful readiness.
+    instructions: Deploy a production profile first with intentionally missing configuration and then
+      with complete configuration; document fail-closed behavior and successful readiness.
     timeout_seconds: 300
   assessment:
     status: in_progress
     evidence:
     - kind: test
       reference: /dev/lx-annotate/tests/system/test_wheel_deployment_acceptance.py
-    note: The Nix environment, registry provisioning, and startup checks are implemented; a real deployment exercise
-      remains outstanding.
+    note: The Nix environment, registry provisioning, and startup checks are implemented; a real deployment
+      exercise remains outstanding.
     assessed_by: Codex
     assessed_at: '2026-07-22T08:27:13.113642Z'
 - id: integration_documentation
   category: documentation
   title: Setup, usage, and troubleshooting are documented across repositories
   acceptance:
-  - The documentation identifies the canonical routes, responsible repositories, required settings,
-    registry format, and bundle export workflow from lx-terminology-editor.
+  - The documentation identifies the canonical routes, responsible repositories, required settings, registry
+    format, and bundle export workflow from lx-terminology-editor.
   - A runbook maps HTTP 404, HTTP 401/403, HTTP 500, and empty lists to concrete diagnostic steps without
     exposing sensitive configuration in logs or responses.
   - Removal of VITE_FINDINGS_BACKEND and replacement of noncanonical frontend paths are documented.
   required: true
   verification:
     kind: manual
-    instructions: Walk through setup and troubleshooting using a fresh packaged deployment and a bundle exported
-      from lx-terminology-editor.
+    instructions: Walk through setup and troubleshooting using a fresh packaged deployment and a bundle
+      exported from lx-terminology-editor.
     timeout_seconds: 300
   assessment:
     status: in_progress

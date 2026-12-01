@@ -270,7 +270,16 @@ def test_convert_sap_ish_txt_directory_writes_yaml_sidecars() -> None:
         _write_tsv(
             source_dir / "briefe.txt",
             header=["PatientNr", "FallNr", "dateErstellzeit", "strText"],
-            rows=[["2003", "3003", "2024-05-17 09:30:00", "Anonymized letter"]],
+            rows=[
+                ["2003", "3004", "2024-05-17 09:30:00", "Later case"],
+                ["2003", "3003", "2024-05-17 09:30:00", "First letter"],
+                ["2003", "3003", "2024-05-16 09:30:00", "Second letter"],
+            ],
+        )
+        _write_tsv(
+            source_dir / "patienten.txt",
+            header=["PatientNr", "PatientAlter", "Geschlecht"],
+            rows=[["2003", "64", "female"], ["2002", "56", "male"]],
         )
         _write_tsv(
             source_dir / "unsupported.txt",
@@ -284,7 +293,11 @@ def test_convert_sap_ish_txt_directory_writes_yaml_sidecars() -> None:
             source_system="sap_ish_test",
         )
 
-        assert len(result.generated_files) == 1
+        assert len(result.generated_files) == 4
+        assert [
+            generated.carrier_path.read_text(encoding="utf-8").strip()
+            for generated in result.generated_files[:3]
+        ] == ["First letter", "Second letter", "Later case"]
         generated_file = result.generated_files[0]
         assert generated_file.sidecar_path.suffix == ".yaml"
         payload = yaml.safe_load(
@@ -293,5 +306,13 @@ def test_convert_sap_ish_txt_directory_writes_yaml_sidecars() -> None:
         assert payload["external_id"] == "2003"
         assert payload["casenumber"] == "3003"
         assert payload["source_system"] == "sap_ish_test"
-        assert result.matched_source_files == (source_dir / "briefe.txt",)
+        assert payload["patient_gender"] == "female"
+        patient_only = yaml.safe_load(
+            result.generated_files[-1].sidecar_path.read_text(encoding="utf-8")
+        )
+        assert patient_only["external_id"] == "2002"
+        assert result.matched_source_files == (
+            source_dir / "briefe.txt",
+            source_dir / "patienten.txt",
+        )
         assert result.skipped_source_files == (source_dir / "unsupported.txt",)

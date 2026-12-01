@@ -1,6 +1,5 @@
 # endoreg_db/import_files/video_import_service.py
 import logging
-import shutil
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
@@ -13,8 +12,8 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from endoreg_db.utils.profiling import profiled_function
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import (
-    FFMPEG_TRANSCODE_QUALITY_MODES,
     get_ffmpeg_transcode_quality_mode,
 )
 from endoreg_db.exceptions import InsufficientStorageError
@@ -86,6 +85,7 @@ from endoreg_db.utils.workload_timing import (
     start_workload_timing,
 )
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.file_operations import ensure_disk_capacity
 from endoreg_db.utils.rust_backend import stable_file_identity
 
 if TYPE_CHECKING:
@@ -347,15 +347,14 @@ class VideoImportService:
         with ctx.owned_mutation():
             state = get_or_create_video_state(ctx.current_video)
 
-        if (
-            ctx.force_reprocess
-            and needs_processing
-            and not state.anonymization_validated
-        ):
+        inspect_validation, reuse = native.plan_video_import_attempt(
+            needs_processing, ctx.force_reprocess
+        )
+        if inspect_validation and not state.anonymization_validated:
             _finalize_video_failure_if_owned(ctx)
-            ctx.current_video, _, needs_processing = create_or_retrieve_video_file(ctx)
+            ctx.current_video, _, _ = create_or_retrieve_video_file(ctx)
 
-        if not needs_processing and not ctx.force_reprocess:
+        if reuse:
             return self._reuse_completed_import(ctx, ctx.current_video)
 
         return self._anonymize_and_finalize(ctx)
@@ -590,19 +589,23 @@ class VideoImportService:
 
     def _ensure_pipeline_storage_budget(self, source_path: Path) -> None:
         source_size = source_path.stat().st_size
-        required_space = int(source_size * PIPELINE_STORAGE_MULTIPLIER)
         storage_dir = _storage_dir()
-        free_space = shutil.disk_usage(storage_dir).free
-        if free_space < required_space:
+        try:
+            ensure_disk_capacity(
+                destination_dir=storage_dir,
+                required_bytes=source_size,
+                safety_margin=PIPELINE_STORAGE_MULTIPLIER,
+            )
+        except InsufficientStorageError as exc:
             raise InsufficientStorageError(
                 (
                     "Insufficient pipeline storage. "
-                    f"Required: {required_space / 1e9:.1f} GB, "
-                    f"Available: {free_space / 1e9:.1f} GB in {storage_dir}"
+                    f"Required: {exc.required_space / 1e9:.1f} GB, "
+                    f"Available: {exc.available_space / 1e9:.1f} GB in {storage_dir}"
                 ),
-                required_space=required_space,
-                available_space=free_space,
-            )
+                required_space=exc.required_space,
+                available_space=exc.available_space,
+            ) from None
 
     def _cleanup_duplicate_staging(self, ctx: ImportContext) -> None:
         cleanup_duplicate_import_staging(ctx, import_root=_video_import_dir())
@@ -764,11 +767,7 @@ def _configured_reimport_transcode_quality_mode() -> str:
     if configured is None:
         return get_ffmpeg_transcode_quality_mode()
 
-    quality_mode = str(configured).strip().lower()
-    if quality_mode not in FFMPEG_TRANSCODE_QUALITY_MODES:
-        allowed = ", ".join(sorted(FFMPEG_TRANSCODE_QUALITY_MODES))
-        raise ValueError(f"FFMPEG_TRANSCODE_QUALITY_MODE must be one of: {allowed}")
-    return quality_mode
+    return native.normalize_transcode_quality_mode(str(configured))
 
 
 @contextmanager

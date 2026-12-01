@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 import pytest
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import DicomExportJob, Patient, PatientExamination
 from endoreg_db.exceptions import (
     DicomManifestBackfillError as CentralDicomManifestBackfillError,
@@ -31,6 +32,28 @@ from endoreg_db.services.interoperability.dicom_manifest_backfill import (
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1] / "fixtures" / "dicom_manifest_v2_existing.json"
 )
+
+
+@pytest.mark.no_db
+def test_manifest_comparison_preserves_structural_equality_and_short_circuit() -> None:
+    class Uncomparable(dict[str, object]):
+        def __ne__(self, value: object, /) -> bool:
+            raise AssertionError("JSON must not be compared before version and source")
+
+    canonical: dict[str, object] = {"first": 1.0, "second": ["text", None]}
+    reordered: dict[str, object] = {"second": ["text", None], "first": 1}
+    target = (2, "source", canonical, "digest")
+
+    assert not native.dicom_manifest_needs_backfill(
+        (2, "source", reordered, "digest"), target
+    )
+    assert native.dicom_manifest_needs_backfill(
+        (1, "source", Uncomparable(), "digest"), target
+    )
+    assert native.dicom_manifest_needs_backfill(
+        (2, "old", Uncomparable(), "digest"), target
+    )
+    assert native.dicom_manifest_needs_backfill((2, "source", reordered, "old"), target)
 
 
 def _fixture_payload(*, suffix: int) -> dict[str, object]:

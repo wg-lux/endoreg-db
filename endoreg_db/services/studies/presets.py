@@ -1,6 +1,5 @@
 """Atomic host projection of explicitly selected terminology presets."""
 
-from collections.abc import Hashable
 from typing import cast
 
 from django.db import models
@@ -11,6 +10,7 @@ from lx_dtypes.models.knowledge_base.study_preset import (
     PresetLabelSet,
     PresetLabelType,
 )
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_set import LabelSet
@@ -61,11 +61,6 @@ def _reuse_or_create[T: models.Model](
 
 def _required_rows[T: models.Model](model: type[T], names: str | list[str]) -> list[T]:
     return [model._default_manager.get(name=name) for name in parse_str_list(names)]
-
-
-def _require_unique[T: Hashable](identities: list[T], kind: str) -> None:
-    if len(identities) != len(set(identities)):
-        raise ValueError(f"Preset definitions contain duplicate {kind} identities")
 
 
 def _import_preset_center(name: str) -> None:
@@ -158,15 +153,23 @@ def import_study_preset(knowledge_base: KnowledgeBase) -> None:
     label_types = [record for preset in presets for record in preset.label_types]
     labels = [record for preset in presets for record in preset.labels]
     label_sets = [record for preset in presets for record in preset.label_sets]
-    for names in (
-        [record.name for record in centers],
-        [record.name for record in genders],
-        [record.name for record in label_types],
-        [record.name for record in labels],
-    ):
-        _require_unique(names, "natural")
-    label_set_keys = [(record.name, record.version) for record in label_sets]
-    _require_unique(label_set_keys, "label set")
+    collision = native.study_preset_identity_collision(
+        [
+            [record.name.encode("utf-8", errors="surrogatepass") for record in group]
+            for group in (centers, genders, label_types, labels)
+        ],
+        [
+            (
+                record.name.encode("utf-8", errors="surrogatepass"),
+                record.version.to_bytes(
+                    (record.version.bit_length() + 8) // 8, "little", signed=True
+                ),
+            )
+            for record in label_sets
+        ],
+    )
+    if collision is not None:
+        raise ValueError(f"Preset definitions contain duplicate {collision} identities")
     with reference_catalog_transaction():
         for definition in centers:
             _import_preset_center(definition.name)

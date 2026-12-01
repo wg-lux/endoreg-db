@@ -14,6 +14,7 @@ from endoreg_db.exceptions import (
     MediaOperationDeferred,
     describe_job_error,
 )
+from endoreg_db.utils.rust_backend import database_retry_delay_seconds
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
 
 
@@ -82,7 +83,7 @@ def retry_database_operation(
     reason = database_recovery_reason(error)
     if reason is None:
         raise error
-    countdown = min(900, 60 * 2 ** min(max(retries, 0), 4))
+    countdown = database_retry_delay_seconds(retries)
     emit_structured_event(
         logger,
         "job.retry_scheduled",

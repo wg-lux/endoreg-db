@@ -761,7 +761,7 @@ def main() -> None:
         "endoreg_db/utils/file_operations.py",
         "endoreg_db/utils/paths.py",
         "endoreg_db/config/env.py",
-        "rust/endoreg_rust_backend/src/file_identity.rs",
+        "rust/endoreg_rust_backend/src/storage/file_identity.rs",
         "scripts/reidentification/worker.py",
         "scripts/reidentification/run.py",
         "scripts/reidentification/config.yml",

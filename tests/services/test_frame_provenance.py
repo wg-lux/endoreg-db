@@ -176,6 +176,73 @@ def test_corrupt_encoder_provenance_fails(tmp_path: Path, row: str) -> None:
         read_encoder_provenance(stats, source=proof().source, output=proof().output)
 
 
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("encoded_tick", "input_tick", "error"),
+    [
+        (83, 149, None),
+        (84, 149, "Encoded frame does not match decoded output presentation timestamp"),
+        (83, 148, "Encoder source timestamp disagrees with ffprobe"),
+    ],
+)
+def test_encoder_clock_offsets_are_independent_and_preserve_half_tick_limit(
+    tmp_path: Path,
+    encoded_tick: int,
+    input_tick: int,
+    error: str | None,
+) -> None:
+    stats = tmp_path / "encoder.txt"
+    stats.write_text(
+        f"０ ０ 2 1/2000 99 1/1000\n"
+        f"1 2 {encoded_tick} 1/2000 {input_tick} 1/1000\n"
+        "2 3 162 1/2000 179 1/1000\n",
+        encoding="utf-8",
+    )
+    expected = proof()
+
+    def capture() -> VideoFrameProvenancePayload:
+        return read_encoder_provenance(
+            stats,
+            source=expected.source,
+            output=expected.output,
+            allow_decoder_offset=True,
+            allow_container_offset=True,
+        )
+
+    if error is not None:
+        with pytest.raises(ValueError, match=error):
+            capture()
+        return
+
+    assert capture() == expected.model_copy(
+        update={
+            "decoder_timestamp_offset_num": 1,
+            "decoder_timestamp_offset_den": 1000,
+            "encoder_timestamp_offset_num": -1,
+            "encoder_timestamp_offset_den": 1000,
+        }
+    )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("row", "error", "message"),
+    [
+        ("bad 0 0 1/1000 100 1/1000", ValueError, "invalid literal for int"),
+        ("0 0 0 bad 100 1/1000", ValueError, "Invalid literal for Fraction"),
+        ("0 0 0 1/0 100 1/1000", ZeroDivisionError, "Fraction"),
+        ("0 0 0 1/1000 100", ValueError, "Invalid encoder frame provenance length"),
+    ],
+)
+def test_encoder_provenance_preserves_malformed_row_diagnostics(
+    tmp_path: Path, row: str, error: type[Exception], message: str
+) -> None:
+    stats = tmp_path / "encoder.txt"
+    stats.write_text(row + "\n", encoding="utf-8")
+    with pytest.raises(error, match=message):
+        read_encoder_provenance(stats, source=proof().source, output=proof().output)
+
+
 @pytest.mark.django_db
 def test_persistence_is_idempotent_and_conflicts_fail() -> None:
     captured = proof()
@@ -208,6 +275,67 @@ def test_electrical_alignment_uses_selected_source_frames_and_measured_drift() -
         ),
         max_error_seconds=Fraction(1, 1000),
     ) == [0, 2, 3]
+
+
+@pytest.mark.no_db
+def test_electrical_alignment_preserves_repeated_ancestry_in_output_order() -> None:
+    bundle = synchronized_bundle()
+    intermediate = bundle.transformations[-1].output
+    repeated = VideoFrameProvenancePayload(
+        source=intermediate,
+        output=VideoFrameTimeline(
+            content_hash="c" * 64,
+            time_base_num=intermediate.time_base_num,
+            time_base_den=intermediate.time_base_den,
+            presentation_timestamps=[0, 40, 80, 120],
+        ),
+        source_frame_indices=[0, 1, 1, 2],
+    )
+    bundle = VideoProvenanceBundle(
+        transformations=[*bundle.transformations, repeated],
+        synchronization=bundle.synchronization,
+    )
+    assert electrical_sample_indices(
+        bundle,
+        samples=ElectricalTimestampSeries(
+            session_id="1" * 32,
+            clock_id="3" * 32,
+            time_base_num=1,
+            time_base_den=1000,
+            presentation_timestamps=[1000, 1040, 1100, 1160],
+        ),
+        max_error_seconds=Fraction(1, 1000),
+    ) == [0, 2, 2, 3]
+
+
+@pytest.mark.no_db
+def test_electrical_alignment_preserves_first_frame_failure_order() -> None:
+    bundle = synchronized_bundle()
+    assert bundle.synchronization is not None
+    synchronization = bundle.synchronization.model_copy(
+        update={
+            "anchors": [
+                SynchronizationAnchor(video_timestamp=100, electrical_timestamp=1000),
+                SynchronizationAnchor(video_timestamp=179, electrical_timestamp=1158),
+            ]
+        }
+    )
+    bundle = VideoProvenanceBundle(
+        transformations=bundle.transformations, synchronization=synchronization
+    )
+    # The first frame has no sample in range and the last frame lacks an anchor.
+    with pytest.raises(ValueError, match="outside the electrical recording"):
+        electrical_sample_indices(
+            bundle,
+            samples=ElectricalTimestampSeries(
+                session_id="1" * 32,
+                clock_id="3" * 32,
+                time_base_num=1,
+                time_base_den=1000,
+                presentation_timestamps=[1040, 1100, 1160],
+            ),
+            max_error_seconds=Fraction(1),
+        )
 
 
 @pytest.mark.no_db
@@ -732,6 +860,22 @@ def test_presentation_timestamp_identity_rejects_incomplete_ancestry() -> None:
     source = _timeline((1, 600), [0, 20, 40])
     with pytest.raises(ValueError, match="ancestry"):
         frame_provenance.presentation_timestamp_identity(source, source, [0, 1])
+
+
+@pytest.mark.unit
+def test_presentation_timestamp_identity_retains_arbitrary_precision() -> None:
+    tick = 2**80 + 1
+    source = _timeline((1, 600), [tick, tick + 2])
+    same_instants = _timeline((2, 1200), [tick, tick + 2])
+    changed = _timeline((2, 1200), [tick, tick + 3])
+    assert (
+        frame_provenance.presentation_timestamp_identity(source, same_instants, (0, 1))
+        == "identical_instants"
+    )
+    assert (
+        frame_provenance.presentation_timestamp_identity(source, changed, (0, 1))
+        == "changed"
+    )
 
 
 @pytest.mark.unit

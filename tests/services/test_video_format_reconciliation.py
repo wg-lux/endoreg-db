@@ -179,6 +179,84 @@ def test_classify_video_format_accepts_native_high_fps(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("average", "expected_fps"),
+    [("0/0", None), ("invalid", None), ("", 60.0), (" ３０.５/２ ", 15.25)],
+)
+def test_classifier_keeps_average_rate_priority_and_ordered_reasons(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    average: str,
+    expected_fps: float | None,
+) -> None:
+    video_path = tmp_path / "clip.mov"
+    video_path.write_bytes(b"video")
+    stream_info: JsonObject = {
+        "streams": [
+            {"codec_type": "audio"},
+            {
+                "codec_type": "video",
+                "codec_name": "mpeg4",
+                "pix_fmt": "yuv422p",
+                "avg_frame_rate": average,
+                "r_frame_rate": "60/1",
+            },
+            {"codec_type": "video", "avg_frame_rate": "240/1"},
+        ]
+    }
+
+    def probe(_path: Path) -> JsonObject:
+        return stream_info
+
+    monkeypatch.setattr(reconciliation.ffmpeg_wrapper, "get_stream_info", probe)
+
+    report = reconciliation.classify_video_format(video_path)
+
+    assert report.status == reconciliation.VideoFormatStatus.NON_COMPLIANT
+    assert report.fps == expected_fps
+    assert report.color_range == "tv"
+    assert report.reasons == [
+        "container_suffix_not_mp4",
+        "codec_mismatch:mpeg4!=h264",
+        "pixel_format_mismatch:yuv422p!=yuv420p",
+        *(["fps_missing"] if expected_fps is None else []),
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("stream_info", "error"),
+    [
+        (None, "ffprobe returned no stream metadata"),
+        ({}, "ffprobe returned no stream metadata"),
+        ({"streams": {}}, "ffprobe returned malformed stream metadata"),
+        (
+            {"streams": [None, {"codec_type": "audio"}]},
+            "ffprobe returned no video stream",
+        ),
+    ],
+)
+def test_classifier_distinguishes_missing_and_malformed_probe_data(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    stream_info: JsonObject | None,
+    error: str,
+) -> None:
+    video_path = tmp_path / "clip.mp4"
+    video_path.write_bytes(b"video")
+
+    def probe(_path: Path) -> JsonObject | None:
+        return stream_info
+
+    monkeypatch.setattr(reconciliation.ffmpeg_wrapper, "get_stream_info", probe)
+
+    report = reconciliation.classify_video_format(video_path)
+
+    assert report.status == reconciliation.VideoFormatStatus.INVALID
+    assert report.error == error
+
+
+@pytest.mark.unit
 def test_default_managed_video_roots_exclude_legacy_data_roots(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

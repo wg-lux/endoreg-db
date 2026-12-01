@@ -121,6 +121,41 @@ def test_unresolved_receipt_never_reports_original_frames() -> None:
 
 
 @pytest.mark.unit
+def test_batch_preserves_input_order_and_wide_presentation_ticks() -> None:
+    wide_tick = 1 << 80
+    bundle = VideoProvenanceBundle(
+        transformations=[
+            VideoFrameProvenancePayload(
+                source=_timeline(
+                    RECORDING_HASH, [0, wide_tick, wide_tick + 100], den=90000
+                ),
+                output=_timeline(PROCESSED_HASH, [wide_tick, wide_tick + 7], den=1000),
+                source_frame_indices=[1, 2],
+            )
+        ]
+    )
+    coordinates = segment_timeline_coordinates(
+        bundle,
+        processed_content_hash=PROCESSED_HASH,
+        segments=[SegmentFrameRange(8, 1, 2), SegmentFrameRange(3, 0, 1)],
+    )
+
+    assert [row.segment_id for row in coordinates] == [8, 3]
+    assert [row.generation.last_presentation_timestamp for row in coordinates] == [
+        wide_tick + 7,
+        wide_tick,
+    ]
+    assert [row.recording for row in coordinates] == [
+        SegmentRecordingCoordinates(
+            RECORDING_HASH, 1, 90000, 2, 2, wide_tick + 100, wide_tick + 100
+        ),
+        SegmentRecordingCoordinates(
+            RECORDING_HASH, 1, 90000, 1, 1, wide_tick, wide_tick
+        ),
+    ]
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("start", "end", "message"),
     [
@@ -128,6 +163,7 @@ def test_unresolved_receipt_never_reports_original_frames() -> None:
         (2, 2, "0 <= start < exclusive end"),
         (3, 1, "0 <= start < exclusive end"),
         (0, 6, "exceeds the processed timeline"),
+        (0, 1 << 80, "exceeds the processed timeline"),
     ],
 )
 def test_invalid_segment_ranges_fail(start: int, end: int, message: str) -> None:

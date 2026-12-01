@@ -7,7 +7,6 @@ from endoreg_db.utils.hashs import get_bytes_hash
 import base64
 import hashlib
 import io
-import stat
 import uuid
 from collections.abc import Buffer, Generator, Iterator, Sequence
 from contextlib import contextmanager
@@ -28,6 +27,7 @@ from django.conf import settings
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeMetadata
 from lx_dtypes.models.contracts.json_types import JsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.utils.file_operations import (
     atomic_handoff_file,
@@ -111,45 +111,24 @@ def _private_key_identifier(private_key: X25519PrivateKey) -> str:
 
 
 def _load_recipient_private_key(path: Path) -> X25519PrivateKey:
-    if not path.is_absolute():
-        raise HubMediaEnvelopeError(
-            "Hub envelope private key paths must be absolute",
-            rejection_code="recipient_key_configuration_invalid",
-            rejection_phase="recipient_key_configuration",
+    require_root_owner = bool(
+        getattr(
+            settings,
+            "ENDOREG_HUB_TRANSFER_REQUIRE_ROOT_OWNED_PRIVATE_KEYS",
+            True,
         )
-    if path.is_symlink() or not path.is_file():
-        raise HubMediaEnvelopeError(
-            "Hub envelope private keys must be regular non-symlink files",
-            rejection_code="recipient_key_configuration_invalid",
-            rejection_phase="recipient_key_configuration",
-        )
-    file_stat = path.stat()
-    if (
-        bool(
-            getattr(
-                settings,
-                "ENDOREG_HUB_TRANSFER_REQUIRE_ROOT_OWNED_PRIVATE_KEYS",
-                True,
-            )
-        )
-        and file_stat.st_uid != 0
-    ):
-        raise HubMediaEnvelopeError(
-            "Hub envelope private keys must be owned by the root account",
-            rejection_code="recipient_key_configuration_invalid",
-            rejection_phase="recipient_key_configuration",
-        )
-    file_mode = stat.S_IMODE(file_stat.st_mode)
-    if file_mode & 0o007 or file_mode & 0o020:
-        raise HubMediaEnvelopeError(
-            "Hub envelope private keys must not be accessible by other users "
-            "or writable by the group",
-            rejection_code="recipient_key_configuration_invalid",
-            rejection_phase="recipient_key_configuration",
-        )
+    )
     try:
-        key = serialization.load_pem_private_key(path.read_bytes(), password=None)
-    except (TypeError, ValueError, OSError) as exc:
+        key_bytes = native.read_hub_envelope_recipient_key(path, require_root_owner)
+    except native.NativeValidationError as exc:
+        raise HubMediaEnvelopeError(
+            str(exc),
+            rejection_code="recipient_key_configuration_invalid",
+            rejection_phase="recipient_key_configuration",
+        ) from exc
+    try:
+        key = serialization.load_pem_private_key(key_bytes, password=None)
+    except (TypeError, ValueError) as exc:
         raise HubMediaEnvelopeError(
             "Hub envelope private key is invalid",
             rejection_code="recipient_key_configuration_invalid",

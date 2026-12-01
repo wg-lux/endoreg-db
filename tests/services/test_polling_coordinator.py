@@ -12,7 +12,9 @@ Tests cover:
 import pytest
 import time
 import threading
+from datetime import datetime, timedelta, timezone
 from typing import Any, cast
+from unittest.mock import patch
 from django.core.cache import cache
 from endoreg_db.services.runtime.polling_coordinator import (
     PollingCoordinator,
@@ -200,6 +202,36 @@ class TestPollingCoordinator:
         )
 
         assert remaining == 0
+
+    @pytest.mark.parametrize("cached_suffix", ["Z", "+00:00", "+01:00"])
+    @pytest.mark.parametrize(
+        "offset,remaining", [(-1_000_000, 2), (-1, 1), (0, 1), (1, 0)]
+    )
+    def test_existing_cache_entry_at_cooldown_boundary(
+        self, cached_suffix: str, offset: int, remaining: int
+    ) -> None:
+        coordinator = PollingCoordinator
+        recorded_at = (
+            "2026-01-02T01:00:00"
+            if cached_suffix == "+01:00"
+            else "2026-01-02T00:00:00"
+        )
+        cache_key = f"{coordinator.LAST_CHECK_PREFIX}pdf:1401"
+        cache.set(cache_key, recorded_at + cached_suffix)
+        now = datetime(2026, 1, 2, tzinfo=timezone.utc) + timedelta(
+            seconds=coordinator.CHECK_COOLDOWN, microseconds=offset
+        )
+
+        with patch(
+            "endoreg_db.services.runtime.polling_coordinator.timezone.now",
+            return_value=now,
+        ):
+            assert coordinator.get_remaining_cooldown_seconds(1401, "pdf") == remaining
+            assert coordinator.can_check_status(1401, "pdf") == (remaining == 0)
+
+        assert cache.get(cache_key) == (
+            recorded_at + cached_suffix if remaining else now.isoformat()
+        )
 
     def test_thread_safety(self):
         """Test thread-safe lock acquisition."""

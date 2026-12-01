@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import os
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
@@ -15,6 +12,8 @@ from collections.abc import Callable
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from django.views.decorators.debug import sensitive_variables
+
+from endoreg_db import endoreg_rust_backend as native
 
 
 class KeyringManifest(BaseModel):
@@ -99,7 +98,7 @@ def load_identity_bundle(payload: str) -> SecretKeyring:
             ).encode("utf-8")
             for value in bundle.retiring
         )
-        if len(set((active, *retiring))) != 1 + len(retiring):
+        if not native.keyring_material_is_unique((active, *retiring)):
             raise ValueError("Duplicate identity generations")
     except (ValueError, UnicodeError):
         raise ValueError("Invalid injected identity salt bundle") from None
@@ -108,73 +107,31 @@ def load_identity_bundle(payload: str) -> SecretKeyring:
 
 def read_private_file(path: Path, *, limit: int = 65536) -> bytes:
     """Reject links, devices, oversized files, and group/world-readable secrets."""
-    if not path.is_absolute():
-        raise ValueError("Secret file paths must be absolute")
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as source:
-            info = os.fstat(source.fileno())
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_mode & 0o077
-                or info.st_uid not in {0, os.geteuid()}
-            ):
-                raise ValueError(
-                    "Secret files must be private regular files owned by root or the service user"
-                )
-            payload = source.read(limit + 1)
-    except OSError:
-        raise ValueError("Cannot read private secret file") from None
-    if not payload or len(payload) > limit:
-        raise ValueError("Secret file is empty or exceeds its size limit")
-    return payload
+    return native.read_private_keyring_file(path, limit)
 
 
 def validate_secret_line(value: str) -> str:
-    if not value or value != value.strip() or "\n" in value or "\r" in value:
-        raise ValueError("Secret material must be a single nonblank line")
+    native.validate_keyring_secret_line(value)
     return value
 
 
 def read_secret_line(path: Path) -> str:
     """Read one UTF-8 secret line without normalizing its secret material."""
-    raw = read_private_file(path, limit=4096)
-    raw = (
-        raw.removesuffix(b"\r\n") if raw.endswith(b"\r\n") else raw.removesuffix(b"\n")
-    )
-    try:
-        return validate_secret_line(raw.decode("utf-8"))
-    except UnicodeError:
-        raise ValueError("Secret material must be UTF-8") from None
+    return native.decode_keyring_secret_line(read_private_file(path, limit=4096))
 
 
 def validate_salt_material(value: str, *, allow_legacy: bool = False) -> str:
-    validate_secret_line(value)
-    if value == "default_salt" and not allow_legacy:
-        raise ValueError(
-            "default_salt is permitted only as explicitly enrolled retiring identity material"
-        )
+    native.validate_keyring_salt_material(value, allow_legacy)
     return value
 
 
 def validate_signing_key(value: str) -> str:
-    validate_secret_line(value)
-    if len(value) < 32 or value.startswith("django-insecure-"):
-        raise ValueError(
-            "Signing keys must be non-development secrets of at least 32 characters"
-        )
+    native.validate_keyring_signing_key(value)
     return value
 
 
 def decode_master_key(value: str) -> bytes:
-    validate_secret_line(value)
-    try:
-        decoded = base64.b64decode(value, altchars=b"-_", validate=True)
-    except (ValueError, binascii.Error):
-        raise ValueError("Master key must contain base64 key material") from None
-    if len(decoded) not in {16, 24, 32}:
-        raise ValueError("Master keys must contain 16, 24 or 32 decoded bytes")
-    return decoded
+    return native.decode_keyring_master_key(value)
 
 
 def load_keyring(
@@ -184,13 +141,13 @@ def load_keyring(
         manifest = _parse_manifest(read_private_file(path))
     except (yaml.YAMLError, ValidationError):
         raise ValueError("Invalid private keyring manifest") from None
-    if kind != "identity" and manifest.center_id is not None:
-        raise ValueError("Center generation metadata applies only to identity salts")
     paths = (manifest.active, *manifest.retiring)
-    if len(set(paths)) != len(paths):
-        raise ValueError("Keyring file references must be unique")
-    if kind != "identity" and manifest.allow_legacy_default_salt:
-        raise ValueError("Legacy salt enrollment applies only to identity salts")
+    native.validate_keyring_manifest_policy(
+        kind == "identity",
+        manifest.center_id is not None,
+        paths,
+        manifest.allow_legacy_default_salt,
+    )
     values: list[bytes] = []
     for index, secret_path in enumerate(paths):
         text = read_secret_line(secret_path)
@@ -207,7 +164,7 @@ def load_keyring(
         else:
             value = validate_signing_key(text).encode("utf-8")
         values.append(value)
-    if len(set(values)) != len(values):
+    if not native.keyring_material_is_unique(values):
         raise ValueError("Keyring generations must have distinct secret material")
     return SecretKeyring(
         values[0], tuple(values[1:]), manifest.center_id, manifest.generation
@@ -265,26 +222,16 @@ def configured_identity_keyring() -> SecretKeyring | None:
     center = os.environ.get("DJANGO_IDENTITY_CENTER_ID", "")
     generation = os.environ.get("DJANGO_IDENTITY_SALT_GENERATION", "")
     delivery = os.environ.get("DJANGO_IDENTITY_SALT_DELIVERY", "files")
-    if delivery not in {"files", "secretspec"}:
-        raise ValueError("Unknown identity salt delivery mode")
-    payload = os.environ.get("DJANGO_IDENTITY_SALT_BUNDLE")
-    if delivery == "secretspec" or payload is not None:
-        raise ValueError(
-            "Central identity salt provisioning is disabled; "
-            "retain the established local keyring"
-        )
+    native.validate_identity_keyring_delivery(
+        delivery, "DJANGO_IDENTITY_SALT_BUNDLE" in os.environ
+    )
     ring = load_keyring(Path(path), kind="identity") if path else None
-    if center and (ring is None or ring.center_id != center):
-        raise ValueError("Identity keyring does not match the expected center")
-    if generation:
-        if (
-            not generation.isascii()
-            or not generation.isdecimal()
-            or int(generation) < 1
-        ):
-            raise ValueError("Expected identity generation must be a positive integer")
-        if ring is None or ring.generation != int(generation):
-            raise ValueError("Identity keyring does not match the expected generation")
+    native.validate_identity_keyring_binding(
+        center,
+        generation,
+        ring.center_id if ring is not None else None,
+        ring.generation if ring is not None else None,
+    )
     return ring
 
 

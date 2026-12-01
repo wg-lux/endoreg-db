@@ -30,6 +30,7 @@ from lx_dtypes.models.contracts.video_provenance import (
     VideoProvenanceRecovery,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.video.electrosurgical_measurement import (
     VideoElectrosurgicalMeasurement,
 )
@@ -49,7 +50,7 @@ from endoreg_db.services.video_storage.frame_provenance import (
 from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.utils.storage_streaming import field_file_size, iter_field_file_bytes
 from endoreg_db.utils.structured_logging import emit_structured_event
-from endoreg_db.utils.video.timeline import presentation_timestamp_seconds
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 
 logger = logging.getLogger(__name__)
 
@@ -295,14 +296,18 @@ def align_measurement_frames(
     ):
         raise RuntimeError("Alignment identity disagrees with its resolved inputs")
 
-    seconds = [
-        presentation_timestamp_seconds(
-            frame.presentation_timestamp,
-            alignment.generation_time_base_num,
-            alignment.generation_time_base_den,
+    try:
+        seconds = native.presentation_sequence_seconds(
+            (
+                [frame.presentation_timestamp for frame in alignment.frames],
+                (
+                    alignment.generation_time_base_num,
+                    alignment.generation_time_base_den,
+                ),
+            )
         )
-        for frame in alignment.frames
-    ]
+    except ValueError as exc:
+        raise VideoTimelineMappingError(str(exc)) from exc
     end = first_frame + count
     emit_structured_event(
         logger,

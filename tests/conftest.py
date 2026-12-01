@@ -676,7 +676,7 @@ def processed_video_file(
 
 
 @pytest.fixture
-def mock_video_file(base_db_data: bool) -> Iterator[VideoFile]:
+def mock_video_file(db: _PytestDbFixture) -> Iterator[VideoFile]:
     """
     Create a lightweight mock video file for fast testing.
     This avoids actual file operations while providing the model structure.
@@ -685,12 +685,15 @@ def mock_video_file(base_db_data: bool) -> Iterator[VideoFile]:
 
     from endoreg_db.models import Center, EndoscopyProcessor, VideoFile
     from endoreg_db.services.video_files.state import get_or_create_video_state
+    from tests.helpers.data_loader import load_center_data, load_endoscope_data
     from tests.helpers.default_objects import (
         DEFAULT_CENTER_NAME,
         DEFAULT_ENDOSCOPY_PROCESSOR_NAME,
     )
 
-    # Get required objects from base data
+    del db
+    load_center_data()
+    load_endoscope_data()
     center = Center.objects.get(name=DEFAULT_CENTER_NAME)
     processor = EndoscopyProcessor.objects.get(name=DEFAULT_ENDOSCOPY_PROCESSOR_NAME)
 

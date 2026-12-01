@@ -23,6 +23,7 @@ from lx_dtypes.models.contracts.patient_examination_report import (
     PatientFindingHistoryData,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
@@ -173,31 +174,9 @@ def _parse_optional_date(query_params: Mapping[str, Any], key: str) -> date | No
     return parsed
 
 
-def _parse_optional_bool(query_params: Mapping[str, Any], key: str) -> bool | None:
+def _query_boolean_text(query_params: Mapping[str, Any], key: str) -> str:
     value = query_params.get(key)
-    if isinstance(value, bool):
-        return value
-    raw_value = _query_text(query_params, key).lower()
-    if not raw_value:
-        return None
-    if raw_value in {"1", "true", "yes"}:
-        return True
-    if raw_value in {"0", "false", "no"}:
-        return False
-    raise ValueError(f"{key} must be true or false.")
-
-
-def _parse_limit(query_params: Mapping[str, Any]) -> int:
-    raw_value = _query_text(query_params, "limit")
-    if not raw_value:
-        return DEFAULT_COHORT_PREVIEW_ROWS
-    try:
-        limit = int(raw_value)
-    except ValueError as exc:
-        raise ValueError("limit must be an integer.") from exc
-    if limit < 1 or limit > MAX_COHORT_PREVIEW_ROWS:
-        raise ValueError(f"limit must be between 1 and {MAX_COHORT_PREVIEW_ROWS}.")
-    return limit
+    return str(value) if isinstance(value, bool) else _query_text(query_params, key)
 
 
 def parse_study_cohort_filters(
@@ -207,8 +186,17 @@ def parse_study_cohort_filters(
 ) -> StudyCohortFilters:
     date_from = _parse_optional_date(query_params, "date_from")
     date_to = _parse_optional_date(query_params, "date_to")
-    if date_from is not None and date_to is not None and date_to < date_from:
-        raise ValueError("date_to must be greater than or equal to date_from.")
+    has_report, has_video, limit = native.validate_study_cohort_filters(
+        (
+            date_from.toordinal() if date_from is not None else None,
+            date_to.toordinal() if date_to is not None else None,
+        ),
+        _query_boolean_text(query_params, "has_report"),
+        _query_boolean_text(query_params, "has_video"),
+        _query_text(query_params, "limit"),
+        DEFAULT_COHORT_PREVIEW_ROWS,
+        MAX_COHORT_PREVIEW_ROWS,
+    )
 
     return StudyCohortFilters(
         preferred_report_profession=preferred_report_profession,
@@ -219,9 +207,9 @@ def parse_study_cohort_filters(
         document_type=_query_text(query_params, "document_type"),
         finding=_query_text(query_params, "finding"),
         annotation_label=_query_text(query_params, "annotation_label"),
-        has_report=_parse_optional_bool(query_params, "has_report"),
-        has_video=_parse_optional_bool(query_params, "has_video"),
-        limit=_parse_limit(query_params),
+        has_report=has_report,
+        has_video=has_video,
+        limit=limit,
     )
 
 
@@ -607,8 +595,8 @@ def _collect_preview_media(
     return media
 
 
-def _annotations_by_video(video_ids: list[int]) -> dict[int, set[str]]:
-    annotations_by_video: dict[int, set[str]] = {}
+def _annotations_by_video(video_ids: list[int]) -> dict[int, list[str]]:
+    annotations_by_video: dict[int, list[str]] = {}
     annotations = (
         ImageClassificationAnnotation.objects.filter(
             frame__video_id__in=video_ids,
@@ -618,35 +606,8 @@ def _annotations_by_video(video_ids: list[int]) -> dict[int, set[str]]:
         .distinct()
     )
     for video_id, label_name in annotations:
-        annotations_by_video.setdefault(video_id, set()).add(str(label_name))
+        annotations_by_video.setdefault(video_id, []).append(str(label_name))
     return annotations_by_video
-
-
-def _case_annotation_labels(
-    video_rows: list[StudyMediaRow],
-    *,
-    annotations_by_video: dict[int, set[str]],
-) -> list[str]:
-    annotation_labels: set[str] = set()
-    for video_row in video_rows:
-        annotation_labels.update(annotations_by_video.get(video_row["id"], set()))
-    return sorted(annotation_labels)
-
-
-def _sorted_case_media(
-    media: _PreviewMedia,
-    *,
-    case_id: int,
-) -> tuple[list[StudyReportRow], list[StudyMediaRow]]:
-    report_rows = sorted(
-        media.reports_by_case.get(case_id, []),
-        key=lambda row: row["id"],
-    )
-    video_rows = sorted(
-        media.videos_by_case.get(case_id, []),
-        key=lambda row: row["id"],
-    )
-    return report_rows, video_rows
 
 
 def _examination_date(patient_examination: PatientExamination) -> str | None:
@@ -655,99 +616,86 @@ def _examination_date(patient_examination: PatientExamination) -> str | None:
     return patient_examination.date_start.isoformat()
 
 
-def _build_case_row(
-    patient_examinations: list[PatientExamination],
-    *,
-    media: _PreviewMedia,
-    findings_by_case: dict[int, list[PatientFindingHistoryData]],
-    annotations_by_video: dict[int, set[str]],
-    include_without_media: bool = False,
-) -> StudyCaseRow | None:
-    latest_examination = patient_examinations[0]
-    case_ids = [patient_examination.pk for patient_examination in patient_examinations]
-    report_rows: list[StudyReportRow] = []
-    video_rows: list[StudyMediaRow] = []
-    center_keys: set[str] = set()
-    findings: set[str] = set()
-    examination_rows: list[StudyExaminationRow] = []
-    for patient_examination in patient_examinations:
-        case_id = patient_examination.pk
-        case_report_rows, case_video_rows = _sorted_case_media(
-            media,
-            case_id=case_id,
-        )
-        report_rows.extend(case_report_rows)
-        video_rows.extend(case_video_rows)
-        center_keys.update(media.center_keys_by_case.get(case_id, set()))
-        if include_without_media and patient_examination.patient.center is not None:
-            center_keys.add(patient_examination.patient.center.center_key)
-        case_findings = findings_by_case.get(case_id, [])
-        findings.update(
-            finding["finding_name"]
-            for finding in case_findings
-            if finding["finding_name"] is not None
-        )
-        examination_rows.append(
-            {
-                "patient_examination_id": case_id,
-                "examination_name": str(
-                    getattr(patient_examination.examination, "name", "") or ""
-                ).strip(),
-                "examination_date": _examination_date(patient_examination),
-                "findings": case_findings,
-            }
-        )
-    if not report_rows and not video_rows and not include_without_media:
-        return None
-    report_rows.sort(key=lambda row: row["id"])
-    video_rows.sort(key=lambda row: row["id"])
-    examination_name = str(
-        getattr(latest_examination.examination, "name", "") or ""
-    ).strip()
-    row: StudyCaseRow = {
-        "patient_examination_id": latest_examination.pk,
-        "patient_examination_ids": case_ids,
-        "patient_id": int(latest_examination.patient.pk),
-        "examination_name": examination_name,
-        "examination_date": _examination_date(latest_examination),
-        "examinations": examination_rows,
-        "center_keys": sorted(center_keys),
-        "findings": sorted(findings),
-        "annotation_labels": _case_annotation_labels(
-            video_rows,
-            annotations_by_video=annotations_by_video,
-        ),
-        "reports": report_rows,
-        "videos": video_rows,
-    }
-    return row
-
-
 def _build_case_rows(
     preview_cases: list[PatientExamination],
     *,
     media: _PreviewMedia,
     findings_by_case: dict[int, list[PatientFindingHistoryData]],
-    annotations_by_video: dict[int, set[str]],
+    annotations_by_video: dict[int, list[str]],
     include_without_media: bool = False,
 ) -> list[StudyCaseRow]:
-    cases: list[StudyCaseRow] = []
-    examinations_by_patient: dict[str, list[PatientExamination]] = {}
-    for patient_examination in preview_cases:
-        patient_hash = str(patient_examination.patient.patient_hash or "").strip()
-        if not patient_hash:
-            raise ValueError("Study cohort examination must have a patient hash.")
-        examinations_by_patient.setdefault(patient_hash, []).append(patient_examination)
-    for patient_examinations in examinations_by_patient.values():
-        case = _build_case_row(
-            patient_examinations,
-            media=media,
-            findings_by_case=findings_by_case,
-            annotations_by_video=annotations_by_video,
-            include_without_media=include_without_media,
+    examination_rows: list[StudyExaminationRow] = []
+    reports: list[list[StudyReportRow]] = []
+    videos: list[list[StudyMediaRow]] = []
+    facts: list[tuple[str, list[int], list[int], list[str], list[str]]] = []
+    for examination in preview_cases:
+        case_id = examination.pk
+        case_reports = media.reports_by_case.get(case_id, [])
+        case_videos = media.videos_by_case.get(case_id, [])
+        reports.append(case_reports)
+        videos.append(case_videos)
+        center_keys = list(media.center_keys_by_case.get(case_id, ()))
+        if include_without_media and examination.patient.center is not None:
+            center_keys.append(examination.patient.center.center_key)
+        case_findings = findings_by_case.get(case_id, [])
+        facts.append(
+            (
+                str(examination.patient.patient_hash or "").strip(),
+                [report["id"] for report in case_reports],
+                [video["id"] for video in case_videos],
+                center_keys,
+                [
+                    name
+                    for finding in case_findings
+                    if (name := finding["finding_name"]) is not None
+                ],
+            )
         )
-        if case is not None:
-            cases.append(case)
+        examination_rows.append(
+            {
+                "patient_examination_id": case_id,
+                "examination_name": str(
+                    getattr(examination.examination, "name", "") or ""
+                ).strip(),
+                "examination_date": _examination_date(examination),
+                "findings": case_findings,
+            }
+        )
+    cases: list[StudyCaseRow] = []
+    projections = native.project_study_cohort_cases(
+        facts, annotations_by_video, include_without_media
+    )
+    for (
+        indices,
+        report_positions,
+        video_positions,
+        centers,
+        findings,
+        labels,
+    ) in projections:
+        latest = examination_rows[indices[0]]
+        grouped_examinations = [examination_rows[index] for index in indices]
+        cases.append(
+            {
+                "patient_examination_id": latest["patient_examination_id"],
+                "patient_examination_ids": [
+                    row["patient_examination_id"] for row in grouped_examinations
+                ],
+                "patient_id": int(preview_cases[indices[0]].patient.pk),
+                "examination_name": latest["examination_name"],
+                "examination_date": latest["examination_date"],
+                "examinations": grouped_examinations,
+                "center_keys": centers,
+                "findings": findings,
+                "annotation_labels": labels,
+                "reports": [
+                    reports[index][position] for index, position in report_positions
+                ],
+                "videos": [
+                    videos[index][position] for index, position in video_positions
+                ],
+            }
+        )
     return cases
 
 

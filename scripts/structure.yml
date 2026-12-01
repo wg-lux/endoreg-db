@@ -18,9 +18,11 @@ files:
 - file: check_clinical_reference_inventory.py
   role: Validate clinical fields, compatibility-command ownership and shared bootstrap delegation against the reviewed YAML inventory.
 - file: check_report_native_runtime.sh
-  role: Rust unit tests, generated-stub parity and isolated wheel checks for report, lifecycle, streaming and hub native contracts.
+  role: Rust unit tests, generated-stub parity and isolated wheel checks for identity encoding, startup admission, report, lifecycle, streaming and hub native contracts.
+- file: inventory_rust_migration.py
+  role: Deterministic Python function and call inventory for CodeQuality.yml. Use --scope for a domain or --summary for counts. Review unresolved bindings and workflow rules manually.
 - file: run_rust_tests.sh
-  role: Native crate cargo test with embedded-Python linkage; shared by the rust-tests pre-commit hook and check_report_native_runtime.sh.
+  role: Native crate cargo test (no linker flags; extension-module is maturin-only); shared by CI, the rust-tests pre-commit hook and check_report_native_runtime.sh.
 - file: check_state_mutation_owners.py
   role: AST scan of status/state field writes in endoreg_db against quality/state_mutation_owners.yml; state-mutation-owners pre-commit hook.
 - file: evaluate_patient_hmac.py
@@ -48,7 +50,11 @@ files:
 contracts:
 - name: Agent workflow
   doc: AGENTS.md
+- name: Rust migration evidence and acceptance criteria
+  doc: feature-tracking/CodeQuality.yml
 tests:
   directory: tests/scripts
-  fast_lane_command: .devenv/state/venv/bin/pytest tests/scripts/test_lint_structure.py
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/scripts/test_lint_structure.py tests/scripts/test_inventory_rust_migration.py
     -q
+  files:
+  - tests/scripts/test_inventory_rust_migration.py

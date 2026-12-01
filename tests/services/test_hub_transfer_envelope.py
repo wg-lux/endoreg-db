@@ -6,7 +6,6 @@ import base64
 import hashlib
 import io
 import os
-import stat
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -381,10 +380,51 @@ class HubTransferEnvelopeTests(SimpleTestCase):
 
     @override_settings(ENDOREG_HUB_TRANSFER_REQUIRE_ROOT_OWNED_PRIVATE_KEYS=True)
     def test_private_key_must_be_root_owned_by_default(self) -> None:
-        fake_stat = SimpleNamespace(
-            st_uid=1000,
-            st_mode=stat.S_IFREG | 0o600,
+        if self.private_key_path.stat().st_uid == 0:
+            self.skipTest("Test requires a non-root-owned temporary key")
+        with self.assertRaisesRegex(HubMediaEnvelopeError, "owned by the root"):
+            _load_recipient_private_key(self.private_key_path)
+
+    def test_group_readable_key_uses_native_file_reader(self) -> None:
+        self.private_key_path.chmod(0o640)
+        with (
+            patch.object(
+                Path, "stat", side_effect=AssertionError("Path metadata read")
+            ),
+            patch.object(
+                Path, "read_bytes", side_effect=AssertionError("Path reopened")
+            ),
+        ):
+            key = _load_recipient_private_key(self.private_key_path)
+        self.assertEqual(
+            key.public_key().public_bytes(
+                serialization.Encoding.Raw, serialization.PublicFormat.Raw
+            ),
+            self.private_key.public_key().public_bytes(
+                serialization.Encoding.Raw, serialization.PublicFormat.Raw
+            ),
         )
-        with patch.object(Path, "stat", return_value=fake_stat):
-            with self.assertRaisesRegex(HubMediaEnvelopeError, "owned by the root"):
-                _load_recipient_private_key(self.private_key_path)
+
+    def test_group_writable_or_other_accessible_key_is_rejected(self) -> None:
+        for mode in (0o660, 0o604):
+            with self.subTest(mode=oct(mode)):
+                self.private_key_path.chmod(mode)
+                with self.assertRaisesRegex(
+                    HubMediaEnvelopeError,
+                    "accessible by other users or writable by the group",
+                ):
+                    _load_recipient_private_key(self.private_key_path)
+
+    def test_symlink_recipient_key_is_rejected_as_configuration_error(self) -> None:
+        link = self.private_key_path.with_name("recipient-link.pem")
+        link.symlink_to(self.private_key_path)
+        with self.assertRaisesRegex(
+            HubMediaEnvelopeError, "regular non-symlink files"
+        ) as failure:
+            _load_recipient_private_key(link)
+        self.assertEqual(
+            failure.exception.rejection_code, "recipient_key_configuration_invalid"
+        )
+        self.assertEqual(
+            failure.exception.rejection_phase, "recipient_key_configuration"
+        )

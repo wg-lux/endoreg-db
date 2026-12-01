@@ -394,3 +394,82 @@ def test_explicit_local_selector_matches_installed_core() -> None:
     assert [c.timestamp for c in external.selected_candidates] == [
         c.timestamp for c in local.selected_candidates
     ]
+
+
+def test_frame_grouping_preserves_arbitrary_integer_coordinates_and_exact_gaps() -> (
+    None
+):
+    large = 1 << 100
+    inputs = [
+        (2, large),
+        (1, large + 75),
+        (1, large),
+        (1, large + 225),
+        (1, large + 376),
+    ]
+    candidates = [
+        {
+            **_candidate(),
+            "sample_index": large + index,
+            "frame_id": large + index,
+            "video_id": large + video_id,
+            "frame_number": frame_number,
+        }
+        for index, (video_id, frame_number) in enumerate(inputs)
+    ]
+    config = AIDataSetActiveLearningConfigContract(
+        budget=5,
+        max_samples_per_segment=3,
+        segment_gap_frames=150,
+        temporal_spacing_frames=75,
+    )
+
+    selection = select_active_learning_candidates_locally(candidates, config=config)
+
+    assert selection.segment_count == 3
+    assert {
+        candidate.sample_index: candidate.segment_id
+        for candidate in selection.selected_candidates
+    } == {large: 2, large + 1: 0, large + 2: 0, large + 3: 0, large + 4: 1}
+
+
+@pytest.mark.parametrize(
+    ("minimum_spacing", "segment_cap"),
+    [(76, 2), (75, 1)],
+)
+def test_external_selection_enforces_spacing_and_segment_caps(
+    minimum_spacing: int, segment_cap: int
+) -> None:
+    candidates = [
+        _candidate(),
+        {
+            **_candidate(),
+            "sample_index": 1,
+            "frame_id": 11,
+            "frame_number": 175,
+            "timestamp": 7.25,
+        },
+    ]
+    selection = select_active_learning_candidates_locally(
+        candidates,
+        config=AIDataSetActiveLearningConfigContract(max_samples_per_segment=2),
+    )
+    selection.selected_candidates.sort(
+        key=lambda candidate: candidate.frame_number, reverse=True
+    )
+    selection.selected_sample_indices = [1, 0]
+    selection.selected_frame_ids = [11, 10]
+    config = AIDataSetActiveLearningConfigContract(
+        temporal_spacing_frames=minimum_spacing,
+        max_samples_per_segment=segment_cap,
+    )
+    selection.config = config
+
+    with patch(
+        "lx_ai_core.active_learning.select_active_learning_candidates",
+        return_value=selection,
+    ):
+        with pytest.raises(ValueError, match="violated sampling limits"):
+            select_active_learning_frame_indices_from_candidates(
+                candidates, config=config
+            )

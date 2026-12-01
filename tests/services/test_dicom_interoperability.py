@@ -167,15 +167,33 @@ def test_import_rejects_reused_export_id_for_another_examination() -> None:
     first_examination = _examination("first")
     second_examination = _examination("second")
     payload = _manifest()
-    import_dicom_export_manifest(
+    created = import_dicom_export_manifest(
         patient_examination=first_examination,
         payload=payload,
         artifact_verifier=_valid_artifact_verifier,
     )
+    canonical_digest = created.export_job.manifest_sha256
+    jobs = DicomExportJob.objects.filter(pk=created.export_job.pk)
+    jobs.update(manifest_sha256="d" * 64, status=DicomExportJob.Status.FAILED)
 
     with pytest.raises(DicomImportConflictError, match="another patient examination"):
         import_dicom_export_manifest(
             patient_examination=second_examination,
+            payload=payload,
+            artifact_verifier=_valid_artifact_verifier,
+        )
+
+    with pytest.raises(DicomImportConflictError, match="different manifest content"):
+        import_dicom_export_manifest(
+            patient_examination=first_examination,
+            payload=payload,
+            artifact_verifier=_valid_artifact_verifier,
+        )
+
+    jobs.update(manifest_sha256=canonical_digest)
+    with pytest.raises(DicomImportConflictError, match="non-imported status failed"):
+        import_dicom_export_manifest(
+            patient_examination=first_examination,
             payload=payload,
             artifact_verifier=_valid_artifact_verifier,
         )

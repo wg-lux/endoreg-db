@@ -82,6 +82,8 @@ def test_workload_timing_normalizes_unknown_dimensions() -> None:
     assert normalize_workload_queue("tenant-specific-queue") is WorkloadQueue.UNKNOWN
     assert retry_bucket("2") is WorkloadRetryBucket.UNKNOWN
     assert retry_bucket(-1) is WorkloadRetryBucket.UNKNOWN
+    assert retry_bucket(True) is WorkloadRetryBucket.UNKNOWN
+    assert retry_bucket(2**200) is WorkloadRetryBucket.FOUR_OR_MORE
 
 
 @pytest.mark.parametrize(

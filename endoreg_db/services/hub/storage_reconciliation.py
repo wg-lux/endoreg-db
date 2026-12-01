@@ -6,6 +6,7 @@ from enum import StrEnum
 import json
 from uuid import UUID
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
@@ -238,8 +239,6 @@ def _matching_cleanup_receipt(
     placement: StorageArtifactPlacement,
     evidence: StorageArtifactObservation,
 ) -> StorageRotationCleanupReceipt | None:
-    if placement.state != StorageArtifactPlacement.State.SUPERSEDED:
-        return None
     return (
         StorageRotationCleanupReceipt.objects.select_related("rotation")
         .filter(
@@ -266,20 +265,37 @@ def _classify_observation(
             .filter(pk=evidence.placement_id)
             .first()
         )
-        if placement is None:
-            raise StorageReconciliationError(
-                StorageReconciliationErrorCode.PLACEMENT_EVIDENCE_MISMATCH,
-                "Referenced storage placement does not exist.",
+
+    try:
+        decision = native.classify_storage_observation(
+            evidence.placement_id is not None,
+            evidence.reachable,
+            (
+                evidence.remote_generation,
+                evidence.remote_size_bytes,
+                evidence.remote_sha256,
+                evidence.remote_copy_count,
             )
-        if (
-            placement.storage_node_id != evidence.storage_node_id
-            or placement.artifact_key != evidence.artifact_key
-            or placement.artifact_kind != evidence.artifact_kind.value
-        ):
-            raise StorageReconciliationError(
-                StorageReconciliationErrorCode.PLACEMENT_EVIDENCE_MISMATCH,
-                "Observation identity does not match the persisted placement.",
+            if evidence.remote_present
+            else None,
+            (
+                placement.storage_node_id == evidence.storage_node_id
+                and placement.artifact_key == evidence.artifact_key
+                and placement.artifact_kind == evidence.artifact_kind.value,
+                placement.state == StorageArtifactPlacement.State.SUPERSEDED,
+                placement.state == StorageArtifactPlacement.State.COMMITTED,
+                placement.role == StorageArtifactPlacement.Role.PRIMARY,
+                placement.generation,
+                placement.expected_size_bytes,
+                placement.sha256,
             )
+            if placement is not None
+            else None,
+        )
+    except native.NativeValidationError as exc:
+        raise StorageReconciliationError(
+            StorageReconciliationErrorCode.PLACEMENT_EVIDENCE_MISMATCH, str(exc)
+        ) from None
 
     correlation_id = _correlation_id(
         evidence.storage_node_id,
@@ -287,114 +303,41 @@ def _classify_observation(
         evidence.artifact_key,
         evidence.placement_id or "storage-only",
     )
-    if not evidence.reachable:
-        return _ClassifiedObservation(
-            evidence,
-            placement,
-            None,
-            StorageReconciliationClassification.UNREACHABLE,
-            StorageReconciliationSeverity.CRITICAL,
-            StorageReconciliationAlertCode.UNREACHABLE_NODE,
-            True,
-            correlation_id,
-        )
-    if placement is None:
-        return _ClassifiedObservation(
-            evidence,
-            None,
-            None,
-            StorageReconciliationClassification.STORAGE_ONLY,
-            StorageReconciliationSeverity.CRITICAL,
-            StorageReconciliationAlertCode.STORAGE_ONLY,
-            True,
-            correlation_id,
-        )
-    if not evidence.remote_present:
-        cleanup_receipt = _matching_cleanup_receipt(
-            placement=placement,
-            evidence=evidence,
-        )
-        if cleanup_receipt is not None:
-            return _ClassifiedObservation(
-                evidence,
-                placement,
-                cleanup_receipt,
-                StorageReconciliationClassification.AUTHORIZED_ABSENCE,
-                StorageReconciliationSeverity.INFO,
-                StorageReconciliationAlertCode.NONE,
-                False,
-                correlation_id,
+    cleanup_receipt: StorageRotationCleanupReceipt | None = None
+    if isinstance(decision, str):
+        if placement is None:
+            raise RuntimeError("Storage reconciliation lookup requires a placement.")
+        has_verified_peer: bool | None = None
+        if decision == "cleanup_receipt":
+            cleanup_receipt = _matching_cleanup_receipt(
+                placement=placement,
+                evidence=evidence,
             )
-        is_only_verified_copy = (
-            placement.role == StorageArtifactPlacement.Role.PRIMARY
-            and placement.state == StorageArtifactPlacement.State.COMMITTED
-            and not StorageArtifactPlacement.objects.filter(
-                artifact_key=placement.artifact_key,
-                artifact_kind=placement.artifact_kind,
-                state__in=[
-                    StorageArtifactPlacement.State.VERIFIED,
-                    StorageArtifactPlacement.State.COMMITTED,
-                ],
+        else:
+            has_verified_peer = (
+                StorageArtifactPlacement.objects.filter(
+                    artifact_key=placement.artifact_key,
+                    artifact_kind=placement.artifact_kind,
+                    state__in=[
+                        StorageArtifactPlacement.State.VERIFIED,
+                        StorageArtifactPlacement.State.COMMITTED,
+                    ],
+                )
+                .exclude(pk=placement.pk)
+                .exists()
             )
-            .exclude(pk=placement.pk)
-            .exists()
+        decision = native.finish_storage_absence(
+            cleanup_receipt is not None, has_verified_peer
         )
-        return _ClassifiedObservation(
-            evidence,
-            placement,
-            None,
-            StorageReconciliationClassification.DATABASE_ONLY,
-            StorageReconciliationSeverity.CRITICAL,
-            StorageReconciliationAlertCode.ONLY_VERIFIED_COPY_LOST
-            if is_only_verified_copy
-            else StorageReconciliationAlertCode.DATABASE_ONLY,
-            True,
-            correlation_id,
-        )
-    if evidence.remote_copy_count > 1:
-        return _ClassifiedObservation(
-            evidence,
-            placement,
-            None,
-            StorageReconciliationClassification.DUPLICATE,
-            StorageReconciliationSeverity.WARNING,
-            StorageReconciliationAlertCode.DUPLICATE,
-            True,
-            correlation_id,
-        )
-    if evidence.remote_generation != placement.generation:
-        return _ClassifiedObservation(
-            evidence,
-            placement,
-            None,
-            StorageReconciliationClassification.STALE_GENERATION,
-            StorageReconciliationSeverity.CRITICAL,
-            StorageReconciliationAlertCode.STALE_GENERATION,
-            True,
-            correlation_id,
-        )
-    if (
-        evidence.remote_size_bytes != placement.expected_size_bytes
-        or evidence.remote_sha256 != placement.sha256
-    ):
-        return _ClassifiedObservation(
-            evidence,
-            placement,
-            None,
-            StorageReconciliationClassification.CORRUPT,
-            StorageReconciliationSeverity.CRITICAL,
-            StorageReconciliationAlertCode.INTEGRITY_MISMATCH,
-            True,
-            correlation_id,
-        )
+    classification, severity, alert_code, requires_approval = decision
     return _ClassifiedObservation(
         evidence,
         placement,
-        None,
-        StorageReconciliationClassification.HEALTHY,
-        StorageReconciliationSeverity.INFO,
-        StorageReconciliationAlertCode.NONE,
-        False,
+        cleanup_receipt,
+        StorageReconciliationClassification(classification),
+        StorageReconciliationSeverity(severity),
+        StorageReconciliationAlertCode(alert_code),
+        requires_approval,
         correlation_id,
     )
 
@@ -474,93 +417,43 @@ def _node_health_events(
     policy: StorageReconciliationPolicy,
     now: datetime,
 ) -> tuple[list[_OperationalEvent], int, int, int, int]:
-    events: list[_OperationalEvent] = []
     nodes = tuple(
         StorageNodeState.objects.select_related("node").order_by("pk")[
             : policy.max_health_nodes
         ]
     )
-    unreachable_count = 0
-    stale_count = 0
-    low_count = 0
-    stop_count = 0
-    for node in nodes:
-        if not node.is_reachable:
-            unreachable_count += 1
-            events.append(
-                _OperationalEvent(
-                    StorageReconciliationAlertCode.UNREACHABLE_NODE,
-                    StorageReconciliationSeverity.CRITICAL,
-                    _correlation_id("node-unreachable", node.pk),
-                    storage_node_id=node.pk,
-                )
-            )
-        health_at = node.last_probe_at or node.observed_at
-        if health_at < now - policy.health_max_age:
-            stale_count += 1
-            events.append(
-                _OperationalEvent(
-                    StorageReconciliationAlertCode.STALE_HEALTH,
-                    StorageReconciliationSeverity.WARNING,
-                    _correlation_id("node-stale", node.pk),
-                    storage_node_id=node.pk,
-                )
-            )
-        remaining = max(
-            0,
-            node.policy_usable_bytes
-            - node.reserved_bytes
-            - node.in_flight_bytes
-            - node.committed_bytes,
-        )
-        remaining_basis_points = (
-            remaining * 10_000 // node.policy_usable_bytes
-            if node.policy_usable_bytes > 0
-            else 0
-        )
-        if remaining_basis_points <= policy.stop_capacity_remaining_basis_points:
-            stop_count += 1
-            events.append(
-                _OperationalEvent(
-                    StorageReconciliationAlertCode.STOP_CAPACITY,
-                    StorageReconciliationSeverity.CRITICAL,
-                    _correlation_id("node-stop-capacity", node.pk),
-                    storage_node_id=node.pk,
-                )
-            )
-        elif remaining_basis_points <= policy.low_capacity_remaining_basis_points:
-            low_count += 1
-            events.append(
-                _OperationalEvent(
-                    StorageReconciliationAlertCode.LOW_CAPACITY,
-                    StorageReconciliationSeverity.WARNING,
-                    _correlation_id("node-low-capacity", node.pk),
-                    storage_node_id=node.pk,
-                )
-            )
-    if len(nodes) >= 2:
-        utilization_basis_points = [
+    cutoff = now - policy.health_max_age if nodes else now
+    planned_events, counts = native.classify_storage_node_health(
+        [
             (
-                (node.reserved_bytes + node.in_flight_bytes + node.committed_bytes)
-                * 10_000
-                // node.policy_usable_bytes
-                if node.policy_usable_bytes > 0
-                else 10_000
+                node.is_reachable,
+                (node.last_probe_at or node.observed_at) < cutoff,
+                node.policy_usable_bytes,
+                node.reserved_bytes,
+                node.in_flight_bytes,
+                node.committed_bytes,
             )
             for node in nodes
-        ]
-        if (
-            max(utilization_basis_points) - min(utilization_basis_points)
-            >= policy.max_utilization_skew_basis_points
-        ):
-            events.append(
-                _OperationalEvent(
-                    StorageReconciliationAlertCode.IMBALANCE,
-                    StorageReconciliationSeverity.WARNING,
-                    _correlation_id("capacity-imbalance", policy.version),
-                )
+        ],
+        policy.stop_capacity_remaining_basis_points,
+        policy.low_capacity_remaining_basis_points,
+        policy.max_utilization_skew_basis_points,
+    )
+    events: list[_OperationalEvent] = []
+    for node_index, alert, severity, correlation_prefix in planned_events:
+        node_id = nodes[node_index].pk if node_index is not None else None
+        events.append(
+            _OperationalEvent(
+                StorageReconciliationAlertCode(alert),
+                StorageReconciliationSeverity(severity),
+                _correlation_id(
+                    correlation_prefix,
+                    node_id if node_id is not None else policy.version,
+                ),
+                storage_node_id=node_id,
             )
-    return events, unreachable_count, stale_count, low_count, stop_count
+        )
+    return events, *counts
 
 
 def _run_storage_reconciliation(

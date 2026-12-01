@@ -22,11 +22,11 @@ files:
 - file: __init__.py
   role: Centralized service modules for background and heavy job orchestration.
 - file: error_handling.py
-  role: Exports is_insufficient_storage, database_recovery_reason, retry_database_operation.
+  role: Classifies storage and driver errors and schedules redacted database retries with native backoff.
 - file: heavy_jobs.py
   role: Exports queue_name, queue_for_job_kind, ensure_secure_transport_for_job_kind.
 - file: model_training_jobs.py
-  role: Training admission, retries and artifact reconciliation with Rust-owned status decisions and fenced persistence.
+  role: Training admission, retry persistence and artifact reconciliation with Rust-owned status and dispatch retry decisions.
 - file: report_llm_jobs.py
   role: Report job orchestration and API payloads with canonical attempt completion evidence.
 - file: stale_recovery.py
@@ -81,6 +81,8 @@ tests:
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_video_reimport_jobs.py tests/services/test_report_llm_jobs.py
     tests/services/test_video_reimport_budget.py
   files:
+  - tests/services/test_database_recovery.py
+  - tests/services/test_model_training_jobs.py
   - tests/services/test_video_reimport_jobs.py
   - tests/services/test_report_llm_jobs.py
   - tests/services/test_video_reimport_budget.py

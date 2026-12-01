@@ -202,6 +202,9 @@ definition_of_done:
     listet sie untersuchungsübergreifend und zentrumsgebunden auf.
   - Jeder neu gespeicherte Bericht besitzt einen validierten dtypes-Snapshot; spätere Terminologieänderungen
     verändern ältere Berichte nicht. Historisch fehlende Snapshots bleiben ausdrücklich unbekannt.
+  - Omitted findings and indications leave live observations intact; explicit empty lists clear them.
+    A saved report for an examination with a linked type and pinned terminology snapshots the ledger after
+    any submitted changes.
   - DELETE /api/patient-examination-reports/<id>?expected_version=<version> löscht nur Entwürfe (204);
     finale Berichte und Versionskonflikte liefern 409, fremde Zentren 404. Klinische Untersuchungsdaten
     und andere Berichte bleiben erhalten; die Revision eines zugeordneten Autosave-Entwurfs steigt beim
@@ -241,12 +244,22 @@ definition_of_done:
       reference: '2026-09-28 Nachprüfung: scripts/check_lx_dtypes_model_inventory.py erfolgreich; 166
         registrierte und 5 abstrakte Modelle, 54 gemeinsame lx_dtypes-Verträge, 59 lokale Boundaries,
         58 reine Persistenzmodelle. Die fünf zuvor gemeldeten Consumer-Abweichungen sind korrigiert.'
-    note: Alle vier Akzeptanzpunkte durch 85 fokussierte und 116 Integrationstests verifiziert. Migration
-      0087 erforderlich; historische Snapshots bleiben null. Die fünf Inventarabweichungen sind im anschließenden
-      Contract-Abgleich behoben; der globale Guard besteht. PostgreSQL-Parallelitätslauf und Deployment
-      nicht ausgeführt; keine Aussage zur gesamten Produktionsreife.
-    assessed_by: codex-report-persistence-20260928
-    assessed_at: '2026-09-28T10:15:30.926359Z'
+    - kind: test
+      reference: 156 passed and 2 skipped across the Ninja report API, report persistence, finding synchronization,
+        report model validation, dtypes record persistence and study exchange on local PostgreSQL with
+        installed lx-dtypes 0.7.6
+    - kind: code
+      reference: tests/views/report/test_patient_examination_report_ninja_api.py::test_text_only_report_preserves_study_observations_until_explicit_clear
+    - kind: command
+      reference: 'Full endoreg-db Pyright: 0 errors, 2 existing warnings. Final scoped Pyright: 0 errors
+        and 0 warnings. Scoped Ruff and structure checks passed.'
+    note: Report submission preserves live findings and indications when fields are omitted; explicit
+      empty arrays clear them. A linked, version-pinned examination rebuilds its ledger in the same transaction
+      and freezes the current snapshot on the saved report. The regression verifies the live study filter,
+      the examination ledger and independent report snapshots. Direct legacy saves without a complete
+      terminology binding retain their existing behavior.
+    assessed_by: codex-reporting-11482
+    assessed_at: '2026-11-30T08:09:48.652431Z'
 - id: documented_scope
   category: requirements
   title: Berichtslebenszyklus und unterstützte Dokumenttypen sind definiert

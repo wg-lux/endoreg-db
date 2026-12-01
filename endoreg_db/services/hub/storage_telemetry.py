@@ -7,6 +7,7 @@ from enum import StrEnum
 from django.db import transaction
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.network_node import NetworkNode
 from endoreg_db.models.hub.storage_placement import (
     StorageArtifactKind,
@@ -145,12 +146,12 @@ def record_storage_node_telemetry(*, request: StorageNodeTelemetry) -> StorageNo
                 StorageTelemetryErrorCode.OBSERVATION_CONFLICT,
                 "Storage telemetry observation version changed concurrently.",
             )
-        accounted = state.reserved_bytes + state.in_flight_bytes + state.committed_bytes
-        policy_usable = min(
+        policy_usable = native.storage_telemetry_policy_usable(
             request.total_bytes,
-            accounted + request.policy_available_bytes,
+            request.policy_available_bytes,
+            (state.reserved_bytes, state.in_flight_bytes, state.committed_bytes),
         )
-        if policy_usable < accounted:
+        if policy_usable is None:
             raise StorageTelemetryError(
                 StorageTelemetryErrorCode.INVALID_CAPACITY,
                 "Storage telemetry cannot cover persisted accounted bytes.",

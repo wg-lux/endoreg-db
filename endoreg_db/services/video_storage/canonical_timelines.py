@@ -7,6 +7,7 @@ from typing import Literal, Protocol
 
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimelineHistoryEntry,
@@ -124,21 +125,16 @@ def assert_canonical_timeline_equivalence(
     before: CanonicalFrameTimeline, after: CanonicalFrameTimeline
 ) -> None:
     """Require the same frame identities and timestamps, allowing muxer rounding only."""
-    if len(before.presentation_timestamps) != len(after.presentation_timestamps):
-        raise VideoStorageNormalizationError("Canonical decoded frame count changed")
-    # Compare integer ticks on a common denominator without rounding long timelines.
-    source_scale = before.time_base_num * after.time_base_den
-    output_scale = after.time_base_num * before.time_base_den
-    for index, (source_pts, output_pts) in enumerate(
-        zip(before.presentation_timestamps, after.presentation_timestamps, strict=True)
-    ):
-        if (
-            abs(source_pts * source_scale - output_pts * output_scale) * 2
-            > output_scale
-        ):
-            raise VideoStorageNormalizationError(
-                f"Canonical presentation timestamp changed at frame {index}"
-            )
+    try:
+        native.validate_canonical_tick_equivalence(
+            (
+                before.presentation_timestamps,
+                (before.time_base_num, before.time_base_den),
+            ),
+            (after.presentation_timestamps, (after.time_base_num, after.time_base_den)),
+        )
+    except ValueError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from exc
 
 
 def with_canonical_timestamps(

@@ -88,6 +88,31 @@ def test_source_receives_completion_only() -> None:
         parse_backend_output(b"LX_MATCH_RESULT=1", party=0, candidate_count=2)
 
 
+@pytest.mark.parametrize(
+    "separator",
+    ["\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"],
+)
+def test_worker_marker_preserves_unicode_line_boundaries(separator: str) -> None:
+    output = separator.join(("worker started", "LX_MATCH_RESULT=100", "worker ended"))
+    assert parse_backend_output(
+        output.encode(), party=1, candidate_count=100
+    ) == BackendResult("single_match", 99)
+
+
+def test_worker_output_envelope_and_sanitized_errors() -> None:
+    marker = b"\nLX_MATCH_RESULT=0"
+    output = b"a" * (65_536 - len(marker)) + marker
+    assert parse_backend_output(output, party=1, candidate_count=1) == BackendResult(
+        "no_match"
+    )
+    with pytest.raises(MatchingBackendError, match="^Invalid backend output envelope$"):
+        parse_backend_output(output + b"\xff", party=1, candidate_count=1)
+    with pytest.raises(MatchingBackendError, match="^Invalid backend output envelope$"):
+        parse_backend_output(b"\xff", party=1, candidate_count=2**100)
+    with pytest.raises(MatchingBackendError, match="^Invalid backend output encoding$"):
+        parse_backend_output(b"LX_MATCH_RESULT=0\n\xff", party=1, candidate_count=1)
+
+
 @pytest.fixture(scope="module")
 def native_jobs() -> Iterator[tuple[BackendJob, BackendJob]]:
     configured = os.environ.get("LX_MPSPDZ_ROOT")

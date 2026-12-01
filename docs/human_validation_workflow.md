@@ -66,7 +66,7 @@ anonymized document remains in place.
 
 ## End-to-End Lifecycle State Machine
 
-The [clinical Rust reducer](../rust/endoreg_rust_backend/src/clinical_workflow.rs)
+The [clinical Rust reducer](../rust/endoreg_rust_backend/src/clinical_lifecycle/workflow.rs)
 projects persisted video and report facts onto three tracks and decides their
 transitions. Django supplies the facts and persists versioned workflow journal
 entries. The reducer exports its transition tables for comparison with the

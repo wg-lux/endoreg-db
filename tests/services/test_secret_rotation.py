@@ -120,6 +120,25 @@ def test_same_key_legacy_upgrade_is_explicit_and_idempotent(tmp_path: Path) -> N
     assert path.read_bytes() == upgraded
 
 
+def test_rotation_rejects_an_invalid_earlier_retiring_generation(
+    tmp_path: Path,
+) -> None:
+    source_key = b"o" * 24
+    path = encrypted_file(tmp_path / "artifact", b"clinical payload", source_key)
+    original = path.read_bytes()
+
+    with pytest.raises(ValueError, match="master_key must be"):
+        rotate_encrypted_file(
+            path,
+            active_key=b"n" * 32,
+            retiring_keys=(b"invalid", source_key),
+            apply=True,
+        )
+
+    assert path.read_bytes() == original
+    assert not list(tmp_path.glob("*.stage"))
+
+
 @pytest.mark.parametrize("failure", ["wrong_key", "tamper", "publication"])
 def test_failure_retains_original(tmp_path: Path, failure: str) -> None:
     path = encrypted_file(tmp_path / "artifact", b"clinical payload" * 20, b"o" * 32)

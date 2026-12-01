@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from fractions import Fraction
 import json
 from uuid import UUID
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
@@ -22,6 +22,7 @@ from endoreg_db.models.hub.storage_placement import (
 )
 
 STORAGE_CONTROL_CONTRACT_VERSION = "hub-storage-control-v1"
+_NATIVE_MAX_CAPACITY_BYTES = (1 << 64) - 1
 
 
 class PlacementErrorCode(StrEnum):
@@ -191,36 +192,31 @@ def _select_node(
         )
 
     required_bytes = request.expected_size_bytes + policy.safety_margin_bytes
-    capacity_eligible = [
-        node
-        for node in fresh
-        if (
-            node.policy_usable_bytes
-            - node.reserved_bytes
-            - node.in_flight_bytes
-            - node.committed_bytes
-            >= required_bytes
-            and node.filesystem_free_bytes - node.reserved_bytes - node.in_flight_bytes
-            >= required_bytes
+    selected = None
+    if required_bytes <= _NATIVE_MAX_CAPACITY_BYTES:
+        selected = native.select_storage_placement_index(
+            [
+                (
+                    node.node.node_key,
+                    node.policy_usable_bytes,
+                    node.filesystem_free_bytes,
+                    node.reserved_bytes,
+                    node.in_flight_bytes,
+                    node.committed_bytes,
+                    node.placement_weight,
+                )
+                for node in fresh
+            ],
+            request.expected_size_bytes,
+            required_bytes,
         )
-    ]
-    if not capacity_eligible:
+    if selected is None:
         raise PlacementError(
             PlacementErrorCode.INSUFFICIENT_CAPACITY,
             "No eligible storage node has sufficient policy-usable capacity.",
         )
 
-    def score(node: StorageNodeState) -> tuple[Fraction, str]:
-        projected = (
-            node.reserved_bytes
-            + node.in_flight_bytes
-            + node.committed_bytes
-            + request.expected_size_bytes
-        )
-        weighted_capacity = node.policy_usable_bytes * node.placement_weight
-        return Fraction(projected, weighted_capacity), node.node.node_key
-
-    return min(capacity_eligible, key=score)
+    return fresh[selected]
 
 
 def plan_storage_placement(

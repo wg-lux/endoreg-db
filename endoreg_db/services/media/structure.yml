@@ -23,7 +23,7 @@ files:
 - file: state.py
   role: Row-locked explicit video/report evidence writes and domain mutation rules using exact one-use model permits; lifecycle statuses remain native.
 - file: frame_intervals.py
-  role: Shared sorted, adjacency-preserving half-open frame interval merge for media processing and training selection.
+  role: Native half-open frame interval merge adapter preserving the caller's in-place sort for media processing and training selection.
 - file: __init__.py
   role: Medienintegrität, Operationsleases und Exportfreigabe.
 - file: export_annotated.py
@@ -37,14 +37,14 @@ files:
 - file: export_policy.py
   role: Shared processed-media integrity and generation-bound approval checks for all export paths.
 - file: csv_export.py
-  role: Shared spreadsheet-safe cell encoding for browser and file exports.
+  role: Native formula neutralization and lazy CSV row encoding with Python cell stringification.
 - file: export_file_names.py
-  role: Identifier-free export video names decided at anonymization validation.
+  role: Identifier-free export video names decided at anonymization validation over native name matching and filename sanitization.
 - file: export_ready.py
   role: Exports mark_video_ready_for_export and the after-commit video_ready_for_export_committed signal with its
     typed VideoReadyForExportCommitted event.
 - file: integrity.py
-  role: Exports mark_video_integrity_lost and reconcile_media_integrity for processed media, metadata and streamable artifacts.
+  role: Reconciles processed media, metadata and streamable artifacts, using native probe rate selection and metadata projection.
 - file: operation_gate.py
   role: Shared typed lease admission and publication locks; stream leases either renew playback grace or allocate a distinct token for synchronous operation ownership.
 - file: source_deletion.py
@@ -66,6 +66,10 @@ dependencies:
   - endoreg_db/services/video_files/_frames
   - endoreg_db/services/video_storage
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/media/frame_intervals.rs
+  - rust/endoreg_rust_backend/src/media/csv_export.rs
+  - rust/endoreg_rust_backend/src/media/export_file_names.rs
+  - rust/endoreg_rust_backend/src/video_storage/integrity_probe.rs
   external:
   - django
   - lx_dtypes
@@ -85,6 +89,7 @@ tests:
     tests/services/test_export_file_names.py tests/services/test_frame_annotation_export_jobs.py
     tests/services/test_frame_annotation_export_downloads.py
   files:
+  - tests/services/test_media_csv_export.py
   - tests/services/test_hls_media.py
   - tests/services/test_media_integrity_reconciliation_plan.py
   - tests/services/test_hub_storage_rotation.py

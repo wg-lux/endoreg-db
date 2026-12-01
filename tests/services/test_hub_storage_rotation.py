@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -20,6 +21,10 @@ from endoreg_db.models import (
     StorageReservation,
     StorageRotation,
     VideoFile,
+)
+from endoreg_db.models.hub.storage_placement import (
+    StorageRotationCleanupReceipt,
+    StorageRotationVerificationReceipt,
 )
 from endoreg_db.services.hub.storage_rotation import (
     RotationCleanupRequest,
@@ -222,6 +227,102 @@ def test_transition_replay_is_exact_and_changed_evidence_is_rejected() -> None:
             idempotency_key="transition-copying",
         )
     assert changed.value.code is RotationErrorCode.IDEMPOTENCY_CONFLICT
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("expected_state", "target_state", "code", "reason"),
+    [
+        (
+            StorageRotation.State.COPIED,
+            StorageRotation.State.CLEANED,
+            RotationErrorCode.COMPARE_AND_SET_CONFLICT,
+            "Rotation state changed before the requested transition.",
+        ),
+        (
+            StorageRotation.State.REQUESTED,
+            StorageRotation.State.CLEANED,
+            RotationErrorCode.INVALID_TRANSITION,
+            "Transition from requested to cleaned is not allowed.",
+        ),
+        (
+            StorageRotation.State.REQUESTED,
+            StorageRotation.State.FAILED,
+            RotationErrorCode.INVALID_TRANSITION,
+            "A terminal failure requires a stable failure reason.",
+        ),
+    ],
+)
+def test_transition_rejection_preserves_precedence(
+    expected_state: StorageRotation.State,
+    target_state: StorageRotation.State,
+    code: RotationErrorCode,
+    reason: str,
+) -> None:
+    source, target = _placement_pair()
+    rotation = request_storage_rotation(request=_request(source.pk, target.pk))
+    with pytest.raises(RotationError) as rejected:
+        advance_storage_rotation(
+            rotation_id=rotation.pk,
+            expected_state=expected_state,
+            target_state=target_state,
+            idempotency_key="transition-rejected",
+            failure_reason="\x1c",
+        )
+    assert rejected.value.code is code
+    assert str(rejected.value) == reason
+    rotation.refresh_from_db()
+    assert rotation.state == StorageRotation.State.REQUESTED
+
+
+@pytest.mark.django_db
+def test_copy_transition_does_not_read_irrelevant_receipts() -> None:
+    source, target = _placement_pair()
+    rotation = request_storage_rotation(request=_request(source.pk, target.pk))
+    with (
+        patch.object(
+            StorageRotationVerificationReceipt.objects, "filter"
+        ) as verification_lookup,
+        patch.object(StorageRotationCleanupReceipt.objects, "filter") as cleanup_lookup,
+    ):
+        transition = advance_storage_rotation(
+            rotation_id=rotation.pk,
+            expected_state=StorageRotation.State.REQUESTED,
+            target_state=StorageRotation.State.COPYING,
+            idempotency_key="transition-copying-with-unrelated-receipts",
+            verification_receipt_id=uuid4(),
+            cleanup_receipt_id=uuid4(),
+        )
+    verification_lookup.assert_not_called()
+    cleanup_lookup.assert_not_called()
+    assert transition.verification_receipt is None
+    assert transition.cleanup_receipt is None
+
+
+@pytest.mark.no_db
+def test_verification_request_preserves_ordered_validation() -> None:
+    request = RotationVerificationRequest(
+        rotation_id=uuid4(),
+        transfer_evidence_id=uuid4(),
+        expected_size_bytes=2**100,
+        sha256="A" * 64,
+        target_node_key="rotation-target",
+        placement_generation=2**96,
+        verifier="storage-reconciler",
+        evidence_reference="verification-run",
+        verified_at=timezone.now(),
+        idempotency_key="verification-request",
+    )
+    with pytest.raises(ValueError, match="expected_size_bytes must be positive"):
+        replace(request, expected_size_bytes=0, sha256="\ud800")
+    with pytest.raises(
+        ValueError, match="sha256 must be a 64-character hexadecimal digest"
+    ):
+        replace(request, sha256="\ud800", placement_generation=0)
+    with pytest.raises(ValueError, match="placement_generation must be positive"):
+        replace(request, placement_generation=0, verifier="\x1c")
+    with pytest.raises(ValueError, match="verifier must not be blank"):
+        replace(request, verifier="\x1c")
 
 
 @pytest.mark.django_db(transaction=True)

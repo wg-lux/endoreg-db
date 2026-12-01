@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -503,30 +502,9 @@ def _matched_identifier_fields(
     identifier_values: Mapping[str, list[str]],
     corpus: str,
 ) -> set[str]:
-    if not corpus:
-        return set()
-    haystack = _normalize_for_matching(corpus)
-    matched: set[str] = set()
-    for field_name, values in identifier_values.items():
-        for value in values:
-            if _contains_identifier(haystack, value):
-                matched.add(field_name)
-                break
-    return matched
-
-
-def _normalize_for_matching(value: str) -> str:
-    return " ".join(value.casefold().split())
-
-
-def _contains_identifier(normalized_haystack: str, raw_needle: str) -> bool:
-    needle = _normalize_for_matching(raw_needle)
-    if not needle:
-        return False
-    if all(char.isalnum() or char.isspace() for char in needle):
-        pattern = rf"(?<!\w){re.escape(needle)}(?!\w)"
-        return re.search(pattern, normalized_haystack) is not None
-    return needle in normalized_haystack
+    return native.matched_residual_identifier_fields(
+        corpus, list(identifier_values.items())
+    )
 
 
 def evaluate_phi_region_confusion_matrix(

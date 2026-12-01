@@ -589,6 +589,76 @@ class VideoSegmentValidateAsyncSafetyTest(TestCase):
             ]
         )
 
+    def test_integrity_checks_ordered_sparse_frame_rows_across_videos(self) -> None:
+        from endoreg_db.services.annotations.segment_annotations import (
+            segment_annotation_integrity_errors,
+        )
+
+        other_video = VideoFile.objects.create(
+            center=self.center,
+            raw_video_hash="validate-async-other-video",
+            original_file_name="validate_async_other.mp4",
+            fps=25.0,
+            frame_count=100,
+        )
+        Frame.objects.bulk_create(
+            [
+                Frame(
+                    video=other_video,
+                    frame_number=number,
+                    relative_path=f"frame_{number:07d}.jpg",
+                    is_extracted=False,
+                )
+                for number in (14, 12, 10, 13, 11)
+            ]
+        )
+        other_segment = LabelVideoSegment.objects.create(
+            video_file=other_video,
+            label=self.label,
+            start_frame_number=10,
+            end_frame_number=14,
+            source=self.manual_source,
+        )
+        covered_segment = LabelVideoSegment.objects.create(
+            video_file=self.video,
+            label=self.label,
+            start_frame_number=11,
+            end_frame_number=13,
+            source=self.manual_source,
+        )
+        sparse_segment = LabelVideoSegment.objects.create(
+            video_file=self.video,
+            label=self.label,
+            start_frame_number=11,
+            end_frame_number=14,
+            source=self.manual_source,
+        )
+
+        with self.assertNumQueries(2):
+            errors = segment_annotation_integrity_errors(
+                [other_segment, self.segment, covered_segment, sparse_segment],
+                annotator=None,
+            )
+
+        self.assertEqual(
+            errors,
+            [
+                {
+                    "segment_id": other_segment.pk,
+                    "reason": "missing_frame_annotations",
+                    "missing_frame_numbers": [10, 11, 12, 13],
+                    "missing_count": 4,
+                },
+                {
+                    "segment_id": self.segment.pk,
+                    "reason": "missing_frame_annotations",
+                    "missing_frame_numbers": [10, 11, 12],
+                    "missing_count": 3,
+                },
+                {"segment_id": sparse_segment.pk, "reason": "missing_frames"},
+            ],
+        )
+
     def test_validation_keeps_manual_frame_annotations_and_queues_job(self):
         before = list(
             ImageClassificationAnnotation.objects.filter(

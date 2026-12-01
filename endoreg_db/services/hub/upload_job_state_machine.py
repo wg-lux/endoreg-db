@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 
 from django.db import transaction, IntegrityError
 from django.db.models import F, Q, Field, UniqueConstraint
+from django.utils import timezone
 
 from endoreg_db.models.hub.upload_job import UploadJob, UploadJobSensitiveMeta
 from endoreg_db.services.runtime.status_writers import (
     StatusMachine,
     validate_status_transition,
 )
+from endoreg_db.utils.rust_backend import decide_upload_job_retry
 
 
 def validate_upload_job_status_transition(
@@ -33,7 +36,7 @@ def validate_upload_job_status_transition(
 
 def _guard_interrupted_upload_job(
     upload_job: UploadJob, *, allow_interrupted: bool = False
-) -> None:
+) -> UploadJob:
     from endoreg_db.services.hub.upload_job_import_lease import (
         raise_if_upload_job_import_interrupted,
         UploadJobImportLeaseLost,
@@ -51,6 +54,7 @@ def _guard_interrupted_upload_job(
         raise UploadJobImportLeaseLost(
             "Upload job snapshot belongs to a superseded import epoch or state"
         )
+    return current
 
 
 @transaction.atomic
@@ -235,16 +239,14 @@ def admit_upload_job_recovery(
     # create a second active owner of content or an idempotency scope.
     if recovery_identity_conflict(upload_job):
         return False
-    validate_upload_job_status_transition(
-        current_status=upload_job.status,
-        target_status=UploadJob.Status.RETRYING.value,
-    )
     try:
         with transaction.atomic():
-            return upload_job.schedule_retry(
+            return _persist_upload_job_retry(
+                upload_job,
                 error_detail,
                 error_code=UploadJob.ErrorCode.PROCESSING_FAILED.value,
                 delay_seconds=delay_seconds,
+                retry_limit=upload_job.max_retries,
             )
     except IntegrityError:
         if not recovery_identity_conflict(upload_job):
@@ -262,28 +264,66 @@ def schedule_upload_job_retry(
     delay_seconds: int,
     max_retries: int | None = None,
 ) -> bool:
-    """Validate a bounded retry decision before the existing atomic mutation."""
-    _guard_interrupted_upload_job(upload_job)
+    """Persist a native retry decision for the current locked upload snapshot."""
+    from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseLost
+
+    current = _guard_interrupted_upload_job(upload_job)
+    if (
+        current.retry_count != upload_job.retry_count
+        or current.max_retries != upload_job.max_retries
+        or current.cleanup_status != upload_job.cleanup_status
+    ):
+        raise UploadJobImportLeaseLost("Upload job retry snapshot was superseded")
     retry_limit = upload_job.max_retries if max_retries is None else max_retries
-    if retry_limit < 1:
-        raise ValueError("max_retries must be positive")
-    if delay_seconds < 1:
-        raise ValueError("delay_seconds must be positive")
-    target_status = (
-        UploadJob.Status.ERROR.value
-        if upload_job.retry_count >= retry_limit
-        else UploadJob.Status.RETRYING.value
-    )
-    validate_upload_job_status_transition(
-        current_status=upload_job.status,
-        target_status=target_status,
-    )
-    return upload_job.schedule_retry(
+    return _persist_upload_job_retry(
+        upload_job,
         error_detail,
         error_code=error_code,
         delay_seconds=delay_seconds,
-        max_retries=max_retries,
+        retry_limit=retry_limit,
     )
+
+
+def _persist_upload_job_retry(
+    upload_job: UploadJob,
+    error_detail: str,
+    *,
+    error_code: str,
+    delay_seconds: int,
+    retry_limit: int,
+) -> bool:
+    """Apply the native result while the owning service holds the row lock."""
+    upload_job.require_cleanup_not_in_progress()
+    if delay_seconds < 1:
+        raise ValueError("delay_seconds must be positive")
+    next_retry_count = decide_upload_job_retry(
+        upload_job.status, upload_job.retry_count, retry_limit
+    )
+    if next_retry_count is None:
+        upload_job.mark_error(error_detail, error_code=error_code)
+        return False
+
+    next_retry_at = timezone.now() + timedelta(seconds=delay_seconds)
+    upload_job.max_retries = retry_limit
+    upload_job.retry_count = next_retry_count
+    upload_job.status = UploadJob.Status.RETRYING.value
+    upload_job.error_detail = error_detail
+    upload_job.error_code = error_code
+    upload_job.retryable = True
+    upload_job.next_retry_at = next_retry_at
+    upload_job.save(
+        update_fields=[
+            "status",
+            "error_detail",
+            "error_code",
+            "retryable",
+            "retry_count",
+            "max_retries",
+            "next_retry_at",
+            "updated_at",
+        ]
+    )
+    return True
 
 
 @transaction.atomic

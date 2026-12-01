@@ -10,7 +10,7 @@ files:
 - file: stats.py
   role: Statistics routes including media annotation comparisons.
 - file: __init__.py
-  role: DRF and Django Ninja URL composition.
+  role: DRF and Django Ninja URL composition; the Ninja API publishes documented hand-parsed request bodies.
 - file: media.py
   role: Media route definitions.
 - file: upload.py

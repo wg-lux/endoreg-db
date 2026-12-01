@@ -6,10 +6,10 @@ from numbers import Real
 from typing import TYPE_CHECKING, cast, Any, Unpack
 
 from django.db import models
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.utils import NameNaturalKeyManager
 from django.core.exceptions import ValidationError
 from lx_dtypes.models.contracts.lab_value import (
-    LabValueNormalRangeBandPayload,
     LabValueNormalRangePayload,
 )
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
@@ -56,141 +56,6 @@ def _generate_numeric_lab_value(
             f"Numerical distribution for LabValue '{lab_value.name}' returned a non-numeric value."
         )
     return numeric_value
-
-
-def _resolve_gender_name(gender: object | None, *, lab_value_name: str) -> str:
-    gender_name = cast(str | None, getattr(gender, "name", None))
-    if not gender_name:
-        warnings.warn(
-            f"Gender not provided for gender-dependent LabValue '{lab_value_name}'. Defaulting to 'male' range.",
-            UserWarning,
-        )
-        return "male"
-    if gender_name in {"male", "female", "other"}:
-        return gender_name
-    warnings.warn(
-        f"Normal range for gender '{gender_name}' not found for LabValue '{lab_value_name}'. Defaulting to 'male' range.",
-        UserWarning,
-    )
-    return "male"
-
-
-def _gender_range(
-    source: LabValueNormalRangePayload,
-    *,
-    gender_name: str,
-) -> LabValueNormalRangeBandPayload | None:
-    return {
-        "male": source.male,
-        "female": source.female,
-        "other": source.other,
-    }[gender_name]
-
-
-def _resolve_gender_bounds(
-    source: LabValueNormalRangePayload,
-    *,
-    gender: object | None,
-    gender_dependent: bool,
-    lab_value_name: str,
-) -> tuple[float | None, float | None, str | None]:
-    if not gender_dependent:
-        return None, None, None
-    gender_name = _resolve_gender_name(gender, lab_value_name=lab_value_name)
-    gender_specific_range = _gender_range(source, gender_name=gender_name)
-    if gender_specific_range is None:
-        warnings.warn(
-            f"No gender-specific data found for '{gender_name}' in LabValue '{lab_value_name}'. Falling back to general range if available.",
-            UserWarning,
-        )
-        return None, None, gender_name
-    return gender_specific_range.min, gender_specific_range.max, gender_name
-
-
-def _fill_general_bounds(
-    source: LabValueNormalRangePayload,
-    *,
-    minimum: float | None,
-    maximum: float | None,
-) -> tuple[float | None, float | None]:
-    resolved_minimum = source.min if minimum is None else minimum
-    resolved_maximum = source.max if maximum is None else maximum
-    return resolved_minimum, resolved_maximum
-
-
-def _warn_unimplemented_range_variants(
-    *,
-    lab_value_name: str,
-    age: int | None,
-    age_dependent: bool,
-    special_case: bool,
-) -> None:
-    if age_dependent:
-        warnings.warn(
-            f"Age dependent normal range not implemented yet for LabValue '{lab_value_name}'. Age: {age}."
-        )
-    if special_case:
-        warnings.warn(
-            f"Special case normal range not implemented yet for LabValue '{lab_value_name}'."
-        )
-
-
-def _normal_range_gender_context(
-    gender: object | None,
-    *,
-    gender_name_used: str | None,
-) -> str:
-    gender_repr = cast(str | None, getattr(gender, "name", None)) or "None"
-    if gender_name_used and gender_name_used != gender_repr:
-        return f"{gender_repr} (lookup attempted for: {gender_name_used})"
-    return gender_repr
-
-
-def _normal_range_context(
-    *,
-    gender: object | None,
-    gender_name_used: str | None,
-    gender_dependent: bool,
-    age: int | None,
-    age_dependent: bool,
-) -> list[str]:
-    context_parts: list[str] = []
-    if gender_dependent:
-        gender_repr = _normal_range_gender_context(
-            gender,
-            gender_name_used=gender_name_used,
-        )
-        context_parts.append(f"gender: {gender_repr}")
-    if age_dependent:
-        context_parts.append(f"age: {age}")
-    return context_parts
-
-
-def _warn_missing_minimum(
-    *,
-    lab_value_name: str,
-    gender: object | None,
-    gender_name_used: str | None,
-    gender_dependent: bool,
-    age: int | None,
-    age_dependent: bool,
-) -> None:
-    context_parts = _normal_range_context(
-        gender=gender,
-        gender_name_used=gender_name_used,
-        gender_dependent=gender_dependent,
-        age=age,
-        age_dependent=age_dependent,
-    )
-    warning_message = (
-        f"Could not determine a 'min' normal range for LabValue '{lab_value_name}'"
-    )
-    if context_parts:
-        warning_message += f" with context ({', '.join(context_parts)})."
-    else:
-        warning_message += " (general context)."
-    warning_message += " Check LabValue's default_normal_range definition."
-    warnings.warn(warning_message, UserWarning)
 
 
 def _value_is_within_bounds(
@@ -417,38 +282,32 @@ class LabValue(models.Model):
     def get_normal_range(
         self, age: int | None = None, gender: object | None = None
     ) -> LabValueNormalRangePayload:
-        current_range_source = LabValueNormalRangePayload.model_validate(
+        source = LabValueNormalRangePayload.model_validate(
             self.default_normal_range or {}
         )
-        min_value, max_value, gender_name_used = _resolve_gender_bounds(
-            current_range_source,
-            gender=gender,
-            gender_dependent=self.normal_range_gender_dependent,
-            lab_value_name=self.name,
+        gender_name = (
+            cast(str | None, getattr(gender, "name", None)) or ""
+            if self.normal_range_gender_dependent
+            else ""
         )
-        min_value, max_value = _fill_general_bounds(
-            current_range_source,
-            minimum=min_value,
-            maximum=max_value,
+        male, female, other = (
+            (band.min, band.max) if band is not None else None
+            for band in (source.male, source.female, source.other)
         )
-        _warn_unimplemented_range_variants(
-            lab_value_name=self.name,
-            age=age,
-            age_dependent=self.normal_range_age_dependent,
-            special_case=self.normal_range_special_case,
+        (minimum, maximum), diagnostics = native.resolve_lab_normal_range(
+            self.name,
+            f"{age}" if self.normal_range_age_dependent else "",
+            gender_name,
+            (
+                self.normal_range_gender_dependent,
+                self.normal_range_age_dependent,
+                self.normal_range_special_case,
+            ),
+            ((source.min, source.max), male, female, other),
         )
-        if min_value is None and max_value is None:
-            return LabValueNormalRangePayload(min=None, max=None)
-        if min_value is None:
-            _warn_missing_minimum(
-                lab_value_name=self.name,
-                gender=gender,
-                gender_name_used=gender_name_used,
-                gender_dependent=self.normal_range_gender_dependent,
-                age=age,
-                age_dependent=self.normal_range_age_dependent,
-            )
-        return LabValueNormalRangePayload(min=min_value, max=max_value)
+        for diagnostic in diagnostics:
+            warnings.warn(diagnostic, UserWarning)
+        return LabValueNormalRangePayload(min=minimum, max=maximum)
 
     def get_increased_value(self, patient: Patient | None = None) -> float | None:
         _age = patient.age() if patient else None

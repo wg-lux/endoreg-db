@@ -133,6 +133,12 @@ def test_nearest_processed_pts_ties_choose_earlier(
     assert nearest_boundary([0.0, 0.04, 0.07, 0.12, 0.16], target) == expected
 
 
+def test_nearest_processed_boundary_keeps_integer_distance_precision() -> None:
+    origin = 2**160
+    assert nearest_boundary([origin, origin + 2, origin + 7], origin + 6) == 2
+    assert nearest_boundary([origin, origin + 2, origin + 7], origin + 1) == 0
+
+
 @pytest.mark.parametrize(
     "ticks,segment",
     [

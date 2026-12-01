@@ -96,6 +96,7 @@ def series_payload(
     session: str = SESSION,
     parser_version: str = "1",
     channels: list[dict[str, object]] | None = None,
+    time_base: tuple[int, int] = (1, 1000),
 ) -> bytes:
     return json.dumps(
         {
@@ -106,8 +107,8 @@ def series_payload(
             "timestamps": {
                 "session_id": session,
                 "clock_id": ELECTRICAL_CLOCK,
-                "time_base_num": 1,
-                "time_base_den": 1000,
+                "time_base_num": time_base[0],
+                "time_base_den": time_base[1],
                 "presentation_timestamps": ticks,
             },
             "channels": channels
@@ -257,6 +258,24 @@ def test_import_requires_matching_synchronization(video: VideoFile) -> None:
         )
     with pytest.raises(ElectrosurgicalImportError, match="session or clock"):
         _import(video, series_payload(session="4" * 32))
+    with pytest.raises(ElectrosurgicalImportError, match="timestamp units differ"):
+        _import(video, series_payload(time_base=(2, 1000)))
+    assert not VideoElectrosurgicalMeasurement.objects.exists()
+
+
+def test_equivalent_electrical_time_base_keeps_the_source_unit_terms(
+    video: VideoFile,
+) -> None:
+    measurement = _import(video, series_payload(time_base=(2, 2000)))
+    assert (measurement.time_base_num, measurement.time_base_den) == (2, 2000)
+
+
+@pytest.mark.parametrize("ticks", [[-(2**63) - 1, 0], [0, 2**63]])
+def test_import_rejects_ticks_outside_database_range(
+    video: VideoFile, ticks: list[int]
+) -> None:
+    with pytest.raises(ElectrosurgicalImportError, match="persisted 64-bit tick range"):
+        _import(video, series_payload(ticks=ticks))
     assert not VideoElectrosurgicalMeasurement.objects.exists()
 
 

@@ -10,6 +10,7 @@ from collections.abc import Generator
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
 from django.utils import timezone
@@ -27,6 +28,38 @@ from endoreg_db.models import (
     SensitiveMeta,
     VideoFile,
 )
+from endoreg_db.services.privacy.metrics import matched_phi_region_count
+
+
+def _region(
+    frame_id: int, annotation_id: int, x: float, width: float
+) -> dict[str, object]:
+    return {
+        "frame_id": frame_id,
+        "id": annotation_id,
+        "x": x,
+        "y": 0.0,
+        "width": width,
+        "height": 1.0,
+    }
+
+
+@pytest.mark.parametrize(("reverse_humans", "expected"), [(False, 2), (True, 3)])
+def test_phi_region_matching_preserves_greedy_ties_and_threshold(
+    reverse_humans: bool, expected: int
+) -> None:
+    tied_humans = [_region(1, 5, 0.0, 1.0), _region(1, 6, 1.0, 1.0)]
+    if reverse_humans:
+        tied_humans.reverse()
+    humans = [*tied_humans, _region(2, 7, 0.0, 10.0)]
+    proposals = [
+        _region(1, 1, 0.0, 2.0),  # Both frame-one annotations score one half.
+        _region(1, 2, 0.0, 1.0),  # Only the left annotation matches.
+        _region(2, 3, 0.0, 3.0),  # Exactly the inclusive threshold.
+        _region(3, 4, 0.0, 1.0),  # No annotation on this frame.
+    ]
+
+    assert matched_phi_region_count(proposals, humans) == expected
 
 
 class AnonymizationMetricsEndpointTests(TestCase):

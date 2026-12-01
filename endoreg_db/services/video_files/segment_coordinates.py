@@ -24,6 +24,7 @@ from lx_dtypes.models.contracts.video_segment_timeline import (
     VideoSegmentTimelineCoordinates,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.rust_backend import compose_frame_ancestry
 
 
@@ -86,59 +87,6 @@ class SegmentTimelineCoordinates:
             )
 
 
-def _validated_range(
-    segment: SegmentFrameRange, *, frame_count: int
-) -> tuple[int, int]:
-    start = segment.start_frame_number
-    end = segment.end_frame_number_exclusive
-    if start < 0 or end <= start:
-        raise SegmentCoordinateError(
-            f"Segment {segment.segment_id} requires 0 <= start < exclusive end."
-        )
-    if end > frame_count:
-        raise SegmentCoordinateError(
-            f"Segment {segment.segment_id} exceeds the processed timeline "
-            f"of {frame_count} frames."
-        )
-    return start, end - 1
-
-
-def _generation_coordinates(
-    timeline: VideoFrameTimeline, *, first: int, last: int
-) -> SegmentGenerationCoordinates:
-    ticks = timeline.presentation_timestamps
-    return SegmentGenerationCoordinates(
-        content_hash=timeline.content_hash,
-        time_base_num=timeline.time_base_num,
-        time_base_den=timeline.time_base_den,
-        first_frame_number=first,
-        last_frame_number=last,
-        first_presentation_timestamp=ticks[first],
-        last_presentation_timestamp=ticks[last],
-    )
-
-
-def _recording_coordinates(
-    recording: VideoFrameTimeline,
-    ancestry: Sequence[int],
-    *,
-    first: int,
-    last: int,
-) -> SegmentRecordingCoordinates:
-    first_index = ancestry[first]
-    last_index = ancestry[last]
-    ticks = recording.presentation_timestamps
-    return SegmentRecordingCoordinates(
-        recording_content_hash=recording.content_hash,
-        time_base_num=recording.time_base_num,
-        time_base_den=recording.time_base_den,
-        first_frame_index=first_index,
-        last_frame_index=last_index,
-        first_presentation_timestamp=ticks[first_index],
-        last_presentation_timestamp=ticks[last_index],
-    )
-
-
 def bundle_frame_ancestry(bundle: VideoProvenanceBundle) -> list[int]:
     """Recording frame index of every processed frame across all transformations."""
     transformations = bundle.transformations
@@ -167,37 +115,61 @@ def segment_timeline_coordinates(
     if isinstance(provenance, VideoProvenanceBundle):
         output = provenance.transformations[-1].output
         recording: VideoFrameTimeline | None = provenance.transformations[0].source
-        ancestry: list[int] | None = bundle_frame_ancestry(provenance)
+        recording_input = (
+            bundle_frame_ancestry(provenance),
+            recording.presentation_timestamps,
+        )
         status = RecordingMappingStatus.VERIFIED
     else:
         output = provenance.processed_timeline
         recording = None
-        ancestry = None
+        recording_input = None
         status = RecordingMappingStatus.UNRESOLVED
     if output.content_hash != processed_content_hash:
         raise SegmentCoordinateError(
             "Provenance does not describe the published processed generation."
         )
 
-    frame_count = len(output.presentation_timestamps)
-    coordinates: list[SegmentTimelineCoordinates] = []
-    for segment in segments:
-        first, last = _validated_range(segment, frame_count=frame_count)
-        coordinates.append(
-            SegmentTimelineCoordinates(
-                segment_id=segment.segment_id,
-                generation=_generation_coordinates(output, first=first, last=last),
-                recording_mapping_status=status,
-                recording=(
-                    None
-                    if recording is None or ancestry is None
-                    else _recording_coordinates(
-                        recording, ancestry, first=first, last=last
-                    )
-                ),
-            )
+    ranges = [
+        (
+            segment.segment_id,
+            segment.start_frame_number,
+            segment.end_frame_number_exclusive,
         )
-    return coordinates
+        for segment in segments
+    ]
+    try:
+        projected = native.project_segment_coordinates(
+            ranges, recording_input, output.presentation_timestamps
+        )
+    except native.NativeTimelineError as exc:
+        raise SegmentCoordinateError(str(exc)) from exc
+
+    return [
+        SegmentTimelineCoordinates(
+            segment_id=segment_id,
+            generation=SegmentGenerationCoordinates(
+                output.content_hash,
+                output.time_base_num,
+                output.time_base_den,
+                *generation,
+            ),
+            recording_mapping_status=status,
+            recording=(
+                SegmentRecordingCoordinates(
+                    recording.content_hash,
+                    recording.time_base_num,
+                    recording.time_base_den,
+                    *original,
+                )
+                if recording is not None and original is not None
+                else None
+            ),
+        )
+        for (segment_id, _, _), (generation, original) in zip(
+            ranges, projected, strict=True
+        )
+    ]
 
 
 def wire_timeline_coordinates(

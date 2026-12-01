@@ -24,10 +24,10 @@ files:
 entrypoints:
 - name: VideoImportService
   file: video_import_service.py
-  purpose: Canonical video import and reanonymization share Rust-tracked encrypted preparation and fenced publication; verified reuse adopts the published native checkpoint.
+  purpose: Canonical video import and reanonymization share Rust-tracked encrypted preparation, retry and reuse decisions, and fenced publication.
 - name: ReportImportService
   file: report_import_service.py
-  purpose: Document import coordinator with shared create_pdf_from_text conversion for ordinary and preanonymized intake; callers own converted PDF cleanup.
+  purpose: Document import coordinator with native suffix admission, retry policy and TXT preparation, MuPDF rendering and caller-owned cleanup.
 dependencies:
   internal:
   - endoreg_db/models
@@ -37,6 +37,9 @@ dependencies:
   - endoreg_db/services/hub
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/reports/text_import.rs
+  - rust/endoreg_rust_backend/src/imports/attempt_policy.rs
+  - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
   external:
   - django
   - pydantic

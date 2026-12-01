@@ -27,11 +27,20 @@ from endoreg_db.services.raw_pdf_files import (
 )
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.storage import file_exists
+from tests.helpers.data_loader import load_center_data, load_gender_data
 from tests.helpers.default_objects import get_default_center
 
 PDF_BYTES = render_single_page_pdf("report integrity fixture")
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("report_reference_data")]
+
+
+@pytest.fixture
+def report_reference_data(db: object) -> None:
+    """Seed the configured center and genders used by report metadata."""
+    del db
+    load_center_data()
+    load_gender_data()
 
 
 def completed_report() -> RawPdfFile:
@@ -65,9 +74,7 @@ def completed_report() -> RawPdfFile:
     return report
 
 
-def test_processed_report_sha256_is_persisted_and_mismatch_fails(
-    base_db_data: object,
-) -> None:
+def test_processed_report_sha256_is_persisted_and_mismatch_fails() -> None:
     report = completed_report()
 
     digest = verify_and_persist_processed_report_sha256(report)
@@ -84,7 +91,6 @@ def test_processed_report_sha256_is_persisted_and_mismatch_fails(
 
 
 def test_validation_deletes_raw_only_and_retains_verified_processed_pdf(
-    base_db_data: object,
     django_capture_on_commit_callbacks: Callable[..., Any],
 ) -> None:
     report = completed_report()
@@ -126,7 +132,6 @@ def test_validation_deletes_raw_only_and_retains_verified_processed_pdf(
 
 
 def test_validation_detaches_legacy_raw_alias_without_deleting_processed_pdf(
-    base_db_data: object,
     django_capture_on_commit_callbacks: Callable[..., Any],
 ) -> None:
     report = completed_report()
@@ -149,7 +154,6 @@ def test_validation_detaches_legacy_raw_alias_without_deleting_processed_pdf(
 
 @pytest.mark.parametrize("preanonymized", [False, True])
 def test_upload_import_completion_keeps_report_review_separate_and_checks_bytes(
-    base_db_data: object,
     preanonymized: bool,
 ) -> None:
     from endoreg_db.models.hub.upload_job import UploadJob
@@ -190,7 +194,6 @@ def test_upload_import_completion_keeps_report_review_separate_and_checks_bytes(
 
 
 def test_validation_surfaces_cleanup_failure_and_can_retry(
-    base_db_data: object,
     django_capture_on_commit_callbacks: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -222,7 +225,6 @@ def test_validation_surfaces_cleanup_failure_and_can_retry(
 
 @pytest.mark.parametrize("failure", ["missing", "digest_mismatch"])
 def test_rejected_approval_preserves_raw_and_validation_state(
-    base_db_data: object,
     django_capture_on_commit_callbacks: Callable[..., Any],
     failure: str,
 ) -> None:
@@ -249,9 +251,7 @@ def test_rejected_approval_preserves_raw_and_validation_state(
 @pytest.mark.parametrize(
     "missing", [None, "anonymized_text", "patient_hash", "examination_hash"]
 )
-def test_completed_record_survives_pdf_cleanup(
-    base_db_data: object, missing: str | None
-) -> None:
+def test_completed_record_survives_pdf_cleanup(missing: str | None) -> None:
     report = completed_report()
     report.file.delete(save=False)
     report.processed_file.delete(save=False)
@@ -278,7 +278,6 @@ def test_completed_record_survives_pdf_cleanup(
     ["available", "raw_reclaimed", "processed_missing", "processed_corrupt"],
 )
 def test_import_reuse_verifies_processed_media_and_repairs_loss(
-    base_db_data: object,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     storage_state: str,
@@ -338,7 +337,7 @@ def test_import_reuse_verifies_processed_media_and_repairs_loss(
 
 @pytest.mark.parametrize("missing", ["text", "patient_hash"])
 def test_usable_pdf_does_not_replace_missing_clinical_completion_evidence(
-    base_db_data: object, missing: str
+    missing: str,
 ) -> None:
     from endoreg_db.services.raw_pdf_files.integrity import (
         require_reusable_completed_report,
@@ -359,7 +358,7 @@ def test_usable_pdf_does_not_replace_missing_clinical_completion_evidence(
 
 @pytest.mark.parametrize("raw_present", [False, True])
 def test_direct_creation_rejects_cross_center_reuse_before_deleting_record(
-    base_db_data: object, tmp_path: Path, raw_present: bool
+    tmp_path: Path, raw_present: bool
 ) -> None:
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.services.raw_pdf_files.imports import create_raw_pdf_file_from_path
@@ -381,7 +380,6 @@ def test_direct_creation_rejects_cross_center_reuse_before_deleting_record(
 
 
 def test_report_cleanup_rechecks_approval_after_commit(
-    base_db_data: object,
     django_capture_on_commit_callbacks: Callable[..., Any],
 ) -> None:
     report = completed_report()

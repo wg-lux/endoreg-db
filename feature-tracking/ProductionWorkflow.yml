@@ -150,7 +150,7 @@ definition_of_done:
     status: blocked
     evidence:
     - kind: code
-      reference: endoreg_db/services/hls_media.py:675-824; rust/endoreg_rust_backend/src/hls_state.rs:22-36;
+      reference: endoreg_db/services/hls_media.py:675-824; rust/endoreg_rust_backend/src/streaming/hls_state.rs:22-36;
         endoreg_db/utils/rust_backend.py:482-503
     - kind: test
       reference: tests/services/test_hls_media.py:353-406; tests/management/commands/test_materialize_video_hls.py:246-302

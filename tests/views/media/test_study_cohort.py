@@ -402,18 +402,45 @@ class StudyCohortPreviewViewTests(TestCase):
 
     def test_rejects_ambiguous_filters_and_unbounded_preview(self) -> None:
         invalid_bool = self.client.get(
-            "/api/media/studies/cohort-preview/", {"has_report": "sometimes"}
+            "/api/media/studies/cohort-preview/",
+            {"has_report": "sometimes", "has_video": "possibly", "limit": "many"},
         )
         assert invalid_bool.status_code == 400
         assert invalid_bool.json()["error"] == "has_report must be true or false."
 
         invalid_dates = self.client.get(
             "/api/media/studies/cohort-preview/",
-            {"date_from": "2026-12-31", "date_to": "2026-01-01"},
+            {
+                "date_from": "2026-12-31",
+                "date_to": "2026-01-01",
+                "has_report": "sometimes",
+            },
         )
         assert invalid_dates.status_code == 400
+        assert invalid_dates.json()["error"] == (
+            "date_to must be greater than or equal to date_from."
+        )
+
+        malformed_date = self.client.get(
+            "/api/media/studies/cohort-preview/",
+            {"date_to": "someday", "has_report": "sometimes"},
+        )
+        assert malformed_date.status_code == 400
+        assert malformed_date.json()["error"] == "date_to must use YYYY-MM-DD format."
 
         invalid_limit = self.client.get(
             "/api/media/studies/cohort-preview/", {"limit": "501"}
         )
         assert invalid_limit.status_code == 400
+        assert invalid_limit.json()["error"] == "limit must be between 1 and 500."
+
+    def test_accepts_python_integer_and_django_date_syntax(self) -> None:
+        response = self.client.get(
+            "/api/media/studies/cohort-preview/",
+            {"date_from": "2026-W01-1", "has_report": " YeS ", "limit": "+١_٠"},
+        )
+        assert response.status_code == 200, response.content
+        filters = response.json()["filters"]
+        assert filters["date_from"] == "2025-12-29"
+        assert filters["has_report"] is True
+        assert filters["limit"] == 10

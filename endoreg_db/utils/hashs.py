@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
-import json
 import logging
+from collections.abc import Buffer
 from datetime import date, datetime
 from pathlib import Path
-from typing import Literal
+from typing import BinaryIO, Literal
 from uuid import UUID
 
 from django.conf import settings
 from django.db.models.fields.files import FieldFile
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import (
     current_identity_keyring,
     validate_identity_salt,
 )
+from endoreg_db.config.secret_keyring import configured_master_keys
 from endoreg_db.utils.rust_backend import stable_file_identity
 
 logger = logging.getLogger(__name__)
@@ -25,13 +25,18 @@ type HubRecordKind = Literal[
 ]
 
 
-def get_bytes_hash(payload: bytes) -> str:
+def get_bytes_hash(payload: Buffer) -> str:
     """Return an unkeyed SHA-256 digest of already serialized bytes.
 
     Callers own encoding and domain separation. Use get_file_hash for files
     and the keyed identity helpers below for patient or examiner identities.
     """
-    return hashlib.sha256(payload).hexdigest()
+    return native.hash_bytes_sha256(payload)
+
+
+def new_streaming_file_digest() -> native.StreamingSha256:
+    """Create SHA-256 state for bounded readers already streaming a file."""
+    return native.StreamingSha256()
 
 
 def _get_active_salt_bytes(salt: bytes | str | None = None) -> bytes:
@@ -56,9 +61,13 @@ def get_identity_salt() -> str:
     return _get_active_salt_bytes().decode("utf-8")
 
 
-def get_identity_hash(payload: bytes, *, salt: bytes | str | None = None) -> str:
+def _identity_digest(payload: Buffer, *, salt: bytes | str | None = None) -> bytes:
+    return native.hmac_sha256_bytes(_get_active_salt_bytes(salt), payload)
+
+
+def get_identity_hash(payload: Buffer, *, salt: bytes | str | None = None) -> str:
     """Hash a domain-separated identity payload with the validated identity salt."""
-    return hmac.new(_get_active_salt_bytes(salt), payload, hashlib.sha256).hexdigest()
+    return _identity_digest(payload, salt=salt).hex()
 
 
 def get_center_key(center_identifier: str) -> str:
@@ -86,17 +95,42 @@ def encode_patient_identity(
 ) -> bytes:
     """Canonical v1 JSON/UTF-8 payload; no case folding or Unicode normalization."""
     birthday = dob.date() if isinstance(dob, datetime) else dob
-    return json.dumps(
-        [
-            "patient-identity-v1",
-            first_name.strip(),
-            last_name.strip(),
-            birthday.isoformat(),
-            center_key.strip(),
-        ],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
+    return native.encode_patient_identity(
+        first_name, last_name, birthday.isoformat(), center_key
+    )
+
+
+def encode_examiner_identity(
+    first_name: str, last_name: str, center_identifier: str
+) -> bytes:
+    """Encode supplied examiner fields, including exact historical values."""
+    return native.encode_examiner_identity(first_name, last_name, center_identifier)
+
+
+def get_enrolled_examiner_fingerprint(
+    first: str, last: str, center_identifier: str, *, salt: bytes
+) -> str:
+    """Verify a historical examiner tuple using the rotation workflow's enrolled salt."""
+    payload = encode_examiner_identity(first, last, center_identifier)
+    return native.hmac_sha256_bytes(salt, payload).hex()
+
+
+def get_legacy_identity_hash(
+    first: str,
+    last: str,
+    dob: date | None,
+    center: str,
+    examination: date | None,
+    salt: bytes,
+    *,
+    double_hash: bool = True,
+) -> str:
+    """Calculate the historical hash for migration and compatibility resolution."""
+    birthday = dob.strftime("%Y-%m-%d") if dob and dob != date(1900, 1, 1) else ""
+    exam = examination.strftime("%Y-%m-%d") if examination else ""
+    return native.hash_legacy_identity(
+        first, last, birthday, center, exam, salt, double_hash
+    )
 
 
 def get_patient_identity_fingerprint(
@@ -166,11 +200,9 @@ def get_patient_examination_hash(
         if isinstance(examination_date, (date, datetime))
         else str(examination_date or "")
     )
-    payload = json.dumps(
-        ["patient-examination-v1", patient_fp, exam_date_str, resolved_key],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
+    payload = native.encode_examination_identity(
+        patient_fp, exam_date_str, resolved_key
+    )
     return get_identity_hash(payload, salt=salt)
 
 
@@ -186,20 +218,14 @@ def get_examiner_hash(
     resolved_key = (
         center_key.strip() if center_key else get_center_key(center_name or "")
     )
-    payload = json.dumps(
-        ["examiner-identity-v1", first_name.strip(), last_name.strip(), resolved_key],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
+    payload = encode_examiner_identity(
+        first_name.strip(), last_name.strip(), resolved_key
+    )
     return get_identity_hash(payload, salt=salt)
 
 
 def _uuid8_from_digest(digest: bytes) -> UUID:
-    value = int.from_bytes(digest[:16], "big")
-    # RFC 9562 UUIDv8: version nibble 8, variant bits 10.
-    value = (value & ~(0xF << 76)) | (0x8 << 76)
-    value = (value & ~(0x3 << 62)) | (0x2 << 62)
-    return UUID(int=value)
+    return UUID(int=native.uuid8_int_from_digest(digest))
 
 
 def get_patient_uuid(
@@ -211,17 +237,8 @@ def get_patient_uuid(
     Persist the result once: rotation and historical aliases must not rekey rows.
     This is a pseudonym, not anonymous data or proof of a unique natural person.
     """
-    if not patient_hash or not patient_hash.strip():
-        raise ValueError("Patient hash is required for UUID generation")
-    center = center_key.strip()
-    if not center:
-        raise ValueError("Patient UUID generation requires a center key")
-    payload = json.dumps(
-        ["center-patient-uuid-v1", center, patient_hash],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return _uuid8_from_digest(bytes.fromhex(get_identity_hash(payload, salt=salt)))
+    payload = native.encode_patient_uuid_identity(patient_hash, center_key)
+    return _uuid8_from_digest(_identity_digest(payload, salt=salt))
 
 
 def get_hub_record_pseudonym(
@@ -237,29 +254,35 @@ def get_hub_record_pseudonym(
     hub keep the same pseudonym, so follow-ups stay linkable at that hub, while
     pseudonyms for other hubs or salts are unlinkable without the salt.
     """
-    hub = hub_node_key.strip()
-    if not hub:
-        raise ValueError("Hub record pseudonyms require the target hub node key")
-    payload = json.dumps(
-        ["hub-record-pseudonym-v1", kind, str(record_uuid), hub],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    digest = hmac.new(_get_active_salt_bytes(salt), payload, hashlib.sha256).digest()
-    return _uuid8_from_digest(digest)
+    payload = native.encode_hub_record_identity(kind, str(record_uuid), hub_node_key)
+    return _uuid8_from_digest(_identity_digest(payload, salt=salt))
 
 
-def get_file_hash(file: str | Path | FieldFile | None) -> str:
+def get_file_hash(
+    file: str | Path | FieldFile | None,
+    *,
+    snapshot_handles: tuple[BinaryIO, BinaryIO] | None = None,
+    chunk_size: int = 1024 * 1024,
+) -> str:
     """Hash local sources or stream authenticated plaintext from stored files."""
     if file is None:
         raise ValueError("HASH COULD NOT BE CREATED")
+    if snapshot_handles is not None:
+        source, destination = snapshot_handles
+        ring = configured_master_keys()
+        return native.copy_snapshot_and_hash(
+            source.fileno(),
+            destination.fileno(),
+            chunk_size,
+            list(ring.readers) if ring is not None else [],
+        )
     if getattr(file, "storage", None) is not None:
         from endoreg_db.utils.storage_streaming import (
             field_file_size,
             iter_field_file_bytes,
         )
 
-        digest = hashlib.sha256()
+        digest = new_streaming_file_digest()
         size = field_file_size(file)
         if size < 0:
             raise ValueError("Stored file plaintext size must not be negative")
@@ -283,7 +306,7 @@ def get_file_hash(file: str | Path | FieldFile | None) -> str:
     path = file if isinstance(file, (str, Path)) else getattr(file, "path", None)
     if not isinstance(path, (str, Path)):
         raise TypeError("Hash source must be a local path or stored file")
-    hash_tuple = stable_file_identity(Path(path))
+    hash_tuple = stable_file_identity(Path(path), chunk_size)
     if hash_tuple is not None:
         size = hash_tuple[0]
         hash_canonical = hash_tuple[2]

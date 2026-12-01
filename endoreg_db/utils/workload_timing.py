@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import math
+import logging
 import time
 from collections.abc import Callable
 from enum import StrEnum
-import logging
+
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 
@@ -86,38 +87,6 @@ class WorkloadRetryBucket(StrEnum):
     UNKNOWN = "unknown"
 
 
-_TASK_FAMILY_BY_NAME: dict[str, WorkloadTaskFamily] = {
-    "endoreg_db.video_upload_import": WorkloadTaskFamily.VIDEO_UPLOAD_IMPORT,
-    "endoreg_db.video_reimport": WorkloadTaskFamily.VIDEO_REIMPORT,
-    "endoreg_db.video_fps_normalization": WorkloadTaskFamily.VIDEO_FPS_NORMALIZATION,
-    "endoreg_db.video_anonymization_correction": (
-        WorkloadTaskFamily.VIDEO_ANONYMIZATION_CORRECTION
-    ),
-    "endoreg_db.video_post_validation_rebuild": (
-        WorkloadTaskFamily.VIDEO_POST_VALIDATION_REBUILD
-    ),
-    "endoreg_db.tasks.video_hls_materialization": (
-        WorkloadTaskFamily.VIDEO_HLS_MATERIALIZATION
-    ),
-    "endoreg_db.segment_annotation_expansion": (
-        WorkloadTaskFamily.SEGMENT_ANNOTATION_EXPANSION
-    ),
-    "endoreg_db.video_temporal_inference": WorkloadTaskFamily.VIDEO_TEMPORAL_INFERENCE,
-    "endoreg_db.model_training": WorkloadTaskFamily.MODEL_TRAINING,
-    "endoreg_db.report_llm_reimport": WorkloadTaskFamily.REPORT_LLM_REIMPORT,
-    "endoreg_db.report_llm_import": WorkloadTaskFamily.REPORT_LLM_IMPORT,
-    "endoreg_db.process_upload_job": WorkloadTaskFamily.PIPELINE_INGEST,
-    "endoreg_db.retry_due_upload_jobs": WorkloadTaskFamily.UPLOAD_JOB_RETRY,
-    "endoreg_db.retry_due_model_training_runs": (
-        WorkloadTaskFamily.MODEL_TRAINING_RETRY
-    ),
-    "endoreg_db.refresh_audit_ledger_integrity_status": (
-        WorkloadTaskFamily.AUDIT_LEDGER_INTEGRITY
-    ),
-    "endoreg_db.frame_annotation_export": WorkloadTaskFamily.FRAME_ANNOTATION_EXPORT,
-}
-
-
 def _normalize_enum[EnumT: StrEnum](value: object, enum_type: type[EnumT]) -> EnumT:
     try:
         return enum_type(str(value))
@@ -138,9 +107,7 @@ def normalize_workload_outcome(value: object) -> WorkloadOutcome:
 
 
 def normalize_task_family(task_name: object) -> WorkloadTaskFamily:
-    if not isinstance(task_name, str):
-        return WorkloadTaskFamily.UNKNOWN
-    return _TASK_FAMILY_BY_NAME.get(task_name, WorkloadTaskFamily.UNKNOWN)
+    return WorkloadTaskFamily(native.workload_task_family(task_name))
 
 
 def normalize_workload_queue(value: object) -> WorkloadQueue:
@@ -148,15 +115,7 @@ def normalize_workload_queue(value: object) -> WorkloadQueue:
 
 
 def retry_bucket(value: object) -> WorkloadRetryBucket:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        return WorkloadRetryBucket.UNKNOWN
-    if value == 0:
-        return WorkloadRetryBucket.ZERO
-    if value == 1:
-        return WorkloadRetryBucket.ONE
-    if value <= 3:
-        return WorkloadRetryBucket.TWO_TO_THREE
-    return WorkloadRetryBucket.FOUR_OR_MORE
+    return WorkloadRetryBucket(native.workload_retry_bucket(value))
 
 
 def start_workload_timing(
@@ -164,9 +123,10 @@ def start_workload_timing(
     clock: Callable[[], float] | None = None,
 ) -> float:
     started_at = float((clock or time.monotonic)())
-    if not math.isfinite(started_at):
+    validated = native.validate_workload_clock(started_at)
+    if validated is None:
         raise ValueError("Workload timing clock must return a finite value")
-    return started_at
+    return validated
 
 
 def emit_workload_timing(
@@ -187,8 +147,8 @@ def emit_workload_timing(
     hashes, and exception details from becoming metric dimensions.
     """
     finished_at = float((clock or time.monotonic)())
-    duration_seconds = finished_at - float(started_at)
-    if not math.isfinite(duration_seconds) or duration_seconds < 0:
+    duration_seconds = native.workload_duration_seconds(float(started_at), finished_at)
+    if duration_seconds is None:
         raise ValueError("Workload timing duration must be finite and non-negative")
 
     emit_structured_event(

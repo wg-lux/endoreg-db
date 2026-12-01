@@ -1,27 +1,22 @@
 from __future__ import annotations
 
+from endoreg_db import endoreg_rust_backend as native
+
 ENDOREG_API_PREFIX = "/endoreg-api/"
 ENDOREG_API_COMPATIBILITY_PREFIX = "/api/"
 DTYPES_API_PREFIX = "/dtypes-api/"
 
 
 def normalize_public_prefix(prefix: str) -> str:
-    mount = prefix.strip("/")
-    if not mount:
-        raise ValueError("API prefix must not be empty")
-    return f"/{mount}/"
+    return native.normalize_api_url_prefix(prefix, False)
 
 
 def django_path_prefix(prefix: str) -> str:
-    return normalize_public_prefix(prefix).strip("/") + "/"
+    return native.normalize_api_url_prefix(prefix, True)
 
 
 def build_prefixed_path(prefix: str, relative_path: str) -> str:
-    normalized_prefix = normalize_public_prefix(prefix)
-    normalized_path = relative_path.lstrip("/")
-    if not normalized_path:
-        return normalized_prefix
-    return f"{normalized_prefix}{normalized_path}"
+    return native.build_prefixed_api_url(prefix, relative_path)
 
 
 def endoreg_api_path(relative_path: str) -> str:

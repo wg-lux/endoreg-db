@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
 import shutil
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from collections.abc import Iterable
 from uuid import uuid4
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
@@ -303,26 +303,23 @@ def classify_video_format(path: Path) -> VideoFormatFileReport:
         report.error = str(exc)
         return report
 
-    stream_info = cast(dict[str, Any] | None, ffmpeg_wrapper.get_stream_info(path))
-    if not stream_info or "streams" not in stream_info:
-        report.error = "ffprobe returned no stream metadata"
+    projection = native.project_video_format(
+        ffmpeg_wrapper.get_stream_info(path),
+        path.suffix,
+        REQUIRED_CODEC,
+        REQUIRED_PIXEL_FORMAT,
+        REQUIRED_COLOR_RANGE,
+        list(FULL_RANGE_YUV420P_PIXEL_FORMATS),
+    )
+    if projection.error:
+        report.error = projection.error
         return report
 
-    streams = stream_info.get("streams")
-    if not isinstance(streams, list):
-        report.error = "ffprobe returned malformed stream metadata"
-        return report
-
-    video_stream = _first_video_stream(cast(list[Any], streams))
-    if video_stream is None:
-        report.error = "ffprobe returned no video stream"
-        return report
-
-    report.codec_name = _optional_str(video_stream.get("codec_name"))
-    report.pixel_format = _optional_str(video_stream.get("pix_fmt"))
-    report.color_range = _optional_str(video_stream.get("color_range")) or "tv"
-    report.fps = _video_stream_fps(video_stream)
-    report.reasons = _format_mismatch_reasons(path, report)
+    report.codec_name = projection.codec_name
+    report.pixel_format = projection.pixel_format
+    report.color_range = projection.color_range
+    report.fps = projection.fps
+    report.reasons = projection.reasons
 
     if report.reasons:
         report.status = VideoFormatStatus.NON_COMPLIANT
@@ -452,63 +449,6 @@ def _skip_legacy_repair(report: VideoFormatFileReport) -> VideoFormatFileReport:
     return report
 
 
-def _format_mismatch_reasons(
-    path: Path,
-    report: VideoFormatFileReport,
-) -> list[str]:
-    reasons: list[str] = []
-    has_required_pixel_format = _has_required_pixel_format(report.pixel_format)
-    if path.suffix.lower() != ".mp4":
-        reasons.append("container_suffix_not_mp4")
-    if report.codec_name != REQUIRED_CODEC:
-        reasons.append(f"codec_mismatch:{report.codec_name}!={REQUIRED_CODEC}")
-    if not has_required_pixel_format:
-        reasons.append(
-            f"pixel_format_mismatch:{report.pixel_format}!={REQUIRED_PIXEL_FORMAT}"
-        )
-    if has_required_pixel_format and report.color_range != REQUIRED_COLOR_RANGE:
-        reasons.append(
-            f"color_range_mismatch:{report.color_range}!={REQUIRED_COLOR_RANGE}"
-        )
-    if report.fps is None:
-        reasons.append("fps_missing")
-    return reasons
-
-
-def _has_required_pixel_format(pixel_format: str | None) -> bool:
-    return pixel_format in FULL_RANGE_YUV420P_PIXEL_FORMATS
-
-
-def _video_stream_fps(video_stream: dict[str, Any]) -> float | None:
-    value = video_stream.get("avg_frame_rate") or video_stream.get("r_frame_rate")
-    if value is None:
-        return None
-    text = str(value).strip()
-    if not text or text == "0/0":
-        return None
-    try:
-        if "/" in text:
-            numerator_text, denominator_text = text.split("/", 1)
-            denominator = float(denominator_text)
-            if denominator == 0:
-                return None
-            fps = float(numerator_text) / denominator
-        else:
-            fps = float(text)
-    except ValueError:
-        return None
-    return fps if math.isfinite(fps) and fps > 0 else None
-
-
-def _first_video_stream(streams: list[object]) -> dict[str, Any] | None:
-    for stream in streams:
-        if isinstance(stream, dict):
-            stream_dict = cast(dict[str, Any], stream)
-            if stream_dict.get("codec_type") == "video":
-                return stream_dict
-    return None
-
-
 def _iter_video_files(root: Path, extensions: frozenset[str]) -> Iterable[Path]:
     def on_error(error: OSError) -> None:
         _emit_video_format_event(
@@ -608,12 +548,6 @@ def _is_transient_name(name: str) -> bool:
         or ".format-repair." in lowered
         or lowered.endswith("~")
     )
-
-
-def _optional_str(value: object) -> str | None:
-    if value is None:
-        return None
-    return str(value)
 
 
 def _ensure_minimum_free_space(path: Path, min_free_bytes: int) -> None:

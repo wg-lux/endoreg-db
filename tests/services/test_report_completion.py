@@ -15,6 +15,7 @@ from lx_dtypes.models.contracts.report_anonymization import (
     ReportExtractionReceipt,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_llm_job import ReportLlmInferenceJob
@@ -33,6 +34,46 @@ from endoreg_db.services.reports.import_fencing import (
 )
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.parametrize(
+    ("offset", "canonical_succeeded", "job_succeeded", "expected"),
+    [
+        (0, False, False, "current"),
+        (-1, True, True, "published"),
+        (-1, True, False, "superseded"),
+        (-1, False, True, "superseded"),
+        (1, True, True, "superseded"),
+    ],
+)
+def test_native_attempt_projection_preserves_exact_fencing_order(
+    offset: int, canonical_succeeded: bool, job_succeeded: bool, expected: str
+) -> None:
+    canonical_token = 2**100
+
+    assert (
+        native.project_report_completion_attempt(
+            canonical_token + offset,
+            canonical_token,
+            canonical_succeeded,
+            job_succeeded,
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize("processed_digest", [None, "c" * 64, "\ud800"])
+def test_native_receipt_projection_refuses_unmatched_result_digest(
+    processed_digest: str | None,
+) -> None:
+    receipt = ("a" * 64, "a" * 32, "b" * 64)
+
+    assert (
+        native.project_report_completion_extraction(
+            "published", True, processed_digest, receipt, receipt
+        )
+        == "invalid"
+    )
 
 
 @pytest.fixture

@@ -6,6 +6,7 @@ The goal of this repository is to provide consistent, anonymous data and to keep
 2. Ensure Data Is Streamable
 3. Ensure Concurrent Behaviour Is Given
 
+
 Paths are exclusively accessed through endoreg_db.utils.paths and the get_runtime_paths() function.
 Hashes are exclusively assigned through endoreg_db.utils.hashs and the get_file_hash() function.
 New typing helpers are only allowed if they unify typing usage across various files. Get to the type root.
@@ -126,6 +127,14 @@ Before changing a tracked feature:
    is not represented yet.
 4. Do not declare a criterion `verified` without stable evidence and an
    identified assessor.
+
+`source_documents` may only list Markdown files inside this repository:
+`tracker.py validate` checks that each path exists, and CI checks out only
+endoreg-db. Never add sibling-repository paths such as `../lx-data-models/...`
+or `../luxnix/...` there. Describe external documents in words in the feature
+`description` instead, naming the repository, folder, and guide title so agents
+can still find them (for example "the cross-layer validation guide in the
+guides folder of the lx-data-models repository").
 
 Renew the lock before it expires and release it with
 `tracker.py lock release <lock_id> --owner <agent_id>` when the work ends,

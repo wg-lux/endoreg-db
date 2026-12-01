@@ -7,6 +7,7 @@ from typing import Protocol
 
 from django.db import IntegrityError, transaction
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.runtime.status_writers import set_dicom_export_job_status
 from endoreg_db.exceptions import (
     DicomArtifactIntegrityError,
@@ -163,18 +164,15 @@ def import_dicom_export_manifest(
                 .first()
             )
             if existing is not None:
-                if existing.patient_examination_id != patient_examination.pk:
-                    raise DicomImportConflictError(
-                        "export_id belongs to another patient examination"
-                    )
-                if existing.manifest_sha256 != digest:
-                    raise DicomImportConflictError(
-                        "export_id was reused with different manifest content"
-                    )
-                if existing.status != DicomExportJob.Status.IMPORTED:
-                    raise DicomImportConflictError(
-                        f"existing export is in non-imported status {existing.status}"
-                    )
+                conflict = native.dicom_replay_conflict(
+                    existing.patient_examination_id == patient_examination.pk,
+                    existing.manifest_sha256,
+                    digest,
+                    existing.status,
+                    DicomExportJob.Status.IMPORTED,
+                )
+                if conflict is not None:
+                    raise DicomImportConflictError(conflict)
                 result = DicomImportResult(
                     export_job=existing,
                     study=existing.study,

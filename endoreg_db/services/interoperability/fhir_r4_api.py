@@ -10,7 +10,8 @@ authorization of its own and widens nothing.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -19,6 +20,7 @@ from typing import Literal, cast
 from django.db.models import QuerySet
 from lx_dtypes.terminology.terminology_service import TerminologyError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import FhirExportError
 from endoreg_db.models.interoperability.dicom import DicomStudy
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
@@ -83,7 +85,6 @@ _ID_PREFIX: Mapping[ClinicalResourceType, str] = {
 
 # Search parameters accepted per type. Unknown parameters are rejected rather
 # than ignored so a typo can never silently return a broader result set.
-_PAGING_PARAMS = frozenset({"_count", "_offset", "_format"})
 _CLINICAL_SEARCH_PARAMS: Mapping[ClinicalResourceType, frozenset[str]] = {
     ClinicalResourceType.PATIENT: frozenset({"_id"}),
     ClinicalResourceType.PROCEDURE: frozenset({"_id", "patient", "subject"}),
@@ -147,73 +148,52 @@ def parse_terminology_type(value: str) -> TerminologyResourceType | None:
         return None
 
 
+@contextmanager
+def _fhir_query_errors() -> Generator[None]:
+    try:
+        yield
+    except ValueError as error:
+        if len(error.args) != 2:
+            raise
+        code, diagnostics = error.args
+        if not isinstance(diagnostics, str):
+            raise
+        if code == "invalid":
+            raise FhirApiError(400, "invalid", diagnostics) from None
+        if code == "not-supported":
+            raise FhirApiError(400, "not-supported", diagnostics) from None
+        raise
+
+
 def parse_page(params: Mapping[str, Sequence[str]]) -> SearchPage:
-    count = _single_int(params, "_count", FHIR_PAGE_DEFAULT)
-    offset = _single_int(params, "_offset", 0)
-    if not 1 <= count <= FHIR_PAGE_MAX:
-        raise FhirApiError(
-            400, "invalid", f"_count must be between 1 and {FHIR_PAGE_MAX}."
+    with _fhir_query_errors():
+        count, offset = native.fhir_query_page(
+            params.get("_count", ()),
+            params.get("_offset", ()),
+            params.get("_format", ()),
+            FHIR_PAGE_DEFAULT,
+            FHIR_PAGE_MAX,
         )
-    if offset < 0:
-        raise FhirApiError(400, "invalid", "_offset must not be negative.")
-    _require_json_format(params)
     return SearchPage(count=count, offset=offset)
 
 
-def _require_json_format(params: Mapping[str, Sequence[str]]) -> None:
-    for value in params.get("_format", []):
-        if value not in {"json", "application/fhir+json", "application/json"}:
-            raise FhirApiError(
-                400, "not-supported", "Only the FHIR JSON format is supported."
-            )
-
-
 def _single(params: Mapping[str, Sequence[str]], name: str) -> str | None:
-    values = params.get(name, [])
-    if len(values) > 1:
-        raise FhirApiError(400, "invalid", f"Parameter {name} may be given once.")
-    if not values:
-        return None
-    value = values[0].strip()
-    if not value:
-        raise FhirApiError(400, "invalid", f"Parameter {name} must not be empty.")
-    return value
-
-
-def _single_int(params: Mapping[str, Sequence[str]], name: str, default: int) -> int:
-    value = _single(params, name)
-    if value is None:
-        return default
-    try:
-        return int(value)
-    except ValueError:
-        raise FhirApiError(400, "invalid", f"{name} must be an integer.") from None
+    with _fhir_query_errors():
+        return native.fhir_single_query_value(params.get(name, ()), name)
 
 
 def _reject_unknown(
     params: Mapping[str, Sequence[str]], allowed: frozenset[str]
 ) -> None:
-    unknown = sorted(set(params) - allowed - _PAGING_PARAMS)
-    if unknown:
-        raise FhirApiError(
-            400,
-            "not-supported",
-            f"Unsupported search parameter(s): {', '.join(unknown)}.",
-        )
+    with _fhir_query_errors():
+        native.fhir_reject_unknown_query_parameters(tuple(params), tuple(allowed))
 
 
 def _patient_filter(params: Mapping[str, Sequence[str]]) -> str | None:
-    patient = _single(params, "patient")
-    subject = _single(params, "subject")
-    if patient is not None and subject is not None and patient != subject:
-        raise FhirApiError(400, "invalid", "patient and subject must agree.")
-    value = patient or subject
-    if value is None:
-        return None
-    resource_id = value.removeprefix("Patient/")
-    if "/" in resource_id:
-        raise FhirApiError(400, "invalid", "patient must reference a Patient.")
-    return resource_id
+    with _fhir_query_errors():
+        return native.fhir_patient_filter(
+            params.get("patient", ()), params.get("subject", ())
+        )
 
 
 # --- Resource index ---------------------------------------------------------
@@ -450,16 +430,13 @@ def _search_bundle(
     page_url: Callable[[int], str],
 ) -> FhirSearchBundle:
     links = [FhirBundleLink(relation="self", url=self_url)]
-    if page.offset + page.count < total:
-        links.append(
-            FhirBundleLink(relation="next", url=page_url(page.offset + page.count))
-        )
-    if page.offset > 0:
-        links.append(
-            FhirBundleLink(
-                relation="previous", url=page_url(max(page.offset - page.count, 0))
-            )
-        )
+    next_offset, previous_offset = native.fhir_page_navigation(
+        page.offset, page.count, total
+    )
+    if next_offset is not None:
+        links.append(FhirBundleLink(relation="next", url=page_url(next_offset)))
+    if previous_offset is not None:
+        links.append(FhirBundleLink(relation="previous", url=page_url(previous_offset)))
     return FhirSearchBundle(
         total=total,
         link=links,

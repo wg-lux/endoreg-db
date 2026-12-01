@@ -424,7 +424,7 @@ class TestSensitiveMetadataEndpoints:
     ) -> None:
         response = client.post(
             f"/api/media/videos/{video.pk}/sensitive-metadata/verify/",
-            data={"dob_verified": "not-a-boolean"},
+            data={"dob_verified": "on", "names_verified": "off"},
             content_type="application/json",
         )
 
@@ -1068,7 +1068,7 @@ class TestSensitiveMetadataEndpoints:
     ) -> None:
         response = client.post(
             f"/api/media/pdfs/{pdf.pk}/sensitive-metadata/verify/",
-            data={"dob_verified": True, "names_verified": False},
+            data={"dob_verified": " YeS ", "names_verified": "0"},
             content_type="application/json",
         )
 

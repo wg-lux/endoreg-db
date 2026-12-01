@@ -55,6 +55,7 @@ from endoreg_db.utils.file_operations import (
     ensure_directory,
     safe_rmtree,
 )
+from endoreg_db.utils.rust_backend import decide_model_training_dispatch_retry
 
 MODEL_TRAINING_TARGET_IMAGE_MULTILABEL = "image_multilabel"
 MODEL_TRAINING_TARGET_PHI_REGION_DETECTOR = "phi_region_detector"
@@ -63,8 +64,6 @@ MODEL_TRAINING_LOST_TIMEOUT = timedelta(hours=25)
 MODEL_TRAINING_DISPATCH_TIMEOUT = timedelta(minutes=10)
 MODEL_TRAINING_LEASE_SECONDS = 30 * 60
 MODEL_TRAINING_HEARTBEAT_SECONDS = 60
-MODEL_TRAINING_RETRY_BASE_SECONDS = 60
-MODEL_TRAINING_RETRY_MAX_SECONDS = 60 * 60
 DEFAULT_MODEL_TRAINING_STAGING_ROOT = Path("/mnt/fast-nvme-cache/endoreg-training")
 
 
@@ -756,38 +755,23 @@ def _launch_model_training_run(
     thread.start()
 
 
-def _model_training_retry_delay(retry_count: int) -> int:
-    exponent = max(0, min(int(retry_count), 10))
-    return min(
-        MODEL_TRAINING_RETRY_BASE_SECONDS * (2**exponent),
-        MODEL_TRAINING_RETRY_MAX_SECONDS,
-    )
-
-
 def _schedule_model_training_dispatch_retry(run_uuid: UUID, *, error: str) -> None:
     with transaction.atomic():
         run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
         if run.status != AIModelTrainingRun.STATUS_QUEUED:
             return
         now = _model_training_database_now(run_uuid)
-        if run.retry_count >= run.max_retries:
-            _validate_model_training_status_transition(
-                current_status=run.status,
-                target_status=AIModelTrainingRun.STATUS_FAILED,
-            )
+        retry = decide_model_training_dispatch_retry(
+            run.status, run.retry_count, run.max_retries
+        )
+        if retry is None:
             run.status = AIModelTrainingRun.STATUS_FAILED
             run.finished_at = now
             run.next_retry_at = None
         else:
-            _validate_model_training_status_transition(
-                current_status=run.status,
-                target_status=AIModelTrainingRun.STATUS_RETRY_WAIT,
-            )
-            run.retry_count += 1
+            run.retry_count, delay_seconds = retry
             run.status = AIModelTrainingRun.STATUS_RETRY_WAIT
-            run.next_retry_at = now + timedelta(
-                seconds=_model_training_retry_delay(run.retry_count - 1)
-            )
+            run.next_retry_at = now + timedelta(seconds=delay_seconds)
         run.dispatch_error = error
         run.save(
             update_fields=[

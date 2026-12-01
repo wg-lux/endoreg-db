@@ -8,14 +8,6 @@ from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.rust_backend import NativeBatchProcessor
 
 
-@pytest.mark.parametrize("text", ["", "line one\nline two", "emoji 😀"])
-def test_native_pdf_returns_bytes(text: str) -> None:
-    payload = native.render_single_page_pdf(text)
-    assert isinstance(payload, bytes)
-    assert payload.startswith(b"%PDF-1.4\n")
-    assert payload.endswith(b"%%EOF\n")
-
-
 @pytest.mark.parametrize("path", ["/", "frame_invalid.jpg", "frame_-1.jpg"])
 def test_native_frame_validation_raises_value_error(path: str) -> None:
     with pytest.raises(ValueError):

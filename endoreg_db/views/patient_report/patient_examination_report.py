@@ -10,7 +10,7 @@ from typing import Any, cast
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.patient_examination_report import (
@@ -58,7 +58,9 @@ from endoreg_db.models.medical.patient.patient_finding import PatientFinding
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 
 from endoreg_db.serializers.report.patient_examination_report import (
+    PatientExaminationReportMakeReportResponseSchema,
     PatientExaminationReportSchema,
+    PatientExaminationReportSubmissionResponseSchema,
     ReportExportFrameDetailDisplayData,
     SegmentAttachedFindingDisplayData,
     SegmentFrameSelectorItemDisplayData,
@@ -108,8 +110,24 @@ from endoreg_db.utils.media_urls import (
     build_pdf_stream_path,
     build_video_frame_decoded_stream_path,
 )
+from endoreg_db.utils.ninja_openapi import json_body_openapi
 
 router = Router(tags=["patient-examination-reports"])
+
+
+def _documented_response(
+    request: HttpRequest, status: int, data: Mapping[str, object]
+) -> HttpResponse:
+    """Render ``data`` with the API renderer, bypassing response-model validation.
+
+    The declared response schema documents the contract. Validating it here
+    would run ``PatientExaminationReportSchema`` ORM resolvers on serialized
+    dicts and re-encode timestamps, which would change the response bytes.
+    """
+    api = router.api
+    if api is None:
+        raise RuntimeError("The patient examination report router is not mounted.")
+    return api.create_response(request, data, status=status)
 
 
 def _ninja_query(*args: Any, **kwargs: Any) -> Any:
@@ -1094,11 +1112,19 @@ _SOURCE_WORKFLOW_CONFLICTS = (
 
 @router.post(
     "/save-submission",
-    response={200: dict[str, Any], 201: dict[str, Any]},
+    response={
+        200: PatientExaminationReportSubmissionResponseSchema,
+        201: PatientExaminationReportSubmissionResponseSchema,
+        400: dict[str, str],
+        409: dict[str, str],
+        422: dict[str, str],
+        503: dict[str, str],
+    },
+    openapi_extra=json_body_openapi(PatientExaminationReportSubmissionPayload),
 )
 def save_submission(
     request: HttpRequest,
-) -> tuple[int, dict[str, Any]]:
+) -> HttpResponse:
     api = PatientExaminationReportApi(request)
     try:
         payload = PatientExaminationReportSubmissionPayload.model_validate(
@@ -1125,8 +1151,12 @@ def save_submission(
             report_id=data.get("report_id"),
             expected_version=data.get("expected_version"),
             patient_data=data.get("patient_data"),
-            indications=data.get("indications"),
-            findings=data.get("findings"),
+            indications=payload.indications
+            if "indications" in payload.model_fields_set
+            else None,
+            findings=payload.findings
+            if "findings" in payload.model_fields_set
+            else None,
             source_document_ids=data.get("source_document_ids"),
             title=data.get("title", ""),
             template_version=data.get("template_version", ""),
@@ -1180,16 +1210,24 @@ def save_submission(
         "persisted_artifacts": persisted_artifacts,
     }
 
-    return (201 if result.created else 200), response_data
+    return _documented_response(request, 201 if result.created else 200, response_data)
 
 
 @router.post(
     "/make-report",
-    response={200: dict[str, Any], 404: dict[str, str], 500: dict[str, str]},
+    response={
+        200: PatientExaminationReportMakeReportResponseSchema,
+        400: dict[str, str],
+        404: dict[str, str],
+        409: dict[str, str],
+        422: dict[str, str],
+        500: dict[str, str],
+    },
+    openapi_extra=json_body_openapi(PatientExaminationReportMakeReportPayload),
 )
 def make_report(
     request: HttpRequest,
-) -> tuple[int, dict[str, Any]]:
+) -> tuple[int, dict[str, str]] | HttpResponse:
     api = PatientExaminationReportApi(request)
     try:
         payload = PatientExaminationReportMakeReportPayload.model_validate(
@@ -1323,15 +1361,19 @@ def make_report(
         persisted_pdf_artifact_id=persisted_pdf_artifact_id,
     )
 
-    return 200, {
-        "report": _serialized_report_data(report),
-        "warnings": frame_warnings,
-        "included_frame_count": len(frame_details),
-        "included_frames": frame_details,
-        "persisted_report_artifact_id": persisted_report_artifact_id,
-        "persisted_pdf_artifact_id": persisted_pdf_artifact_id,
-        "persisted_artifacts": persisted_artifacts,
-    }
+    return _documented_response(
+        request,
+        200,
+        {
+            "report": _serialized_report_data(report),
+            "warnings": frame_warnings,
+            "included_frame_count": len(frame_details),
+            "included_frames": frame_details,
+            "persisted_report_artifact_id": persisted_report_artifact_id,
+            "persisted_pdf_artifact_id": persisted_pdf_artifact_id,
+            "persisted_artifacts": persisted_artifacts,
+        },
+    )
 
 
 @router.get("/frame-candidates", response=ReportFrameCandidatesResponse)

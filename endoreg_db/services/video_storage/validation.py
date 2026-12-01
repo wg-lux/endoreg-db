@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import math
 from datetime import UTC, datetime
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     SegmentTimelineReference,
     VideoArtifactProbe,
@@ -29,44 +29,49 @@ from endoreg_db.services.video_storage.processed_timelines import (
 )
 
 
+def _timeline_metadata(
+    timeline: VideoTimelineContract,
+) -> tuple[
+    tuple[tuple[int, int], tuple[int, int] | None, tuple[int, int] | None],
+    int,
+    float,
+    bool,
+    bool,
+]:
+    nominal = timeline.nominal_frame_rate
+    measured = timeline.measured_average_frame_rate
+    return (
+        (
+            (timeline.fps_num, timeline.fps_den),
+            (nominal.numerator, nominal.denominator) if nominal is not None else None,
+            (measured.numerator, measured.denominator)
+            if measured is not None
+            else None,
+        ),
+        timeline.frame_count,
+        timeline.duration_seconds,
+        timeline.variable_frame_rate,
+        timeline.time_base_num is not None,
+    )
+
+
 def assert_temporal_equivalence(
     source: VideoTimelineContract,
     output: VideoTimelineContract,
     *,
     profile: VideoStorageProfile,
 ) -> None:
-    if source.variable_frame_rate or output.variable_frame_rate:
-        if source.time_base_num is None or output.time_base_num is None:
-            raise VideoStorageNormalizationError(
-                "Variable-frame-rate video requires source and output time-base metadata"
-            )
-    if not math.isclose(
-        source.nominal_fps,
-        output.nominal_fps,
-        rel_tol=profile.fps_relative_tolerance,
-        abs_tol=0.001,
-    ):
-        raise VideoStorageNormalizationError(
-            "Output nominal FPS drifted from "
-            f"{source.nominal_fps:g} to {output.nominal_fps:g}"
-        )
-    if source.frame_count != output.frame_count:
-        raise VideoStorageNormalizationError(
-            "Output frame count drifted from "
-            f"{source.frame_count} to {output.frame_count}"
-        )
-    _assert_duration_equivalence(source, output, profile=profile)
-    if not math.isclose(
-        source.measured_average_fps,
-        output.measured_average_fps,
-        rel_tol=profile.fps_relative_tolerance,
-        abs_tol=0.001,
-    ):
-        raise MeasuredAverageFrameRateDriftError(
-            "Output measured average FPS drifted from "
-            f"{source.measured_average_fps:g} "
-            f"to {output.measured_average_fps:g}"
-        )
+    violation = native.video_temporal_metadata_violation(
+        _timeline_metadata(source),
+        _timeline_metadata(output),
+        profile.fps_relative_tolerance,
+        profile.max_duration_drift_seconds,
+    )
+    if violation is not None:
+        measured_average_drift, message = violation
+        if measured_average_drift:
+            raise MeasuredAverageFrameRateDriftError(message)
+        raise VideoStorageNormalizationError(message)
 
 
 def _assert_duration_equivalence(
@@ -75,16 +80,14 @@ def _assert_duration_equivalence(
     *,
     profile: VideoStorageProfile,
 ) -> None:
-    allowed_duration_drift = max(
+    violation = native.video_duration_violation(
+        (source.fps_num, source.fps_den),
+        source.duration_seconds,
+        output.duration_seconds,
         profile.max_duration_drift_seconds,
-        1.0 / source.fps,
     )
-    duration_drift = abs(source.duration_seconds - output.duration_seconds)
-    if duration_drift > allowed_duration_drift:
-        raise VideoStorageNormalizationError(
-            "Output duration drifted by "
-            f"{duration_drift:.6f}s (allowed {allowed_duration_drift:.6f}s)"
-        )
+    if violation is not None:
+        raise VideoStorageNormalizationError(violation)
 
 
 def assert_storage_compliance(
@@ -212,56 +215,15 @@ def validate_annotation_fps_resample(
     max_fps: float,
     profile: VideoStorageProfile,
 ) -> VideoFpsResamplingEvidence:
-    if not math.isfinite(max_fps) or max_fps <= 0:
-        raise ValueError("max_fps must be finite and positive")
-    if not math.isclose(
+    violation = native.video_annotation_resample_violation(
+        _timeline_metadata(source.timeline),
+        _timeline_metadata(output.timeline),
+        ((source.width, source.height), (output.width, output.height)),
         max_fps,
-        profile.annotation_max_fps,
-        rel_tol=0.0,
-        abs_tol=0.001,
-    ):
-        raise VideoStorageNormalizationError(
-            "Annotation FPS target does not match the typed storage profile: "
-            f"{max_fps:g}!={profile.annotation_max_fps:g}"
-        )
-    if source.timeline.fps <= max_fps:
-        raise VideoStorageNormalizationError(
-            "Annotation FPS resampling is only valid above the target FPS"
-        )
-    if output.width != source.width or output.height != source.height:
-        raise VideoStorageNormalizationError(
-            "Annotation FPS resampling must preserve source dimensions"
-        )
-    if output.timeline.variable_frame_rate:
-        raise VideoStorageNormalizationError(
-            "Annotation FPS resampling must publish a constant-frame-rate output"
-        )
-    if output.timeline.fps > max_fps or not math.isclose(
-        output.timeline.fps,
-        max_fps,
-        rel_tol=0.001,
-        abs_tol=0.01,
-    ):
-        raise VideoStorageNormalizationError(
-            f"Resampled output FPS {output.timeline.fps:g} does not match {max_fps:g}"
-        )
-    allowed_duration_drift = max(
-        profile.max_duration_drift_seconds,
-        1.0 / source.timeline.fps,
+        (profile.annotation_max_fps, profile.max_duration_drift_seconds),
     )
-    if (
-        abs(source.timeline.duration_seconds - output.timeline.duration_seconds)
-        > allowed_duration_drift
-    ):
-        raise VideoStorageNormalizationError(
-            "FPS resampling changed the video duration beyond tolerance"
-        )
-    expected_frames = round(output.timeline.duration_seconds * max_fps)
-    if abs(output.timeline.frame_count - expected_frames) > 1:
-        raise VideoStorageNormalizationError(
-            "FPS resampling produced an inconsistent frame count: "
-            f"{output.timeline.frame_count} versus expected {expected_frames}"
-        )
+    if violation is not None:
+        raise VideoStorageNormalizationError(violation)
     assert_storage_compliance(output, profile=profile)
     return VideoFpsResamplingEvidence(
         normalized_at=datetime.now(UTC),

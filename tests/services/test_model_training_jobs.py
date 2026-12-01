@@ -291,13 +291,17 @@ def test_expired_model_training_lease_rejects_completion(
 
 
 @pytest.mark.django_db
-def test_model_training_dispatch_failure_enters_durable_retry_wait(
-    monkeypatch: MonkeyPatch,
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_model_training_dispatch_failure_respects_retry_budget(
+    monkeypatch: MonkeyPatch, exhausted: bool
 ) -> None:
     # Arrange
     from endoreg_db import tasks
 
     run = _phi_training_run({"_command_name": "train_phi_region_detector"})
+    if exhausted:
+        run.retry_count = run.max_retries
+        run.save(update_fields=["retry_count"])
 
     def accept_secure_transport(_kind: object) -> None:
         return None
@@ -325,9 +329,16 @@ def test_model_training_dispatch_failure_enters_durable_retry_wait(
 
     # Assert
     run.refresh_from_db()
-    assert run.status == AIModelTrainingRun.STATUS_RETRY_WAIT
-    assert run.retry_count == 1
-    assert run.next_retry_at is not None
+    if exhausted:
+        assert run.status == AIModelTrainingRun.STATUS_FAILED
+        assert run.retry_count == run.max_retries
+        assert run.next_retry_at is None
+        assert run.finished_at is not None
+    else:
+        assert run.status == AIModelTrainingRun.STATUS_RETRY_WAIT
+        assert run.retry_count == 1
+        assert run.next_retry_at is not None
+        assert run.finished_at is None
     assert run.dispatch_error == "training broker unavailable"
 
 

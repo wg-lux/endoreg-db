@@ -16,10 +16,24 @@ crate-type = ["cdylib", "rlib"]
 aes = "0.8"
 aes-gcm = "0.10"
 base64 = "0.22"
+hmac = "0.12"
 libc = "0.2"
-pyo3 = { version = "0.22", features = ["extension-module"] }
+num-bigint = "0.4.8"
+num-rational = "0.4.2"
+num-traits = "0.2.19"
+pyo3 = { version = "0.22", features = ["num-bigint"] }
 pyo3-stub-gen = { version = "0.6", default-features = false }
 rayon = "1.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+
+[features]
+# Enabled only by maturin (pyproject.toml [tool.maturin] features): extension
+# builds must not link libpython, while cargo test and stub_gen embed Python
+# and need the default libpython linkage.
+extension-module = ["pyo3/extension-module"]
+
+[lints.rust]
+# pyo3 0.22's create_exception! expands a cfg on its own optional gil-refs feature.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("gil-refs"))'] }

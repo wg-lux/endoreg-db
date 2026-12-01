@@ -12,6 +12,7 @@ from endoreg_db.models.medical.finding.finding_classification import (
     FindingClassificationChoice,
 )
 from endoreg_db.schemas.classification_choice import (
+    ClassificationChoiceJSONValidationError,
     build_patient_finding_numerical_descriptors,
     build_patient_finding_subcategories,
     validate_classification_choice_json,
@@ -121,6 +122,54 @@ def test_classification_json_contract_rejects_invalid_payloads(
 ) -> None:
     with pytest.raises(ValueError):
         validate_classification_choice_json(payload, field_name=field_name)
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ([], "subcategories must be a JSON object"),
+        (
+            {"extent": {"extra": [{"nested": float("inf")}], "required": 1}},
+            "subcategories does not allow NaN or infinite floats",
+        ),
+        (
+            {"extent": {"value": "focal", "required": float("nan")}},
+            "subcategories.required must be a boolean",
+        ),
+    ],
+)
+def test_shape_rejections_keep_type_field_and_traversal_precedence(
+    payload: object, message: str
+) -> None:
+    with pytest.raises(ClassificationChoiceJSONValidationError) as exc_info:
+        validate_classification_choice_json(payload, field_name="subcategories")
+
+    assert exc_info.value.field_name == "subcategories"
+    assert str(exc_info.value) == message
+
+
+def test_recursive_classification_payload_preserves_python_recursion_error() -> None:
+    cyclic: dict[str, object] = {}
+    cyclic["repeated"] = [cyclic]
+
+    with pytest.raises(RecursionError):
+        validate_classification_choice_json(cyclic, field_name="subcategories")
+
+
+def test_projection_preserves_order_for_shared_classification_definitions() -> None:
+    shared = {"choices": ["focal"]}
+    payload = build_patient_finding_subcategories({"z": shared, "a": shared})
+
+    assert list(payload) == ["z", "a"]
+    assert (
+        payload["z"]
+        == payload["a"]
+        == {
+            "required": False,
+            "choices": ["focal"],
+            "value": None,
+        }
+    )
 
 
 def test_model_clean_reports_invalid_classification_json() -> None:

@@ -63,6 +63,50 @@ def test_authenticated_telemetry_creates_and_updates_exact_topology() -> None:
 
 
 @pytest.mark.django_db
+def test_telemetry_caps_available_capacity_and_rejects_uncovered_accounting() -> None:
+    topology = _topology()
+    state = record_storage_node_telemetry(
+        request=StorageNodeTelemetry(
+            topology, None, 10_000, 8_000, 7_000, True, timezone.now()
+        )
+    )
+    state.committed_bytes = 2_000
+    state.reserved_bytes = 1_000
+    state.save(update_fields=["committed_bytes", "reserved_bytes"])
+
+    capped = record_storage_node_telemetry(
+        request=StorageNodeTelemetry(
+            topology,
+            state.observation_version,
+            5_000,
+            4_000,
+            2_500,
+            True,
+            timezone.now(),
+        )
+    )
+    assert capped.policy_usable_bytes == 5_000
+
+    with pytest.raises(StorageTelemetryError) as caught:
+        record_storage_node_telemetry(
+            request=StorageNodeTelemetry(
+                topology,
+                capped.observation_version,
+                2_999,
+                2_000,
+                500,
+                True,
+                timezone.now(),
+            )
+        )
+
+    assert caught.value.code is StorageTelemetryErrorCode.INVALID_CAPACITY
+    state.refresh_from_db()
+    assert state.observation_version == capped.observation_version
+    assert state.policy_usable_bytes == capped.policy_usable_bytes
+
+
+@pytest.mark.django_db
 def test_telemetry_identity_skew_and_concurrent_observation_fail_closed() -> None:
     state = record_storage_node_telemetry(
         request=StorageNodeTelemetry(

@@ -1582,7 +1582,9 @@ def test_import_and_anonymize_checks_pipeline_storage_budget(
 
     monkeypatch.setattr(vis_module, "file_lock", fake_file_lock, raising=True)
     monkeypatch.setattr(vis_module, "content_hash_lock", fake_hash_lock, raising=True)
-    monkeypatch.setattr(vis_module.shutil, "disk_usage", fake_disk_usage, raising=True)
+    monkeypatch.setattr(
+        "endoreg_db.utils.file_operations.shutil.disk_usage", fake_disk_usage
+    )
 
     service = VideoImportService()
 

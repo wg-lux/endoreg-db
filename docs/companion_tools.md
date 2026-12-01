@@ -5,8 +5,10 @@ checkouts. These are optional and are not required for the core Django package.
 
 ## Rust report PDF renderer
 
-The source is under `tools/report_pdf_renderer_rust`. From the repository root,
-use the Make targets to build and run its example in `devenv`:
+The renderer is maintained in the separate `wg-lux/lx-report-generator`
+repository. It is not a git submodule; clone it into the ignored
+`lx-report-generator/` directory at the repository root. From the repository
+root, use the Make targets to build and run its example in `devenv`:
 
 ```bash
 make report-renderer-run-example-devenv

@@ -10,7 +10,7 @@ files:
 - file: auth.py
   role: Keycloak JSON Web Token authentication.
 - file: policy.py
-  role: Required-role policy evaluation.
+  role: Route-role tables and shared lookup normalization passed to native validation and precedence rules.
 - file: permissions.py
   role: DRF permission adapters.
 - file: middleware.py
@@ -21,6 +21,7 @@ dependencies:
   internal:
   - endoreg_db/models/administration
   - endoreg_db/config
+  - rust/endoreg_rust_backend/src/authz/policy.rs
   external:
   - django
   - rest_framework

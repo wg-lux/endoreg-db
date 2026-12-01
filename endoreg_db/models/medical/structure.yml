@@ -21,6 +21,8 @@ files:
   role: Clinical event definitions.
 - file: examination/__init__.py
   role: Examination definitions and indication vocabulary.
+- file: laboratory/lab_value.py
+  role: Laboratory reference range schema and model adapter for native bound selection and ordered warnings.
 - file: finding/__init__.py
   role: Finding and intervention vocabulary.
 - file: patient/__init__.py
@@ -29,6 +31,7 @@ dependencies:
   internal:
   - endoreg_db/schemas
   - endoreg_db/services
+  - rust/endoreg_rust_backend/src/laboratory/normal_range.rs
   external:
   - django
   - lx_dtypes
@@ -38,5 +41,7 @@ contracts:
 tests:
   directory: tests/examination
   fast_lane_command: .devenv/state/venv/bin/pytest tests/examination
+  files:
+  - tests/lab/test_lab_value_common.py
 parent: ../structure.yml
 submodules: []

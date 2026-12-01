@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import posixpath
 from pathlib import Path
 
 from django.http import HttpResponse
@@ -11,6 +10,7 @@ from lx_dtypes.models.contracts.nginx_accel import (
     NginxAccelResponseHeadersPayload,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import (
     get_protected_media_url,
     nginx_offload_enabled as env_nginx_offload_enabled,
@@ -43,20 +43,18 @@ def build_nginx_accel_response(
     safe_relative_path = normalize_protected_media_relative_path(
         protected_relative_path
     )
+    redirect, ranges, content_disposition = native.nginx_accel_header_values(
+        nginx_protected_url(),
+        safe_relative_path,
+        (filename, disposition, accept_ranges),
+    )
     headers = NginxAccelResponseHeadersPayload.model_validate(
         {
             "content_type": content_type,
-            "x_accel_redirect": posixpath.join(
-                nginx_protected_url().rstrip("/"),
-                safe_relative_path,
-            ),
+            "x_accel_redirect": redirect,
             "x_accel_buffering": buffering,
-            "accept_ranges": "bytes" if accept_ranges else None,
-            "content_disposition": (
-                f'{disposition}; filename="{filename}"'
-                if disposition is not None and filename is not None
-                else None
-            ),
+            "accept_ranges": ranges,
+            "content_disposition": content_disposition,
         }
     )
     response: HttpResponse = HttpResponse()

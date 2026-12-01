@@ -4,6 +4,8 @@ name: Hub Storage-Node Load Balancing
 description:
   Provide the typed endoreg-db domain and service contracts for hub-managed placement and safe
   rotation of protected artifacts across one or more dedicated storage nodes.
+  External reference - the hardware setup guide in the docs folder of the LuxNix repository describes
+  the current declarative disk and persistent-storage provisioning context.
 owners:
   - endoreg_db maintainers
   - lx-annotate maintainers
@@ -23,9 +25,6 @@ source_documents:
   - path: docs/deployment_note_hub_contract.md
     disposition: reference
     note: Existing hub and site node roles and fail-closed transport contract.
-  - path: ../luxnix/docs/hardware-setup.md
-    disposition: reference
-    note: Current declarative disk and persistent-storage provisioning context.
 definition_of_done:
   - id: typed_storage_domain_contract
     category: requirements

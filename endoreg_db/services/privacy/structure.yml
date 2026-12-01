@@ -17,21 +17,21 @@ entrypoints:
   purpose: Generate a pseudonym hash for an existing Patient using SensitiveMeta sensitive_meta_logic.
 files:
 - file: response_boundary.py
-  role: Identity-field rejection and HTTP response middleware; validate CSV headers and explicit JSON artifacts before streaming, preserve binary streams and defer rejected-resource cleanup to request completion.
+  role: Apply native identity-field, bounded payload traversal, and buffered markup checks while retaining HTTP response and stream ownership.
 - file: __init__.py
   role: Anonymisierung, Pseudonymisierung und Qualitätsmessung.
 - file: evaluation_manifest.py
-  role: Exports write_performance_evaluation_manifest, write_quality_evaluation_manifest, build_performance_evaluation_manifest.
+  role: Write sanitized evaluation manifests with native label admission, numeric conversion and unsafe-string traversal.
 - file: k_pseudonymity.py
-  role: Exports build_k_pseudonymous_release.
+  role: Build the release manifest, calling native row admission, repair scoring and search with the application release audit.
 - file: k_pseudonymity_predicate.py
-  role: Exports evaluate_release_predicate, total_variation_distance, jensen_shannon_divergence.
+  role: Adapt canonical release rows, numeric samples and audit schemas to native grouping, projection counts, distances and release bounds.
 - file: metrics.py
-  role: Exports parse_metrics_filters, build_anonymization_metrics_payload, capture_sensitive_meta_metric_values.
+  role: Builds scoped anonymization metrics and delegates one-to-one protected health information region matching to Rust.
 - file: patient_pseudonyms.py
   role: Service for generating patient pseudonyms using SensitiveMeta sensitive_meta_logic.
 - file: quality_evaluation.py
-  role: Anonymization quality audit and locked identifier erasure using the native field selection shared with clinical release checks.
+  role: Anonymization quality audit with native residual identifier matching and shared locked identifier erasure.
 - file: workflow.py
   role: Exports AnonymizationService.
 dependencies:
@@ -45,6 +45,11 @@ dependencies:
   - endoreg_db/services/reports
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/media/privacy_metrics.rs
+  - rust/endoreg_rust_backend/src/media/privacy_search.rs
+  - rust/endoreg_rust_backend/src/media/evaluation_manifest.rs
+  - rust/endoreg_rust_backend/src/media/identity_boundary.rs
+  - rust/endoreg_rust_backend/src/media/phi_regions.rs
   external:
   - django
   - lx_dtypes
@@ -56,9 +61,12 @@ contracts:
   doc: docs/anonymization_contract.md
 tests:
   directory: tests
-  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_k_pseudonymity_predicate.py tests/services/test_evaluation_manifest.py
-    tests/services/test_anonymization_quality_evaluation.py
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_identity_response_boundary.py tests/services/test_k_pseudonymity.py tests/services/test_k_pseudonymity_predicate.py tests/services/test_evaluation_manifest.py
+    tests/services/test_anonymization_quality_evaluation.py tests/views/media/test_anonymization_metrics.py
   files:
+  - tests/services/test_identity_response_boundary.py
+  - tests/services/test_k_pseudonymity.py
   - tests/services/test_k_pseudonymity_predicate.py
   - tests/services/test_evaluation_manifest.py
   - tests/services/test_anonymization_quality_evaluation.py
+  - tests/views/media/test_anonymization_metrics.py

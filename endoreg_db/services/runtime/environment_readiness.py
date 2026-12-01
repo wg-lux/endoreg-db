@@ -5,6 +5,7 @@ from pathlib import Path
 
 from django.conf import settings
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import (
     get_media_url,
     get_protected_media_root,
@@ -29,107 +30,41 @@ class ReadinessIssue:
 
 
 def _check_directory_access(path: Path, *, code_prefix: str) -> list[ReadinessIssue]:
-    issues: list[ReadinessIssue] = []
     resolved = path.resolve()
-    resolved_str = str(resolved)
-    if not os.path.exists(resolved_str):
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code=f"{code_prefix}_missing",
-                message=f"Required directory does not exist: {resolved}",
-                path=str(resolved),
-            )
+    return [
+        ReadinessIssue(
+            severity="critical",
+            code=f"{code_prefix}_{suffix}",
+            message=f"{message}: {resolved}",
+            path=str(resolved),
         )
-        return issues
-    if not os.path.isdir(resolved_str):
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code=f"{code_prefix}_not_dir",
-                message=f"Required path is not a directory: {resolved}",
-                path=str(resolved),
-            )
+        for suffix, message in native.runtime_directory_access_issues(
+            os.fsencode(resolved)
         )
-        return issues
-    for mode, suffix in ((os.R_OK, "read"), (os.W_OK, "write"), (os.X_OK, "execute")):
-        if not os.access(resolved_str, mode):
-            issues.append(
-                ReadinessIssue(
-                    severity="critical",
-                    code=f"{code_prefix}_{suffix}_denied",
-                    message=f"Missing {suffix} permission on required directory: {resolved}",
-                    path=str(resolved),
-                )
-            )
-    return issues
+    ]
 
 
 def _check_protected_media_contract() -> list[ReadinessIssue]:
-    issues: list[ReadinessIssue] = []
     protected_media_url = get_protected_media_url()
     media_url = get_media_url()
     protected_media_root = get_protected_media_root().resolve()
-
-    if protected_media_root != get_runtime_paths().storage:
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code="protected_media_root_mismatch",
-                message="Protected media root must equal canonical runtime storage.",
-                path=str(protected_media_root),
-            )
-        )
-
-    if protected_media_url != "/protected_media/":
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code="protected_media_url_invalid",
-                message=(
-                    "Protected media must be mounted at /protected_media/ for the "
-                    "LuxNix/Nginx contract."
-                ),
-                path=protected_media_url,
-            )
-        )
-
-    if media_url and media_url.startswith("/media/"):
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code="media_url_public_mount",
-                message="Protected media must not be exposed under /media/.",
-                path=media_url,
-            )
-        )
-
-    if media_url and media_url != protected_media_url:
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code="media_url_mismatch",
-                message=(
-                    "MEDIA_URL must match the protected media URL for protected "
-                    "payload delivery."
-                ),
-                path=media_url,
-            )
-        )
-
+    root_matches_storage = protected_media_root == get_runtime_paths().storage
     try:
         ensure_within_protected_media_root(protected_media_root)
     except ValueError:
-        issues.append(
-            ReadinessIssue(
-                severity="critical",
-                code="protected_media_root_outside_storage_root",
-                message=("Protected media root must remain inside canonical storage."),
-                path=str(protected_media_root),
-            )
+        root_within_storage = False
+    else:
+        root_within_storage = True
+    return [
+        ReadinessIssue(severity="critical", code=code, message=message, path=path)
+        for code, message, path in native.protected_media_readiness_issues(
+            str(protected_media_root),
+            protected_media_url,
+            media_url,
+            root_matches_storage,
+            root_within_storage,
         )
-
-    return issues
+    ]
 
 
 def _check_report_native_snapshot_contract() -> list[ReadinessIssue]:

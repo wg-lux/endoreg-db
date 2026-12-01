@@ -72,13 +72,16 @@ _compose_frame_ancestry: Callable[[list[int], list[list[int]]], list[int]] | Non
 _parse_extracted_frame_numbers: Callable[[list[str]], list[int]] | None
 _build_expected_frame_records: Callable[[int, str], list[tuple[int, str]]] | None
 _build_frame_records: Callable[..., list[tuple[int, str]]] | None
-_render_single_page_pdf: Callable[[str], bytes] | None
 _stable_file_identity: Callable[[Path, int, list[bytes]], tuple[int, int, str]] | None
 _parse_encrypted_header: Callable[[bytes], ParsedEncryptedHeader] | None
 _parse_encrypted_header_metadata: (
     Callable[[bytes], ParsedEncryptedHeaderMetadata] | None
 )
 _encrypted_chunk_context: Callable[[bytes, int, int, bool], tuple[bytes, bytes]] | None
+_encrypt_encrypted_chunk: Callable[[bytes, bytes, bytes, int, bool], bytes] | None
+_decrypt_encrypted_chunk: (
+    Callable[[bytes, bytes, bytes, int, bool], bytes | None] | None
+)
 _native_capabilities: Callable[[], list[tuple[str, str, str]]] | None
 _encryption_status: Callable[[Path], str] | None
 _decrypt_encrypted_file_range: Callable[[Path, bytes, int, int], bytes] | None
@@ -208,7 +211,6 @@ try:
     _parse_extracted_frame_numbers = getattr(
         rust_backend, "parse_extracted_frame_numbers", None
     )
-    _render_single_page_pdf = getattr(rust_backend, "render_single_page_pdf", None)
     _anonymization_status_rules = getattr(
         rust_backend, "anonymization_status_rules", None
     )
@@ -254,6 +256,8 @@ try:
         rust_backend, "parse_encrypted_header_metadata", None
     )
     _encrypted_chunk_context = getattr(rust_backend, "encrypted_chunk_context", None)
+    _encrypt_encrypted_chunk = getattr(rust_backend, "encrypt_encrypted_chunk", None)
+    _decrypt_encrypted_chunk = getattr(rust_backend, "decrypt_encrypted_chunk", None)
     _native_capabilities = getattr(rust_backend, "native_capabilities", None)
     _encryption_status = getattr(rust_backend, "encryption_status", None)
     _decrypt_encrypted_file_range = getattr(
@@ -280,11 +284,12 @@ except Exception as exc:
     _build_expected_frame_records = None
     _build_frame_records = None
     _parse_extracted_frame_numbers = None
-    _render_single_page_pdf = None
     _stable_file_identity = None
     _parse_encrypted_header = None
     _parse_encrypted_header_metadata = None
     _encrypted_chunk_context = None
+    _encrypt_encrypted_chunk = None
+    _decrypt_encrypted_chunk = None
     _native_capabilities = None
     _encryption_status = None
     _decrypt_encrypted_file_range = None
@@ -416,6 +421,32 @@ def require_encrypted_format_runtime() -> None:
         )
 
 
+def require_encrypted_chunk_writer() -> Callable[
+    [bytes, bytes, bytes, int, bool], bytes
+]:
+    """Preflight the bounded native writer before producing encrypted bytes."""
+    require_encrypted_format_runtime()
+    if _encrypt_encrypted_chunk is None:
+        raise RuntimeError(
+            "The LXENC writer requires matching Python and native backend artifacts; "
+            "install or rebuild them together before writing media"
+        )
+    return _encrypt_encrypted_chunk
+
+
+def require_encrypted_chunk_reader() -> Callable[
+    [bytes, bytes, bytes, int, bool], bytes | None
+]:
+    """Resolve the native authenticated reader before an encrypted stream is read."""
+    require_encrypted_format_runtime()
+    if _decrypt_encrypted_chunk is None:
+        raise RuntimeError(
+            "The LXENC reader requires matching Python and native backend artifacts; "
+            "install or rebuild them together before reading media"
+        )
+    return _decrypt_encrypted_chunk
+
+
 def parse_encrypted_header_metadata(data: bytes) -> ParsedEncryptedHeaderMetadata:
     require_encrypted_format_runtime()
     assert _parse_encrypted_header_metadata is not None
@@ -494,18 +525,6 @@ def copy_file_descriptor_to_path(
         logger.warning(
             "Rust copy_file_descriptor_to_path failed, falling back to Python: %s",
             exc,
-        )
-        return None
-
-
-def render_single_page_pdf(text: str) -> bytes | None:
-    if _render_single_page_pdf is None:
-        return None
-    try:
-        return bytes(_render_single_page_pdf(text))
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
-        logger.warning(
-            "Rust render_single_page_pdf failed, falling back to Python: %s", exc
         )
         return None
 
@@ -770,6 +789,60 @@ def decide_status_transition(*, machine: str, current: str, target: str) -> bool
         getattr(rust_backend, "decide_status_transition"),
     )
     return decide(machine, current, target)
+
+
+def _require_upload_job_retry() -> None:
+    if not has_native_capability("upload_job_retry", "upload_job_retry_v1"):
+        raise RuntimeError(
+            "Required Rust upload_job_retry_v1 capability is unavailable"
+        )
+
+
+def decide_upload_job_retry(
+    current: str, retry_count: int, max_retries: int
+) -> int | None:
+    """Return a validated next counter, or None for an exhausted budget."""
+    _require_upload_job_retry()
+    decide = cast(
+        Callable[[str, int, int], int | None],
+        getattr(rust_backend, "decide_upload_job_retry"),
+    )
+    return decide(current, retry_count, max_retries)
+
+
+def upload_job_retry_delay_seconds(retry_count: int) -> int:
+    _require_upload_job_retry()
+    delay = cast(
+        Callable[[int], int], getattr(rust_backend, "upload_job_retry_delay_seconds")
+    )
+    return delay(retry_count)
+
+
+def _require_job_retry_policy() -> None:
+    if not has_native_capability("job_retry_policy", "job_retry_policy_v1"):
+        raise RuntimeError(
+            "Required Rust job_retry_policy_v1 capability is unavailable"
+        )
+
+
+def database_retry_delay_seconds(retry_count: int) -> int:
+    _require_job_retry_policy()
+    delay = cast(
+        Callable[[int], int], getattr(rust_backend, "database_retry_delay_seconds")
+    )
+    return delay(retry_count)
+
+
+def decide_model_training_dispatch_retry(
+    current: str, retry_count: int, max_retries: int
+) -> tuple[int, int] | None:
+    """Return the next retry count and delay, or None on exhaustion."""
+    _require_job_retry_policy()
+    decide = cast(
+        Callable[[str, int, int], tuple[int, int] | None],
+        getattr(rust_backend, "decide_model_training_dispatch_retry"),
+    )
+    return decide(current, retry_count, max_retries)
 
 
 _LIFECYCLE_STATE_MACHINE_CAPABILITY = "lifecycle_state_machine"

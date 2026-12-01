@@ -7,6 +7,7 @@ from typing import Any, cast
 import pytest
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Examination,
     ExaminationIndication,
@@ -383,7 +384,35 @@ def test_report_submission_persists_valid_indication_selection() -> None:
 
 
 @pytest.mark.django_db
-def test_pdf_payload_uses_german_fallback_copy_from_persisted_language() -> None:
+@pytest.mark.parametrize(
+    ("language", "title", "section", "fallback", "grid", "captions"),
+    [
+        (
+            "de",
+            "gastroskopie Befundbericht",
+            "Befund",
+            "Kein Befundtext verfügbar.",
+            "Bilddokumentation",
+            ["Bild 1", "Bild 2"],
+        ),
+        (
+            "en",
+            "gastroskopie report",
+            "Report",
+            "No rendered report text available.",
+            "Frames",
+            ["frame 1", "frame 2"],
+        ),
+    ],
+)
+def test_pdf_payload_uses_fallback_copy_from_persisted_language(
+    language: str,
+    title: str,
+    section: str,
+    fallback: str,
+    grid: str,
+    captions: list[str],
+) -> None:
     patient = Patient.objects.create(
         patient_hash="report-german-pdf",
         first_name="Erika",
@@ -393,22 +422,61 @@ def test_pdf_payload_uses_german_fallback_copy_from_persisted_language() -> None
     report = PatientExaminationReport.objects.create(
         patient_examination=patient_examination,
         template_name="gastroskopie",
-        editor_payload={"report_language": "de"},
+        language=language,
+        editor_payload={"report_language": language},
     )
 
     payload = build_report_template_pdf_payload(
         report=report,
         patient_examination=patient_examination,
-        frame_image_paths=["/encrypted-storage/frame-1.jpg"],
+        frame_image_paths=["frame-1.jpg", "frame-2.jpg"],
     )
 
-    assert payload["title"] == "gastroskopie Befundbericht"
-    assert payload["blocks"][0]["section_title"] == "Befund"
-    assert payload["blocks"][0]["sentences"][0]["variables"]["text"] == (
-        "Kein Befundtext verfügbar."
+    assert list(payload) == ["title", "subtitle", "header", "assets_root", "blocks"]
+    assert payload["title"] == title
+    assert payload["blocks"][0]["section_title"] == section
+    assert payload["blocks"][0]["sentences"][0]["variables"]["text"] == fallback
+    assert payload["blocks"][1]["title"] == grid
+    assert payload["blocks"][1]["captions"] == captions
+
+
+def test_pdf_payload_keeps_supplied_sections_and_caption_values() -> None:
+    patient = Patient(first_name="Erika", last_name="Muster")
+    examination = PatientExamination(patient=patient)
+    report = PatientExaminationReport(
+        patient_examination=examination,
+        template_name="gastroskopie",
+        title="Kontrolle",
+        rendered_text="Absatz aus dem Bericht",
     )
-    assert payload["blocks"][1]["title"] == "Bilddokumentation"
-    assert payload["blocks"][1]["captions"] == ["Bild 1"]
+    section = {"type": "paragraph", "text": "Ausgewählter Abschnitt"}
+    paths = ["selected.jpg"]
+    captions = ["Polyp | Bild 1"]
+
+    payload = build_report_template_pdf_payload(
+        report=report,
+        patient_examination=examination,
+        section_blocks=[section],
+        frame_image_paths=paths,
+        frame_captions=captions,
+    )
+
+    assert payload["title"] == "Kontrolle"
+    assert payload["blocks"][0] is section
+    assert payload["blocks"][1]["image_paths"] is paths
+    assert payload["blocks"][1]["captions"] is captions
+
+
+def test_native_report_linked_finding_selection_preserves_id_and_error_contract() -> (
+    None
+):
+    assert native.select_report_linked_finding([], None) is None
+    assert native.select_report_linked_finding([9], None) == 0
+    assert native.select_report_linked_finding([9, 14], 14) == 1
+    with pytest.raises(ValueError, match="Ambiguous segment findings"):
+        native.select_report_linked_finding([9, 14], None)
+    with pytest.raises(ValueError, match="Selected patient finding is not active"):
+        native.select_report_linked_finding([9, 14], 2**100)
 
 
 @pytest.mark.django_db

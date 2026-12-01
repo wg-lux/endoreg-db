@@ -3,6 +3,8 @@ import logging
 import subprocess
 from typing import Optional
 
+from endoreg_db import endoreg_rust_backend as native
+
 from .executable_discovery import _resolve_ffmpeg_executable
 
 logger = logging.getLogger("ffmpeg_wrapper")
@@ -81,52 +83,17 @@ def _get_preferred_encoder() -> dict[str, str]:
         _nvenc_available = _detect_nvenc_support()
 
     if _preferred_encoder is None:
+        _preferred_encoder = _get_encoder_config("nvenc" if _nvenc_available else "cpu")
         if _nvenc_available:
-            _preferred_encoder = {
-                "name": "h264_nvenc",
-                "preset_param": "-preset",
-                "preset_value": "p4",  # Medium quality/speed for NVENC
-                "quality_param": "-cq",
-                "quality_value": "20",  # NVENC CQ mode
-                "type": "nvenc",
-                "fallback_preset": "p1",  # Fastest NVENC preset for fallback
-            }
             logger.info("Hardware acceleration: NVENC available")
         else:
-            _preferred_encoder = {
-                "name": "libx264",
-                "preset_param": "-preset",
-                "preset_value": "medium",  # CPU preset
-                "quality_param": "-crf",
-                "quality_value": "23",  # CPU CRF mode
-                "type": "cpu",
-                "fallback_preset": "ultrafast",  # Fastest CPU preset for fallback
-            }
             logger.info("Hardware acceleration: NVENC not available, using CPU")
 
     return _preferred_encoder
 
 
 def _get_encoder_config(encoder_type: str) -> dict[str, str]:
-    if encoder_type == "nvenc":
-        return {
-            "name": "h264_nvenc",
-            "preset_param": "-preset",
-            "preset_value": "p4",
-            "quality_param": "-cq",
-            "quality_value": "20",
-            "type": "nvenc",
-            "fallback_preset": "p1",
-        }
-    return {
-        "name": "libx264",
-        "preset_param": "-preset",
-        "preset_value": "medium",
-        "quality_param": "-crf",
-        "quality_value": "23",
-        "type": "cpu",
-        "fallback_preset": "ultrafast",
-    }
+    return dict(native.ffmpeg_encoder_config(encoder_type))
 
 
 def _build_encoder_args(
@@ -153,67 +120,6 @@ def _build_encoder_args(
         encoder = _get_encoder_config(encoder_type_override)
         effective_encoder_type = encoder_type_override
 
-    if effective_encoder_type == "nvenc":
-        # NVIDIA NVENC configuration
-        if fallback:
-            preset = encoder["fallback_preset"]  # p1 - fastest
-            quality = "28"  # Lower quality for speed
-        elif quality_mode == "fast":
-            preset = "p2"  # Faster preset
-            quality = "25"
-        elif quality_mode == "quality":
-            preset = "p6"  # Higher quality preset
-            quality = "18"
-        else:  # balanced
-            preset = encoder["preset_value"]  # p4
-            quality = encoder["quality_value"]  # 20
-
-        # Override with custom CRF if provided (for backward compatibility)
-        if custom_crf is not None:
-            quality = str(custom_crf)
-
-        return [
-            "-c",
-            encoder["name"],
-            encoder["preset_param"],
-            preset,
-            encoder["quality_param"],
-            quality,
-            "-gpu",
-            "0",  # Use first GPU
-            "-rc",
-            "vbr",  # Variable bitrate
-            "-vf",
-            "format=yuv420p",
-            "-profile:v",
-            "high",
-        ], "nvenc"
-    else:
-        # CPU libx264 configuration
-        if fallback:
-            preset = "ultrafast"
-            quality = "28"  # Lower quality for speed
-        elif quality_mode == "fast":
-            preset = "faster"
-            quality = "20"
-        elif quality_mode == "quality":
-            preset = "slow"
-            quality = "18"
-        else:  # balanced
-            preset = "medium"
-            quality = "23"
-
-        # Override with custom CRF if provided (for backward compatibility)
-        if custom_crf is not None:
-            quality = str(custom_crf)
-
-        return [
-            "-c:v",
-            "libx264",
-            "-preset",
-            preset,
-            "-crf",
-            quality,
-            "-profile:v",
-            "high",
-        ], "cpu"
+    return native.ffmpeg_encoder_arguments(
+        effective_encoder_type, quality_mode, fallback, encoder, custom_crf
+    )

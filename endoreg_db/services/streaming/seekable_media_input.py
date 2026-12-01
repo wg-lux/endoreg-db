@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import secrets
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from queue import SimpleQueue
@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from endoreg_db.utils.storage_streaming import (
     field_file_size,
     iter_field_file_bytes,
-    parse_byte_range,
+    plan_media_byte_response,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,36 +71,26 @@ class _SeekableRangeRequestHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return None
 
-        range_header = self.headers.get("Range")
-        if range_header is None:
-            start = 0
-            end = server.plaintext_size - 1
-            status = 200
-        else:
-            try:
-                byte_range = parse_byte_range(range_header, server.plaintext_size)
-            except ValueError:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{server.plaintext_size}")
-                self.send_header("Connection", "close")
-                self.end_headers()
-                return None
-            start = byte_range.start
-            end = byte_range.end
-            status = 206
+        try:
+            plan = plan_media_byte_response(
+                server.plaintext_size, self.headers.get("Range")
+            )
+        except ValueError:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{server.plaintext_size}")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            return None
 
-        self.send_response(status)
+        self.send_response(plan.status)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Type", "video/mp4")
-        self.send_header("Content-Length", str(end - start + 1))
-        if status == 206:
-            self.send_header(
-                "Content-Range",
-                f"bytes {start}-{end}/{server.plaintext_size}",
-            )
+        self.send_header("Content-Length", str(plan.length))
+        if plan.content_range is not None:
+            self.send_header("Content-Range", plan.content_range)
         self.send_header("Connection", "close")
         self.end_headers()
-        return start, end
+        return plan.start, plan.end
 
     def do_HEAD(self) -> None:
         self._send_headers()
@@ -112,18 +102,17 @@ class _SeekableRangeRequestHandler(BaseHTTPRequestHandler):
         start, end = selected_range
         server = self._range_server()
         try:
-            for chunk in iter_field_file_bytes(
-                server.field_file,
-                start=start,
-                end=end,
-            ):
-                try:
-                    self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    logger.debug(
-                        "FFmpeg closed the seekable media range connection early"
-                    )
-                    return
+            with closing(
+                iter_field_file_bytes(server.field_file, start=start, end=end)
+            ) as chunks:
+                for chunk in chunks:
+                    try:
+                        self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError):
+                        logger.debug(
+                            "FFmpeg closed the seekable media range connection early"
+                        )
+                        return
         except Exception as exc:
             # Bridge this request-thread boundary back to the owning consumer.
             # Headers may already be sent; close rather than send error details.

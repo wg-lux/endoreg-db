@@ -1,0 +1,226 @@
+schema_version: 1
+feature: feature-tracking/CodeQuality.yml
+criterion: rust_django_independent_logic
+review_date: '2026-12-01'
+method: Inspect full function bodies and trace calls across adapter boundaries. The scope and adjacent
+  functions record the initial audit. Follow-up code is listed under implementation references.
+classifications:
+  python_integration: Framework, native-library, subprocess, storage, filesystem, or telemetry integration.
+  rust_adapter: Python binds inputs and side effects around a named native implementation.
+  mixed: Distinct Python integration and independently reviewable policy are identified separately.
+  interface: Python protocol declarations for integration contracts.
+owner_decisions:
+- Keep the existing MuPDF rendering and PDF validation boundary.
+- Keep the loopback HTTP server and assess its independently testable response policy for Rust.
+- Preserve accepted direct TXT source sizes and focus memory optimization on reducing copies.
+implementation_references:
+  range_response:
+  - rust/endoreg_rust_backend/src/streaming/byte_range.rs
+  - endoreg_db/utils/storage_streaming.py
+  - endoreg_db/services/streaming/seekable_media_input.py
+  - endoreg_db/views/report/report_stream.py
+  report_snapshot:
+  - rust/endoreg_rust_backend/src/storage/file_identity.rs
+  - endoreg_db/utils/file_operations.py
+  report_source_format:
+  - rust/endoreg_rust_backend/src/reports/text_import.rs
+  encoder_quality_mode:
+  - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
+  disk_capacity:
+  - rust/endoreg_rust_backend/src/storage/file_copy.rs
+  - endoreg_db/utils/file_operations.py
+  import_attempt_decision:
+  - rust/endoreg_rust_backend/src/imports/attempt_policy.rs
+  - rust/endoreg_rust_backend/src/imports/anonymization_status.rs
+scope:
+  endoreg_db/import_files/report_import_service.py:
+  - classification: python_integration
+    functions: [_set_report_import_outcome, ReportImportService._timed_import_and_anonymize]
+    rationale: ContextVar and structured telemetry lifetime. Outcome values here describe timing rather than persisted import transitions.
+  - classification: python_integration
+    functions: [ReportImportService.__init__, ReportImportService.import_and_anonymize, ReportImportService._validate_ocr_runtime]
+    rationale: Construct and invoke the anonymizer and translate optical character recognition dependency errors before ownership.
+  - classification: mixed
+    functions: [ReportImportService._create_import_context, ReportImportService._import_and_anonymize]
+    rationale: Keep path existence, center lookup, context mutation and cleanup in Python. Share PDF/TXT admission with the native workflow validator while preserving error order and public messages.
+    candidate: report_source_format
+  - classification: python_integration
+    functions: [ReportImportService._process_import_pipeline, ReportImportService._reuse_completed_import, ReportImportService._get_existing_completed_report]
+    rationale: Source and content locks, fenced lifecycle callbacks, history lookup, center validation and independently verified report reuse.
+    calls: [endoreg_db/import_files/file_storage/storage.py::create_snapshot, endoreg_db/services/raw_pdf_files/integrity.py::require_reusable_completed_report]
+  - classification: rust_adapter
+    functions: [ReportImportService._claim_import, ReportImportService._finalize_owned_failure]
+    rationale: Report ownership and database mutation stay fenced in Python. Native transition tables govern claim and failure, and the native remaining-work stack governs source binding.
+    native: [rust/endoreg_rust_backend/src/runtime/status_transition.rs, rust/endoreg_rust_backend/src/imports/processing_stack.rs]
+  - classification: mixed
+    functions: [ReportImportService._run_owned_import]
+    rationale: Keep lease renewal, fenced writes and callbacks in Python. Inspect retry and reuse selection together with the producer of processed and needs_processing before choosing a typed policy boundary.
+    calls: [endoreg_db/import_files/file_storage/create_report_file.py::create_or_retrieve_report_file]
+    candidate: import_attempt_decision
+  - classification: python_integration
+    functions: [ReportImportService._anonymize_and_finalize]
+    rationale: Invokes anonymization, records findings and delegates fenced finalization to the existing state writers.
+  - classification: mixed
+    functions: [ReportImportService.create_pdf_from_text, ReportImportService._read_txt_content]
+    rationale: Rust decodes the text bytes. Python owns protected snapshot and publication lifetime. The
+      read and renderer materialize the complete input. Reduce copies while preserving accepted sizes and
+      the existing UTF-8, Windows-1252 and Latin-1 whole-document decoding order.
+    native: [rust/endoreg_rust_backend/src/reports/text_import.rs]
+  - classification: rust_adapter
+    functions: [ReportImportService._render_report_pdf]
+    rationale: MuPDF owns layout and PDF serialization. See native text fidelity comparison before deterministic serialization.
+    native: [rust/endoreg_rust_backend/src/reports/text_import.rs]
+  - classification: python_integration
+    functions: [ReportImportService._validate_pdf_document, ReportImportService._cleanup_duplicate_staging]
+    rationale: MuPDF file admission and exception mapping, plus audited attempt cleanup.
+  endoreg_db/import_files/video_import_service.py:
+  - classification: interface
+    functions: [_VideoAnonymizer.anonymize_video, _RawPathVideo.get_raw_file_path, _LocalRawSourceProvider.__call__]
+    rationale: Type declarations for the anonymizer and raw-source adapters.
+  - classification: python_integration
+    functions: [_set_video_import_outcome, VideoImportService._timed_import_and_anonymize]
+    rationale: ContextVar, timing, fences and exception reporting. Timing outcome has no persistence authority.
+  - classification: python_integration
+    functions: [VideoImportService.__init__, VideoImportService.anonymizer, _load_video_anonymizer_class]
+    rationale: Lazy Python anonymizer initialization and configurable external native capability verification. The property getter and setter share this decision.
+  - classification: python_integration
+    functions: [VideoImportService.import_and_anonymize_fenced, VideoImportService._import_and_anonymize, VideoImportService._create_import_context]
+    rationale: Entry-point adaptation, typed context construction, center lookup and caller fence binding. The persisted processing stack initializes through its Rust owner.
+  - classification: python_integration
+    functions: [VideoImportService._process_import_pipeline, VideoImportService._get_existing_completed_video, VideoImportService._reuse_completed_import, VideoImportService._ensure_duplicate_streaming]
+    rationale: Lock sequencing, source hash retrieval, Django history and center ownership, integrity admission, and streaming materialization before reuse.
+  - classification: mixed
+    functions: [VideoImportService._run_owned_import]
+    rationale: Keep side effects and model access fenced in Python. Checkpoint and force-retry branches select work from existing persisted evidence and belong in the same policy review as report retry selection.
+    calls: [endoreg_db/import_files/file_storage/create_video_file.py::create_or_retrieve_video_file, endoreg_db/services/imports/checkpoints.py::has_pending_import_checkpoint]
+    candidate: import_attempt_decision
+  - classification: python_integration
+    functions: [VideoImportService._anonymize_and_finalize, VideoImportService._prepare_video_artifact, VideoImportService._anonymize_and_normalize, VideoImportService.reanonymize_existing_video_fenced, _normalize_reimport_video_quality]
+    rationale: Keep the anonymizer callback, protected source lifetime, persisted segment lookup, fenced publication, and cleanup here. Storage normalization consumes the verified source timeline.
+  - classification: python_integration
+    functions: [VideoImportService._verified_local_raw_source, _record_validated_raw_source, _video_meta_stream_contract]
+    rationale: Record explicit validated model evidence. The two identity observations surround model initialization, which can read the source, so a migration cannot collapse them into one observation.
+  - classification: rust_adapter
+    functions: [_raw_source_identity]
+    rationale: Requires native stable file identity and converts the returned tuple into the typed source record.
+    native: [rust/endoreg_rust_backend/src/storage/file_identity.rs]
+  - classification: mixed
+    functions: [VideoImportService._ensure_pipeline_storage_budget]
+    rationale: Keep disk and path observations in the storage boundary. The 2.5 multiplier and comparison are independent of Django and duplicate the arithmetic shape in ensure_disk_capacity.
+    candidate: disk_capacity
+  - classification: mixed
+    functions: [_configured_reimport_transcode_quality_mode]
+    rationale: Keep Django setting precedence and environment lookup in Python. Mode normalization and token admission are duplicated in get_ffmpeg_transcode_quality_mode.
+    candidate: encoder_quality_mode
+  - classification: python_integration
+    functions: [_storage_dir, _sensitive_video_dir, _video_import_dir, local_raw_source_context, _supports_reanonymization_metadata_initialization, _supports_video_file_initialization]
+    rationale: Runtime paths, stored field access and callable source providers. Provider dispatch hands back a Python context manager for the existing protected file lifecycle.
+  - classification: python_integration
+    functions: [VideoImportService._cleanup_duplicate_staging, cleanup_cancelled_import_staging, _finalize_video_failure_if_owned]
+    rationale: Attempt-scoped cleanup and ownership enforcement before side effects.
+  endoreg_db/services/streaming/seekable_media_input.py:
+  - classification: python_integration
+    functions: [_SeekableRangeServer.__init__, _SeekableRangeRequestHandler.log_message, _SeekableRangeRequestHandler._range_server, _SeekableRangeRequestHandler._request_is_authorized, serve_seekable_media_input]
+    rationale: Local socket and thread lifetime, per-instance path and the existing loopback check. Keep request parsing and protected Django reader ownership at this boundary.
+  - classification: mixed
+    functions: [_SeekableRangeRequestHandler._send_headers]
+    rationale: Keep request authorization and response writes in Python. Rust already parses ranges. The status, end and length projection can share policy with the Django streaming adapter.
+    native: [rust/endoreg_rust_backend/src/streaming/byte_range.rs]
+    candidate: range_response
+  - classification: python_integration
+    functions: [_SeekableRangeRequestHandler.do_HEAD, _SeekableRangeRequestHandler.do_GET]
+    rationale: Preserve header-only requests, streamed protected reads, disconnect handling and transfer of reader errors to the server's owner.
+  endoreg_db/services/streaming/streamable_media_state.py:
+  - classification: interface
+    functions: [StreamableTargetResolver.__call__]
+    rationale: Typed callable contract for resolving target paths from model evidence.
+  - classification: python_integration
+    functions: [_include_streamable_kind, build_streamable_media_state]
+    rationale: Forward the two caller flags to the corresponding declared specs and assemble their Python records.
+  - classification: rust_adapter
+    functions: [_resolve_streamable_artifact_decision]
+    rationale: Rust selects disposition from typed facts. Load model fields and call the injected target resolver only for synchronization.
+    native: [rust/endoreg_rust_backend/src/streaming/derivative_policy.rs]
+  endoreg_db/utils/storage_streaming.py:
+  - classification: python_integration
+    functions: [_stream_operation, BoundedStreamingHttpResponse.__aiter__]
+    rationale: Django and asgiref own the incremental asynchronous iterator and cancellation. Drain the in-flight read before closing its reader.
+  - classification: interface
+    functions: [_PlaintextSizeStorage.get_plaintext_size, _DecryptedRangeStorage.iter_decrypted_range, _ReadableFieldFile.open, _ReadableFieldFile.close, _ReadableFieldFile.chunks]
+    rationale: Storage and FieldFile protocols declare supported host operations.
+  - classification: python_integration
+    functions: [_has_plaintext_size_storage, _has_decrypted_range_storage, _field_file_storage, _field_file_name, _optional_field_file_name, field_file_size, field_file_has_decrypting_storage, field_file_has_decrypted_range_storage]
+    rationale: Resolve Django storage capabilities dynamically and validate names and plaintext size at the host boundary.
+  - classification: rust_adapter
+    functions: [parse_byte_range, _iter_seekable_bytes, iter_field_file_bytes, iter_file_path_bytes, _path_starts_with_encryption_magic]
+    rationale: Native range parsing, bounded read planning and encryption probe. Django field and file handles own reads, streaming, decryption dispatch and close behavior.
+    native: [rust/endoreg_rust_backend/src/streaming/byte_range.rs, rust/endoreg_rust_backend/src/streaming/read_cursor.rs, rust/endoreg_rust_backend/src/encryption/status.rs]
+  - classification: python_integration
+    functions: [field_file_is_local_encrypted_without_reader, local_plaintext_path_from_name, maybe_local_plaintext_path]
+    rationale: Preserve storage capability checks, actual-path confinement and fallback order around the native encryption magic probe.
+  - classification: mixed
+    functions: [build_partial_content_response, build_partial_content_response_from_path]
+    rationale: Both construct the same range response metadata. Keep iterator choice, Django response construction and header assignment in Python.
+    candidate: range_response
+  - classification: python_integration
+    functions: [add_cors_headers]
+    rationale: Apply an already selected origin to the Django response.
+adjacent_functions:
+  endoreg_db/import_files/file_storage/storage.py::create_snapshot:
+    classification: python_integration
+    rationale: Allocate and register a protected staging target before invoking the audited wrapper.
+  endoreg_db/utils/file_operations.py::atomic_report_source_snapshot:
+    classification: mixed
+    candidate: report_snapshot
+    rationale: The wrapper hashes the input, copies in bounded chunks, then rehashes the staged output.
+      A bounded descriptor-based copy-and-hash primitive could reduce passes, subject to the source mutation
+      checks and typed completion evidence. Path confinement, no-overwrite publication, filesystem logging and cleanup remain wrapper responsibilities.
+  endoreg_db/utils/file_operations.py::ensure_disk_capacity:
+    classification: mixed
+    candidate: disk_capacity
+    rationale: Existing shared filesystem capacity check with an adjustable margin.
+  endoreg_db/config/env.py::get_ffmpeg_transcode_quality_mode:
+    classification: mixed
+    candidate: encoder_quality_mode
+    rationale: Environment accessor repeats mode normalization and the accepted-token diagnostic.
+  endoreg_db/import_files/file_storage/create_report_file.py::create_or_retrieve_report_file:
+    classification: mixed
+    candidate: import_attempt_decision
+    rationale: Existing success and failure history produce different tuple meanings after artifact validation.
+  endoreg_db/import_files/file_storage/create_video_file.py::create_or_retrieve_video_file:
+    classification: mixed
+    candidate: import_attempt_decision
+    rationale: Success-history decisions use video-specific evidence and give the processed flag a different meaning from the report flag.
+  endoreg_db/services/imports/checkpoints.py::has_pending_import_checkpoint:
+    classification: mixed
+    candidate: import_attempt_decision
+    rationale: Checkpoint presence and missing state are loaded in Python. Rust supplies the canonical phase, which Python currently maps to pending or complete.
+  endoreg_db/views/report/report_stream.py::_serve_remote_processed_report:
+    classification: mixed
+    candidate: range_response
+    rationale: Repeats full, partial and unsatisfiable response planning while owning remote materialization and its iterator lifetime.
+  endoreg_db/views/report/report_stream.py::ReportStreamView.get:
+    classification: mixed
+    candidate: range_response
+    rationale: Retain authentication, object authorization, remote fallback and proxy offload selection. The local
+      path parses a valid range here for admission and parses it again in build_partial_content_response.
+  endoreg_db/views/report/report_stream.py::_RemotePathIterator.__next__:
+    classification: mixed
+    candidate: range_response
+    rationale: Can reuse the native bounded-read cursor. Keep the remote materialization context and its strict
+      premature-end error in Python. The shared local reader currently stops quietly at early end of file.
+candidates:
+  range_response:
+    constraint: Preserve status, response headers, inclusive ranges and empty header handling. The loopback server tests header presence and currently rejects an empty range. The Django paths test header truthiness and treat an empty header as a full response.
+  report_snapshot:
+    constraint: Use descriptor identity checks alongside the existing path identity checks. Preserve staging
+      permissions, no-overwrite publication, repeatability and typed errors. The current copy-only native
+      binding opens its own destination path. The audited wrapper must retain control of the destination.
+  report_source_format:
+    constraint: Share suffix admission with the existing workflow native validator. Preserve the service's missing-file precedence, diagnostics and the source format selected for processing.
+  encoder_quality_mode:
+    constraint: Share token normalization and admission independently of Django and environment value sources.
+  disk_capacity:
+    constraint: Preserve pipeline and write margins, integer rounding and caller-specific error payloads.
+  import_attempt_decision:
+    constraint: Compare checkpoint and integrity facts before designing an interface. Preserve report and video distinctions, and keep the existing Rust state machine as the authority for durable transitions.

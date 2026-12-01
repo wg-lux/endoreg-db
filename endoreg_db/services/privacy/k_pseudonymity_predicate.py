@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -9,6 +8,7 @@ from typing import TypeAlias
 
 from lx_dtypes.models.contracts.json_types import JsonScalar
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.k_pseudonymity import (
     EquivalenceClassAudit,
     KPseudonymityReleaseConfig,
@@ -89,7 +89,7 @@ def _evaluate_sensitive_metric(
     l_satisfied = (
         sensitive.l_diversity is None or distinct_count >= sensitive.l_diversity
     )
-    t_satisfied = sensitive.t_closeness is None or _conservative_leq(
+    t_satisfied = sensitive.t_closeness is None or native.privacy_constraint_satisfied(
         tv_distance, sensitive.t_closeness
     )
     violations: list[str] = []
@@ -188,7 +188,7 @@ def _evaluate_utility_constraint(
     d_util = sum(item.weighted_discrepancy for item in audits)
     violations = (
         ()
-        if _conservative_leq(d_util, config.tau_max)
+        if native.privacy_constraint_satisfied(d_util, config.tau_max)
         else (f"utility:d_util={d_util:.12g}",)
     )
     return _UtilityConstraintResult(
@@ -240,51 +240,24 @@ def total_variation_distance(
     left: Mapping[str, float],
     right: Mapping[str, float],
 ) -> float:
-    support = set(left) | set(right)
-    return 0.5 * sum(abs(left.get(key, 0.0) - right.get(key, 0.0)) for key in support)
+    return native.privacy_total_variation(left, right, set(left) | set(right))
 
 
 def jensen_shannon_divergence(
     left: Mapping[str, float],
     right: Mapping[str, float],
 ) -> float:
-    support = set(left) | set(right)
-    midpoint = {
-        key: 0.5 * (left.get(key, 0.0) + right.get(key, 0.0)) for key in support
-    }
-
-    def kl_divergence(source: Mapping[str, float]) -> float:
-        result = 0.0
-        for key in support:
-            probability = source.get(key, 0.0)
-            if probability <= 0.0:
-                continue
-            result += probability * math.log2(probability / midpoint[key])
-        return result
-
-    return 0.5 * kl_divergence(left) + 0.5 * kl_divergence(right)
+    return native.privacy_jensen_shannon(left, right, set(left) | set(right))
 
 
 def wasserstein_1_distance(
     left: Sequence[float],
     right: Sequence[float],
 ) -> float:
-    if not left or not right:
-        raise KPseudonymityInputError(
-            "Wasserstein distance requires two non-empty samples"
-        )
-    left_counts = Counter(left)
-    right_counts = Counter(right)
-    coordinates = sorted(set(left_counts) | set(right_counts))
-    left_cdf = 0.0
-    right_cdf = 0.0
-    distance = 0.0
-    for index, coordinate in enumerate(coordinates[:-1]):
-        left_cdf += left_counts[coordinate] / len(left)
-        right_cdf += right_counts[coordinate] / len(right)
-        width = coordinates[index + 1] - coordinate
-        distance += abs(left_cdf - right_cdf) * width
-    return distance
+    try:
+        return native.privacy_wasserstein_samples(left, right)
+    except native.NativeValidationError as exc:
+        raise KPseudonymityInputError(str(exc)) from None
 
 
 def _utility_audits(
@@ -365,41 +338,64 @@ def categorical_distribution(
     rows: Sequence[ReleaseRow],
     field: str,
 ) -> dict[str, float]:
-    counts = Counter(canonical_value(row[field]) for row in rows)
-    total = len(rows)
-    return {key: count / total for key, count in counts.items()}
+    return native.privacy_categorical_distribution(
+        canonical_value(row[field]) for row in rows
+    )
+
+
+def _canonical_class_keys(
+    rows: Sequence[ReleaseRow], fields: Sequence[str]
+) -> list[ClassKey]:
+    return [tuple(canonical_value(row[field]) for field in fields) for row in rows]
+
+
+def _intern_class_keys(keys: Sequence[ClassKey]) -> list[list[int]]:
+    atom_ids: dict[str, int] = {}
+    return [[atom_ids.setdefault(atom, len(atom_ids)) for atom in key] for key in keys]
 
 
 def equivalence_classes(
     rows: Sequence[ReleaseRow],
     fields: Sequence[str],
 ) -> dict[ClassKey, list[ReleaseRow]]:
-    result: dict[ClassKey, list[ReleaseRow]] = defaultdict(list)
-    for row in rows:
-        result[tuple(canonical_value(row[field]) for field in fields)].append(row)
-    return dict(result)
+    indexed_rows = tuple(rows)
+    keys = _canonical_class_keys(indexed_rows, fields)
+    groups = native.group_privacy_release_rows(_intern_class_keys(keys))
+    return {
+        keys[group[0]]: [indexed_rows[index] for index in group] for group in groups
+    }
 
 
 def _projection_audits(
     rows: Sequence[ReleaseRow],
     config: KPseudonymityReleaseConfig,
 ) -> tuple[ProjectionAudit, ...]:
-    audits: list[ProjectionAudit] = []
-    for size in range(1, len(config.quasi_identifiers) + 1):
-        for subset in combinations(config.quasi_identifiers, size):
-            classes = equivalence_classes(rows, subset)
-            class_sizes = [len(class_rows) for class_rows in classes.values()]
-            audits.append(
-                ProjectionAudit(
-                    quasi_identifiers=subset,
-                    class_count=len(classes),
-                    minimum_class_size=min(class_sizes),
-                    underprotected_class_count=sum(
-                        class_size < config.k for class_size in class_sizes
-                    ),
-                )
-            )
-    return tuple(audits)
+    fields = config.quasi_identifiers
+    columns = range(len(fields))
+    projections = [
+        projection
+        for size in range(1, len(fields) + 1)
+        for projection in combinations(columns, size)
+    ]
+    keys = _canonical_class_keys(rows, fields)
+    audits = native.audit_privacy_release_projections(
+        _intern_class_keys(keys),
+        projections,
+        min(config.k, len(keys) + 1),
+    )
+    return tuple(
+        ProjectionAudit(
+            quasi_identifiers=tuple(fields[index] for index in projection),
+            class_count=class_count,
+            minimum_class_size=minimum_class_size,
+            underprotected_class_count=underprotected_class_count,
+        )
+        for projection, (
+            class_count,
+            minimum_class_size,
+            underprotected_class_count,
+        ) in zip(projections, audits, strict=True)
+    )
 
 
 def canonical_value(value: (JsonScalar | None)) -> str:
@@ -421,16 +417,6 @@ def _display_canonical(value: str) -> str:
 
 def _class_label(key: ClassKey) -> str:
     return "|".join(key)
-
-
-def _conservative_leq(value: float, threshold: float) -> bool:
-    tolerance = 1e-12
-    return value <= threshold - tolerance or math.isclose(
-        value,
-        threshold,
-        rel_tol=0.0,
-        abs_tol=tolerance,
-    )
 
 
 __all__ = [

@@ -7,6 +7,7 @@ from uuid import UUID
 from typing import Any, cast
 
 from lx_dtypes.models.contracts.patient_examination_report import (
+    PatientExaminationHistoryContextData,
     PatientExaminationReportMakeReportData,
     PatientExaminationReportMakeReportPayload,
     PatientExaminationReportSubmissionData,
@@ -456,8 +457,44 @@ def validate_segment_selection_map_payload(
     return validate_segment_selection_map(payload)
 
 
+class PatientExaminationReportSubmissionResponseSchema(Schema):
+    """Response of ``save-submission``: ``201`` if the report was created, else ``200``.
+
+    Every field is always present. ``persisted_*`` fields are ``null`` when the
+    submission persisted no ledger record or artifact.
+    """
+
+    report: PatientExaminationReportSchema
+    created: bool
+    warnings: list[str]
+    history_context: PatientExaminationHistoryContextData
+    persisted_dtypes_record: ReportJsonObject | None
+    persisted_dtypes_record_updated_at: datetime | None
+    persisted_report_artifact_id: int | None
+    persisted_pdf_artifact_id: int | None
+    persisted_artifacts: ReportPersistedArtifactsData | None
+
+
+class PatientExaminationReportMakeReportResponseSchema(Schema):
+    """Response of ``make-report`` after the final PDF report was generated.
+
+    Every field is always present. ``persisted_*`` fields are ``null`` when no
+    artifact was persisted.
+    """
+
+    report: PatientExaminationReportSchema
+    warnings: list[str]
+    included_frame_count: int
+    included_frames: list[ReportExportFrameDetailDisplayData]
+    persisted_report_artifact_id: int | None
+    persisted_pdf_artifact_id: int | None
+    persisted_artifacts: ReportPersistedArtifactsData | None
+
+
 __all__ = [
     "PatientExaminationReportSchema",
+    "PatientExaminationReportSubmissionResponseSchema",
+    "PatientExaminationReportMakeReportResponseSchema",
     "PatientExaminationReportSubmissionSchema",
     "PatientReportIdentitySchema",
     "PatientExaminationReportMakeReportSchema",

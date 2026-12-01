@@ -57,6 +57,11 @@ writers:
     note: >-
       mark_* methods; called by upload_job_state_machine and the import lease
       reconciler after native lifecycle validation under the row lock.
+  - path: endoreg_db/services/hub/upload_job_state_machine.py
+    fields: [status]
+    machine: upload_job
+    kind: native_validated
+    note: Persists the native bounded retry decision under the upload row lock.
   - path: endoreg_db/services/hub/upload_job_cancellation.py
     fields: [status]
     machine: upload_job

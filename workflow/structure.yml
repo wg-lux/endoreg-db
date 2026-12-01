@@ -10,11 +10,11 @@ boundaries:
 - Workflow execution must not bypass service leases or publication validation.
 files:
 - file: Snakefile
-  role: Workflow rule and configuration entrypoint
+  role: Workflow rule entrypoint that expands the ordered native receipt targets.
 - file: rules/common.smk
-  role: Shared workflow rules
+  role: Resolve declared video jobs and adapt native upstream receipt targets to Snakemake inputs.
 - file: scripts/import_common.py
-  role: Shared import workflow boundary
+  role: Pydantic configuration and receipt boundary, native receipt planning and generation admission adapters, and workflow-side effects.
 contracts:
 - name: Agent workflow
   doc: AGENTS.md
@@ -24,9 +24,10 @@ dependencies:
   internal:
   - endoreg_db/services
   - endoreg_db/import_files
+  - endoreg_db/utils/hashs.py
+  - rust/endoreg_rust_backend/src/runtime/workflow_validation.rs
   external:
   - snakemake
 tests:
   directory: tests/workflow
-  fast_lane_command: .devenv/state/venv/bin/pytest tests/workflow/test_workflow_package.py
-    -q
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/workflow/test_workflow_package.py tests/workflow/test_import_workflow.py -q

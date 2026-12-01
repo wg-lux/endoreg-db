@@ -14,6 +14,8 @@ from lx_dtypes.models.contracts.ai_dataset import (
     AIDataSetScoredActiveLearningCandidateContract,
 )
 
+from endoreg_db import endoreg_rust_backend as native
+
 __all__ = [
     "select_active_learning_candidates_locally",
     "select_active_learning_frame_indices",
@@ -333,38 +335,6 @@ def _score_candidates(
     )
 
 
-def _build_segment_ids(
-    candidates: Sequence[AIDataSetActiveLearningCandidateContract],
-    *,
-    segment_gap_frames: int,
-) -> list[int]:
-    ordered_positions = sorted(
-        range(len(candidates)),
-        key=lambda idx: (
-            candidates[idx].video_id,
-            candidates[idx].frame_number,
-            candidates[idx].sample_index,
-        ),
-    )
-    segment_ids = [0] * len(candidates)
-    current_segment_id = -1
-    previous_video_id: int | None = None
-    previous_frame_number: int | None = None
-
-    for position in ordered_positions:
-        candidate = candidates[position]
-        starts_new_segment = (
-            previous_video_id != candidate.video_id
-            or previous_frame_number is None
-            or candidate.frame_number - previous_frame_number > segment_gap_frames
-        )
-        current_segment_id += int(starts_new_segment)
-        segment_ids[position] = current_segment_id
-        previous_video_id = candidate.video_id
-        previous_frame_number = candidate.frame_number
-    return segment_ids
-
-
 def _build_scored_candidates(
     candidates: Sequence[AIDataSetActiveLearningCandidateContract],
     *,
@@ -585,9 +555,8 @@ def select_active_learning_candidates_locally(
         reference_embeddings=reference_embeddings,
         config=resolved_config,
     )
-    segment_ids = _build_segment_ids(
-        normalized_candidates,
-        segment_gap_frames=resolved_config.segment_gap_frames,
+    segment_ids = native.group_active_learning_frames(
+        normalized_candidates, resolved_config.segment_gap_frames
     )
     _, segments = _build_scored_candidates(
         normalized_candidates,
@@ -610,74 +579,9 @@ def _validate_selection(
     candidates: Sequence[AIDataSetActiveLearningCandidateContract],
     config: AIDataSetActiveLearningConfigContract,
 ) -> None:
-    segment_ids = _build_segment_ids(
-        candidates, segment_gap_frames=config.segment_gap_frames
+    native.validate_active_learning_selection(
+        candidates, selection, config, selection.config == config
     )
-    selected = selection.selected_candidates
-    if (
-        selection.config != config
-        or selection.candidate_count != len(candidates)
-        or selection.segment_count != len(set(segment_ids))
-        or len(selected) > config.budget
-    ):
-        raise ValueError("active learning result does not match the request scope.")
-    indices = [item.sample_index for item in selected]
-    if (
-        len(set(indices)) != len(indices)
-        or selection.selected_sample_indices != indices
-        or selection.selected_frame_ids != [item.frame_id for item in selected]
-    ):
-        raise ValueError(
-            "active learning result identities are inconsistent or duplicated."
-        )
-    sources = {
-        candidate.sample_index: (candidate, segment_ids[index])
-        for index, candidate in enumerate(candidates)
-    }
-    per_segment: dict[int, int] = {}
-    frames_by_video: dict[int, list[int]] = {}
-    for item in selected:
-        source = sources.get(item.sample_index)
-        if source is None:
-            raise ValueError("active learning result contains an unknown candidate.")
-        candidate, segment_id = source
-        if (
-            item.frame_id != candidate.frame_id
-            or item.video_id != candidate.video_id
-            or item.frame_number != candidate.frame_number
-            or item.timestamp != candidate.timestamp
-            or item.probs != candidate.probs
-            or item.quality_score != candidate.quality_score
-            or item.segment_id != segment_id
-        ):
-            raise ValueError(
-                "active learning result changed candidate identity or measurements."
-            )
-        scores = (
-            item.uncertainty,
-            item.diversity,
-            item.rarity,
-            item.quality_gate,
-            item.frame_score,
-        )
-        if any(not math.isfinite(value) or value < 0 for value in scores):
-            raise ValueError(
-                "active learning result scores must be finite and nonnegative."
-            )
-        if (
-            candidate.quality_score < config.min_quality_score
-            or item.quality_gate <= 0
-            or item.quality_gate != candidate.quality_score
-        ):
-            raise ValueError("active learning result violated the quality gate.")
-        per_segment[segment_id] = per_segment.get(segment_id, 0) + 1
-        frame_numbers = frames_by_video.setdefault(candidate.video_id, [])
-        if per_segment[segment_id] > config.max_samples_per_segment or any(
-            abs(candidate.frame_number - number) < config.temporal_spacing_frames
-            for number in frame_numbers
-        ):
-            raise ValueError("active learning result violated sampling limits.")
-        frame_numbers.append(candidate.frame_number)
 
 
 def select_active_learning_frame_indices_from_candidates(

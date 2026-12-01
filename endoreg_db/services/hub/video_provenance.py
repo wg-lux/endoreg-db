@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from bisect import bisect_left
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -17,8 +16,10 @@ from lx_dtypes.models.contracts.video_provenance import (
     VideoProvenanceRecovery,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
+from endoreg_db.services.video_files.segment_coordinates import bundle_frame_ancestry
 from endoreg_db.services.video_storage.frame_provenance import (
     MissingFrameAncestry,
     resolve_video_provenance,
@@ -246,47 +247,19 @@ def electrical_sample_indices(
         raise ValueError(
             "Electrical timestamp units differ from the synchronized device clock"
         )
-    electrical_timestamps = samples.presentation_timestamps
-    source_indices = list(
-        range(len(proof.transformations[-1].output.presentation_timestamps))
-    )
-    for edge in reversed(proof.transformations):
-        source_indices = [edge.source_frame_indices[index] for index in source_indices]
+    source_indices = bundle_frame_ancestry(proof)
     source_ticks = proof.transformations[0].source.presentation_timestamps
-    electrical_base = Fraction(
-        sync.electrical_time_base_num, sync.electrical_time_base_den
+    targets = (
+        recording_to_electrical_ticks(sync, source_ticks[index]).as_integer_ratio()
+        for index in source_indices
     )
-    uncertainty = Fraction(sync.uncertainty_num, sync.uncertainty_den)
-    selected: list[int] = []
-    for source_index in source_indices:
-        tick = source_ticks[source_index]
-        target = recording_to_electrical_ticks(sync, tick)
-        if not electrical_timestamps[0] <= target <= electrical_timestamps[-1]:
-            raise ValueError("Synchronized frame lies outside the electrical recording")
-        position = bisect_left(electrical_timestamps, target)
-        candidates = range(
-            max(0, position - 1), min(len(electrical_timestamps), position + 1)
-        )
-        distances = [
-            (abs(electrical_timestamps[index] - target), index) for index in candidates
-        ]
-        distances.sort()
-        if len(distances) > 1 and distances[0][0] == distances[1][0]:
-            raise ValueError("Electrical sample association is ambiguous")
-        distance, chosen = distances[0]
-        for neighbor in (chosen - 1, chosen + 1):
-            if 0 <= neighbor < len(electrical_timestamps):
-                margin = abs(electrical_timestamps[neighbor] - target) - distance
-                if margin * electrical_base <= 2 * uncertainty:
-                    raise ValueError(
-                        "Clock uncertainty makes the electrical sample association ambiguous"
-                    )
-        if distance * electrical_base + uncertainty > max_error_seconds:
-            raise ValueError(
-                "Electrical sample association exceeds the alignment error budget"
-            )
-        selected.append(chosen)
-    return selected
+    return native.select_electrical_sample_indices(
+        samples.presentation_timestamps,
+        targets,
+        (sync.electrical_time_base_num, sync.electrical_time_base_den),
+        (sync.uncertainty_num, sync.uncertainty_den),
+        max_error_seconds.as_integer_ratio(),
+    )
 
 
 def map_video_to_electrical_samples(

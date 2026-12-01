@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.services.annotations.sampling import FrameQueueSampler
 from endoreg_db.services.annotations.buckets import (
@@ -248,13 +249,15 @@ def _next_balanced_frame(
     queue_inputs: _QueueInputs,
     queue_state: _QueueState,
 ) -> tuple[FrameLike | None, int | None]:
-    label_order = sorted(
-        queue_inputs.balanced_label_order,
-        key=lambda label_id: (
-            queue_state.selected_label_counts[label_id],
-            queue_inputs.label_distribution.get(label_id, {}).get("total", 0),
-            label_id,
-        ),
+    label_order = native.rank_annotation_queue_labels(
+        [
+            (
+                label_id,
+                queue_state.selected_label_counts[label_id],
+                queue_inputs.label_distribution.get(label_id, {}).get("total", 0),
+            )
+            for label_id in queue_inputs.balanced_label_order
+        ]
     )
     for label_id in label_order:
         bucket = queue_inputs.balanced_frame_buckets.get(label_id)

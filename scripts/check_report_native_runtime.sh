@@ -13,15 +13,8 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$repo_root"
-python_embed_rustflags=${RUSTFLAGS:-}
-for linker_flag in $(python3-config --embed --ldflags); do
-  python_embed_rustflags+=" -C link-arg=$linker_flag"
-done
-
 scripts/run_rust_tests.sh
-# The stub generator embeds Python like the test binaries; see run_rust_tests.sh.
-RUSTFLAGS="$python_embed_rustflags" \
-  cargo run --manifest-path rust/endoreg_rust_backend/Cargo.toml --bin stub_gen
+cargo run --manifest-path rust/endoreg_rust_backend/Cargo.toml --bin stub_gen
 cp endoreg_db/endoreg_rust_backend.pyi "$expected_stub"
 ruff format "$generated_stub"
 ruff format "$expected_stub"
@@ -82,6 +75,11 @@ assert (
     == "defer"
 )
 assert native.derive_hls_reconciliation_action("queued", True) == "fail_and_cleanup"
+assert native.startup_reconciliation_allowed("manage.py", "runserver", False)
+assert not native.startup_reconciliation_allowed("pytest", "runserver", False)
+
+patient_identity = native.encode_patient_identity(" Ada ", "Lovelace", "1980-12-10", " site-a ")
+assert patient_identity == b"[\"patient-identity-v1\",\"Ada\",\"Lovelace\",\"1980-12-10\",\"site-a\"]"
 
 # Report snapshots copy atomically in Python and hash through this native identity.
 root = Path(tempfile.mkdtemp(dir="."))

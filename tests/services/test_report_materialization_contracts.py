@@ -17,8 +17,62 @@ from endoreg_db.models import (
 )
 from endoreg_db.services.reports.materialization import (
     build_report_context_from_validation,
+    resolve_report_text,
     upsert_anonym_examination_report_from_pdf,
 )
+
+
+class _UnreadablePayload(dict[str, object]):
+    def get(self, key: str, default: object = None, /) -> object:
+        raise AssertionError("payload called before stored report text was considered")
+
+
+@pytest.mark.no_db
+def test_stored_report_text_does_not_read_payload() -> None:
+    pdf = RawPdfFile(anonymized_text="  stored\n")
+    payload = _UnreadablePayload(anonymized_text="lower-priority text")
+
+    assert resolve_report_text(pdf, payload) == "  stored\n"
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("stored", "payload", "expected"),
+    [
+        ("  stored\n", "  payload\t", "  stored\n"),
+        ("\x1c\u2003", "\n\ud800 report\t", "\n\ud800 report\t"),
+        (None, "  payload\t", "  payload\t"),
+    ],
+)
+def test_report_text_uses_first_nonblank_value_without_loading_sensitive_meta(
+    stored: str | None,
+    payload: str,
+    expected: str,
+) -> None:
+    pdf = RawPdfFile(anonymized_text=stored, sensitive_meta_id=123)
+
+    assert resolve_report_text(pdf, {"anonymized_text": payload}) == expected
+
+
+@pytest.mark.no_db
+def test_report_text_consults_sensitive_meta_after_nonstring_payload() -> None:
+    metadata_text = "\t anonymisiertes Ergebnis \n"
+    pdf = RawPdfFile(
+        anonymized_text=" \r",
+        sensitive_meta=SensitiveMeta(anonymized_text=metadata_text),
+    )
+
+    assert resolve_report_text(pdf, {"anonymized_text": ["Text"]}) == metadata_text
+
+
+@pytest.mark.no_db
+def test_report_text_empty_selection_preserves_the_public_error() -> None:
+    pdf = RawPdfFile(anonymized_text="\x1f", text="unredacted source")
+
+    assert resolve_report_text(pdf, allow_empty=True) == ""
+    with pytest.raises(ValueError, match="without non-empty anonymized text") as error:
+        resolve_report_text(pdf)
+    assert type(error.value) is ValueError
 
 
 @pytest.mark.django_db

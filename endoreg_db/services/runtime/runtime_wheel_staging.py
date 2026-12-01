@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-import stat
 from dataclasses import dataclass
 from pathlib import Path
 
 from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.runtime_wheel_staging import (
     RuntimeWheelStagingCandidate,
     RuntimeWheelStagingCleanupResult,
@@ -51,11 +51,7 @@ def _validated_keep_names(keep_names: frozenset[str]) -> frozenset[str]:
     return keep_names
 
 
-def _is_lx_annotate_wheel_name(name: str) -> bool:
-    if not name.endswith(".whl"):
-        return False
-    if not name.startswith(("lx_annotate-", "lx-annotate-")):
-        return False
+def _validate_lx_annotate_wheel_name(name: str) -> None:
     try:
         distribution, _, _, _ = parse_wheel_filename(name)
     except InvalidWheelFilename as exc:
@@ -64,7 +60,6 @@ def _is_lx_annotate_wheel_name(name: str) -> bool:
         ) from exc
     if str(distribution) != LX_ANNOTATE_DISTRIBUTION:
         raise ValueError(f"Unexpected wheel distribution in runtime staging: {name}")
-    return True
 
 
 def _inventory_candidates(
@@ -73,52 +68,23 @@ def _inventory_candidates(
     keep_names: frozenset[str],
     max_entries: int,
 ) -> tuple[int, tuple[_CandidateIdentity, ...]]:
-    if max_entries <= 0:
-        raise ValueError("max_entries must be positive")
-
-    identities: list[_CandidateIdentity] = []
-    scanned_entries = 0
-    for entry in runtime_root.iterdir():
-        scanned_entries += 1
-        if scanned_entries > max_entries:
-            raise ValueError(
-                f"Runtime root contains more than the bounded {max_entries} entries"
-            )
-        if entry.name in keep_names or not _is_lx_annotate_wheel_name(entry.name):
-            continue
-        metadata = entry.lstat()
-        if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
-            raise ValueError(
-                f"LX-Annotate wheel staging candidate is not a regular file: {entry.name}"
-            )
-        identities.append(
-            _CandidateIdentity(
-                path=entry,
-                device=metadata.st_dev,
-                inode=metadata.st_ino,
-                size_bytes=metadata.st_size,
-                mtime_ns=metadata.st_mtime_ns,
-            )
-        )
-    identities.sort(key=lambda item: item.path.name)
-    return scanned_entries, tuple(identities)
+    scanned_entries, rows = native.plan_runtime_wheel_staging_inventory(
+        runtime_root, list(keep_names), max_entries, _validate_lx_annotate_wheel_name
+    )
+    return scanned_entries, tuple(
+        _CandidateIdentity(runtime_root / name, device, inode, size_bytes, mtime_ns)
+        for name, device, inode, size_bytes, mtime_ns in rows
+    )
 
 
 def _assert_identity_unchanged(candidate: _CandidateIdentity) -> None:
-    current = candidate.path.lstat()
-    current_identity = (
-        current.st_dev,
-        current.st_ino,
-        current.st_size,
-        current.st_mtime_ns,
-    )
     expected_identity = (
         candidate.device,
         candidate.inode,
         candidate.size_bytes,
         candidate.mtime_ns,
     )
-    if not stat.S_ISREG(current.st_mode) or current_identity != expected_identity:
+    if native.runtime_staging_file_identity(candidate.path) != expected_identity:
         raise RuntimeError(
             f"Runtime wheel staging candidate changed during cleanup: {candidate.path.name}"
         )

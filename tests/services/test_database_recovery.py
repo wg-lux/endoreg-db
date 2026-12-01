@@ -40,7 +40,8 @@ def test_database_recovery_uses_driver_metadata(
 
 
 @pytest.mark.parametrize(
-    ("attempt", "delay"), [(0, 60), (1, 120), (4, 900), (10000, 900)]
+    ("attempt", "delay"),
+    [(-1, 60), (0, 60), (1, 120), (3, 480), (4, 900), (10000, 900)],
 )
 def test_database_retry_is_capped_unlimited_and_redacted(
     attempt: int, delay: int

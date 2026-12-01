@@ -22,9 +22,9 @@ files:
 - file: __init__.py
   role: Deployment, Betriebsbereitschaft und Dienstkoordination.
 - file: deployment_setup.py
-  role: Reviewed v2 deployment plans and atomic reference/default-center provisioning; every package role must match its registry package kind (unclassified rejected) and v1 setups convert only through explicit migration.
+  role: Reviewed v2 deployments assemble persisted facts and use native catalogue, site, default and activation decisions before atomic provisioning; package roles must match their registry kinds.
 - file: environment_readiness.py
-  role: Exports check_environment_readiness, assert_environment_readiness.
+  role: Check canonical runtime topology using native directory access and protected-media mount diagnostics.
 - file: lifecycle_state_machine.py
   role: Exports typed single-event transition_service_lifecycle and transition_operation_lifecycle adapters.
 - file: native_state_vocabulary.py
@@ -32,17 +32,17 @@ files:
 - file: status_writers.py
   role: Shared domain-error validation adapter and single locked writers for lifecycle statuses decided by the native decide_status_transition tables (report LLM jobs, processing history, quarantine, exports, DICOM, reports, inbound transfers, upload and outbound cleanup).
 - file: offline_batch_runner.py
-  role: Exports load_offline_batch_runner_config, run_offline_batch.
+  role: Load reviewed offline batch configuration and supervise child execution using native command policy, bounded waits and heartbeat cadence.
 - file: polling_coordinator.py
-  role: Exports processing_coordination.
+  role: Coordinates Django cache locks and timestamps, delegating polling cooldown admission and remaining time to Rust.
 - file: reconciliation.py
-  role: Exports should_run_startup_reconciliation.
+  role: Runs persisted media reconciliation and preserves the startup admission import.
+- file: startup_reconciliation.py
+  role: Adapts arguments and environment to native startup admission before Django imports the reconciliation service.
 - file: runtime_wheel_staging.py
-  role: Exports reap_runtime_wheel_staging.
+  role: Uses packaging to verify wheel names during native bounded, ordered inventory and revalidates before cleanup.
 - file: transient_artifact_cleanup.py
-  role: Periodic reclamation of abandoned attempt artifacts in the transcoding root; deletes only owner-terminal
-    entries past the grace period and reports process-scoped or unknown entries; reap_transient_artifact is the
-    verified single-unit deletion shared by the periodic run and the lx-annotate storage monitor.
+  role: Reclaim abandoned attempt artifacts in the transcoding root using native ordered staging inventory, basename classification, tree measurement and grace checks. Deletes only owner-terminal entries past the grace period and reports process-scoped or unknown entries. The periodic run and the lx-annotate storage monitor share reap_transient_artifact.
 dependencies:
   internal:
   - endoreg_db/config
@@ -54,6 +54,13 @@ dependencies:
   - endoreg_db/services/reference_data
   - endoreg_db/services/streaming
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/runtime/deployment_plan.rs
+  - rust/endoreg_rust_backend/src/runtime/offline_batch_policy.rs
+  - rust/endoreg_rust_backend/src/runtime/polling_policy.rs
+  - rust/endoreg_rust_backend/src/runtime/readiness_policy.rs
+  - rust/endoreg_rust_backend/src/runtime/staging_inventory.rs
+  - rust/endoreg_rust_backend/src/runtime/startup_reconciliation.rs
+  - rust/endoreg_rust_backend/src/runtime/transient_staging_name.rs
   external:
   - django
   - lx_dtypes
@@ -69,10 +76,16 @@ contracts:
 tests:
   directory: tests
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_reconciliation_service.py tests/services/test_disk_pressure_cleanup_contract.py tests/services/test_status_writers.py
-    tests/services/test_deployment_setup.py
+    tests/services/test_deployment_setup.py tests/services/test_offline_batch_runner.py tests/test_app_startup.py
   files:
+  - tests/services/test_polling_coordinator.py
   - tests/services/test_reconciliation_service.py
+  - tests/services/test_runtime_wheel_staging.py
   - tests/services/test_transient_artifact_cleanup.py
   - tests/services/test_disk_pressure_cleanup_contract.py
   - tests/services/test_deployment_setup.py
+  - tests/services/test_environment_readiness.py
+  - tests/services/test_environment_readiness_unit.py
+  - tests/services/test_offline_batch_runner.py
   - tests/rust_backend/test_state_enum_parity.py
+  - tests/test_app_startup.py

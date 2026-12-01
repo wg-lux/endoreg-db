@@ -20,6 +20,7 @@ from lx_dtypes.packages import load_registered_package
 from lx_dtypes.serialization import parse_str_list
 from pydantic import BaseModel, ConfigDict
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.studies.table_parser import (
     load_table_mapping,
     parse_table_mapping,
@@ -157,6 +158,10 @@ class TableMappingVocabulary(BaseModel):
     terms: list[VocabularyTerm]
 
 
+def _vocabulary_key(value: str) -> bytes:
+    return value.encode("utf-8", errors="surrogatepass")
+
+
 def mapping_vocabulary(identity: KnowledgeBaseIdentity) -> TableMappingVocabulary:
     # Record lists flatten list fields to comma-separated text.
     knowledge_base = load_registered_package(
@@ -169,30 +174,50 @@ def mapping_vocabulary(identity: KnowledgeBaseIdentity) -> TableMappingVocabular
         "Classification": knowledge_base.classification.values(),
         "ClassificationChoice": knowledge_base.classification_choice.values(),
     }
-    aliases = {
-        (term.concept_type, term.name): term.aliases
-        for term in load_table_import_vocabulary(knowledge_base).concepts
-        if term.concept_type in families
-    }
+    aliases: dict[str, list[tuple[str, list[str]]]] = {kind: [] for kind in families}
+    for term in load_table_import_vocabulary(knowledge_base).concepts:
+        if term.concept_type in aliases:
+            aliases[term.concept_type].append((term.name, term.aliases))
+    terms: list[VocabularyTerm] = []
+    for kind, members in families.items():
+        records_by_position = tuple(members)
+        display_labels = [
+            (record.name_de.strip(), record.name_en.strip())
+            for record in records_by_position
+        ]
+        family_aliases = aliases[kind]
+        order = native.study_vocabulary_term_order(
+            [
+                (
+                    _vocabulary_key(record.name),
+                    (
+                        _vocabulary_key(german.casefold()),
+                        _vocabulary_key(english.casefold()),
+                    ),
+                )
+                for record, (german, english) in zip(
+                    records_by_position, display_labels, strict=True
+                )
+            ],
+            [_vocabulary_key(name) for name, _ in family_aliases],
+        )
+        for position, label_position, alias_position in order:
+            name = records_by_position[position].name
+            terms.append(
+                VocabularyTerm(
+                    kind=kind,
+                    name=name,
+                    label=name
+                    if label_position is None
+                    else display_labels[position][label_position],
+                    aliases=[]
+                    if alias_position is None
+                    else family_aliases[alias_position][1],
+                )
+            )
     return TableMappingVocabulary(
         knowledge_base=identity,
-        terms=[
-            VocabularyTerm(
-                kind=kind,
-                name=record.name,
-                label=next(
-                    (
-                        label.strip()
-                        for label in (record.name_de, record.name_en)
-                        if label.strip().casefold() not in {"", "unknown"}
-                    ),
-                    record.name,
-                ),
-                aliases=aliases.get((kind, record.name), []),
-            )
-            for kind, members in families.items()
-            for record in sorted(members, key=lambda item: item.name)
-        ],
+        terms=terms,
         examinations=sorted(
             (
                 VocabularyExamination(

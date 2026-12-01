@@ -28,3 +28,18 @@ def test_nginx_accel_builds_internal_redirect_for_safe_path(
         response["X-Accel-Redirect"]
         == "/protected_media/streamable_videos/processed/test.mp4"
     )
+
+    download = build_nginx_accel_response(
+        protected_relative_path="reports/case-summary.pdf",
+        content_type="application/pdf",
+        filename="Klinik Bericht.pdf",
+        disposition="attachment",
+        buffering="yes",
+        accept_ranges=False,
+    )
+    assert download["X-Accel-Redirect"] == "/protected_media/reports/case-summary.pdf"
+    assert download["X-Accel-Buffering"] == "yes"
+    assert (
+        download["Content-Disposition"] == 'attachment; filename="Klinik Bericht.pdf"'
+    )
+    assert "Accept-Ranges" not in download

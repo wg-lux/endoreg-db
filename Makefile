@@ -1,6 +1,6 @@
 SHELL := /bin/sh
 
-RUST_RENDERER_DIR := tools/report_pdf_renderer_rust
+RUST_RENDERER_DIR := lx-report-generator
 RUST_RENDERER_BIN := $(RUST_RENDERER_DIR)/target/release/report_pdf_renderer
 RUST_RENDERER_EXAMPLE := $(RUST_RENDERER_DIR)/examples/report_payload.json
 RUST_RENDERER_OUT ?= /tmp/report_example.pdf
@@ -137,7 +137,7 @@ tf=tarfile.open(sdists[-1], 'r:gz'); \
 names=tf.getnames(); \
 [print(n) for n in names[:120]]; \
 tf.close()"
-	@echo \"\\nCheck that lx-data-models/ and tools/report_pdf_renderer_rust/ are absent from the sdist listing above.\"
+	@echo \"\\nCheck that lx-data-models/ and lx-report-generator/ are absent from the sdist listing above.\"
 
 pypi-clean:
 	@ ruff format

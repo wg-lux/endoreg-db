@@ -340,7 +340,7 @@ The principal current call sites are:
 
 - topology and path validation: `endoreg_db/utils/paths.py`;
 - storage profile policy: `endoreg_db/utils/storage_profile.py` and
-  `rust/endoreg_rust_backend/src/storage_profile.rs`;
+  `rust/endoreg_rust_backend/src/video_storage/storage_profile.rs`;
 - encrypted FileField backend: `endoreg_db/utils/encryption/encrypted.py`;
 - atomic filesystem wrappers currently used by the repository:
   `endoreg_db/utils/file_operations.py`;

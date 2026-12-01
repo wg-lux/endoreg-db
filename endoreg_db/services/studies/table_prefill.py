@@ -17,6 +17,8 @@ from typing import Literal
 from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from endoreg_db import endoreg_rust_backend as native
+
 logger = logging.getLogger(__name__)
 
 PrefillField = Literal[
@@ -94,13 +96,9 @@ def default_prefill_rules() -> TablePrefillRules:
     return TablePrefillRules.model_validate(parse_setup_yaml(raw))
 
 
-def _normalized(name: str) -> str:
-    return re.sub(r"[\s_\-]+", " ", name.casefold()).strip(" .:")
-
-
-def _header_matches(header: str, synonyms: set[str]) -> bool:
-    normalized = _normalized(header)
-    return normalized in synonyms or _normalized(header.rsplit(".", 1)[-1]) in synonyms
+def _normalized_header_key(name: str) -> bytes:
+    normalized = re.sub(r"[\s_\-]+", " ", name.casefold()).strip(" .:")
+    return normalized.encode("utf-8", errors="surrogatepass")
 
 
 def _date_format(samples: Sequence[str], formats: Sequence[str]) -> str | None:
@@ -180,19 +178,24 @@ def suggest_mapping(
     """Match headers to fields, detect date formats and, if needed, a patient line."""
     suggestions: dict[PrefillField, FieldSuggestion] = {}
     taken: set[str] = set()
-    for field, synonyms in rules.fields.items():
-        # Earlier synonyms win, so "Nachname" beats a generic "Name" column.
-        match = next(
+    positions = native.rank_study_prefill_headers(
+        [
             (
-                name
-                for synonym in synonyms
-                for name in header
-                if name not in taken and _header_matches(name, {_normalized(synonym)})
-            ),
-            None,
-        )
-        if match is None:
+                name.encode("utf-8", errors="surrogatepass"),
+                _normalized_header_key(name),
+                _normalized_header_key(name.rsplit(".", 1)[-1]),
+            )
+            for name in header
+        ],
+        [
+            [_normalized_header_key(synonym) for synonym in synonyms]
+            for synonyms in rules.fields.values()
+        ],
+    )
+    for field, position in zip(rules.fields, positions, strict=True):
+        if position is None:
             continue
+        match = header[position]
         taken.add(match)
         suggestions[field] = FieldSuggestion(
             field=field,

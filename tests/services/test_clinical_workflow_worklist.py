@@ -7,6 +7,7 @@ import pytest
 from lx_dtypes.models.contracts.media_workflow_api import StageCount, StageCounts
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import Center, RawPdfFile, VideoFile, VideoState
 from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
@@ -72,8 +73,27 @@ def test_unverified_identity_hides_validation() -> None:
 
 
 def test_verified_identity_allows_validation() -> None:
-    assert E.ANONYMIZATION_VALIDATED in _allowed(
-        AWAITING, replace(FACTS, identity_verified=True)
+    assert _allowed(AWAITING, replace(FACTS, identity_verified=True)) == (
+        E.ARTIFACT_PUBLISHED,
+        E.CORRECTION_REQUESTED,
+        E.ANONYMIZATION_VALIDATED,
+        E.PROCESSING_FAILED,
+        E.INTEGRITY_LOST,
+        E.CONSENT_WITHDRAWN,
+        E.ANNOTATION_COMPLETED,
+        E.ANNOTATION_REOPENED,
+        E.EXPORT_REVOKED,
+    )
+
+
+def test_inconsistent_facts_allow_no_events() -> None:
+    assert _allowed(AWAITING, replace(FACTS, processed_artifact_present=False)) == ()
+
+
+def test_report_cannot_approve_export() -> None:
+    assert E.EXPORT_APPROVED not in _allowed(
+        ClinicalRecordState(P.RAW_PURGED, A.VALIDATED, R.NOT_RELEASED),
+        replace(FACTS, kind=ClinicalRecordKind.REPORT),
     )
 
 
@@ -147,6 +167,23 @@ def _counts() -> tuple[dict[WorklistStage, tuple[int, int]], int]:
     return {
         entry.stage: (entry.count, entry.transient) for entry in result.stages.stages
     }, result.unmappable
+
+
+def test_stage_totals_mix_video_report_and_unmappable_rows() -> None:
+    states = (
+        (P.RAW_PURGED, A.VALIDATED, R.NOT_RELEASED, False),
+        (P.VALIDATED, A.VALIDATED, R.NOT_RELEASED, False),
+        (P.RAW_PURGED, A.VALIDATED, R.NOT_RELEASED, True),
+        (P.VALIDATED, A.VALIDATED, R.NOT_RELEASED, True),
+        None,
+    )
+
+    assert native.clinical_workflow_stage_totals(iter(states)) == (
+        (0, 0),
+        (0, 0),
+        (1, 1),
+        1,
+    )
 
 
 @pytest.mark.django_db

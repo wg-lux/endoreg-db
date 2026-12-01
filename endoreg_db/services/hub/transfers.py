@@ -30,6 +30,7 @@ from lx_dtypes.models.contracts.hub_media_envelope import (
     validate_hub_media_receipt_matches_envelope,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.network_node import NetworkNode
@@ -268,20 +269,6 @@ class TransferOperationHeartbeat:
             close_old_connections()
 
 
-_UNSAFE_STRUCTURED_REPORT_FIELDS = frozenset(
-    {
-        "title",
-        "editor_payload",
-        "patient_context_snapshot",
-        "history_context_snapshot",
-        "rendered_text",
-        "created_by",
-        "updated_by",
-        "finalized_by",
-    }
-)
-
-
 def _is_transfer_key_unique_violation(error: IntegrityError) -> bool:
     """Recognize only the database constraint protecting ``transfer_key``."""
 
@@ -362,46 +349,7 @@ def _json_object_list(
 
 def _assert_privacy_preserving_resource_rows(resource_rows: JsonObject) -> None:
     reject_transferred_identity_hashes(resource_rows)
-    sensitive_meta = resource_rows.get("sensitive_meta")
-    if isinstance(sensitive_meta, dict):
-        forbidden = sorted(
-            set(sensitive_meta).difference({"patient_uuid", "examination_uuid"})
-        )
-        if forbidden:
-            raise ValueError(
-                "Direct identity fields are prohibited in hub transfers: "
-                + ", ".join(forbidden)
-            )
-
-    raw_pdf_file = resource_rows.get("raw_pdf_file")
-    if isinstance(raw_pdf_file, dict) and "text" in raw_pdf_file:
-        raise ValueError(
-            "Raw report text is prohibited in hub transfers; only validated "
-            "anonymized_text is accepted."
-        )
-
-    video_file = resource_rows.get("video_file")
-    if isinstance(video_file, dict):
-        forbidden_video_fields = sorted(
-            set(video_file).intersection({"original_file_name", "meta"})
-        )
-        if forbidden_video_fields:
-            raise ValueError(
-                "Unsafe video metadata fields are prohibited in hub transfers: "
-                + ", ".join(forbidden_video_fields)
-            )
-
-    for row in _json_object_list(
-        resource_rows.get("reports"), field_name="resource_rows.reports"
-    ):
-        forbidden_report_fields = sorted(
-            set(row).intersection(_UNSAFE_STRUCTURED_REPORT_FIELDS)
-        )
-        if forbidden_report_fields:
-            raise ValueError(
-                "Unsafe structured report fields are prohibited in hub transfers: "
-                + ", ".join(forbidden_report_fields)
-            )
+    native.validate_hub_transfer_resource_fields(resource_rows)
 
 
 def _json_int(

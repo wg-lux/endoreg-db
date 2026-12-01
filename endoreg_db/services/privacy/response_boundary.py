@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import re
 import csv
 from itertools import chain
 from collections.abc import Callable, Iterable, Mapping
+from sys import getrecursionlimit
 from typing import BinaryIO, cast
 
 from django.http import (
@@ -16,49 +16,21 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
+from endoreg_db import endoreg_rust_backend as native
 
-_IDENTITY_FIELD_MARKERS = (
-    "patienthash",
-    "examinationhash",
-    "casehash",
-    "examinerhash",
-    "identityfingerprint",
-    "patientpseudonym",
-    "casepseudonym",
-)
 _IDENTITY_ERROR = "Patient identity hashes must remain on the source node"
-_HTML_IDENTITY_FIELD = re.compile(
-    rb"(?:patient|examination|case|examiner)[_ -]?(?:hash|pseudonym)|identity[_ -]?fingerprint",
-    re.IGNORECASE,
-)
 
 
 def reject_identity_hash_fields(fields: Iterable[object]) -> None:
     """Reject identity-bearing field names, including shortened and renamed outputs."""
-    for field in fields:
-        if not isinstance(field, str):
-            continue
-        normalized = field.replace("_", "").replace("-", "").replace(" ", "").casefold()
-        if normalized == "hash" or any(
-            normalized.endswith(marker + suffix)
-            for suffix in ("", "s", "es", "display")
-            for marker in _IDENTITY_FIELD_MARKERS
-        ):
-            raise ValueError(_IDENTITY_ERROR)
+    if native.identity_fields_are_blocked(fields):
+        raise ValueError(_IDENTITY_ERROR)
 
 
 def reject_transferred_identity_hashes(payload: object) -> None:
     """Reject source identity hashes anywhere in a payload without logging values."""
-    if isinstance(payload, Mapping):
-        fields = cast(Mapping[object, object], payload)
-        reject_identity_hash_fields(fields)
-        for value in fields.values():
-            reject_transferred_identity_hashes(value)
-    elif isinstance(payload, str):
-        reject_identity_hash_fields((payload,))
-    elif isinstance(payload, (list, tuple)):
-        for value in cast(list[object] | tuple[object, ...], payload):
-            reject_transferred_identity_hashes(value)
+    if native.identity_payload_is_blocked(payload, Mapping, getrecursionlimit()):
+        raise ValueError(_IDENTITY_ERROR)
 
 
 class HeaderValidatedCsvResponse(StreamingHttpResponse):
@@ -126,7 +98,7 @@ class IdentityHashResponseMiddleware:
                 return response
             if response.content and content_type.endswith("json"):
                 reject_transferred_identity_hashes(json.loads(response.content))
-            elif structured and _HTML_IDENTITY_FIELD.search(response.content):
+            elif structured and native.contains_identity_markup(response.content):
                 raise ValueError(_IDENTITY_ERROR)
         except (ValueError, RecursionError):
             rejection = JsonResponse(

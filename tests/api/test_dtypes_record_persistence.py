@@ -23,6 +23,7 @@ from lx_dtypes.models.interface.KnowledgeBaseResolver import (
 
 from rest_framework.exceptions import AuthenticationFailed
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.authz.auth import KeycloakJWTAuthentication
 from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.integrations import lx_dtypes_host_models
@@ -46,6 +47,7 @@ from endoreg_db.models.medical.patient.patient_finding_classification import (
 )
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.reports.structured_records import (
+    persist_patient_examination_dtypes_record,
     persist_patient_examination_dtypes_record_from_ledger,
 )
 from endoreg_db.services.reports.persistence import save_report_submission
@@ -141,6 +143,69 @@ def _create_patient_examination() -> PatientExamination:
         knowledge_base_version="0.1.0",
         hash=f"dtypes-record-{model_pk(patient)}-{model_pk(examination)}",
     )
+
+
+@pytest.mark.parametrize(
+    ("examination", "message"),
+    [
+        ("another_exam", "dtypes_record examination does not match PatientExamination"),
+        ("colonoscopy", "dtypes_record patient does not match PatientExamination"),
+    ],
+)
+def test_dtypes_record_rejects_host_identity_in_order_without_persisting(
+    examination: str, message: str
+) -> None:
+    host = _create_patient_examination()
+    original = host.dtypes_record
+
+    with pytest.raises(ValueError, match=message):
+        persist_patient_examination_dtypes_record(
+            host, {"examination": examination, "patient": "another_patient"}
+        )
+
+    host.refresh_from_db()
+    assert host.dtypes_record == original
+
+
+def test_dtypes_record_normalizes_empty_terminology_on_a_private_copy() -> None:
+    host = _create_patient_examination()
+    candidate: dict[str, JsonValue] = {
+        "examination": "colonoscopy",
+        "patient": str(host.patient_id),
+        "knowledge_base_module": "",
+        "knowledge_base_version": "",
+    }
+    original = dict(candidate)
+
+    persisted = persist_patient_examination_dtypes_record(host, candidate)
+
+    assert candidate == original
+    assert "knowledge_base_module" not in persisted
+    assert "knowledge_base_version" not in persisted
+    host.refresh_from_db()
+    assert host.knowledge_base_module == "dgvs_reporting"
+    assert host.knowledge_base_version == "0.1.0"
+
+
+def test_native_ledger_finding_refusal_preserves_unicode_and_stops_before_indications() -> (
+    None
+):
+    consumed: list[str] = []
+
+    def later_indications() -> Iterator[str]:
+        consumed.append("indication")
+        yield "another_exam"
+
+    with pytest.raises(ValueError) as error:
+        native.validate_report_ledger_members(
+            "17", "17", "colonoscopy", ["colonoscopy", "\ud800"], later_indications()
+        )
+
+    assert str(error.value) == (
+        "dtypes_record patient finding belongs to another PatientExamination: "
+        "'\ud800' != 'colonoscopy'"
+    )
+    assert not consumed
 
 
 def _create_dtypes_exam_graph() -> tuple[

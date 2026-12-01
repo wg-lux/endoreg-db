@@ -22,7 +22,7 @@ files:
 - file: recovery.py
   role: Recover expired report ownership and rediscover durable stacks for the existing retry dispatcher.
 - file: checkpoints.py
-  role: Encrypted preparation checkpoints, fenced reuse, report extraction adoption and operator retry admission.
+  role: Encrypted preparation checkpoints, native phase-based work admission, fenced reuse, report extraction adoption and operator retry admission.
 - file: __init__.py
   role: Gemeinsame Importausführung, Besitzprüfung und tabellarische Eingaben.
 - file: execution.py
@@ -30,7 +30,7 @@ files:
 - file: lease.py
   role: Shared import lease mechanics; domain adapters own persistence and policy.
 - file: tabular_import_formats.py
-  role: Exports normalize_patient_gender, load_document_templates, resolve_document_template.
+  role: Load tabular import templates and adapt Unicode headers around native template ranking, ordered row and preanonymized payload projection, and scalar normalization.
 dependencies:
   internal:
   - endoreg_db/data
@@ -40,6 +40,8 @@ dependencies:
   - endoreg_db/utils
   - endoreg_db/services/jobs
   - endoreg_db/services/hub
+  - rust/endoreg_rust_backend/src/imports/tabular.rs
+  - rust/endoreg_rust_backend/src/imports/anonymization_status.rs
   external:
   - django
   - yaml
@@ -52,8 +54,9 @@ contracts:
 tests:
   directory: tests
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_service_structure.py tests/services/test_hub_ingest_import_job_contract.py
-    tests/services/test_import_execution.py
+    tests/services/test_import_execution.py tests/services/test_tabular_import_formats.py
   files:
   - tests/services/test_service_structure.py
   - tests/services/test_hub_ingest_import_job_contract.py
   - tests/services/test_import_execution.py
+  - tests/services/test_tabular_import_formats.py

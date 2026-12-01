@@ -1,0 +1,285 @@
+//! Canonical timestamp equivalence and processed-generation boundary remapping.
+
+use super::{PresentationTick, StreamClock, INVALID_TICK};
+use crate::errors::{timeline_error, NativeError};
+use crate::video_storage::timeline_validation::duration_drift;
+use num_bigint::{BigInt, Sign};
+use num_traits::Signed;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyFloat, PyInt, PySequence};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, impl_stub_type, PyStubType, TypeInfo};
+
+const COUNT_CHANGED: &str = "Processed remapping requires exact decoded frame counts";
+const BOUNDARY_TIE_TOLERANCE_SECONDS: f64 = 1e-12;
+
+pub(crate) struct ClockedTicks {
+    ticks: Vec<BigInt>,
+    clock: StreamClock,
+}
+
+impl<'py> FromPyObject<'py> for ClockedTicks {
+    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+        let (ticks, clock): (Vec<BigInt>, StreamClock) = value.extract()?;
+        Ok(Self { ticks, clock })
+    }
+}
+
+impl_stub_type!(ClockedTicks = (Vec<i64>, StreamClock));
+
+/// Convert the entire captured sequence on its original rational clock.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn presentation_sequence_seconds(
+    py: Python<'_>,
+    sequence: ClockedTicks,
+) -> PyResult<Vec<f64>> {
+    py.allow_threads(move || {
+        sequence
+            .ticks
+            .into_iter()
+            .map(|tick| {
+                if tick.sign() == Sign::Minus {
+                    return Err(timeline_error(INVALID_TICK));
+                }
+                PresentationTick {
+                    tick,
+                    clock: StreamClock {
+                        numerator: sequence.clock.numerator.clone(),
+                        denominator: sequence.clock.denominator.clone(),
+                    },
+                }
+                .seconds()
+            })
+            .collect()
+    })
+}
+
+/// Check full canonical sequences allowing no more than half an output tick.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validate_canonical_tick_equivalence(
+    py: Python<'_>,
+    before: ClockedTicks,
+    after: ClockedTicks,
+) -> PyResult<()> {
+    py.allow_threads(move || {
+        if before.ticks.len() != after.ticks.len() {
+            return Err(timeline_error("Canonical decoded frame count changed"));
+        }
+        let source_scale = before.clock.numerator * after.clock.denominator;
+        let output_scale = after.clock.numerator * before.clock.denominator;
+        for (index, (before_tick, after_tick)) in
+            before.ticks.into_iter().zip(after.ticks).enumerate()
+        {
+            if (before_tick * &source_scale - after_tick * &output_scale).abs() * 2u8 > output_scale
+            {
+                return Err(timeline_error(format!(
+                    "Canonical presentation timestamp changed at frame {index}"
+                )));
+            }
+        }
+        Ok(())
+    })
+}
+
+pub(crate) struct FrameBoundaries<'py>(Bound<'py, PySequence>);
+
+impl<'py> FromPyObject<'py> for FrameBoundaries<'py> {
+    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.downcast::<PySequence>()?.clone()))
+    }
+}
+
+impl PyStubType for FrameBoundaries<'_> {
+    fn type_output() -> TypeInfo {
+        TypeInfo::builtin("list[float]")
+    }
+}
+
+pub(crate) struct BoundarySearch<'py>(FrameBoundaries<'py>, Bound<'py, PyAny>);
+
+impl<'py> FromPyObject<'py> for BoundarySearch<'py> {
+    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+        let (boundaries, target) = value.extract()?;
+        Ok(Self(boundaries, target))
+    }
+}
+
+impl_stub_type!(BoundarySearch<'_> = (FrameBoundaries<'_>, f64));
+
+fn boundary_distance<'py>(
+    boundaries: &Bound<'py, PySequence>,
+    index: usize,
+    target: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    boundaries.get_item(index)?.sub(target)?.abs()
+}
+
+fn nearest_boundary<'py>(
+    boundaries: &Bound<'py, PySequence>,
+    target: &Bound<'py, PyAny>,
+) -> PyResult<usize> {
+    let count = boundaries.len()?;
+    if count == 0 {
+        return Err(PyValueError::new_err("min() iterable argument is empty"));
+    }
+    let (mut first, mut last) = (0, count);
+    while first < last {
+        let middle = first + (last - first) / 2;
+        if boundaries.get_item(middle)?.lt(target)? {
+            first = middle + 1;
+        } else {
+            last = middle;
+        }
+    }
+
+    let start = first.saturating_sub(1);
+    let stop = count.min(first + 1);
+    let distances = (start..stop)
+        .map(|index| boundary_distance(boundaries, index, target))
+        .collect::<PyResult<Vec<_>>>()?;
+    let best = match distances.as_slice() {
+        [left, right] if right.lt(left)? => right.extract::<f64>()?,
+        [left, ..] => left.extract::<f64>()?,
+        [] => {
+            return Err(NativeError::invariant(
+                "Nonempty boundary search produced no candidate distances".to_owned(),
+            )
+            .into())
+        }
+    };
+    for (index, distance) in distances.into_iter().enumerate() {
+        let distance = distance.extract::<f64>()?;
+        if distance == best || (distance - best).abs() <= BOUNDARY_TIE_TOLERANCE_SECONDS {
+            return Ok(start + index);
+        }
+    }
+    Err(PyValueError::new_err("min() iterable argument is empty"))
+}
+
+/// Resolve only the two neighboring processed boundaries without copying the timeline.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn nearest_processed_boundary(search: BoundarySearch<'_>) -> PyResult<usize> {
+    let BoundarySearch(FrameBoundaries(boundaries), target) = search;
+    nearest_boundary(&boundaries, &target)
+}
+
+/// Validate frame count and duration before checking per-frame drift.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validated_processed_duration_tolerance(
+    before: (usize, f64),
+    after: (usize, f64),
+    source_frame_rate: f64,
+    maximum_duration_drift: f64,
+) -> PyResult<f64> {
+    if before.0 != after.0 {
+        return Err(timeline_error(COUNT_CHANGED));
+    }
+    let (drift, tolerance) =
+        duration_drift(source_frame_rate, before.1, after.1, maximum_duration_drift)?;
+    if drift > tolerance {
+        return Err(timeline_error(
+            "Processed duration changed beyond the storage profile",
+        ));
+    }
+    Ok(tolerance)
+}
+
+/// Bound relative drift by each frame's source intervals and the profile tolerance.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validate_processed_relative_drift(
+    py: Python<'_>,
+    before: Vec<f64>,
+    after: Vec<f64>,
+    duration_tolerance: f64,
+    output_tick: f64,
+) -> PyResult<()> {
+    py.allow_threads(move || {
+        if before.len() != after.len() {
+            return Err(timeline_error(COUNT_CHANGED));
+        }
+        for (index, interval) in before.windows(2).enumerate() {
+            let following_interval = interval[1] - interval[0];
+            let previous_interval = interval[0] - before[index.saturating_sub(1)];
+            let local_interval = if previous_interval > following_interval {
+                previous_interval
+            } else {
+                following_interval
+            };
+            let tolerance = if duration_tolerance < local_interval {
+                duration_tolerance
+            } else {
+                local_interval
+            };
+            let drift = ((after[index] - after[0]) - (before[index] - before[0])).abs();
+            if drift > tolerance + output_tick / 2.0 {
+                return Err(timeline_error(format!(
+                    "Processed timestamp drift exceeds one local frame at {index}"
+                )));
+            }
+        }
+        Ok(())
+    })
+}
+
+pub(crate) enum SegmentRemappingOutcome {
+    Boundaries(usize, usize),
+    Rejected(String),
+}
+
+impl IntoPy<PyObject> for SegmentRemappingOutcome {
+    fn into_py(self, py: Python<'_>) -> PyObject {
+        match self {
+            Self::Boundaries(start, end) => (start, end).into_py(py),
+            Self::Rejected(message) => message.into_py(py),
+        }
+    }
+}
+
+impl_stub_type!(SegmentRemappingOutcome = (usize, usize) | String);
+
+/// Resolve a segment's boundaries on the replacement timeline.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn remap_processed_segment(
+    py: Python<'_>,
+    before: FrameBoundaries<'_>,
+    after: FrameBoundaries<'_>,
+    frame: (Bound<'_, PyInt>, Bound<'_, PyInt>),
+    timing: (f64, f64, Option<f64>),
+) -> PyResult<SegmentRemappingOutcome> {
+    let (before, after) = (before.0, after.0);
+    let (segment_id, end_frame) = frame;
+    let end_frame = end_frame.extract::<BigInt>()?;
+    let before_count = before.len()?;
+    if end_frame >= BigInt::from(before_count) {
+        return Ok(SegmentRemappingOutcome::Rejected(
+            "Segment exceeds decoded frame count".to_owned(),
+        ));
+    }
+    let (start_seconds, end_seconds, origin) = timing;
+    let origin = match origin {
+        Some(origin) => origin,
+        None => before.get_item(0)?.extract()?,
+    };
+    let after_origin = after.get_item(0)?.extract::<f64>()?;
+    let start_target = PyFloat::new_bound(py, start_seconds - origin + after_origin);
+    let start = nearest_boundary(&after, start_target.as_any())?;
+    let last_before_frame = BigInt::from(before_count) - 1u8;
+    let end = if end_frame == last_before_frame {
+        after.len()? - 1
+    } else {
+        let end_target = PyFloat::new_bound(py, end_seconds - origin + after_origin);
+        nearest_boundary(&after, end_target.as_any())?
+    };
+    if end <= start {
+        return Ok(SegmentRemappingOutcome::Rejected(format!(
+            "Nearest processed PTS collapses segment {segment_id}"
+        )));
+    }
+    Ok(SegmentRemappingOutcome::Boundaries(start, end))
+}

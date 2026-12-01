@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from math import isclose
+from types import MappingProxyType
 from unittest.mock import patch
 
 import pytest
@@ -62,6 +63,21 @@ def test_missing_timing_and_unreviewed_labels_are_not_disagreement() -> None:
     assert result.shared == 0
 
 
+def test_overlap_counts_each_label_and_preserves_compensated_duration_sum() -> None:
+    short = 2.0**-53
+    own = MappingProxyType({(0, "polyp"): True, (1, "polyp"): True, (1, "blur"): True})
+    other = MappingProxyType({(1, "blur"): True})
+    durations = MappingProxyType({0: 1.0, 1: short})
+
+    result = compare_annotations("peer", own, other, durations)
+
+    expected_time = 1.0000000000000002
+    assert result.union == expected_time
+    assert result.intersection == short
+    assert result.overlap == 100 * short / expected_time
+    assert result.agreeing == result.shared == 1
+
+
 @pytest.mark.parametrize("duration", [0, -1, float("nan"), float("inf")])
 def test_invalid_duration_rejected(duration: float) -> None:
     with pytest.raises(ValueError, match="finite and positive"):
@@ -72,12 +88,40 @@ def test_negative_observations_and_empty_findings() -> None:
     result = compare_annotations("peer", {(0, "p"): False}, {(0, "p"): False}, {0: 0.1})
     assert result.agreement == 100
     assert result.overlap is None
+    assert type(result.intersection) is int and result.intersection == 0
+    assert type(result.union) is int and result.union == 0
     assert compare_findings("peer", "report", set(), set()).overlap is None
     findings = compare_findings("peer", "report", {"p", "a"}, {"p", "b"})
     assert findings.matching == ["p"]
     assert findings.own == ["a"]
     assert findings.other == ["b"]
     assert findings.overlap is not None and isclose(findings.overlap, 100 / 3)
+
+
+def test_finding_comparison_uses_unicode_lexical_order() -> None:
+    result = compare_findings(
+        "peer", "report", {"β", "é", "z", "a"}, {"é", "a", "𐌰", "ä"}, report=19
+    )
+
+    assert result.matching == ["a", "é"]
+    assert result.own == ["z", "β"]
+    assert result.other == ["ä", "𐌰"]
+    assert result.overlap == 100 / 3
+    assert (result.kind, result.report) == ("report", 19)
+
+
+def test_finding_comparison_preserves_lone_surrogates() -> None:
+    result = compare_findings(
+        "peer",
+        "report",
+        {"\ud800", "\udc00", "\ue000", "\ud800\udc00"},
+        {"\ud800", "\U00010000", "\ud800\udc00"},
+    )
+
+    assert result.matching == ["\ud800", "\ud800\udc00"]
+    assert result.own == ["\udc00", "\ue000"]
+    assert result.other == ["\U00010000"]
+    assert result.overlap == 40.0
 
 
 @pytest.fixture
@@ -323,12 +367,19 @@ def test_ineligible_reports_are_not_compared(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("segment_only", [False, True])
 def test_unmapped_own_labels_do_not_become_zero_agreement(
-    annotated_video: VideoFile,
+    annotated_video: VideoFile, segment_only: bool
 ) -> None:
-    empty = mapping().model_copy(update={"mappings": []})
+    rules = mapping()
+    mapping_rules = (
+        [rules.mappings[0].model_copy(update={"modalities": ["segment"]})]
+        if segment_only
+        else []
+    )
     with patch(
-        "endoreg_db.services.annotations.comparisons._mapping", return_value=empty
+        "endoreg_db.services.annotations.comparisons._mapping",
+        return_value=rules.model_copy(update={"mappings": mapping_rules}),
     ):
         result = video_comparisons(
             annotated_video,

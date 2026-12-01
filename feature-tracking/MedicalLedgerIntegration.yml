@@ -6,6 +6,8 @@ description:
   sodass patientenbezogene Erkrankungen, Ereignisse, Laborproben, Laborwerte, Medikationen und Medikationspläne
   über einen authentifizierten API-Vertrag atomar erstellt, dauerhaft gespeichert und verlustfrei wieder
   als Ledger-Datensätze gelesen werden können.
+  Externe Referenz - der Leitfaden zur Django-Host-Integration im Guides-Ordner des Repositorys lx-data-models
+  beschreibt Ledger-Modelle, EndoReg-Adapter und den vorgesehenen Django-Host-Integrationspfad.
 owners:
   - endoreg_db maintainers
   - lx_dtypes maintainers
@@ -22,9 +24,6 @@ source_documents:
     note:
       Definiert die Ownership-Grenze zwischen Django-Persistenz, Service-Layer und strikt typisierten
       lx_dtypes-Verträgen.
-  - path: ../lx-data-models/docs/guides/django-host-integration.md
-    disposition: reference
-    note: Beschreibt Ledger-Modelle, EndoReg-Adapter und den vorgesehenen Django-Host-Integrationspfad.
 definition_of_done:
   - id: standardized_csv_export
     category: functionality

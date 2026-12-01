@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections import UserDict
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import cast
 
@@ -17,6 +19,7 @@ from endoreg_db.utils.structured_logging import (
     request_log_context,
     safe_log_payload,
     safe_log_value,
+    sanitize_log_string,
 )
 
 pytestmark = pytest.mark.no_db
@@ -62,6 +65,19 @@ def test_safe_log_value_collection_limit(
     assert len(value) == size
 
 
+def test_tuple_subclass_is_materialized_before_collection_limit() -> None:
+    seen: list[object] = []
+
+    class ObservedTuple(tuple[object, ...]):
+        def __iter__(self) -> Iterator[object]:
+            for item in super().__iter__():
+                seen.append(item)
+                yield item
+
+    assert safe_log_value(ObservedTuple(range(101))) == list(range(100))
+    assert seen == list(range(101))
+
+
 @pytest.mark.parametrize(
     "value", [Path("report.pdf"), b"abc", {"x": 1}, [1], ValueError("bad")]
 )
@@ -89,6 +105,18 @@ def test_invalid_path_encoding_raises_instead_of_returning_unredacted_text() -> 
         safe_log_value(value)
 
 
+def test_structured_string_redaction_preserves_unicode_boundaries() -> None:
+    prefix = "🥼" * 512
+    value = prefix + "é"
+    digest = hashlib.sha256(value.encode()).hexdigest()
+
+    assert sanitize_log_string(prefix) == prefix
+    assert sanitize_log_string(value) == f"{prefix}...<truncated:sha256={digest}>"
+    assert sanitize_log_string("report.PDFé") == "report.PDFé"
+    assert sanitize_log_string("plain\ud800") == "plain\ud800"
+    assert sanitize_log_string("/\ud800", key="MASTER_KEY") == "<redacted:sensitive>"
+
+
 def test_safe_log_value_nested_mapping_uses_each_child_key() -> None:
     value = {1: ({"password": b"abc", "count": 2},), "secret": ["hidden"]}
     expected = {
@@ -112,6 +140,35 @@ def test_safe_log_payload_and_nested_mapping_have_identical_outputs() -> None:
         "empty": {},
     }
     assert actual == safe_log_value(value)
+
+
+def test_custom_mapping_preserves_key_coercion_and_skips_sensitive_values() -> None:
+    class ObservedKey:
+        calls = 0
+
+        def __str__(self) -> str:
+            self.calls += 1
+            return "visible" if self.calls == 1 else "api_token"
+
+    class UnprintableError(RuntimeError):
+        def __str__(self) -> str:
+            raise LookupError("error rendering failed")
+
+    key = ObservedKey()
+    value = UnprintableError()
+    assert safe_log_value(UserDict({key: value})) == {"visible": "<redacted:sensitive>"}
+    assert key.calls == 2
+    with pytest.raises(LookupError, match="error rendering failed"):
+        safe_log_value(value)
+
+
+def test_recursive_log_container_fails_and_can_be_redacted() -> None:
+    cycle: list[object] = []
+    cycle.append({"loop": cycle})
+
+    with pytest.raises(RecursionError):
+        safe_log_value(cycle)
+    assert safe_log_value(cycle, key="raw_media") == "<redacted:sensitive>"
 
 
 def test_safe_log_value_path_and_exception_redaction() -> None:
@@ -190,6 +247,28 @@ def test_emit_structured_event_adds_sanitized_record_extra(
         Path("/patients/Jane Doe/report.pdf")
     )
     assert "Jane Doe" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("reason", "status", "expected"),
+    [
+        ("pending retry", "waiting", "task status_check reason=pending retry"),
+        (None, "waiting", "task status_check status=waiting"),
+        ("", 1, "task status_check"),
+    ],
+)
+def test_default_event_message_prefers_reason_then_status(
+    caplog: LogCaptureFixture, reason: JsonValue, status: JsonValue, expected: str
+) -> None:
+    emit_structured_event(
+        logging.getLogger("tests.structured_logging"),
+        "task status_check",
+        level=logging.WARNING,
+        reason=reason,
+        status=status,
+    )
+
+    assert getattr(caplog.records[-1], "structured_message") == expected
 
 
 def test_nested_request_context_restores_outer_identity(

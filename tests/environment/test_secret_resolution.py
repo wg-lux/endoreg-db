@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import runpy
 import secrets
 from collections.abc import Callable
@@ -20,9 +21,12 @@ from endoreg_db.config.secret_keyring import (
     IdentitySaltBundle,
     configured_identity_keyring,
     configured_master_keys,
+    decode_master_key,
     load_identity_bundle,
     load_keyring,
+    read_private_file,
     read_secret_line,
+    validate_signing_key,
 )
 from endoreg_db.management.commands import check_system_health
 from endoreg_db.utils.encryption.encryption import load_master_key
@@ -34,6 +38,27 @@ pytestmark = pytest.mark.no_db
 
 def private_file(path: Path, payload: bytes) -> Path:
     return atomic_write_file(destination=path, content=[payload], file_mode=0o600)
+
+
+def test_private_secret_reader_enforces_byte_limit(tmp_path: Path) -> None:
+    path = private_file(tmp_path / "secret", b"test")
+    assert read_private_file(path, limit=4) == b"test"
+    with pytest.raises(ValueError, match="empty or exceeds its size limit"):
+        read_private_file(path, limit=3)
+    with pytest.raises(ValueError, match="empty or exceeds its size limit"):
+        read_private_file(private_file(tmp_path / "empty", b""))
+
+
+def test_private_secret_reader_rejects_symlink_and_fifo(tmp_path: Path) -> None:
+    secret = private_file(tmp_path / "secret", b"test")
+    link = tmp_path / "link"
+    link.symlink_to(secret)
+    with pytest.raises(ValueError, match="Cannot read private secret file"):
+        read_private_file(link)
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo, mode=0o600)
+    with pytest.raises(ValueError, match="must be private regular files"):
+        read_private_file(fifo)
 
 
 @pytest.fixture(autouse=True)
@@ -346,6 +371,46 @@ def test_master_rejects_malformed_material_in_inline_and_keyring(
         load_keyring(manifest, kind="master")
 
 
+@pytest.mark.parametrize("size", [16, 24, 32])
+def test_master_decode_preserves_mixed_base64_and_trailing_bits(size: int) -> None:
+    key = b"\xfb" + b"\xff" * (size - 1)
+    encoded = base64.b64encode(key).decode("ascii").replace("/", "_", 1)
+    if encoded.endswith("=="):
+        encoded = encoded[:-3] + "x=="
+    elif encoded.endswith("="):
+        encoded = encoded[:-2] + "9="
+    assert decode_master_key(encoded) == key
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    [
+        "A" * 22 + "=",
+        "A" * 22 + "===",
+        "A" * 32 + "=",
+        "A" * 21 + "=A=",
+        "é" + "A" * 23,
+        "\ud800" + "A" * 23,
+    ],
+)
+def test_master_decode_rejects_noncanonical_padding_and_nonascii(encoded: str) -> None:
+    with pytest.raises(ValueError, match="Master key must contain base64 key material"):
+        decode_master_key(encoded)
+
+
+def test_master_decode_reports_wrong_length_after_valid_base64() -> None:
+    with pytest.raises(ValueError, match="16, 24 or 32 decoded bytes"):
+        decode_master_key("AAAA")
+
+
+def test_signing_key_length_counts_characters_and_python_whitespace() -> None:
+    assert validate_signing_key("🔑" * 32) == "🔑" * 32
+    with pytest.raises(ValueError, match="at least 32 characters"):
+        validate_signing_key("🔑" * 31)
+    with pytest.raises(ValueError, match="single nonblank line"):
+        validate_signing_key("🔑" * 32 + "\x1c")
+
+
 @pytest.mark.parametrize(
     "value", ["short", "django-insecure-" + "x" * 40, "x" * 32 + "\nextra"]
 )
@@ -455,6 +520,33 @@ def test_manifest_rejects_duplicate_source_fields(tmp_path: Path) -> None:
         load_keyring(manifest, kind="master")
 
 
+@pytest.mark.parametrize(
+    "has_center,duplicate_path,error",
+    [
+        (True, True, "Center generation metadata"),
+        (False, True, "file references must be unique"),
+        (False, False, "Legacy salt enrollment"),
+    ],
+)
+def test_manifest_policy_validates_before_reading_secrets(
+    tmp_path: Path, has_center: bool, duplicate_path: bool, error: str
+) -> None:
+    active = str(tmp_path / "missing")
+    manifest_data: dict[str, object] = {
+        "schema_version": 1,
+        "active": active,
+        "retiring": [active if duplicate_path else str(tmp_path / "also-missing")],
+        "allow_legacy_default_salt": True,
+    }
+    if has_center:
+        manifest_data.update(center_id="center-a", generation=2)
+    manifest = private_file(
+        tmp_path / "ring.yml", yaml.safe_dump(manifest_data).encode()
+    )
+    with pytest.raises(ValueError, match=error):
+        load_keyring(manifest, kind="master")
+
+
 def test_production_never_substitutes_missing_signing_key_under_pytest(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -499,6 +591,14 @@ def test_managed_identity_center_and_generation_checked_on_each_load(
         configured_identity_keyring()
     monkeypatch.setenv("DJANGO_IDENTITY_CENTER_ID", "center-a")
     monkeypatch.setenv("DJANGO_IDENTITY_SALT_GENERATION", "3")
+    with pytest.raises(ValueError, match="expected generation"):
+        configured_identity_keyring()
+    monkeypatch.setenv("DJANGO_IDENTITY_SALT_GENERATION", "٢")
+    with pytest.raises(ValueError, match="positive integer"):
+        configured_identity_keyring()
+    monkeypatch.setenv("DJANGO_IDENTITY_SALT_GENERATION", "0002")
+    assert configured_identity_keyring() == ring
+    monkeypatch.setenv("DJANGO_IDENTITY_SALT_GENERATION", "1" + "0" * 100)
     with pytest.raises(ValueError, match="expected generation"):
         configured_identity_keyring()
     monkeypatch.delenv("DJANGO_IDENTITY_SALT_KEYRING_FILE")

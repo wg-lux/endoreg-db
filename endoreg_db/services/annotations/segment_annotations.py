@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from typing import Protocol, cast
 from collections.abc import Sequence
 from django.db.models import Q, QuerySet
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.model_ids import model_fk
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
@@ -64,34 +64,25 @@ def _frames_by_segment(
     if not segments:
         return {}
 
-    video_ids = {model_fk(segment, "video_file") for segment in segments}
-    min_frame = min(int(segment.start_frame_number) for segment in segments)
-    max_frame = max(int(segment.end_frame_number) for segment in segments)
-    candidate_frames = list(
-        Frame.objects.filter(
-            video_id__in=video_ids,
-            frame_number__gte=min_frame,
-            frame_number__lt=max_frame,
+    segment_rows = [
+        (
+            int(segment.pk),
+            model_fk(segment, "video_file"),
+            int(segment.start_frame_number),
+            int(segment.end_frame_number),
         )
-        .only("id", "video_id", "frame_number")
+        for segment in segments
+    ]
+    candidate_frames: list[tuple[int, int, int]] = list(
+        Frame.objects.filter(
+            video_id__in={video_id for _, video_id, _, _ in segment_rows},
+            frame_number__gte=min(start for _, _, start, _ in segment_rows),
+            frame_number__lt=max(end for _, _, _, end in segment_rows),
+        )
         .order_by("video_id", "frame_number")
+        .values_list("video_id", "frame_number", "pk")
     )
-
-    by_video: dict[int, list[Frame]] = defaultdict(list)
-    for frame in candidate_frames:
-        by_video[model_fk(frame, "video")].append(frame)
-
-    result: dict[int, list[tuple[int, int]]] = {}
-    for segment in segments:
-        segment_pk = int(segment.pk)
-        start_frame = int(segment.start_frame_number)
-        end_frame = int(segment.end_frame_number)
-        result[segment_pk] = [
-            (int(frame.pk), int(frame.frame_number))
-            for frame in by_video.get(model_fk(segment, "video_file"), [])
-            if start_frame <= int(frame.frame_number) < end_frame
-        ]
-    return result
+    return dict(native.segment_annotation_frame_rows(segment_rows, candidate_frames))
 
 
 def _existing_annotation_keys(

@@ -26,7 +26,7 @@ boundaries:
   lx-dtypes API models; the stage body adds the endoreg_db-only unmappable count. The item body stays hand-built
   because the frontend contract lists reducer-accepted event tokens (system events included), while
   MediaWorkflowItem requires export_approval and user-origin AllowedEvent objects.
-- Rust owns transition decisions, evidence rejection, fact projection and invariant checks in clinical_workflow.rs.
+- Rust owns transition decisions, evidence rejection, fact projection, invariant checks and worklist aggregation in workflow.rs.
 entrypoints:
 - name: resolve_workflow_state / read_workflow_state / stored_workflow_rows
   file: persistence.py
@@ -58,7 +58,7 @@ entrypoints:
     drift) without patient identifiers; consumed by the audit_clinical_lifecycle command.
 - name: stage_counts / allowed_events
   file: worklist.py
-  purpose: Worklist counts (contract StageCounts plus unmappable) and reducer-accepted events for the workflow API.
+  purpose: Adapt resolved state rows and reducer-accepted events to the workflow API using native worklist projection.
 files:
 - file: __init__.py
   role: Public lifecycle types and reducer functions.
@@ -74,11 +74,10 @@ files:
   role: Single resolution rule (facts project, stored row must agree), CAS writes, idempotency and transition rows
     (owner media_workflow_state_machine/persistence_and_api).
 - file: worklist.py
-  role: Read model for lx-annotate (reducer-accepted event tokens, per-stage worklist counts with unmappable); never
-    decides a transition.
+  role: Resolve and log records at the ORM boundary, stream their state rows to Rust and serialize worklist counts and allowed events.
 dependencies:
   internal:
-  - rust/endoreg_rust_backend/src/clinical_workflow.rs
+  - rust/endoreg_rust_backend/src/clinical_lifecycle/workflow.rs
   - endoreg_db/models
   - endoreg_db/services/privacy
   - endoreg_db/services/annotations

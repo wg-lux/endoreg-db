@@ -36,6 +36,12 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         TransitionRejection,
     )
     from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
+    from endoreg_db.models.hub.storage_balancing import StorageBalanceWorkStatus
+    from endoreg_db.models.hub.storage_placement import (
+        StorageArtifactPlacement,
+        StorageReservation,
+        StorageRotation,
+    )
     from endoreg_db.models.hub.transfer_job import TransferJob
     from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
     from endoreg_db.models import (
@@ -99,6 +105,13 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         "hub_remote_status": _enum_tokens(TransferJob.TransferStatus),
         "hub_failure_class": _enum_tokens(HubExportFailureClass),
         "hub_transfer_event": _enum_tokens(HubTransferEvent),
+        "storage_rotation_state": _enum_tokens(StorageRotation.State),
+        "storage_balance_work_status": _enum_tokens(StorageBalanceWorkStatus),
+        "storage_artifact_placement_role": _enum_tokens(StorageArtifactPlacement.Role),
+        "storage_artifact_placement_state": _enum_tokens(
+            StorageArtifactPlacement.State
+        ),
+        "storage_reservation_status": _enum_tokens(StorageReservation.Status),
         "import_processing_stage": _enum_tokens(ImportProcessingStage),
         "import_media_kind": _enum_tokens(ImportMediaKind),
         "import_processing_event": _enum_tokens(ImportProcessingEvent),

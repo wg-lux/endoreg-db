@@ -22,6 +22,7 @@ from lx_dtypes.models.contracts.patient_examination_report import (
 )
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from typing import cast
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -133,18 +134,10 @@ def selected_segment_patient_finding(
 ) -> PatientFinding | None:
     """Resolve the selected lesion without guessing among linked findings."""
     candidates = segment_patient_findings(segment, patient_examination)
-    if patient_finding_id is not None:
-        for finding in candidates:
-            if finding.pk == patient_finding_id:
-                return finding
-        raise ValueError(
-            "Selected patient finding is not active and linked to this segment."
-        )
-    if len(candidates) > 1:
-        raise ValueError(
-            "Ambiguous segment findings; select patient_finding_id explicitly."
-        )
-    return candidates[0] if candidates else None
+    index = native.select_report_linked_finding(
+        [finding.pk for finding in candidates], patient_finding_id
+    )
+    return candidates[index] if index is not None else None
 
 
 @transaction.atomic

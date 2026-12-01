@@ -8,6 +8,7 @@ from endoreg_db.models.medical.laboratory.lab_value import (
     CommonLabValues,
 )  # Keep for class structure
 import logging
+import warnings
 
 from ..helpers.data_loader import load_data
 from endoreg_db.models.other.gender import Gender
@@ -186,6 +187,30 @@ class CommonLabValuesTest(TestCase):
         normal_range = self.max_only_lv.get_normal_range()
         self.assertIsNone(normal_range.min)
         self.assertEqual(normal_range.max, 100)
+
+    def test_normal_range_diagnostics_keep_selection_order(self) -> None:
+        lab_value = LabValue.objects.create(
+            name="warning_order",
+            default_normal_range={"max": 100},
+            normal_range_gender_dependent=True,
+            normal_range_age_dependent=True,
+            normal_range_special_case=True,
+        )
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always")
+            bounds = lab_value.get_normal_range(age=30, gender=self.unknown_gender)
+        self.assertEqual((bounds.min, bounds.max), (None, 100))
+        self.assertEqual(
+            [str(warning.message) for warning in captured],
+            [
+                "Normal range for gender 'unknown' not found for LabValue 'warning_order'. Defaulting to 'male' range.",
+                "No gender-specific data found for 'male' in LabValue 'warning_order'. Falling back to general range if available.",
+                "Age dependent normal range not implemented yet for LabValue 'warning_order'. Age: 30.",
+                "Special case normal range not implemented yet for LabValue 'warning_order'.",
+                "Could not determine a 'min' normal range for LabValue 'warning_order' with context (gender: unknown (lookup attempted for: male), age: 30). Check LabValue's default_normal_range definition.",
+            ],
+        )
+        self.assertTrue(all(warning.category is UserWarning for warning in captured))
 
     # Tests for get_increased_value
     def test_get_increased_value_no_distribution_with_upper_bound(self):

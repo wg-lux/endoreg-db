@@ -10,10 +10,22 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: utils/video/test_roi_mask_filters.py
+  role: Exact native region-of-interest masking at the origin and beyond fixed-width integer bounds.
+- file: services/test_media_csv_export.py
+  role: Native spreadsheet-safe CSV wire parity, text conversion and row-by-row streaming regressions.
+- file: environment/test_env.py
+  role: Native environment parser parity for defaults, strict configuration errors and Python Unicode and numeric grammar.
+- file: views/report/test_report_openapi_contract.py
+  role: Check report mutation request and response schemas and resolve OpenAPI component references.
 - file: dataloader/test_dataloader.py
   role: Standalone application-catalogue compatibility-loader smoke tests; clinical package selection and bootstrap belong to test_load_base_db_data_command.py and test_load_base_db_data_repeat.py.
 - file: administration/ai/test_create_model_meta.py
   role: Opt-in real Hugging Face weights acquisition; deterministic metadata selection and repair are covered by ai/test_ai_model_get_latest_version.py and services/test_model_meta_from_hf.py.
+- file: administration/person/test_patient.py
+  role: Patient and examination behavior with class-scoped catalogue seeding and fresh per-test patients.
+- file: services/test_preanonymized_external_identity.py
+  role: External-identity scoping, link validation, and rollback; only demographic enrollment seeds the gender catalogue.
 - file: legacy/test_load_legacy_data.py
   role: Real legacy import command backfills examination groups to video IDs, frame coordinates, dataset membership and a manifest.
 - file: dataloader/test_reference_command_rendering.py
@@ -39,7 +51,11 @@ files:
 - file: views/video/test_study_label_presentation.py
   role: Optional study label catalog, reload, authorization, whitelist and historical box preservation regressions.
 - file: scripts/test_devenv_quality_tasks.py
-  role: Dependency synchronization, fast commit scope and shared CI gates; shell reload cannot recreate or resynchronize the active environment.
+  role: Dependency synchronization, editable Rust rebuild inputs, fast commit scope and shared CI gates; shell reload cannot recreate or resynchronize the active environment.
+- file: test_celery_observability.py
+  role: Verify bounded task timing and Celery registration before native startup admission.
+- file: environment/test_identity_hashing.py
+  role: Verify persisted identity encoding, hash compatibility and salt selection across fresh Python processes.
 - file: management/commands/test_profile_segment_updates.py
   role: Explicit synthetic presentation coordinates at integer and fractional rates, terminal bounds and rollback of all generated profiling rows.
 - file: services/test_hub_video_provenance.py
@@ -56,6 +72,8 @@ files:
   role: Declared-version and installed-distribution identity checks plus URL import isolation from sibling checkouts.
 - file: services/test_video_timeline.py
   role: Central exact tick conversion, decoder-second identity, display/terminal bounds and read-only source evidence.
+- file: rust_backend/test_native_exceptions.py
+  role: Native failure classes keep their built-in base and each taxonomy kind is raised by a representative binding.
 - file: rust_backend/test_timeline_index.py
   role: Native/scalar timeline parity for irregular coordinates, origins, missing boundaries and exclusive terminal invariants.
 - file: services/test_video_owned_deletion.py
@@ -182,11 +200,17 @@ files:
 - file: services/test_frame_coordinates.py
   role: Canonical and received generation-bound coordinate selection, ambiguity rejection, timestamp windows and durations.
 - file: conftest.py
-  role: Shared Django and clinical fixtures; explicit full-video mode uses real media operations while fast lanes retain bounded media mocks.
+  role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and explicit full-video mode uses real media operations.
 - file: plugins/runtime_paths.py
   role: Process-owned runtime path isolation; removes its run root after a clean exit and sweeps roots of exited processes
 - file: plugins/run_log.py
-  role: Controller-side per-test result log (.pytest_cache/last-run.log) and SIGTERM/SIGHUP to interrupt conversion so killed runs keep output
+  role: Controller-owned result logs, atomic latest-log link, and signal-aware interruption reporting.
+- file: environment/test_pytest_run_log.py
+  role: Independent concurrent controller logs, live writes, legacy-log preservation and explicit-path ownership.
+- file: services/test_report_import_service.py
+  role: Real report import and repair with committed center and identity fixtures for heartbeat threads.
+- file: services/test_report_artifact_integrity.py
+  role: Verify report integrity, publication and reuse with only center and gender reference fixtures.
 - file: runtime_paths.py
   role: Pure helpers for test run namespaces and stale run root detection
 - file: scripts/test_lint_structure.py

@@ -50,7 +50,7 @@ files:
 - file: deployment.py
   role: Exports get_deployment_role, hub_mode_enabled, local_study_server_mode_enabled.
 - file: import_monitoring.py
-  role: Exports can_dismiss_upload_job, dismissed_upload_job_filter, safe_import_error_detail; owns retry scheduling and the documented recovery timeouts including STALE_UPLOAD_JOB_AGE.
+  role: Exports dismissal, safe import errors and native retry backoff. Orchestrates dispatch and owns recovery timeouts including STALE_UPLOAD_JOB_AGE.
 - file: ingest.py
   role: Upload and watcher orchestration, authenticated preanonymized publication and required generation-bound prediction handoff before completion; preserves historical helper re-exports.
 - file: ingest_provenance.py
@@ -77,25 +77,25 @@ files:
 - file: storage_artifact_resolution.py
   role: Exact, non-network resolution of current processed-media placements.
 - file: storage_balancing.py
-  role: Exports plan_storage_balancing, cancel_storage_balance_work, reconcile_storage_balancing.
+  role: Plan bounded rotations with native capacity pressure and ranked relief selection; retain receipt and operator controls.
 - file: storage_operator_control.py
-  role: Exports set_storage_balancing_paused, request_manual_storage_action, request_storage_balance_retry.
+  role: Persist operator actions and retry intents after native admission of locked storage evidence.
 - file: storage_placement.py
-  role: Exports plan_storage_placement, reserve_storage_placement, transition_storage_reservation.
+  role: Filters authorized, fresh nodes and applies native capacity ranking for placement plans and locked reservations.
 - file: storage_reconciliation.py
-  role: Exports reconcile_storage_state.
+  role: Resolve placement and node-health evidence, then persist outcomes and capacity alerts classified by Rust.
 - file: storage_rotation.py
-  role: Exports request_storage_rotation, record_storage_rotation_verification, record_storage_rotation_cleanup_readiness.
+  role: Apply native rotation and receipt admission under row locks and publish verified placements and cleanup receipts.
 - file: storage_telemetry.py
-  role: Exports record_storage_node_telemetry, record_storage_node_probe_failure.
+  role: Persist locked telemetry and probe failures using native policy-usable capacity accounting.
 - file: storage_transfer.py
   role: Exports record_stored_transfer_evidence, record_verified_transfer_evidence, replace_verified_transfer_evidence.
 - file: transfer_envelope.py
-  role: Fail-closed receiver boundary for site-to-hub media envelopes.
+  role: Receive site-to-hub media envelopes using native recipient-key file admission and Python cryptography.
 - file: transfer_logging.py
-  role: Exports enabled, sanitize, section.
+  role: Emit scoped transfer diagnostics with native sensitive-key and identifier classification.
 - file: transfers.py
-  role: Version 7 identity and timeline linkage, typed annotations, authenticated study archives and encrypted media publication; existing-generation metadata and sender completion claims wait for verified publication, and cleanup cannot roll back referenced masters.
+  role: Version 7 identity and timeline linkage, native metadata field admission, typed annotations, authenticated study archives and encrypted publication; existing-generation metadata and completion claims wait for verified publication, and cleanup protects referenced masters.
 - file: upload_center_resolution.py
   role: Declared center_key/center_name lookup and pure center-or-error decision; ingest.py re-exports it.
 - file: upload_job_cancellation.py
@@ -105,18 +105,28 @@ files:
     is the shared active-attempt predicate.
 - file: upload_staging_orphans.py
   role: Periodic reclamation of upload job directories whose UploadJob no longer exists and that nothing references;
-    other layouts are only reported; reap_upload_staging_orphan is the verified single-unit deletion shared with
+    uses native ordered inventory, ownership classification, snapshots and grace intervals; other layouts are only reported;
+    reap_upload_staging_orphan is the verified single-unit deletion shared with
     the lx-annotate storage monitor.
 - file: upload_job_import_lease.py
   role: Renewable fenced ownership, expired-attempt reconciliation and bounded retained-source recovery invoked by the retry dispatcher.
 - file: upload_job_state_machine.py
-  role: Rust-owned upload and expired-lease transition tables with canonical recovery admission predicates, including retained_source_recovery_filter shared by ingest reuse, interrupted-import and persisted-stack recovery.
+  role: Persists native upload and retry decisions under lock and owns recovery admission predicates shared by ingest reuse, interrupted imports and persisted-stack recovery.
 - file: video_provenance.py
-  role: Export verified ancestry or decoded processed-frame coordinates when ancestry is missing; receivers verify media timestamps and electrical joins require recording ancestry.
+  role: Export verified frame ancestry or decoded coordinates, and align electrical samples through native ancestry and exact sample selection after authoritative clock conversion.
 - file: watcher_handoff.py
-  role: Exports watcher_path_reference_text, is_in_progress_handoff_path, reject_in_progress_handoff_path.
+  role: Observes source files and the monotonic clock, applies native temporary-name and source readiness decisions, and emits redacted handoff diagnostics.
 dependencies:
   internal:
+  - rust/endoreg_rust_backend/src/encryption/keyring_file.rs
+  - rust/endoreg_rust_backend/src/hub/storage_placement.rs
+  - rust/endoreg_rust_backend/src/hub/storage_reconciliation.rs
+  - rust/endoreg_rust_backend/src/hub/storage_rotation.rs
+  - rust/endoreg_rust_backend/src/hub/watcher_handoff.rs
+  - rust/endoreg_rust_backend/src/hub/electrical_sample_alignment.rs
+  - rust/endoreg_rust_backend/src/media/identity_boundary.rs
+  - rust/endoreg_rust_backend/src/runtime/log_redaction.rs
+  - rust/endoreg_rust_backend/src/runtime/staging_inventory.rs
   - endoreg_db
   - endoreg_db/config
   - endoreg_db/import_files
@@ -153,11 +163,17 @@ contracts:
   doc: docs/hub_ingest_operations.md
 - name: Typed transfer contract
   doc: docs/hub_transfer_typed_contract.md
+- name: Storage rotation and reconciliation
+  doc: feature-tracking/HubStorageLoadBalancing.yml
 tests:
   directory: tests
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_hub_ingest_unit.py tests/services/test_ingest_helper_compatibility.py
     tests/views/media/test_hub_transfer_endpoints.py
   files:
+  - tests/services/test_hub_storage_reconciliation.py
+  - tests/services/test_hub_storage_rotation.py
+  - tests/services/test_hub_storage_operator_control.py
+  - tests/services/test_hub_transfer_envelope.py
   - tests/views/media/test_hub_transfer_endpoints.py
   - tests/services/test_study_hub_transfer.py
   - tests/services/test_transfer_job_contract.py
@@ -231,13 +247,13 @@ modules:
     - tests/services/test_hub_ingest_unit.py
     - tests/services/test_ingest_helper_compatibility.py
   watcher_handoff.py:
-    owns: Temporary-name rejection, source settling, stat snapshots and claim-before-delete content checks preserving changed arrivals.
+    owns: Filesystem observations, monotonic polling and claim-before-delete content checks that preserve changed arrivals. Rust owns readiness decisions, stability windows and snapshot comparisons.
   upload_job_import_lease.py:
     owns: Execution ownership, heartbeat, fenced row access and expired-attempt interruption without media deletion
   upload_job_cancellation.py:
     owns: Cancellation intent and owner acknowledgement
   upload_job_state_machine.py:
-    owns: Native-validated job-state transitions, atomic reimport stack completion, expired-execution interruption and shared cap-preserving recovery admission
+    owns: Locked native-validated job-state and retry writes, atomic reimport stack completion, expired-execution interruption and cap-preserving recovery admission
   upload_job_files.py:
     owns: Source and media artifact ledger registration
   upload_staging_orphans.py:

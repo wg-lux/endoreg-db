@@ -1,19 +1,24 @@
+from __future__ import annotations
+
 from tests.helpers.pdf import render_single_page_pdf
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
+from typing import TYPE_CHECKING
+
 import pytest
-import spacy
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import override_settings
 from pydantic import ValidationError
-from spacy.language import Language
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.services.hub import ingest
 from endoreg_db.services.hub.payloads import PreanonymizedIngestPayload
 from endoreg_db.utils.paths import get_runtime_paths
+
+if TYPE_CHECKING:
+    from spacy.language import Language
 
 # These tests exercise the publication boundary used by SAP watcher ingestion.
 # pyright: reportPrivateUsage=false
@@ -44,6 +49,8 @@ from endoreg_db.views.media.finding_suggestions import FindingSuggestionsView
 
 @pytest.fixture
 def language() -> Language:
+    import spacy
+
     return spacy.blank("de")
 
 
@@ -105,6 +112,42 @@ def test_invalid_pattern_fails(language: Language) -> None:
         )
     with pytest.raises(ValidationError):
         FindingTextRule.model_validate({"presence": "maybe", "pattern": []})
+
+
+def test_spans_preserve_crossing_matches_and_equal_span_conflicts(
+    language: Language,
+) -> None:
+    absent = FindingTextRule(
+        presence="absent", pattern=[{"LOWER": "kein"}, {"LOWER": "polyp"}]
+    )
+    short = FindingTextRule(presence="present", pattern=[{"LOWER": "polyp"}])
+    text = "Kein Polyp sichtbar"
+    mentions = extraction.extract_finding_mentions(
+        text,
+        {
+            "polyp": [
+                short,
+                FindingTextRule(presence="present", pattern=absent.pattern),
+                absent,
+                absent,
+                FindingTextRule(
+                    presence="uncertain",
+                    pattern=[{"LOWER": "polyp"}, {"LOWER": "sichtbar"}],
+                ),
+            ],
+            "other": [short],
+        },
+        nlp=language,
+    )
+
+    assert [
+        (item.finding, item.presence, text[item.start : item.end]) for item in mentions
+    ] == [
+        ("polyp", "absent", "Kein Polyp"),
+        ("polyp", "present", "Kein Polyp"),
+        ("other", "present", "Polyp"),
+        ("polyp", "uncertain", "Polyp sichtbar"),
+    ]
 
 
 def test_concurrent_documents_do_not_share_mentions(

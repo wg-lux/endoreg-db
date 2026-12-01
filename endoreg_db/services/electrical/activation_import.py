@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
-from pathlib import PurePosixPath
+from decimal import Decimal, InvalidOperation, localcontext
 from xml.etree.ElementTree import Element, ParseError
 from zipfile import BadZipFile, ZipFile
 
@@ -21,13 +19,14 @@ from lx_dtypes.models.contracts.electrosurgical_activations import (
     parse_electrosurgical_activation_csv,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.schemas.electrosurgical_activation import ActivationSourceFormat
 
 _NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _DOC_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-_CELL = re.compile(r"([A-J])([1-9][0-9]*)$")
+_UNIX_EPOCH = datetime(1970, 1, 1)
 
 
 class ActivationExportError(ValueError):
@@ -65,26 +64,12 @@ def _xml(archive: ZipFile, name: str) -> Element:
 
 
 def _check_archive(archive: ZipFile) -> str:
-    members = archive.infolist()
-    names = [entry.filename for entry in members]
-    if len(names) > 128 or len(set(names)) != len(names):
-        raise ActivationExportError("Workbook has too many or duplicate members")
-    if sum(entry.file_size for entry in members) > 64 * 1024 * 1024:
-        raise ActivationExportError("Expanded workbook exceeds 64 MiB")
-    for name in names:
-        path = PurePosixPath(name)
-        if path.is_absolute() or ".." in path.parts or "\\" in name:
-            raise ActivationExportError("Invalid workbook member path")
-        if name.startswith("xl/externalLinks/"):
-            raise ActivationExportError("External workbook references are unsupported")
-    sheets = [
-        name
-        for name in names
-        if name.startswith("xl/worksheets/") and name.endswith(".xml")
-    ]
-    if len(sheets) != 1:
-        raise ActivationExportError("Activation export requires exactly one worksheet")
-    return sheets[0]
+    try:
+        return native.activation_workbook_worksheet(
+            [(entry.filename, entry.file_size) for entry in archive.infolist()]
+        )
+    except ValueError as exc:
+        raise ActivationExportError(str(exc)) from exc
 
 
 def _cell_text(cell: Element, strings: list[str]) -> str:
@@ -129,20 +114,19 @@ def _require_declared_sheet(
         raise ActivationExportError("Declared worksheet does not match the export")
 
 
-def _excel_datetime(value: str, epoch: datetime) -> tuple[str, Decimal]:
+def _excel_datetime(value: str, date_1904: bool) -> tuple[str, Decimal]:
     with localcontext() as context:
         context.prec = 50
-        days = Decimal(value)
-        if not days.is_finite() or not 61 <= days <= 2958465:
+        converted = native.resolve_activation_excel_timestamp(Decimal(value), date_1904)
+        if converted is None:
             raise ActivationExportError("Excel timestamp is outside supported bounds")
-        exact_us = days * 86400 * 1_000_000
-        rounded_us = exact_us.to_integral_value(rounding=ROUND_HALF_EVEN)
-        converted = epoch + timedelta(microseconds=int(rounded_us))
-        return converted.isoformat(sep=" "), abs(exact_us - rounded_us) / 1_000_000
+    ticks, error = converted
+    timestamp = _UNIX_EPOCH + timedelta(microseconds=ticks)
+    return timestamp.isoformat(sep=" "), error
 
 
 def _worksheet_csv(
-    sheet: Element, strings: list[str], epoch: datetime
+    sheet: Element, strings: list[str], date_1904: bool
 ) -> tuple[bytes, Decimal]:
     output = io.StringIO(newline="")
     writer = csv.writer(output)
@@ -151,21 +135,19 @@ def _worksheet_csv(
     if not 1 < len(rows) <= MAX_ACTIVATIONS + 1:
         raise ActivationExportError("Workbook row count is outside supported bounds")
     for index, row in enumerate(rows):
-        if row.get("r") != str(index + 1):
-            raise ActivationExportError("Activation worksheet rows must be consecutive")
+        try:
+            coordinates = native.ActivationWorksheetRow(index + 1, row.get("r", ""))
+        except ValueError as exc:
+            raise ActivationExportError(str(exc)) from exc
         values = [""] * 10
-        seen: set[int] = set()
         for cell in row.findall(f"{_NS}c"):
-            coordinate = _CELL.fullmatch(cell.get("r", ""))
-            if coordinate is None or coordinate[2] != row.get("r"):
-                raise ActivationExportError("Invalid activation cell coordinate")
-            column = ord(coordinate[1]) - ord("A")
-            if column in seen:
-                raise ActivationExportError("Duplicate activation cell coordinate")
-            seen.add(column)
+            try:
+                column = coordinates.reserve_column(cell.get("r", ""))
+            except ValueError as exc:
+                raise ActivationExportError(str(exc)) from exc
             value = _cell_text(cell, strings)
             if index > 0 and column == 1 and cell.get("t", "n") == "n":
-                value, error = _excel_datetime(value, epoch)
+                value, error = _excel_datetime(value, date_1904)
                 maximum_error = max(maximum_error, error)
             values[column] = value
         writer.writerow(values)
@@ -183,7 +165,6 @@ def _xlsx_csv(content: bytes) -> tuple[bytes, Decimal]:
                 "1",
                 "true",
             }
-            epoch = datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)
             strings = []
             if "xl/sharedStrings.xml" in archive.namelist():
                 strings = [
@@ -192,7 +173,7 @@ def _xlsx_csv(content: bytes) -> tuple[bytes, Decimal]:
                         f"{_NS}si"
                     )
                 ]
-            return _worksheet_csv(_xml(archive, sheet_name), strings, epoch)
+            return _worksheet_csv(_xml(archive, sheet_name), strings, date1904)
     except ActivationExportError:
         raise
     except (

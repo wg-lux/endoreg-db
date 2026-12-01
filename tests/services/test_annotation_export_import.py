@@ -3,16 +3,18 @@
 import csv
 import io
 import json
+import stat
 import subprocess
 from pathlib import Path
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import ZIP_BZIP2, ZIP_STORED, ZipFile, ZipInfo
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.export.frames.export_frames_with_labels import (
     AnnotationExporterClient,
     export_config,
@@ -240,3 +242,70 @@ def test_zip_rejects_path_traversal(tmp_path: Path) -> None:
         archive.writestr("../video.mp4", b"unsafe")
     with pytest.raises(ValueError), open_export(path):
         pytest.fail("Unsafe archive was opened")
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize("prefix", ["", "Studie-ü/"])
+def test_zip_indexes_files_in_archive_order(tmp_path: Path, prefix: str) -> None:
+    path = tmp_path / "full.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr(f"{prefix}frames/", b"")
+        archive.writestr(f"{prefix}frames/2.png", b"frame")
+        archive.writestr(f"{prefix}export_manifest.json", b"{}")
+        archive.writestr(f"{prefix}annotations.csv", b"annotations")
+    with open_export(path) as files:
+        assert files.prefix == prefix
+        assert list(files.members) == [
+            f"{prefix}frames/2.png",
+            f"{prefix}export_manifest.json",
+            f"{prefix}annotations.csv",
+        ]
+        assert files.has_frames()
+        assert files.exists("annotations.csv")
+        assert not files.exists("frames/")
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("entries", "error"),
+    [
+        (
+            [
+                ("same/", 0, ZIP_STORED),
+                ("same", 0, ZIP_STORED),
+                ("../x", 0, ZIP_STORED),
+            ],
+            "duplicate or special ZIP member",
+        ),
+        (
+            [("link", stat.S_IFLNK, ZIP_BZIP2)],
+            "duplicate or special ZIP member",
+        ),
+        (
+            [("a/b/export_manifest.json", 0, ZIP_STORED), ("x", 0, ZIP_BZIP2)],
+            "unsupported encryption or compression",
+        ),
+        (
+            [("a/b/export_manifest.json", 0, ZIP_STORED)],
+            "Expected one Full Export manifest",
+        ),
+        (
+            [
+                ("a/export_manifest.json", 0, ZIP_STORED),
+                ("export_manifest.json", 0, ZIP_STORED),
+            ],
+            "Expected one Full Export manifest",
+        ),
+    ],
+)
+def test_zip_index_rejects_invalid_members_in_archive_order(
+    tmp_path: Path, entries: list[tuple[str, int, int]], error: str
+) -> None:
+    path = tmp_path / "invalid.zip"
+    with ZipFile(path, "w") as archive:
+        for name, mode, compression in entries:
+            entry = ZipInfo(name)
+            entry.external_attr = mode << 16
+            archive.writestr(entry, b"", compress_type=compression)
+    with pytest.raises(native.NativeValidationError, match=error), open_export(path):
+        pytest.fail("Invalid archive was opened")

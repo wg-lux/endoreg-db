@@ -13,6 +13,7 @@ from lx_dtypes.models.contracts.dtypes_record_persistence import (
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
 from pydantic import BaseModel
+from endoreg_db import endoreg_rust_backend as native
 
 
 class _ExaminationLike(Protocol):
@@ -66,14 +67,7 @@ def _validated_p_examination(
         )
     else:
         candidate = dict(value)
-    if not candidate:
-        raise ValueError("dtypes_record must not be empty")
-    kb_module = candidate.get("knowledge_base_module")
-    kb_version = candidate.get("knowledge_base_version")
-
-    candidate["knowledge_base_module"] = kb_module if kb_module else None
-    candidate["knowledge_base_version"] = kb_version if kb_version else None
-
+    native.prepare_report_ledger_payload(candidate)
     return cast(_DtypesRecordLike, parse_dtypes_record_persistence_payload(candidate))
 
 
@@ -82,36 +76,16 @@ def _validate_host_patient_examination_match(
     payload: _DtypesRecordLike,
 ) -> None:
     examination = patient_examination.examination_safe
-    if payload.examination != examination.name:
-        raise ValueError(
-            "dtypes_record examination does not match PatientExamination: "
-            f"'{payload.examination}' != '{examination.name}'"
-        )
-
+    native.validate_report_ledger_examination(payload.examination, examination.name)
     expected_patient_examination = examination.name
     patient = str(getattr(patient_examination, "patient_id", ""))
-    if payload.patient != patient:
-        raise ValueError(
-            "dtypes_record patient does not match PatientExamination: "
-            f"'{payload.patient}' != '{patient}'"
-        )
-
-    for patient_finding in payload.patient_findings:
-        if patient_finding.patient_examination != expected_patient_examination:
-            raise ValueError(
-                "dtypes_record patient finding belongs to another "
-                "PatientExamination: "
-                f"'{patient_finding.patient_examination}' != "
-                f"'{expected_patient_examination}'"
-            )
-    for patient_indication in payload.patient_indications:
-        if patient_indication.patient_examination != expected_patient_examination:
-            raise ValueError(
-                "dtypes_record patient indication belongs to another "
-                "PatientExamination: "
-                f"'{patient_indication.patient_examination}' != "
-                f"'{expected_patient_examination}'"
-            )
+    native.validate_report_ledger_members(
+        payload.patient,
+        patient,
+        expected_patient_examination,
+        (finding.patient_examination for finding in payload.patient_findings),
+        (indication.patient_examination for indication in payload.patient_indications),
+    )
 
 
 def persist_patient_examination_dtypes_record(

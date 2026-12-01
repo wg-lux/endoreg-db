@@ -1,12 +1,12 @@
+from __future__ import annotations
+
 from io import StringIO
-from typing import Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 from math import isclose
 from pathlib import Path
-from thinc.types import Floats1d
 
 import numpy as np
 import pytest
-import spacy
 from django.core.management import call_command
 from pydantic import ValidationError
 from lx_dtypes.models.contracts.text_embedding import (
@@ -41,14 +41,21 @@ from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
 
 
+if TYPE_CHECKING:
+    import spacy
+    from thinc.types import Floats1d
+
+
 class RecordingEmbedder(SpacyReportTextEmbedder):
     def __init__(self) -> None:
+        import spacy
+
         nlp = spacy.blank("de")
         nlp.vocab.set_vector(
-            "Polyp", cast(Floats1d, np.array([1.0, 0.0], dtype="float32"))
+            "Polyp", cast("Floats1d", np.array([1.0, 0.0], dtype="float32"))
         )
         nlp.vocab.set_vector(
-            "Wucherung", cast(Floats1d, np.array([0.8, 0.2], dtype="float32"))
+            "Wucherung", cast("Floats1d", np.array([0.8, 0.2], dtype="float32"))
         )
         super().__init__(nlp, model="test-local-vectors", revision="1")
         self.inputs: list[str] = []
@@ -279,6 +286,8 @@ def test_concurrent_retries_create_one_vector(report: RawPdfFile) -> None:
 def test_default_embedder_is_the_pinned_large_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import spacy
+
     original_load = spacy.load
     loaded: list[Path] = []
 
@@ -326,6 +335,8 @@ def test_provisioned_model_inventory() -> None:
 def test_missing_or_corrupt_provisioned_model_fails(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception
 ) -> None:
+    import spacy
+
     def fail_load(path: Path) -> spacy.language.Language:
         raise error
 
@@ -362,8 +373,10 @@ def test_wrong_provisioned_model_identity_is_rejected(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    import spacy
+
     nlp = spacy.blank("de")
-    nlp.vocab.set_vector("Polyp", cast(Floats1d, np.ones(300, dtype="float32")))
+    nlp.vocab.set_vector("Polyp", cast("Floats1d", np.ones(300, dtype="float32")))
     nlp.meta.update(name="core_news_md", version="3.8.0")
     default_report_text_embedder.cache_clear()
     monkeypatch.setenv("ENDOREG_REPORT_EMBEDDING_MODEL_PATH", str(tmp_path))
@@ -398,6 +411,7 @@ def test_capture_command_defaults_to_the_large_model(
 
 
 def test_pipelines_without_static_vectors_are_rejected() -> None:
+    import spacy
     from lx_anonymizer.ner.bundled_spacy import load_bundled_german_model
 
     # The anonymizer's small model has no static vectors and is not an embedder.

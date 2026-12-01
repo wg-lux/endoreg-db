@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Center,
     Frame,
@@ -591,6 +592,67 @@ def test_temporal_gate_rejects_changed_frame_identity() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("changes", "error_type", "message"),
+    [
+        (
+            {
+                "frame_count": 249,
+                "nominal_frame_rate": NominalFrameRate(
+                    numerator=24000, denominator=1001
+                ),
+            },
+            storage_contracts.VideoStorageNormalizationError,
+            "Output nominal FPS drifted from 25 to 23.976",
+        ),
+        (
+            {
+                "frame_count": 249,
+                "measured_average_frame_rate": MeasuredAverageFrameRate(
+                    numerator=10**400, denominator=1
+                ),
+            },
+            storage_contracts.VideoStorageNormalizationError,
+            "Output frame count drifted from 250 to 249",
+        ),
+        (
+            {
+                "duration_seconds": 10.2,
+                "measured_average_frame_rate": MeasuredAverageFrameRate(
+                    numerator=24, denominator=1
+                ),
+            },
+            storage_contracts.VideoStorageNormalizationError,
+            "Output duration drifted by 0.200000s (allowed 0.100000s)",
+        ),
+        (
+            {
+                "measured_average_frame_rate": MeasuredAverageFrameRate(
+                    numerator=24, denominator=1
+                )
+            },
+            storage_contracts.MeasuredAverageFrameRateDriftError,
+            "Output measured average FPS drifted from 25 to 24",
+        ),
+    ],
+)
+def test_temporal_metadata_preserves_failure_priority_and_type(
+    changes: dict[str, object],
+    error_type: type[storage_contracts.VideoStorageNormalizationError],
+    message: str,
+) -> None:
+    source = _timeline()
+    with pytest.raises(error_type) as failure:
+        normalization.assert_temporal_equivalence(
+            source,
+            source.model_copy(update=changes),
+            profile=normalization.configured_video_storage_profile(),
+        )
+    assert type(failure.value) is error_type
+    assert str(failure.value) == message
+
+
+@pytest.mark.unit
 def test_storage_normalization_rejects_spatial_upsampling() -> None:
     profile = normalization.VideoStorageProfile(
         name="test",
@@ -637,6 +699,25 @@ def test_annotation_fps_resample_accepts_downsampling_before_annotation() -> Non
     assert evidence.timeline_version == "pts_v1"
     assert evidence.source.timeline.frame_count == 600
     assert evidence.output.timeline.frame_count == 500
+
+
+@pytest.mark.unit
+def test_annotation_fps_resample_rounds_expected_frame_count_to_even() -> None:
+    profile = normalization.configured_video_storage_profile()
+    with pytest.raises(
+        storage_contracts.VideoStorageNormalizationError,
+        match="52 versus expected 50$",
+    ):
+        normalization.validate_annotation_fps_resample(
+            source=_probe(
+                timeline=_timeline(fps_num=60, duration_seconds=1.01, frame_count=61)
+            ),
+            output=_probe(
+                timeline=_timeline(fps_num=50, duration_seconds=1.01, frame_count=52)
+            ),
+            max_fps=50.0,
+            profile=profile,
+        )
 
 
 @pytest.mark.unit
@@ -731,8 +812,26 @@ def test_probe_video_frame_pts_rejects_non_monotonic_timestamps(
 
 
 @pytest.mark.unit
+def test_frame_probe_cadence_preserves_state_after_invalid_timestamp() -> None:
+    timeline = native.FrameProbeTimeline()
+    tick = 2**100
+    timeline.observe(tick, 1.0)
+    assert timeline.summary() is None
+
+    with pytest.raises(ValueError, match="strictly increasing"):
+        timeline.observe(tick, 1.125)
+
+    timeline.observe(tick + 1, 1.25)
+    timeline.observe(tick + 2, 2.0)
+    assert timeline.frame_count == 3
+    assert timeline.summary() == (1.0, 2.0, 0.25, 0.75)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("first_tick", [0, 2**100])
 def test_probe_video_frame_timestamps_accepts_numeric_ffprobe_ticks(
     monkeypatch: pytest.MonkeyPatch,
+    first_tick: int,
 ) -> None:
     monkeypatch.setattr(
         normalization.ffmpeg_wrapper,
@@ -747,11 +846,11 @@ def test_probe_video_frame_timestamps_accepts_numeric_ffprobe_ticks(
                 {
                     "frames": [
                         {
-                            "best_effort_timestamp": 0,
+                            "best_effort_timestamp": first_tick,
                             "best_effort_timestamp_time": "0.000",
                         },
                         {
-                            "best_effort_timestamp": 3600,
+                            "best_effort_timestamp": first_tick + 3600,
                             "best_effort_timestamp_time": "0.040",
                         },
                     ]
@@ -763,7 +862,10 @@ def test_probe_video_frame_timestamps_accepts_numeric_ffprobe_ticks(
 
     timestamps = normalization.probe_video_frame_timestamps(Path("video.mp4"))
 
-    assert [row.presentation_timestamp for row in timestamps] == [0, 3600]
+    assert [row.presentation_timestamp for row in timestamps] == [
+        first_tick,
+        first_tick + 3600,
+    ]
     assert [row.presentation_time_seconds for row in timestamps] == [0.0, 0.04]
 
 

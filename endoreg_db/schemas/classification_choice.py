@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any, cast
 
 from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
@@ -22,6 +21,8 @@ from lx_dtypes.models.contracts.reference_metadata import (
     ClassificationNumericalDescriptorDefinition,
 )
 
+from endoreg_db import endoreg_rust_backend as native
+
 
 _Subcategories = TypeAdapter(dict[str, ClassificationSubcategoryDefinition])
 _NumericalDescriptors = TypeAdapter(
@@ -35,30 +36,11 @@ class ClassificationChoiceJSONValidationError(ValueError):
         self.field_name = field_name
 
 
-def _reject_non_finite_or_coerced_values(value: Any, *, field_name: str) -> None:
-    if isinstance(value, float) and not math.isfinite(value):
-        raise ClassificationChoiceJSONValidationError(
-            field_name, f"{field_name} does not allow NaN or infinite floats"
-        )
-    if isinstance(value, dict):
-        items = cast(dict[object, object], value)
-        for key in items:
-            item: object = items[key]
-            if key == "required" and not isinstance(item, bool):
-                raise ClassificationChoiceJSONValidationError(
-                    field_name, f"{field_name}.required must be a boolean"
-                )
-            _reject_non_finite_or_coerced_values(item, field_name=field_name)
-    elif isinstance(value, list):
-        for item in cast(list[object], value):
-            _reject_non_finite_or_coerced_values(item, field_name=field_name)
-
-
 def validate_classification_choice_json(
-    value: Any,
+    value: object,
     *,
     field_name: str,
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, dict[str, object]]:
     """Validate and canonicalize one classification-choice JSON mapping.
 
     Empty mappings remain valid because the models have historically used them
@@ -66,16 +48,23 @@ def validate_classification_choice_json(
     the strict shared lx_dtypes contracts.
     """
 
-    if not isinstance(value, dict):
+    inspection = native.inspect_classification_choice(value)
+    if inspection == "not_object":
         raise ClassificationChoiceJSONValidationError(
             field_name, f"{field_name} must be a JSON object"
         )
-    _reject_non_finite_or_coerced_values(value, field_name=field_name)
+    if inspection == "non_finite":
+        raise ClassificationChoiceJSONValidationError(
+            field_name, f"{field_name} does not allow NaN or infinite floats"
+        )
+    if inspection == "required_not_boolean":
+        raise ClassificationChoiceJSONValidationError(
+            field_name, f"{field_name}.required must be a boolean"
+        )
 
     # Finding choices use the runtime shape (``value``), while the other
     # classification choices use definition metadata (``default``).
-    mapping = cast(dict[object, object], value)
-    if any(isinstance(item, dict) and "value" in item for item in mapping.values()):
+    if inspection == "runtime":
         runtime_contract = (
             PatientFindingClassificationSubcategoriesPayload
             if field_name == "subcategories"
@@ -118,7 +107,7 @@ def validate_classification_choice_json_fields(instance: Any) -> None:
 
 
 def build_patient_finding_subcategories(
-    value: Any,
+    value: object,
 ) -> PatientFindingClassificationSubcategoriesData:
     """Project a knowledge-base definition into patient runtime state."""
 
@@ -126,14 +115,7 @@ def build_patient_finding_subcategories(
         value,
         field_name="subcategories",
     )
-    runtime_payload = {
-        name: {
-            "required": definition.get("required", False),
-            "choices": definition["choices"],
-            "value": definition.get("default"),
-        }
-        for name, definition in definitions.items()
-    }
+    runtime_payload = native.project_classification_choice(definitions, False)
     return cast(
         PatientFindingClassificationSubcategoriesData,
         PatientFindingClassificationSubcategoriesPayload.model_validate(
@@ -143,7 +125,7 @@ def build_patient_finding_subcategories(
 
 
 def build_patient_finding_numerical_descriptors(
-    value: Any,
+    value: object,
 ) -> PatientFindingClassificationNumericalDescriptorsData:
     """Project numerical knowledge-base definitions into patient runtime state."""
 
@@ -151,16 +133,7 @@ def build_patient_finding_numerical_descriptors(
         value,
         field_name="numerical_descriptors",
     )
-    runtime_payload: dict[str, dict[str, object]] = {}
-    runtime_keys = ("min", "max", "distribution", "mean", "std")
-    for name, definition in definitions.items():
-        descriptor = {
-            key: definition[key]
-            for key in runtime_keys
-            if definition.get(key) is not None
-        }
-        descriptor["value"] = definition.get("default")
-        runtime_payload[name] = descriptor
+    runtime_payload = native.project_classification_choice(definitions, True)
     return cast(
         PatientFindingClassificationNumericalDescriptorsData,
         PatientFindingClassificationNumericalDescriptorsPayload.model_validate(

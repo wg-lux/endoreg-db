@@ -12,6 +12,11 @@ from endoreg_db.config.env import (
     get_watcher_poll_interval_seconds,
     get_watcher_stable_after_seconds,
 )
+from endoreg_db.endoreg_rust_backend import (
+    WatcherSettleState,
+    watcher_in_progress_name,
+    watcher_snapshots_match,
+)
 from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 from endoreg_db.utils.file_operations import atomic_move_path, safe_unlink_file
 from endoreg_db.utils.hashs import get_file_hash
@@ -100,8 +105,16 @@ def watcher_path_reference_text(file_path: Path) -> str:
 
 def is_in_progress_handoff_path(file_path: Path | str) -> bool:
     name = Path(file_path).name.lower()
-    return any(name.endswith(suffix) for suffix in IN_PROGRESS_HANDOFF_SUFFIXES) or any(
-        marker in name for marker in IN_PROGRESS_HANDOFF_NAME_MARKERS
+    return watcher_in_progress_name(
+        name.encode("utf-8", errors="surrogatepass"),
+        [
+            suffix.encode("utf-8", errors="surrogatepass")
+            for suffix in IN_PROGRESS_HANDOFF_SUFFIXES
+        ],
+        [
+            marker.encode("utf-8", errors="surrogatepass")
+            for marker in IN_PROGRESS_HANDOFF_NAME_MARKERS
+        ],
     )
 
 
@@ -186,46 +199,31 @@ def wait_for_watcher_file_ready(
         allow_zero=False,
     )
 
-    deadline = time.monotonic() + max(timeout, stable_after + poll_interval)
-    stable_since: float | None = None
-    previous_snapshot: tuple[int, int, int, int] | None = None
-    previous_size: int | None = None
+    settle = WatcherSettleState(stable_after, poll_interval, timeout, time.monotonic())
 
     while True:
         stat_result = watcher_file_stat(file_path)
         snapshot = watcher_stat_snapshot(stat_result)
         _device_id, _inode, size_bytes, mtime_ns = snapshot
-        now = time.monotonic()
-
-        if size_bytes > 0 and snapshot == previous_snapshot:
-            if stable_since is None:
-                stable_since = now
-            if now - stable_since >= stable_after:
-                return stat_result
-        else:
-            if previous_snapshot is not None and snapshot != previous_snapshot:
-                emit_structured_event(
-                    logger,
-                    "watcher.file_changed_during_settle",
-                    file=path_reference(file_path),
-                    previous_size_bytes=previous_size,
-                    current_size_bytes=size_bytes,
-                    current_mtime_ns=mtime_ns,
-                )
-            previous_snapshot = snapshot
-            previous_size = size_bytes
-            stable_since = now if size_bytes > 0 else None
-
-            if stable_after <= 0 and size_bytes > 0:
-                return stat_result
-
-        if now >= deadline:
+        previous_size, ready, sleep_seconds = settle.observe(snapshot, time.monotonic())
+        if previous_size is not None:
+            emit_structured_event(
+                logger,
+                "watcher.file_changed_during_settle",
+                file=path_reference(file_path),
+                previous_size_bytes=previous_size,
+                current_size_bytes=size_bytes,
+                current_mtime_ns=mtime_ns,
+            )
+        if ready:
+            return stat_result
+        if sleep_seconds is None:
             raise WatcherFileNotReadyError(
                 "Watcher file did not become stable before ingest timeout; "
                 f"{watcher_path_reference_text(file_path)}"
             )
 
-        time.sleep(min(poll_interval, max(deadline - now, 0.01)))
+        time.sleep(sleep_seconds)
 
 
 def assert_watcher_file_unchanged(
@@ -237,7 +235,7 @@ def assert_watcher_file_unchanged(
 ) -> None:
     expected_snapshot = watcher_stat_snapshot(expected_stat)
     current_snapshot = watcher_stat_snapshot(current_stat)
-    if current_snapshot == expected_snapshot:
+    if watcher_snapshots_match(expected_snapshot, current_snapshot):
         return
     emit_structured_event(
         logger,

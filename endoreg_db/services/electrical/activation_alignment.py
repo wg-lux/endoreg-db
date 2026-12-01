@@ -6,10 +6,10 @@ they do not claim a reconstructed power curve or sub-frame timing precision.
 
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
 from datetime import UTC, datetime
 from decimal import Decimal
 from fractions import Fraction
+from math import ceil, floor
 
 from lx_dtypes.models.contracts.electrical_video_alignment import (
     electrical_to_recording_ticks,
@@ -22,6 +22,7 @@ from lx_dtypes.models.contracts.video_provenance import (
     VideoFrameTimeline,
 )
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.media.video.electrosurgical_activation import (
     VideoElectrosurgicalActivationLog,
 )
@@ -54,9 +55,23 @@ def activation_frame_coverage(
     recording_starts: list[int],
     output: VideoFrameTimeline,
 ) -> ActivationFrameCoverage:
-    def unmapped(status: ActivationMappingStatus) -> ActivationFrameCoverage:
-        return ActivationFrameCoverage(activation_index=activation_index, status=status)
+    return _activation_frame_coverage(
+        activation,
+        activation_index=activation_index,
+        synchronization=synchronization,
+        recording=native.ActivationFrameIndex(recording_starts),
+        output=output,
+    )
 
+
+def _activation_frame_coverage(
+    activation: ElectrosurgicalActivation,
+    *,
+    activation_index: int,
+    synchronization: RecordingSynchronization,
+    recording: native.ActivationFrameIndex,
+    output: VideoFrameTimeline,
+) -> ActivationFrameCoverage:
     delta = activation.started_at - _EPOCH
     start_us = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
     end_us = start_us + Fraction(activation.duration_s) * 1_000_000
@@ -65,16 +80,23 @@ def activation_frame_coverage(
         start_us < anchors[0].electrical_timestamp
         or end_us > anchors[-1].electrical_timestamp
     ):
-        return unmapped(ActivationMappingStatus.OUTSIDE_SYNCHRONIZATION)
+        return ActivationFrameCoverage(
+            activation_index=activation_index,
+            status=ActivationMappingStatus.OUTSIDE_SYNCHRONIZATION,
+        )
     start = electrical_to_recording_ticks(synchronization, start_us)
     end = electrical_to_recording_ticks(synchronization, end_us)
-    if start < recording_starts[0]:
-        return unmapped(ActivationMappingStatus.OUTSIDE_RECORDING)
-    if end > recording_starts[-1]:
-        return unmapped(ActivationMappingStatus.UNBOUNDED_INTERVAL)
-    window = bisect_right(recording_starts, start) - 1
-    first = bisect_left(recording_starts, recording_starts[window])
-    last = first if activation.duration_s == 0 else bisect_left(recording_starts, end)
+    # For integer frame ticks, floor preserves the inclusive start comparison
+    # and ceiling preserves the exclusive end comparison without float rounding.
+    status, bounds = recording.coverage(
+        floor(start), ceil(end), activation.duration_s == 0
+    )
+    if bounds is None:
+        return ActivationFrameCoverage(
+            activation_index=activation_index,
+            status=ActivationMappingStatus(status),
+        )
+    first, last = bounds
     return ActivationFrameCoverage(
         activation_index=activation_index,
         status=ActivationMappingStatus.MAPPED,
@@ -134,9 +156,12 @@ def align_activation_export(
         )
     parsed = load_activation_export(record)
     source = proof.transformations[0].source
-    starts = [
-        source.presentation_timestamps[index] for index in bundle_frame_ancestry(proof)
-    ]
+    recording = native.ActivationFrameIndex(
+        [
+            source.presentation_timestamps[index]
+            for index in bundle_frame_ancestry(proof)
+        ]
+    )
     end = min(first_activation + activation_count, metadata.activation_count)
     sync = metadata.synchronization
     return ActivationAlignedPage(
@@ -154,11 +179,11 @@ def align_activation_export(
             next_first_activation=end if end < metadata.activation_count else None,
         ),
         activations=[
-            activation_frame_coverage(
+            _activation_frame_coverage(
                 parsed.log.activations[index],
                 activation_index=index,
                 synchronization=sync,
-                recording_starts=starts,
+                recording=recording,
                 output=output,
             )
             for index in range(first_activation, end)

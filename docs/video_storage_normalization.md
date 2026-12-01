@@ -1009,13 +1009,20 @@ payload. Reimport, normalization, and reanonymization therefore continue to use
 the published artifact generation and the existing `pts_v1` coordinate
 contract without introducing another independently versioned seek index.
 
-Application-served encrypted byte ranges prefer the native Rust reader. Each
-native call is capped at 4 MiB by the Python storage boundary and at 8 MiB by
-the Rust boundary; file input/output and AES-GCM authentication run without the
-Python GIL. Independent requests use separate file handles. A missing native
-extension at process start uses the byte-identical Python reference reader,
-while native key, authentication, geometry, or length failures stop the
-response instead of falling back.
+Application-served encrypted byte ranges use one open file handle from layout
+inspection through the last response chunk. An atomic pathname replacement
+therefore cannot mix bytes from different generations in a single response.
+Independent requests use separate handles. Python reads and yields bounded
+chunks, and Rust authenticates ciphertext records outside the Python Global
+Interpreter Lock (GIL). For version two files, the terminal record must
+authenticate before any range bytes are yielded. A missing native reader or a
+key, authentication, geometry, or length failure stops delivery.
+
+The reader yields blocks directly from each authenticated record. A full input
+read is used as returned by the storage handle, and short reads are assembled
+only when needed. The loopback server closes its range iterator when the decoder
+disconnects. Loopback and Django report responses share native byte-response
+planning and retain their existing handling of an empty Range header.
 
 ### Annotated Frame Export
 

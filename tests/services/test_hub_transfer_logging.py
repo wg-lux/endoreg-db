@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -114,3 +115,20 @@ def test_transfer_sanitizer_never_uses_unknown_object_representation() -> None:
     sanitized = sanitize(SensitiveObject())
 
     assert sanitized == "<SensitiveObject>"
+
+
+def test_transfer_sanitizer_preserves_normalization_and_path_precedence() -> None:
+    value = "private-identifier"
+    path = Path("synthetic.PDF")
+    digest = hashlib.sha256(value.encode()).hexdigest()
+    path_digest = hashlib.sha256(str(path).encode()).hexdigest()
+
+    assert sanitize(value, key="\u2003SOURCE\ud800NODE // KEY\u2003") == (
+        f"<sha256:{digest}>"
+    )
+    assert sanitize(path, key="SOURCE NODE KEY") == {
+        "path_sha256": path_digest,
+        "suffix": ".pdf",
+    }
+    assert sanitize(path, key="FIRST--NAME") == "<redacted:transfer_sensitive>"
+    assert sanitize(value, key="raw_file_content") == "<redacted:sensitive>"

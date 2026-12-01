@@ -6,6 +6,7 @@ from enum import StrEnum
 import json
 from uuid import UUID
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
@@ -124,31 +125,22 @@ class StorageBalanceCancellationRequest:
             raise ValueError("reason must not exceed 237 characters")
 
 
-def _accounted_bytes(storage_node: StorageNodeState) -> int:
-    return (
-        storage_node.reserved_bytes
-        + storage_node.in_flight_bytes
-        + storage_node.committed_bytes
-    )
-
-
-def _filesystem_available_bytes(storage_node: StorageNodeState) -> int:
-    return (
-        storage_node.filesystem_free_bytes
-        - storage_node.reserved_bytes
-        - storage_node.in_flight_bytes
-    )
-
-
-def _has_capacity_pressure(
-    storage_node: StorageNodeState,
-    policy: BalancingPolicy,
-) -> bool:
-    return (
-        _accounted_bytes(storage_node) * 10_000
-        >= storage_node.policy_usable_bytes * policy.capacity_pressure_basis_points
-        or _filesystem_available_bytes(storage_node)
-        < policy.minimum_filesystem_headroom_bytes
+def _capacity_pressure_and_relief(
+    storage_node: StorageNodeState, policy: BalancingPolicy
+) -> tuple[bool, int]:
+    return native.storage_balance_capacity(
+        (
+            storage_node.policy_usable_bytes,
+            storage_node.filesystem_free_bytes,
+            storage_node.reserved_bytes,
+            storage_node.in_flight_bytes,
+            storage_node.committed_bytes,
+        ),
+        (
+            policy.capacity_pressure_basis_points,
+            policy.capacity_target_basis_points,
+            policy.minimum_filesystem_headroom_bytes,
+        ),
     )
 
 
@@ -245,7 +237,7 @@ def plan_storage_balancing(
     ):
         node_placements = by_node[source_node_id]
         storage_node = node_placements[0].storage_node
-        pressure = _has_capacity_pressure(storage_node, policy)
+        pressure, required_relief = _capacity_pressure_and_relief(storage_node, policy)
         if not storage_node.is_draining and not pressure:
             continue
         if storage_node.observed_at < freshness_cutoff:
@@ -267,21 +259,7 @@ def plan_storage_balancing(
             )
             reason = StorageBalanceReason.DRAIN
         else:
-            selected = []
-            target_accounted = (
-                storage_node.policy_usable_bytes
-                * policy.capacity_target_basis_points
-                // 10_000
-            )
-            policy_relief = max(0, _accounted_bytes(storage_node) - target_accounted)
-            filesystem_relief = max(
-                0,
-                policy.minimum_filesystem_headroom_bytes
-                - _filesystem_available_bytes(storage_node),
-            )
-            required_relief = max(policy_relief, filesystem_relief)
-            planned_relief = 0
-            for placement in sorted(
+            ranked = sorted(
                 node_placements,
                 key=lambda item: (
                     -item.expected_size_bytes,
@@ -290,11 +268,11 @@ def plan_storage_balancing(
                     item.generation,
                     str(item.pk),
                 ),
-            ):
-                selected.append(placement)
-                planned_relief += placement.expected_size_bytes
-                if planned_relief >= required_relief:
-                    break
+            )
+            selected_count = native.storage_balance_prefix_count(
+                [item.expected_size_bytes for item in ranked], required_relief
+            )
+            selected = ranked[:selected_count]
             reason = StorageBalanceReason.CAPACITY_PRESSURE
 
         candidates.extend(
@@ -596,7 +574,7 @@ def _reconcile_storage_balancing_locked(
                     )
                     or (
                         candidate.reason == StorageBalanceReason.CAPACITY_PRESSURE
-                        and not _has_capacity_pressure(source_node, policy)
+                        and not _capacity_pressure_and_relief(source_node, policy)[0]
                     )
                 ):
                     raise BalancingError(

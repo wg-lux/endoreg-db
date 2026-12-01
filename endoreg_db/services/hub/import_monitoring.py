@@ -19,6 +19,9 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_processing,
     schedule_upload_job_retry,
 )
+from endoreg_db.utils.rust_backend import (
+    upload_job_retry_delay_seconds as retry_delay_seconds,
+)
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 import logging
@@ -26,8 +29,6 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_RETRY_DELAY_SECONDS = 30
-MAX_RETRY_DELAY_SECONDS = 15 * 60
 RETRY_HANDOFF_TIMEOUT_SECONDS = 60
 # Recovery clocks: a broker handoff without worker ownership is rediscovered
 # after RETRY_HANDOFF_TIMEOUT_SECONDS, and a leased video import is fenced when
@@ -150,12 +151,6 @@ def safe_import_error_detail(error_code: str) -> str:
         return messages[error_code]
     except KeyError:
         raise ValueError("Unsupported import error code") from None
-
-
-def retry_delay_seconds(retry_count: int) -> int:
-    if retry_count < 0:
-        raise ValueError("retry_count must not be negative")
-    return min(DEFAULT_RETRY_DELAY_SECONDS * (2**retry_count), MAX_RETRY_DELAY_SECONDS)
 
 
 def schedule_dispatch_retry(upload_job: UploadJob, *, technical_detail: str) -> bool:

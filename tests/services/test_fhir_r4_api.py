@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth.models import Group, User
 from rest_framework.test import APIClient
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.authz.policy import get_needed_role
 from endoreg_db.models import (
     Finding,
@@ -31,6 +32,7 @@ from endoreg_db.services.interoperability.fhir_r4 import (
     INDICATION_CODE_SYSTEM,
     build_patient_examination_fhir_bundle,
 )
+from endoreg_db.services.interoperability.fhir_r4_api import SearchPage, parse_page
 from tests.services.test_fhir_r4_export import (
     _clinical_examination,  # pyright: ignore[reportPrivateUsage]  # shared fixture
 )
@@ -61,7 +63,8 @@ def _outcome(response: Any) -> FhirOperationOutcome:
 @pytest.mark.django_db
 def test_procedure_reason_code_carries_indications() -> None:
     examination = _clinical_examination()
-    plain = ExaminationIndication.objects.create(name=f"screening-{uuid4().hex}")
+    suffix = uuid4().hex
+    plain = ExaminationIndication.objects.create(name=f"\u2003K☎İ.a_--{suffix}\u2003")
     detailed = ExaminationIndication.objects.create(name=f"bleeding-{uuid4().hex}")
     classification = ExaminationIndicationClassification.objects.create(
         name=f"urgency-{uuid4().hex}"
@@ -91,7 +94,8 @@ def test_procedure_reason_code_carries_indications() -> None:
         INDICATION_CODE_SYSTEM,
         INDICATION_CODE_SYSTEM,
     ]
-    assert reasons[0]["text"] == plain.name
+    assert reasons[0]["text"] == plain.name.strip()
+    assert reasons[0]["coding"][0]["code"] == f"k-i-.a---{suffix}"
     assert reasons[1]["text"] == f"{detailed.name}: {choice.name}"
 
 
@@ -139,10 +143,11 @@ def test_read_returns_the_exported_resource_for_every_type(
 @pytest.mark.django_db
 def test_search_by_patient_returns_searchset_with_paging(api_client: APIClient) -> None:
     examination = _clinical_examination()
-    PatientFinding.objects.create(
-        patient_examination=examination,
-        finding=Finding.objects.create(name=f"second-{uuid4().hex}"),
-    )
+    for number in (2, 3):
+        PatientFinding.objects.create(
+            patient_examination=examination,
+            finding=Finding.objects.create(name=f"finding-{number}-{uuid4().hex}"),
+        )
     patient_id = next(
         resource_id
         for resource_type, resource_id in _exported(examination)
@@ -155,13 +160,22 @@ def test_search_by_patient_returns_searchset_with_paging(api_client: APIClient) 
 
     assert first.status_code == 200
     bundle = FhirSearchBundle.model_validate(first.data)
-    assert bundle.total == 2
+    assert bundle.total == 3
     assert bundle.entry is not None and len(bundle.entry) == 1
+    assert [link.relation for link in bundle.link] == ["self", "next"]
+    base_url = bundle.link[0].url
+    assert base_url.endswith(f"?patient=Patient%2F{patient_id}&_count=1")
     next_link = next(link.url for link in bundle.link if link.relation == "next")
+    assert next_link == f"{base_url}&_offset=1"
     second = api_client.get(next_link)
     second_bundle = FhirSearchBundle.model_validate(second.data)
     assert second_bundle.entry is not None
     assert second_bundle.entry[0].resource.id != bundle.entry[0].resource.id
+    assert [(link.relation, link.url) for link in second_bundle.link] == [
+        ("self", f"{base_url}&_offset=1"),
+        ("next", f"{base_url}&_offset=2"),
+        ("previous", f"{base_url}&_offset=0"),
+    ]
 
 
 @pytest.mark.django_db
@@ -220,6 +234,62 @@ def test_invalid_requests_return_operation_outcome(
 
     assert response.status_code == status
     assert _outcome(response).issue[0].code == code
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("query", "code", "diagnostics"),
+    [
+        ("z=1&a=2&_count=0", "not-supported", "Unsupported search parameter(s): a, z."),
+        ("_count=0&_offset=bad", "invalid", "_offset must be an integer."),
+        (
+            "_count=2&_count=2&_offset=bad",
+            "invalid",
+            "Parameter _count may be given once.",
+        ),
+        ("_offset=-1&_format=xml", "invalid", "_offset must not be negative."),
+        (
+            "_format=json&_format=xml",
+            "not-supported",
+            "Only the FHIR JSON format is supported.",
+        ),
+        ("patient=a&subject=b", "invalid", "patient and subject must agree."),
+        (
+            "patient=a&patient=a&subject=b",
+            "invalid",
+            "Parameter patient may be given once.",
+        ),
+        ("patient=Observation%2Fa", "invalid", "patient must reference a Patient."),
+        ("_id=%E2%80%83", "invalid", "Parameter _id must not be empty."),
+    ],
+)
+def test_query_rejection_preserves_diagnostics_and_order(
+    api_client: APIClient, query: str, code: str, diagnostics: str
+) -> None:
+    response = api_client.get(f"{BASE}/Procedure?{query}")
+
+    assert response.status_code == 400
+    (issue,) = _outcome(response).issue
+    assert issue.code == code
+    assert issue.diagnostics == diagnostics
+
+
+def test_query_page_preserves_defaults_and_python_decimal_grammar() -> None:
+    assert parse_page({}) == SearchPage(count=50, offset=0)
+    assert parse_page(
+        {
+            "_count": ("\u2003+٠_٢\u2003",),
+            "_offset": (f"+{2**192:_}",),
+            "_format": ("json", "application/fhir+json"),
+        }
+    ) == SearchPage(count=2, offset=2**192)
+
+
+@pytest.mark.no_db
+def test_native_page_navigation_preserves_arbitrary_precision_and_bounds() -> None:
+    assert native.fhir_page_navigation(0, 1, 1) == (None, None)
+    assert native.fhir_page_navigation(1, 2, 4) == (3, 0)
+    assert native.fhir_page_navigation(2**192, 2, 1) == (None, 2**192 - 2)
 
 
 @pytest.mark.django_db

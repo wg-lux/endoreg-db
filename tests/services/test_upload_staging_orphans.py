@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from django.core.files.base import ContentFile
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config import env
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -19,7 +20,11 @@ from endoreg_db.services.hub.upload_staging_orphans import (
     reap_upload_staging_orphan,
     run_upload_staging_orphan_cleanup,
 )
-from endoreg_db.utils.file_operations import atomic_write_file, safe_rmtree
+from endoreg_db.utils.file_operations import (
+    atomic_write_file,
+    ensure_directory,
+    safe_rmtree,
+)
 from endoreg_db.utils.paths import get_runtime_paths
 
 pytestmark = pytest.mark.django_db
@@ -153,6 +158,34 @@ def test_entries_outside_the_job_layout_are_only_reported() -> None:
         assert stray.exists()
     finally:
         stray.unlink(missing_ok=True)
+
+
+def test_native_inventory_admits_only_canonical_upload_directories(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "uploads"
+    uuid = "ab000000-00ab-4ab0-80ba-00000000000a"
+    good = root / "ab" / uuid
+    uppercase = root / "ab" / ("ab" + uuid[2:].upper())
+    wrong_prefix = root / "zz" / uuid
+    linked_job = root / "ab" / "ab000000-00ab-4ab0-80ba-00000000000b"
+    linked_prefix = root / "aa"
+    outside = tmp_path / "outside"
+    for directory in (good, uppercase, wrong_prefix, outside):
+        ensure_directory(directory)
+    linked_job.symlink_to(good, target_is_directory=True)
+    linked_prefix.symlink_to(outside, target_is_directory=True)
+
+    assert native.plan_upload_staging_units(root) == sorted(
+        [
+            (str(good), uuid),
+            (str(uppercase), None),
+            (str(wrong_prefix), None),
+            (str(linked_job), None),
+            (str(linked_prefix), None),
+        ],
+        key=lambda item: item[0],
+    )
 
 
 @pytest.mark.parametrize("apply", [False, True])

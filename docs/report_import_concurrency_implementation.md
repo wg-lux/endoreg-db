@@ -106,19 +106,15 @@ The current call path is `storage.create_snapshot` →
 Pydantic `schemas.import_file.SourceSnapshot`: `contract_version`, `path`,
 `size_bytes`, `modified_time_ns` and `sha256`.
 
-The wrapper validates a regular source and free space, hashes the source, copies
-it in bounded chunks, then compares metadata, size and the copied content hash.
-It publishes through a no-overwrite hard link, removes temporary output and logs
-structured success or failure. The default snapshot mode is `0600`. Errors
-propagate; failed temporary files are removed.
-
-This implementation hashes and copies in separate passes. It is **not** the
-single-open, native copy-and-hash operation previously proposed in this guide.
-The design target additionally requires one open source descriptor, device/inode
-and timestamp checks before and after reading, path-identity verification,
-full synchronization and equivalent typed errors. Do not infer that those target
-guarantees were exercised merely from the `report_source_snapshot_v1` result tag
-or the `atomic_copy_rust_hash` log label.
+The wrapper validates the source and capacity, then opens the regular source
+without following links and exclusively creates the temporary destination.
+Rust copies the original bytes and derives the canonical plaintext digest in a
+single bounded pass over the source descriptor. The native reader authenticates
+encrypted originals while copying their ciphertext unchanged. It synchronizes
+the target before returning. The wrapper checks the source descriptor and path
+again, verifies temporary file identity, and publishes through a no-overwrite
+hard link. The default snapshot mode is `0600`. The wrapper removes its
+temporary file and records structured success or failure.
 
 ## Locks, leases, and fencing
 

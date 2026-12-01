@@ -14,15 +14,12 @@ from django.db.models.fields.files import FieldFile
 from django.utils import timezone
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage.cleanup import cleanup_staging_files
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.models.state.anonymization import (
-    AnonymizationPhase,
-    anonymization_phase,
-)
 from endoreg_db.schemas.import_file import ImportCheckpoint
 from endoreg_db.schemas.import_processing import (
     ImportProcessingEvent,
@@ -61,18 +58,7 @@ def has_pending_import_checkpoint(instance: VideoFile | RawPdfFile) -> bool:
     if media_import_checkpoint(instance) is None:
         return False
     state = instance.state
-    if state is None:
-        return True
-    # The phase classifier calls Rust; checkpoint code owns no status mapping.
-    match anonymization_phase(state.anonymization_status):
-        case AnonymizationPhase.AWAITING_VALIDATION | AnonymizationPhase.VALIDATED:
-            return False
-        case (
-            AnonymizationPhase.NOT_STARTED
-            | AnonymizationPhase.IN_PROGRESS
-            | AnonymizationPhase.FAILED
-        ):
-            return True
+    return state is None or native.import_checkpoint_pending(state.anonymization_status)
 
 
 def checkpoint_retry_media(

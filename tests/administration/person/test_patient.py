@@ -101,7 +101,8 @@ class PatientModelWithExaminationTest(TestCase):
     patient_examination: PatientExamination
     sample_examination_object: Examination
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls) -> None:
         load_center_data()
         # Ensure the default center for create_generic exists
         Center.objects.get_or_create(name="gplay_case_generator")
@@ -109,6 +110,7 @@ class PatientModelWithExaminationTest(TestCase):
         load_examination_data()
         load_examination_indication_data()
 
+    def setUp(self) -> None:
         self.patient = Patient.objects.create(
             first_name="John",
             last_name="Doe",

@@ -28,7 +28,19 @@ from endoreg_db.services.interoperability.dicom_import import (
 )
 from endoreg_db.services.interoperability.fhir_r4 import (
     build_patient_examination_fhir_bundle,
+    fhir_resource_id,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize("prefix", ["observation", "ü" * 62, "x" * 64, "x" * 128])
+def test_fhir_resource_id_preserves_historical_digest_slice(prefix: str) -> None:
+    digest = get_bytes_hash(f"{prefix}:source-1".encode())
+
+    assert fhir_resource_id(prefix, "\u2003source-1\u2003") == (
+        f"{prefix}-{digest[: 63 - len(prefix)]}"
+    )
 
 
 def _dicom_manifest() -> dict[str, object]:

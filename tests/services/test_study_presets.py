@@ -113,7 +113,10 @@ def test_duplicate_identities_across_presets_fail_before_import(
     )
     knowledge_base.study_preset["second"] = second
 
-    with pytest.raises(ValueError, match="duplicate .* identities"):
+    kind = "label set" if collection == "label_sets" else "natural"
+    with pytest.raises(
+        ValueError, match=f"^Preset definitions contain duplicate {kind} identities$"
+    ):
         import_study_preset(knowledge_base)
 
     assert not Center.objects.filter(center_key="clinic").exists()

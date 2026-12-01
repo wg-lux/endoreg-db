@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import cast
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import get_django_cors_allowed_origins
 
 
@@ -19,8 +20,6 @@ def resolve_response_origin(request: object) -> str | None:
     request_headers: Mapping[str, object] = (
         cast(Mapping[str, object], headers) if isinstance(headers, Mapping) else {}
     )
-    request_origin = str(request_headers.get("Origin", "")).strip()
-    if request_origin and request_origin in allowed:
-        return request_origin
-
-    return allowed[0]
+    return native.select_response_origin(
+        allowed, str(request_headers.get("Origin", ""))
+    )

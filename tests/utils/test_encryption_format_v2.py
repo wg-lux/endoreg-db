@@ -3,22 +3,33 @@
 from __future__ import annotations
 
 import base64
+import gc
 import hashlib
+import json
+import weakref
+from collections.abc import Iterator
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
 import pytest
 import yaml
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.encryption.encryption import (
+    AUTHENTICATION_TAG_SIZE,
     CHUNK_LENGTH_STRUCT,
+    HEADER_LENGTH_STRUCT,
+    MAGIC,
+    MAX_HEADER_SIZE,
     EncryptedFileHeader,
     build_file_header,
     encrypt_stream,
     encrypt_chunks,
+    find_file_master_key,
     iter_decrypted_byte_range,
     iter_decrypted_chunks,
     master_key_id,
@@ -83,8 +94,58 @@ def test_writers_emit_version_two_with_key_and_file_identifiers() -> None:
     assert first.file_id != second.file_id
 
 
+@pytest.mark.parametrize("version", [1, 2])
+def test_header_serialization_matches_original_wire_bytes(version: int) -> None:
+    if version == 1:
+        header, legacy_bytes = read_header(BytesIO(legacy_v1(b"payload")))
+        assert header.to_bytes() == legacy_bytes
+        return
+
+    header = build_file_header(master_key=KEY, chunk_size=CHUNK)
+    assert header.key_id is not None and header.file_id is not None
+    payload = {
+        "version": header.version,
+        "algorithm": header.algorithm,
+        "chunk_size": header.chunk_size,
+        "wrapped_dek": base64.urlsafe_b64encode(header.wrapped_dek).decode(),
+        "wrap_nonce": base64.urlsafe_b64encode(header.wrap_nonce).decode(),
+        "nonce_prefix": base64.urlsafe_b64encode(header.nonce_prefix).decode(),
+        "key_id": base64.urlsafe_b64encode(header.key_id).decode(),
+        "file_id": base64.urlsafe_b64encode(header.file_id).decode(),
+    }
+    expected = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    assert header.to_bytes() == expected
+
+
 @pytest.mark.parametrize(
-    "missing", ["_parse_encrypted_header_metadata", "_encrypted_chunk_context"]
+    ("length_field", "message"),
+    [
+        (b"\x00\x00", "Encrypted file header length is truncated"),
+        (HEADER_LENGTH_STRUCT.pack(0), "Encrypted file header exceeds its size limit"),
+        (
+            HEADER_LENGTH_STRUCT.pack(MAX_HEADER_SIZE + 1),
+            "Encrypted file header exceeds its size limit",
+        ),
+        (
+            HEADER_LENGTH_STRUCT.pack(MAX_HEADER_SIZE),
+            "Encrypted file header is truncated",
+        ),
+    ],
+)
+def test_header_length_preserves_reader_errors(
+    length_field: bytes, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        read_header(BytesIO(MAGIC + length_field))
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "_parse_encrypted_header_metadata",
+        "_encrypted_chunk_context",
+        "_encrypt_encrypted_chunk",
+    ],
 )
 def test_mismatched_native_runtime_fails_before_writing(
     monkeypatch: pytest.MonkeyPatch, missing: str
@@ -98,6 +159,66 @@ def test_mismatched_native_runtime_fails_before_writing(
     assert target.getvalue() == b""
 
 
+def test_mismatched_native_runtime_fails_before_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from endoreg_db.utils import rust_backend
+
+    source = BytesIO(encrypted(b"payload"))
+    monkeypatch.setattr(rust_backend, "_decrypt_encrypted_chunk", None)
+    with pytest.raises(RuntimeError, match="matching Python and native"):
+        next(iter_decrypted_chunks(source, master_key=KEY))
+    assert source.tell() == 0
+
+
+def test_missing_record_cursors_fail_before_stream_io(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = BytesIO(encrypted(b"payload"))
+    monkeypatch.setattr(native, "EncryptedChunkReadCursor", None)
+    with pytest.raises(RuntimeError, match="matching Python and native"):
+        next(iter_decrypted_chunks(source, master_key=KEY))
+    assert source.tell() == 0
+
+    plaintext = BytesIO(b"payload")
+    target = BytesIO()
+    monkeypatch.setattr(native, "EncryptedChunkWriteCursor", None)
+    with pytest.raises(RuntimeError, match="matching Python and native"):
+        encrypt_stream(plaintext, target, master_key=KEY)
+    assert plaintext.tell() == 0
+    assert target.getvalue() == b""
+
+
+@pytest.mark.parametrize("key_size", [16, 24, 32])
+@pytest.mark.parametrize("size", [0, CHUNK, 2 * CHUNK, 2 * CHUNK + 1])
+@pytest.mark.parametrize("version", [1, 2])
+def test_native_writer_preserves_exact_record_bytes(
+    key_size: int, size: int, version: int
+) -> None:
+    if version == 1:
+        header, encoded = read_header(BytesIO(legacy_v1(b"")))
+    else:
+        header = build_file_header(master_key=KEY, chunk_size=CHUNK)
+        encoded = header.to_bytes()
+    key = bytes(range(key_size))
+    payload = bytes(range(size))
+    chunks = [payload[offset : offset + CHUNK] for offset in range(0, size, CHUNK)]
+    expected: list[bytes] = []
+    reference_chunks = chunks or ([b""] if version == 2 else [])
+    for counter, chunk in enumerate(reference_chunks):
+        final = counter == len(reference_chunks) - 1
+        nonce = header.nonce_prefix + counter.to_bytes(4, "big")
+        aad = (
+            (b"lx-annotate:chunk:v2" + bytes([final]) + encoded)
+            if version == 2
+            else encoded
+        )
+        ciphertext = AESGCM(key).encrypt(nonce, chunk, aad)
+        expected.append(CHUNK_LENGTH_STRUCT.pack(len(ciphertext)) + ciphertext)
+
+    assert list(encrypt_chunks(header, encoded, key, iter(chunks))) == expected
+
+
 def test_legacy_encoder_rejects_empty_record_instead_of_writing_unreadable_file() -> (
     None
 ):
@@ -106,6 +227,49 @@ def test_legacy_encoder_rejects_empty_record_instead_of_writing_unreadable_file(
     assert list(encrypt_chunks(header, encoded, dek, [])) == []
     with pytest.raises(ValueError, match="chunk geometry"):
         list(encrypt_chunks(header, encoded, dek, [b""]))
+
+
+def test_writer_consumes_input_lazily_with_one_record_of_lookahead() -> None:
+    header = build_file_header(master_key=KEY, chunk_size=CHUNK)
+    consumed: list[bytes] = []
+
+    def chunks() -> Iterator[bytes]:
+        for chunk in (b"a" * CHUNK, b"b" * CHUNK, b"c"):
+            consumed.append(chunk)
+            yield chunk
+
+    encoded = header.to_bytes()
+    output = encrypt_chunks(header, encoded, unwrap_file_dek(header, KEY), chunks())
+    assert consumed == []
+    next(output)
+    assert consumed == [b"a" * CHUNK, b"b" * CHUNK]
+    next(output)
+    assert consumed == [b"a" * CHUNK, b"b" * CHUNK, b"c"]
+    assert len(list(output)) == 1
+
+
+def test_writer_releases_an_abandoned_input_cycle() -> None:
+    header = build_file_header(master_key=KEY, chunk_size=CHUNK)
+    encoded = header.to_bytes()
+    dek = unwrap_file_dek(header, KEY)
+
+    def abandon_writer() -> weakref.ReferenceType[Iterator[bytes]]:
+        outputs: list[Iterator[bytes]] = []
+
+        def chunks() -> Iterator[bytes]:
+            yield b"a" * CHUNK
+            yield b"b" * CHUNK
+            if outputs:
+                yield b"c"
+
+        source = chunks()
+        outputs.append(encrypt_chunks(header, encoded, dek, source))
+        next(outputs[0])
+        return weakref.ref(source)
+
+    source_ref = abandon_writer()
+    gc.collect()
+    assert source_ref() is None
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -138,6 +302,63 @@ def test_every_reader_agrees_on_version_two_content(tmp_path: Path, size: int) -
 def test_empty_version_two_file_is_one_authenticated_terminal_chunk() -> None:
     _, chunks = records(encrypted(b""))
     assert [len(chunk) for chunk in chunks] == [CHUNK_LENGTH_STRUCT.size + 16]
+
+
+class _ShortReadStream(BytesIO):
+    def read(self, size: int | None = -1) -> bytes:
+        assert size is not None and size >= 0
+        return super().read(min(size, 3))
+
+    def seek(self, pos: int, whence: int = 0) -> int:
+        raise AssertionError("Sequential decryption must not seek")
+
+
+@pytest.mark.parametrize(
+    ("following", "message"),
+    [
+        (b"\x00\x00", "Encrypted chunk length is truncated"),
+        (
+            CHUNK_LENGTH_STRUCT.pack(CHUNK + AUTHENTICATION_TAG_SIZE + 1),
+            "Encrypted chunk length exceeds its declared size",
+        ),
+    ],
+)
+def test_sequential_reader_checks_following_length_before_authentication(
+    following: bytes, message: str
+) -> None:
+    prefix, chunks = records(encrypted(bytes(2 * CHUNK)))
+    first = chunks[0]
+    damaged = first[:-1] + bytes([first[-1] ^ 1])
+    source = _ShortReadStream(prefix + damaged + following)
+    output = iter_decrypted_chunks(source, master_key=KEY)
+    assert source.tell() == 0
+    with pytest.raises(ValueError, match=message):
+        next(output)
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_sequential_short_reads_preserve_invalid_tag(version: int) -> None:
+    payload = bytes(range(CHUNK + 3))
+    source = legacy_v1(payload) if version == 1 else encrypted(payload)
+    assert list(iter_decrypted_chunks(_ShortReadStream(source), master_key=KEY)) == [
+        payload[:CHUNK],
+        payload[CHUNK:],
+    ]
+
+    damaged = source[:-1] + bytes([source[-1] ^ 1])
+    chunks = iter_decrypted_chunks(_ShortReadStream(damaged), master_key=KEY)
+    assert next(chunks) == payload[:CHUNK]
+    with pytest.raises(InvalidTag):
+        next(chunks)
+
+
+def test_early_range_raises_invalid_tag_for_damaged_terminal_record() -> None:
+    source = encrypted(bytes(2 * CHUNK))
+    damaged = source[:-1] + bytes([source[-1] ^ 1])
+    with pytest.raises(InvalidTag):
+        next(
+            iter_decrypted_byte_range(BytesIO(damaged), master_key=KEY, start=0, end=0)
+        )
 
 
 @pytest.mark.parametrize("size", [CHUNK + 1, 2 * CHUNK, 3 * CHUNK])
@@ -174,6 +395,23 @@ def test_header_without_terminal_chunk_is_rejected(tmp_path: Path) -> None:
     assert_every_reader_rejects(path, prefix)
     with pytest.raises(ValueError, match="terminal chunk"):
         native.decrypt_encrypted_file_range(path, KEY, 0, 0)
+
+
+@pytest.mark.parametrize("key_size", [16, 24, 32])
+def test_wrapped_key_bytes_match_the_original_wire_contract(key_size: int) -> None:
+    key = bytes(range(key_size))
+    header = build_file_header(master_key=key, chunk_size=CHUNK)
+    expected_id = hashlib.sha256(b"lx-annotate:master-key-id:v2\x00" + key).digest()[
+        :16
+    ]
+    assert header.key_id == master_key_id(key) == expected_id
+    assert header.file_id is not None
+    data_key = unwrap_file_dek(header, key)
+    assert header.wrapped_dek == AESGCM(key).encrypt(
+        header.wrap_nonce,
+        data_key,
+        b"lx-annotate:dek-wrap:v2" + expected_id + header.file_id,
+    )
 
 
 def test_wrapped_data_key_is_bound_to_its_file_identifier() -> None:
@@ -221,6 +459,36 @@ def test_key_identifier_selects_the_generation_without_trial(
         select_file_master_key(foreign)
     with pytest.raises(InvalidTag):
         unwrap_file_dek(foreign, active)
+
+    corrupted = replace(
+        header, wrapped_dek=bytes([header.wrapped_dek[0] ^ 1]) + header.wrapped_dek[1:]
+    )
+    with pytest.raises(InvalidTag) as failure:
+        select_file_master_key(corrupted)
+    assert failure.value.args == ()
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("key_size", [16, 24, 32])
+def test_key_selection_validates_generations_in_order(
+    version: int, key_size: int
+) -> None:
+    matching = b"k" * key_size
+    encode = legacy_v1 if version == 1 else encrypted
+    header, _ = read_header(BytesIO(encode(b"payload", matching)))
+    invalid = b"short"
+    earlier = b"x" * 32
+    assert (
+        find_file_master_key(
+            header, (earlier, matching, invalid), stop_at_identifier_match=False
+        )
+        is matching
+    )
+    message = "AESGCM key must be" if version == 1 else "master_key must be"
+    with pytest.raises(ValueError, match=message):
+        find_file_master_key(
+            header, (earlier, invalid, matching), stop_at_identifier_match=False
+        )
 
 
 @pytest.mark.parametrize("size", [0, 1, CHUNK, 3 * CHUNK + 5])

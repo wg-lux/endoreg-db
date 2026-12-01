@@ -1,20 +1,19 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import io
-import json
 import os
 import struct
 from dataclasses import dataclass
+from functools import partial
 from typing import BinaryIO
 from collections.abc import Iterable, Iterator
 from collections.abc import Buffer
 from cryptography.exceptions import InvalidTag
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.rust_backend import (
-    encrypted_chunk_context,
     parse_encrypted_header_metadata,
-    require_encrypted_format_runtime,
+    require_encrypted_chunk_reader,
+    require_encrypted_chunk_writer,
 )
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -48,18 +47,36 @@ FILE_ID_SIZE = 16
 _SUPPORTED_CONTRACTS = {(1, ALGORITHM_V1), (2, ALGORITHM_V2)}
 
 
-def _require_cryptography():
-    try:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    except ImportError as exc:  # pragma: no cover
+def _require_encrypted_record_cursor(class_name: str) -> None:
+    if not callable(getattr(native, class_name, None)):
         raise RuntimeError(
-            "Encrypted storage requires the 'cryptography' package to be installed."
-        ) from exc
-    return AESGCM
+            "The LXENC record cursor requires matching Python and native backend "
+            "artifacts"
+        )
 
 
-def _b64encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode("ascii")
+def _require_encrypted_key_runtime() -> None:
+    if not all(
+        callable(getattr(native, name, None))
+        for name in (
+            "encrypted_master_key_id",
+            "wrap_encrypted_file_data_key",
+            "unwrap_encrypted_file_data_key",
+        )
+    ):
+        raise RuntimeError(
+            "The LXENC key wrapper requires matching Python and native backend artifacts; "
+            "install or rebuild them together before reading or writing media"
+        )
+
+
+def _header_field_bytes(value: Buffer) -> bytes:
+    if isinstance(value, bytes):
+        return value
+    buffer = memoryview(value)
+    if not buffer.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    return bytes(buffer)
 
 
 def load_master_read_keys() -> tuple[bytes, ...]:
@@ -88,27 +105,37 @@ def decrypt_wrapped_key(nonce: bytes, ciphertext: bytes, aad: bytes) -> bytes:
 
 def master_key_id(master_key: bytes) -> bytes:
     """Non-secret identifier of a master key: a domain-separated SHA-256 prefix."""
-    if len(master_key) not in {16, 24, 32}:
-        raise ValueError("master_key must be 16, 24, or 32 bytes for AES-GCM.")
-    return hashlib.sha256(KEY_ID_DOMAIN + master_key).digest()[:KEY_ID_SIZE]
+    _require_encrypted_key_runtime()
+    return native.encrypted_master_key_id(master_key)
 
 
 def select_file_master_key(header: EncryptedFileHeader) -> bytes:
     keys = load_master_read_keys()
-    if header.key_id is not None:
-        # Version two names its key; never fall back to trying other generations.
-        for key in keys:
-            if master_key_id(key) == header.key_id:
-                unwrap_file_dek(header, key)
-                return key
+    key = find_file_master_key(header, keys, stop_at_identifier_match=True)
+    if key is None:
         raise InvalidTag("No configured generation authenticated the file")
-    for key in keys:
-        try:
-            unwrap_file_dek(header, key)
-            return key
-        except InvalidTag:
-            continue
-    raise InvalidTag("No configured generation authenticated the file")
+    return key
+
+
+def find_file_master_key(
+    header: EncryptedFileHeader,
+    keys: tuple[bytes, ...],
+    *,
+    stop_at_identifier_match: bool,
+) -> bytes | None:
+    """Authenticate against the supplied snapshot in generation order."""
+    _require_encrypted_key_runtime()
+    if not callable(getattr(native, "resolve_encrypted_file_master_key", None)):
+        raise RuntimeError(
+            "LXENC master key selection requires matching Python and native backend "
+            "artifacts"
+        )
+    index, invalid_named_key = native.resolve_encrypted_file_master_key(
+        header.to_bytes(), keys, stop_at_identifier_match
+    )
+    if invalid_named_key:
+        raise InvalidTag
+    return keys[index] if index is not None else None
 
 
 @dataclass(frozen=True)
@@ -158,19 +185,18 @@ class EncryptedFileHeader:
         return self.version == 2
 
     def to_bytes(self) -> bytes:
-        payload: dict[str, object] = {
-            "version": self.version,
-            "algorithm": self.algorithm,
-            "chunk_size": self.chunk_size,
-            "wrapped_dek": _b64encode(self.wrapped_dek),
-            "wrap_nonce": _b64encode(self.wrap_nonce),
-            "nonce_prefix": _b64encode(self.nonce_prefix),
-        }
-        if self.key_id is not None and self.file_id is not None:
-            payload["key_id"] = _b64encode(self.key_id)
-            payload["file_id"] = _b64encode(self.file_id)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
+        return native.serialize_encrypted_header(
+            self.version,
+            self.chunk_size,
+            (
+                _header_field_bytes(self.wrapped_dek),
+                _header_field_bytes(self.wrap_nonce),
+                _header_field_bytes(self.nonce_prefix),
+            ),
+            (
+                _header_field_bytes(self.key_id) if self.key_id is not None else None,
+                _header_field_bytes(self.file_id) if self.file_id is not None else None,
+            ),
         )
 
     @classmethod
@@ -217,26 +243,20 @@ class EncryptedFileLayout:
     chunk_count: int
 
 
-def _wrap_aad(header: EncryptedFileHeader) -> bytes:
-    if header.key_id is None or header.file_id is None:
-        return WRAP_AAD
-    return WRAP_AAD_V2_PREFIX + header.key_id + header.file_id
-
-
 def build_file_header(
     *, master_key: bytes, chunk_size: int = DEFAULT_CHUNK_SIZE
 ) -> EncryptedFileHeader:
     """Create a version-two header with a fresh data key and file identifier."""
-    require_encrypted_format_runtime()
-    AESGCM = _require_cryptography()
+    require_encrypted_chunk_writer()
+    _require_encrypted_record_cursor("EncryptedChunkWriteCursor")
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
     key_id = master_key_id(master_key)
     file_id = os.urandom(FILE_ID_SIZE)
     dek = os.urandom(DEK_SIZE)
     wrap_nonce = os.urandom(WRAP_NONCE_SIZE)
-    wrapped_dek = AESGCM(master_key).encrypt(
-        wrap_nonce, dek, WRAP_AAD_V2_PREFIX + key_id + file_id
+    wrapped_dek = native.wrap_encrypted_file_data_key(
+        master_key, dek, wrap_nonce, file_id
     )
     return EncryptedFileHeader(
         version=FORMAT_VERSION,
@@ -251,12 +271,13 @@ def build_file_header(
 
 
 def unwrap_file_dek(header: EncryptedFileHeader, master_key: bytes) -> bytes:
-    AESGCM = _require_cryptography()
+    _require_encrypted_key_runtime()
+    dek = native.unwrap_encrypted_file_data_key(header.to_bytes(), master_key)
+    if dek is not None:
+        return dek
     if header.key_id is not None and master_key_id(master_key) != header.key_id:
         raise InvalidTag("The master key does not match the file's key identifier")
-    return AESGCM(master_key).decrypt(
-        header.wrap_nonce, header.wrapped_dek, _wrap_aad(header)
-    )
+    raise InvalidTag
 
 
 def encrypt_chunks(
@@ -270,25 +291,14 @@ def encrypt_chunks(
     Only the last chunk may be shorter. One chunk of look-ahead marks the final
     chunk; a version-two empty input produces one empty terminal chunk.
     """
-    AESGCM = _require_cryptography()
-    cipher = AESGCM(dek)
-    iterator = iter(chunks)
-    current = next(iterator, None)
-    if current is None:
-        if not header.authenticates_end:
-            return
-        current = b""
-    counter = 0
-    while current is not None:
-        following = next(iterator, None)
-        final = following is None
-        nonce, aad = encrypted_chunk_context(
-            header_bytes, counter, len(current) + AUTHENTICATION_TAG_SIZE, final
-        )
-        ciphertext = cipher.encrypt(nonce, current, aad)
-        yield CHUNK_LENGTH_STRUCT.pack(len(ciphertext)) + ciphertext
-        counter += 1
-        current = following
+    write_record = require_encrypted_chunk_writer()
+    _require_encrypted_record_cursor("EncryptedChunkWriteCursor")
+    if len(dek) not in {16, 24, 32}:
+        raise ValueError("AESGCM key must be 128, 192, or 256 bits.")
+    cursor = native.EncryptedChunkWriteCursor(chunks, header.authenticates_end)
+    while (record := cursor.next_record()) is not None:
+        plaintext, counter, final = record
+        yield write_record(header_bytes, dek, plaintext, counter, final)
 
 
 def write_header(stream: BinaryIO, header: EncryptedFileHeader) -> bytes:
@@ -301,7 +311,12 @@ def write_header(stream: BinaryIO, header: EncryptedFileHeader) -> bytes:
 
 def _read_up_to(source: BinaryIO, size: int) -> bytes:
     """Fill bounded records even when a stream returns short reads."""
-    parts = bytearray()
+    if size <= 0:
+        return b""
+    first = source.read(size)
+    if not first or len(first) == size:
+        return first
+    parts = bytearray(first)
     while len(parts) < size:
         chunk = source.read(size - len(parts))
         if not chunk:
@@ -315,11 +330,7 @@ def read_header(stream: BinaryIO) -> tuple[EncryptedFileHeader, bytes]:
     if magic != MAGIC:
         raise ValueError("Unsupported encrypted file format")
     header_length_bytes = _read_up_to(stream, HEADER_LENGTH_STRUCT.size)
-    if len(header_length_bytes) != HEADER_LENGTH_STRUCT.size:
-        raise ValueError("Encrypted file header length is truncated")
-    (header_length,) = HEADER_LENGTH_STRUCT.unpack(header_length_bytes)
-    if not 0 < header_length <= MAX_HEADER_SIZE:
-        raise ValueError("Encrypted file header exceeds its size limit")
+    header_length = native.encrypted_header_byte_length(header_length_bytes)
     encoded = _read_up_to(stream, header_length)
     if len(encoded) != header_length:
         raise ValueError("Encrypted file header is truncated")
@@ -363,39 +374,50 @@ def _read_chunk_length(source: BinaryIO) -> int | None:
     return length
 
 
+def _authenticate_chunk(
+    header_bytes: bytes, dek: bytes, ciphertext: bytes, counter: int, final: bool
+) -> bytes:
+    decrypt = require_encrypted_chunk_reader()
+    plaintext = decrypt(header_bytes, dek, ciphertext, counter, final)
+    if plaintext is None:
+        raise InvalidTag
+    return plaintext
+
+
 def iter_decrypted_chunks(
     source: BinaryIO,
     *,
     master_key: bytes,
 ) -> Iterator[bytes]:
-    AESGCM = _require_cryptography()
+    require_encrypted_chunk_reader()
+    _require_encrypted_record_cursor("EncryptedChunkReadCursor")
     header, header_bytes = read_header(source)
     dek = unwrap_file_dek(header, master_key)
-    cipher = AESGCM(dek)
-    counter = 0
-    # Read one length field ahead so each chunk knows whether it is final.
-    pending = _read_chunk_length(source)
-    if pending is None and header.authenticates_end:
-        raise ValueError("Encrypted file lacks its authenticated terminal chunk")
+    cursor = native.EncryptedChunkReadCursor(
+        header.chunk_size, header.authenticates_end
+    )
+    read_up_to = partial(_read_up_to, source)
+    while (record := cursor.next_record(read_up_to)) is not None:
+        ciphertext, counter, final = record
+        yield _authenticate_chunk(header_bytes, dek, ciphertext, counter, final)
 
-    maximum = header.chunk_size + AUTHENTICATION_TAG_SIZE
-    if pending is not None and pending > maximum:
-        raise ValueError("Encrypted chunk length exceeds its declared size")
-    while pending is not None:
-        ciphertext = _read_up_to(source, pending)
-        if len(ciphertext) != pending:
-            raise ValueError("Encrypted chunk payload is truncated")
-        following = _read_chunk_length(source)
-        # Reject an unbounded next length before it can change this chunk's role.
-        if following is not None and following > maximum:
-            raise ValueError("Encrypted chunk length exceeds its declared size")
-        final = following is None
-        nonce, aad = encrypted_chunk_context(
-            header_bytes, counter, len(ciphertext), final
+
+def _seek_chunk_record(
+    source: BinaryIO, layout: EncryptedFileLayout, counter: int
+) -> tuple[int, int, int]:
+    """Validate the length field and leave the stream at the ciphertext."""
+    record_offset, plaintext_offset, plaintext_length = (
+        native.encrypted_record_geometry(
+            layout.header.chunk_size, layout.plaintext_size, layout.data_offset, counter
         )
-        yield cipher.decrypt(nonce, ciphertext, aad)
-        counter += 1
-        pending = following
+    )
+    source.seek(record_offset)
+    ciphertext_length = _read_chunk_length(source)
+    if ciphertext_length is None:
+        raise ValueError("Encrypted chunk length is truncated")
+    if ciphertext_length != plaintext_length + AUTHENTICATION_TAG_SIZE:
+        raise ValueError("Encrypted chunk length does not match chunk geometry")
+    return ciphertext_length, plaintext_offset, plaintext_length
 
 
 def build_chunk_index(
@@ -404,19 +426,10 @@ def build_chunk_index(
     layout = inspect_encrypted_file_layout(source)
     header = layout.header
     index: list[EncryptedChunkIndexEntry] = []
-    full_record_size = CHUNK_LENGTH_STRUCT.size + header.chunk_size + 16
     for counter in range(layout.chunk_count):
-        plaintext_offset = counter * header.chunk_size
-        plaintext_length = min(
-            header.chunk_size, layout.plaintext_size - plaintext_offset
+        ciphertext_length, plaintext_offset, plaintext_length = _seek_chunk_record(
+            source, layout, counter
         )
-        source.seek(layout.data_offset + counter * full_record_size)
-        length = _read_up_to(source, CHUNK_LENGTH_STRUCT.size)
-        if len(length) != CHUNK_LENGTH_STRUCT.size:
-            raise ValueError("Encrypted chunk length is truncated")
-        (ciphertext_length,) = CHUNK_LENGTH_STRUCT.unpack(length)
-        if ciphertext_length != plaintext_length + 16:
-            raise ValueError("Encrypted chunk length does not match chunk geometry")
         index.append(
             EncryptedChunkIndexEntry(
                 counter,
@@ -432,48 +445,24 @@ def build_chunk_index(
 def inspect_encrypted_file_layout(source: BinaryIO) -> EncryptedFileLayout:
     """Inspect size and chunk geometry without walking every encrypted chunk."""
     header, header_bytes = read_header(source)
-    if header.chunk_size <= 0:
-        raise ValueError("Encrypted file chunk size must be positive")
-
     data_offset = source.tell()
     source.seek(0, io.SEEK_END)
     encrypted_size = source.tell()
-    payload_size = encrypted_size - data_offset
-    if payload_size < 0:
+    if encrypted_size < data_offset:
         raise ValueError("Encrypted file payload size is invalid")
-    if payload_size == 0:
-        if header.authenticates_end:
-            raise ValueError("Encrypted file lacks its authenticated terminal chunk")
-        return EncryptedFileLayout(
-            header=header,
-            header_bytes=header_bytes,
-            data_offset=data_offset,
-            plaintext_size=0,
-            chunk_count=0,
-        )
-
-    authentication_tag_size = 16
-    full_ciphertext_size = header.chunk_size + authentication_tag_size
-    full_record_size = CHUNK_LENGTH_STRUCT.size + full_ciphertext_size
-    full_chunk_count, final_record_size = divmod(payload_size, full_record_size)
-    plaintext_size = full_chunk_count * header.chunk_size
-    chunk_count = full_chunk_count
-
-    if final_record_size:
-        minimum_record_size = CHUNK_LENGTH_STRUCT.size + authentication_tag_size
-        if final_record_size < minimum_record_size:
-            raise ValueError("Encrypted final chunk record is truncated")
-        final_record_offset = data_offset + full_chunk_count * full_record_size
+    plaintext_size, chunk_count, partial_final = native.encrypted_payload_geometry(
+        header_bytes, data_offset, encrypted_size
+    )
+    if partial_final is not None:
+        final_record_offset, expected_length = partial_final
         source.seek(final_record_offset)
-        length_bytes = _read_up_to(source, CHUNK_LENGTH_STRUCT.size)
-        if len(length_bytes) != CHUNK_LENGTH_STRUCT.size:
+        length = _read_up_to(source, CHUNK_LENGTH_STRUCT.size)
+        if len(length) != CHUNK_LENGTH_STRUCT.size:
             raise ValueError("Encrypted final chunk length is truncated")
-        (ciphertext_length,) = CHUNK_LENGTH_STRUCT.unpack(length_bytes)
-        if ciphertext_length + CHUNK_LENGTH_STRUCT.size != final_record_size:
-            raise ValueError("Encrypted final chunk length does not match file size")
-        encrypted_chunk_context(header_bytes, full_chunk_count, ciphertext_length, True)
-        plaintext_size += ciphertext_length - authentication_tag_size
-        chunk_count += 1
+        (ciphertext_length,) = CHUNK_LENGTH_STRUCT.unpack(length)
+        native.validate_encrypted_partial_record(
+            header_bytes, chunk_count - 1, ciphertext_length, expected_length
+        )
 
     return EncryptedFileLayout(
         header=header,
@@ -487,30 +476,18 @@ def inspect_encrypted_file_layout(source: BinaryIO) -> EncryptedFileLayout:
 def _decrypt_record(
     source: BinaryIO,
     layout: EncryptedFileLayout,
-    cipher: AESGCM,
+    dek: bytes,
     counter: int,
-) -> bytes:
-    header = layout.header
-    final = counter == layout.chunk_count - 1
-    plaintext_offset = counter * header.chunk_size
-    plaintext_length = min(header.chunk_size, layout.plaintext_size - plaintext_offset)
-    full_record_size = (
-        CHUNK_LENGTH_STRUCT.size + header.chunk_size + AUTHENTICATION_TAG_SIZE
-    )
-    source.seek(layout.data_offset + counter * full_record_size)
-    length_bytes = _read_up_to(source, CHUNK_LENGTH_STRUCT.size)
-    if len(length_bytes) != CHUNK_LENGTH_STRUCT.size:
-        raise ValueError("Encrypted chunk length is truncated")
-    (ciphertext_length,) = CHUNK_LENGTH_STRUCT.unpack(length_bytes)
-    nonce, aad = encrypted_chunk_context(
-        layout.header_bytes, counter, ciphertext_length, final
-    )
-    if ciphertext_length != plaintext_length + AUTHENTICATION_TAG_SIZE:
-        raise ValueError("Encrypted chunk length does not match chunk geometry")
+) -> tuple[int, bytes]:
+    ciphertext_length, plaintext_offset, _ = _seek_chunk_record(source, layout, counter)
     ciphertext = _read_up_to(source, ciphertext_length)
     if len(ciphertext) != ciphertext_length:
         raise ValueError("Encrypted chunk payload is truncated")
-    return cipher.decrypt(nonce, ciphertext, aad)
+    final = counter == layout.chunk_count - 1
+    plaintext = _authenticate_chunk(
+        layout.header_bytes, dek, ciphertext, counter, final
+    )
+    return plaintext_offset, plaintext
 
 
 def authenticate_terminal_chunk(
@@ -525,9 +502,8 @@ def authenticate_terminal_chunk(
     """
     if not layout.header.authenticates_end:
         return
-    AESGCM = _require_cryptography()
-    cipher = AESGCM(unwrap_file_dek(layout.header, master_key))
-    _decrypt_record(source, layout, cipher, layout.chunk_count - 1)
+    dek = unwrap_file_dek(layout.header, master_key)
+    _decrypt_record(source, layout, dek, layout.chunk_count - 1)
 
 
 def iter_decrypted_byte_range(
@@ -542,7 +518,7 @@ def iter_decrypted_byte_range(
     if start < 0 or end < start:
         raise ValueError(f"Invalid byte range: {start}-{end}")
 
-    AESGCM = _require_cryptography()
+    require_encrypted_chunk_reader()
     if output_chunk_size <= 0:
         raise ValueError("output_chunk_size must be positive")
 
@@ -554,21 +530,21 @@ def iter_decrypted_byte_range(
         )
 
     header = file_layout.header
-    cipher = AESGCM(unwrap_file_dek(header, master_key))
-    if header.version == 2:
-        # Even an early range must reject a removed or altered terminal record.
-        _decrypt_record(source, file_layout, cipher, file_layout.chunk_count - 1)
+    dek = unwrap_file_dek(header, master_key)
     first_counter = start // header.chunk_size
     last_counter = end // header.chunk_size
+    terminal_counter = file_layout.chunk_count - 1
+    if header.authenticates_end and first_counter != terminal_counter:
+        # Even an early range must reject a removed or altered terminal record.
+        _decrypt_record(source, file_layout, dek, terminal_counter)
 
     for counter in range(first_counter, last_counter + 1):
-        plaintext_offset = counter * header.chunk_size
-        plaintext = _decrypt_record(source, file_layout, cipher, counter)
+        plaintext_offset, plaintext = _decrypt_record(source, file_layout, dek, counter)
         slice_start = max(start - plaintext_offset, 0)
         slice_end = min(end - plaintext_offset + 1, len(plaintext))
-        selected = plaintext[slice_start:slice_end]
-        for offset in range(0, len(selected), output_chunk_size):
-            yield selected[offset : offset + output_chunk_size]
+        for offset in range(slice_start, slice_end, output_chunk_size):
+            yield plaintext[offset : min(slice_end, offset + output_chunk_size)]
+        del plaintext  # Release this record before allocating the next one.
 
 
 class DecryptedStream(io.RawIOBase):

@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Shared clinical contracts belong in lx_dtypes; local schemas do not own ORM queries or workflows.
 files:
+- file: classification_choice.py
+  role: Shared classification-choice validation with native shape inspection and patient payload projection.
 - file: electrosurgical_activation.py
   role: Typed activation source formats, UTC clock binding and explicit timing-error limits.
 - file: electrosurgical_measurement.py
@@ -39,12 +41,16 @@ files:
   role: Import source snapshot and persisted preparation checkpoint contracts.
 - file: report_persistence.py
   role: Persisted report contract.
+- file: sensitive_meta_verification.py
+  role: Partial verification command using native legacy flag parsing and update admission.
 - file: medical_ledger.py
   role: Clinical ledger payload adapters.
 dependencies:
   internal:
   - endoreg_db/integrations
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/clinical_lifecycle/classification_choice.rs
+  - rust/endoreg_rust_backend/src/clinical_lifecycle/verification_input.rs
   external:
   - pydantic
   - lx_dtypes

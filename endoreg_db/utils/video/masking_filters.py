@@ -14,6 +14,7 @@ from lx_dtypes.models.contracts.endoscopy_processor import (
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
@@ -55,25 +56,14 @@ def _normalize_blacken_intervals(
     if not normalized_intervals:
         raise ValueError("At least one interval is required to build a filter.")
 
-    normalized_intervals.sort()
-    merged_intervals: list[tuple[int, int]] = [normalized_intervals[0]]
-    for start_frame, end_frame in normalized_intervals[1:]:
-        previous_start, previous_end = merged_intervals[-1]
-        if start_frame <= previous_end:
-            merged_intervals[-1] = (previous_start, max(previous_end, end_frame))
-        else:
-            merged_intervals.append((start_frame, end_frame))
-    return merged_intervals
+    _, merged = native.merge_frame_intervals(normalized_intervals)
+    return merged
 
 
 def _build_blacken_filter_expression_from_normalized(
     normalized_intervals: list[tuple[int, int]],
 ) -> str:
-    enable_expression = "+".join(
-        f"(gte(n\\,{start_frame})*lt(n\\,{end_frame}))"
-        for start_frame, end_frame in normalized_intervals
-    )
-    return f"drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='{enable_expression}'"
+    return native.build_blackening_filter_expression(normalized_intervals)
 
 
 def _build_blacken_filter_expression(
@@ -109,22 +99,7 @@ def _build_roi_mask_filter_expressions(
 ) -> list[str]:
     """Build drawbox filters that keep the ROI visible and blacken the rest."""
 
-    x, y, width, height = _normalize_video_roi(endo_roi)
-    right = x + width
-    bottom = y + height
-    filters: list[str] = []
-
-    if y > 0:
-        filters.append(f"drawbox=x=0:y=0:w=iw:h={y}:color=black:t=fill")
-    if x > 0:
-        filters.append(f"drawbox=x=0:y={y}:w={x}:h={height}:color=black:t=fill")
-    filters.append(
-        f"drawbox=x={right}:y={y}:w=max(0\\,iw-{right}):h={height}:color=black:t=fill"
-    )
-    filters.append(
-        f"drawbox=x=0:y={bottom}:w=iw:h=max(0\\,ih-{bottom}):color=black:t=fill"
-    )
-    return filters
+    return native.build_region_mask_filters(*_normalize_video_roi(endo_roi))
 
 
 def _build_roi_mask_and_blacken_filter_expression(

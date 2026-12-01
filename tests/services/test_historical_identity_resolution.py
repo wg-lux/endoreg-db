@@ -30,7 +30,6 @@ from tests.services.test_secret_rotation import write_ring
 @pytest.mark.django_db
 @pytest.mark.parametrize("same_examination", [True, False])
 def test_returning_source_matches_erased_patient_without_restoring_identifiers(
-    base_db_data: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     same_examination: bool,
@@ -127,7 +126,6 @@ def test_returning_source_matches_erased_patient_without_restoring_identifiers(
     ],
 )
 def test_historical_source_rejects_missing_conflicting_or_unknown_evidence(
-    base_db_data: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     field: str,
@@ -173,7 +171,7 @@ def test_historical_source_rejects_missing_conflicting_or_unknown_evidence(
 
 @pytest.mark.django_db
 def test_legacy_concatenation_collision_cannot_reidentify_erased_patient(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     old_str, old = gen_salt_pair()
     _, new = gen_salt_pair()
@@ -245,7 +243,7 @@ def test_legacy_concatenation_collision_cannot_reidentify_erased_patient(
 
 
 @pytest.mark.django_db
-def test_identity_salt_enrollment_is_scoped_to_each_center(base_db_data: bool) -> None:
+def test_identity_salt_enrollment_is_scoped_to_each_center() -> None:
     salt_1, _ = gen_salt_pair()
     salt_2, _ = gen_salt_pair()
 
@@ -266,7 +264,7 @@ def test_identity_salt_enrollment_is_scoped_to_each_center(base_db_data: bool) -
 
 @pytest.mark.django_db
 def test_managed_identity_salt_rejects_another_center_before_import_or_migration(
-    base_db_data: bool, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     original = make_identity()
     _, new = gen_salt_pair()
@@ -299,7 +297,7 @@ def test_managed_identity_salt_rejects_another_center_before_import_or_migration
 @pytest.mark.django_db
 @pytest.mark.parametrize("managed", [True, False])
 def test_retained_alias_prevents_creating_another_patient_without_current_generation_evidence(
-    base_db_data: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, managed: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, managed: bool
 ) -> None:
     old_str, old = gen_salt_pair()
     _, new = gen_salt_pair()
@@ -336,7 +334,7 @@ def test_retained_alias_prevents_creating_another_patient_without_current_genera
 
 @pytest.mark.django_db
 def test_managed_center_identity_keeps_default_examiner_in_own_center(
-    base_db_data: bool, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     old_str, old = gen_salt_pair()
 

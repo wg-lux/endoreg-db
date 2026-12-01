@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from stat import S_IMODE
 from typing import cast
@@ -13,18 +14,24 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import atomic_write_file
 from workflow.scripts.import_common import (
     ResolvedVideoReference,
     ImportReceipt,
     ReceiptProvenance,
     RuleResources,
+    VideoHlsMaterializationJob,
+    VideoTranscodeJob,
+    VideoTranscodeReceipt,
     WorkflowConfig,
     assert_video_reference_is_current,
     configure_stage_threads,
     read_upstream_video_reference,
     require_source,
+    resolve_video_reference,
     stage_lifecycle,
+    video_upstream_receipt_inputs,
 )
 
 
@@ -130,6 +137,18 @@ def test_workflow_config_rejects_unsupported_report_suffix(
         WorkflowConfig.model_validate(raw_config)
 
 
+@pytest.mark.parametrize("suffix", [".PDF", ".TxT"])
+def test_report_source_suffix_is_case_insensitive(tmp_path: Path, suffix: str) -> None:
+    raw_config = _workflow_config(tmp_path)
+    reports = cast(dict[str, dict[str, object]], raw_config["report_imports"])
+    source = tmp_path / f"report{suffix}"
+    reports["report-1"]["source"] = str(source)
+    assert (
+        WorkflowConfig.model_validate(raw_config).report_imports["report-1"].source
+        == source
+    )
+
+
 def test_workflow_config_rejects_unknown_stage_reference(tmp_path: Path) -> None:
     raw_config = _workflow_config(tmp_path)
     transcodes = cast(
@@ -140,6 +159,81 @@ def test_workflow_config_rejects_unknown_stage_reference(tmp_path: Path) -> None
 
     with pytest.raises(ValidationError, match="unknown video import job references"):
         WorkflowConfig.model_validate(raw_config)
+
+
+def test_workflow_reports_dependency_failures_in_contract_order(
+    tmp_path: Path,
+) -> None:
+    raw_config = _workflow_config(tmp_path)
+    transcodes = cast(dict[str, dict[str, object]], raw_config["video_transcodes"])
+    streaming = cast(
+        dict[str, dict[str, object]], raw_config["video_hls_materializations"]
+    )
+    transcodes["transcode-1"].update(import_job="z-missing", apply=False)
+    streaming["hls-2"] = {"import_job": "a-missing"}
+    streaming["hls-3"] = {"import_job": "z-missing"}
+    streaming["hls-4"] = {"transcode_job": "missing"}
+    streaming["../invalid"] = {"video_id": 1}
+    with pytest.raises(
+        ValidationError, match=r"invalid import job identifiers: \.\./invalid"
+    ):
+        WorkflowConfig.model_validate(raw_config)
+
+    del streaming["../invalid"]
+    with pytest.raises(
+        ValidationError,
+        match="unknown video import job references: a-missing, z-missing",
+    ):
+        WorkflowConfig.model_validate(raw_config)
+
+    transcodes["transcode-1"]["import_job"] = "video-1"
+    del streaming["hls-2"], streaming["hls-3"]
+    with pytest.raises(
+        ValidationError, match="unknown video transcode job references: missing"
+    ):
+        WorkflowConfig.model_validate(raw_config)
+
+    del streaming["hls-4"]
+    with pytest.raises(
+        ValidationError,
+        match="HLS jobs cannot depend on non-applying video transcodes: transcode-1",
+    ):
+        WorkflowConfig.model_validate(raw_config)
+
+
+def test_native_workflow_diagnostics_preserve_unpaired_surrogates() -> None:
+    with pytest.raises(ValueError) as batch:
+        native.validate_workflow_batch_id("\ud800")
+    assert batch.value.args == ("batch_id must be a filesystem-safe identifier",)
+
+    with pytest.raises(ValueError) as identifiers:
+        native.validate_workflow_job_references(
+            ["\U00010000", "\udfff", "\ud800"], ["\ud800"], {}, {}
+        )
+    assert identifiers.value.args == (
+        "invalid import job identifiers: \ud800, \ud800, \udfff, \U00010000",
+    )
+    with pytest.raises(ValueError) as imports:
+        native.validate_workflow_job_references(
+            [], [], {"transcode": ("\ud800", False)}, {"stream": ("\ud800", None)}
+        )
+    assert imports.value.args == ("unknown video import job references: \ud800",)
+
+    with pytest.raises(ValueError) as transcodes:
+        native.validate_workflow_job_references(
+            [], [], {}, {"stream": (None, "\ud800")}
+        )
+    assert transcodes.value.args == ("unknown video transcode job references: \ud800",)
+
+
+@pytest.mark.parametrize("payload", [{}, {"video_id": 1, "import_job": ""}])
+def test_streaming_job_requires_exactly_one_video_reference(
+    payload: dict[str, object],
+) -> None:
+    with pytest.raises(
+        ValidationError, match="exactly one of video_id, import_job, or transcode_job"
+    ):
+        VideoHlsMaterializationJob.model_validate(payload)
 
 
 def test_workflow_config_rejects_hls_after_dry_run_transcode(
@@ -169,13 +263,20 @@ def test_require_source_rejects_symbolic_link(tmp_path: Path) -> None:
         require_source(link, str(link))
 
 
-def test_rule_resources_reject_oversubscribed_rayon_pool() -> None:
-    with pytest.raises(ValidationError, match="rust_workers cannot exceed threads"):
+@pytest.mark.parametrize(
+    ("rust_workers", "ffmpeg_threads", "rejected_pool"),
+    [(3, 3, "rust_workers"), (2, 3, "ffmpeg_threads")],
+)
+def test_rule_resources_reject_oversubscribed_pool(
+    rust_workers: int, ffmpeg_threads: int, rejected_pool: str
+) -> None:
+    with pytest.raises(ValidationError, match=f"{rejected_pool} cannot exceed threads"):
         RuleResources.model_validate(
             {
                 "threads": 2,
                 "mem_mb": 1024,
-                "rust_workers": 3,
+                "rust_workers": rust_workers,
+                "ffmpeg_threads": ffmpeg_threads,
             }
         )
 
@@ -210,6 +311,33 @@ def test_stage_threads_cap_inner_pools_to_snakemake_allocation(
     assert os.environ["MKL_NUM_THREADS"] == "2"
 
 
+def test_stage_threads_preserve_large_budgets_and_public_error_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for variable in (
+        "RAYON_NUM_THREADS",
+        "LX_ANNOTATE_HLS_FFMPEG_THREADS",
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+    ):
+        monkeypatch.setenv(variable, "unchanged")
+    threads = 2**200
+    resources = RuleResources(threads=threads, mem_mb=1, rust_workers=threads)
+
+    with pytest.raises(
+        ValueError, match="allocated_threads must be greater than zero"
+    ) as raised:
+        configure_stage_threads(allocated_threads=0, resources=resources)
+    assert type(raised.value) is ValueError
+    assert os.environ["RAYON_NUM_THREADS"] == "unchanged"
+    assert (
+        configure_stage_threads(allocated_threads=threads - 1, resources=resources)
+        == threads - 1
+    )
+    assert os.environ["RAYON_NUM_THREADS"] == str(threads - 1)
+    assert os.environ["LX_ANNOTATE_HLS_FFMPEG_THREADS"] == "1"
+
+
 def test_upstream_import_receipt_resolves_video_id(tmp_path: Path) -> None:
     receipt = tmp_path / "import.json"
     payload = {
@@ -235,7 +363,7 @@ def test_upstream_import_receipt_resolves_video_id(tmp_path: Path) -> None:
     reference = read_upstream_video_reference(
         [str(receipt)],
         import_job="video-1",
-        transcode_job=None,
+        transcode_job="ignored-when-import-is-configured",
     )
 
     assert reference.video_id == 42
@@ -261,27 +389,128 @@ def test_upstream_receipt_rejects_wrong_job_identity(tmp_path: Path) -> None:
     }
     _write_bytes(receipt, f"{json.dumps(payload)}\n".encode())
 
-    with pytest.raises(RuntimeError, match="stage or job identity"):
+    with pytest.raises(RuntimeError, match="stage or job identity") as raised:
         read_upstream_video_reference(
             [str(receipt)],
             import_job="video-1",
             transcode_job=None,
         )
+    assert type(raised.value) is RuntimeError
+    assert str(raised.value).endswith(str(receipt))
 
 
-def test_upstream_receipt_rejects_stale_database_generation() -> None:
+def test_direct_and_upstream_reference_errors_preserve_file_read_order(
+    tmp_path: Path,
+) -> None:
+    job = VideoTranscodeJob(video_id=1)
+    assert resolve_video_reference(job, []).video_id == 1
+    path = tmp_path / "receipt.json"
+    with pytest.raises(RuntimeError, match="Direct video_id jobs cannot have"):
+        resolve_video_reference(job, [str(path)])
+    with pytest.raises(RuntimeError, match="Exactly one upstream receipt"):
+        read_upstream_video_reference([], import_job=None, transcode_job=None)
+    with pytest.raises(FileNotFoundError):
+        read_upstream_video_reference([str(path)], import_job=None, transcode_job=None)
+    _write_bytes(path, b"schema selection must precede JSON parsing")
+    with pytest.raises(RuntimeError, match="no configured stage identity"):
+        read_upstream_video_reference([str(path)], import_job=None, transcode_job=None)
+
+
+@pytest.mark.parametrize(
+    ("source", "processed", "reads", "diagnostic"),
+    [
+        ("stale", "stale", ["source"], "current source generation"),
+        (
+            "current",
+            "stale",
+            ["source", "processed"],
+            "current processed video generation",
+        ),
+        (None, None, [], None),
+        (None, "processed", ["processed"], None),
+    ],
+)
+def test_upstream_receipt_reads_generations_lazily(
+    source: str | None,
+    processed: str | None,
+    reads: list[str],
+    diagnostic: str | None,
+) -> None:
+    observed: list[str] = []
+
     class PersistedVideo:
-        raw_video_hash: str = "current"
-        processed_video_hash: str | None = "processed"
+        @property
+        def raw_video_hash(self) -> str:
+            observed.append("source")
+            return "current"
 
-    with pytest.raises(RuntimeError, match="current source generation"):
-        assert_video_reference_is_current(
-            PersistedVideo(),
-            ResolvedVideoReference(
-                video_id=42,
-                source_video_hash="stale",
-            ),
-        )
+        @property
+        def processed_video_hash(self) -> str:
+            observed.append("processed")
+            return "processed"
+
+    reference = ResolvedVideoReference(
+        video_id=42,
+        source_video_hash=source,
+        processed_video_hash=processed,
+    )
+    if diagnostic is None:
+        assert_video_reference_is_current(PersistedVideo(), reference)
+    else:
+        with pytest.raises(RuntimeError, match=diagnostic) as raised:
+            assert_video_reference_is_current(PersistedVideo(), reference)
+        assert type(raised.value) is RuntimeError
+    assert observed == reads
+
+
+def test_workflow_receipt_targets_preserve_stage_and_identifier_order(
+    tmp_path: Path,
+) -> None:
+    payload = _workflow_config(tmp_path)
+    for group in (
+        "video_imports",
+        "report_imports",
+        "video_transcodes",
+        "video_hls_materializations",
+    ):
+        jobs = cast(dict[str, object], payload[group])
+        first_job = next(iter(jobs.values()))
+        jobs["z-second"] = first_job
+        jobs["a-first"] = first_job
+
+    config = WorkflowConfig.model_validate(payload)
+
+    assert config.receipt_target_plan() == [
+        ("video/{job}.json", ["a-first", "video-1", "z-second"]),
+        ("report/{job}.json", ["a-first", "report-1", "z-second"]),
+        ("video_transcode/{job}.json", ["a-first", "transcode-1", "z-second"]),
+        ("video_hls/{job}.json", ["a-first", "hls-1", "z-second"]),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("job", "relative_target"),
+    [
+        (VideoTranscodeJob(video_id=7), None),
+        (VideoTranscodeJob(import_job="import-1"), "video/import-1.json"),
+        (VideoHlsMaterializationJob(video_id=7), None),
+        (VideoHlsMaterializationJob(import_job="import-1"), "video/import-1.json"),
+        (
+            VideoHlsMaterializationJob(transcode_job="transcode-1"),
+            "video_transcode/transcode-1.json",
+        ),
+    ],
+)
+def test_video_upstream_receipt_inputs_match_configured_reference(
+    tmp_path: Path,
+    job: VideoTranscodeJob | VideoHlsMaterializationJob,
+    relative_target: str | None,
+) -> None:
+    receipt_directory = tmp_path / "receipt directory"
+    expected = (
+        [] if relative_target is None else [str(receipt_directory / relative_target)]
+    )
+    assert video_upstream_receipt_inputs(receipt_directory, job) == expected
 
 
 def test_snakemake_dry_run_builds_video_lifecycle_and_report_jobs(
@@ -359,13 +588,39 @@ def test_receipt_rejects_non_sha256_and_non_utc_provenance() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("tz", "diagnostic"),
+    [(None, "include a UTC offset"), (timezone(timedelta(hours=1)), "must use UTC")],
+)
+def test_receipt_provenance_rejects_non_utc_timestamp(
+    tz: timezone | None,
+    diagnostic: str,
+) -> None:
+    with pytest.raises(ValidationError, match=diagnostic):
+        ReceiptProvenance(
+            batch_id="batch-1",
+            attempt=1,
+            config_sha256="c" * 64,
+            started_at=datetime(2026, 7, 28, 12, tzinfo=tz),
+            completed_at=datetime(2026, 7, 28, 13, tzinfo=timezone.utc),
+            duration_seconds=3600,
+        )
+
+
 def test_configuration_sha256_excludes_batch_identity(tmp_path: Path) -> None:
     first = WorkflowConfig.model_validate(_workflow_config(tmp_path))
     second_payload = _workflow_config(tmp_path)
     second_payload["batch_id"] = "another-batch"
     second = WorkflowConfig.model_validate(second_payload)
 
-    assert first.configuration_sha256() == second.configuration_sha256()
+    expected = hashlib.sha256(
+        json.dumps(
+            first.model_dump(mode="json", exclude={"batch_id"}),
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    assert first.configuration_sha256() == second.configuration_sha256() == expected
 
 
 def test_receipt_provenance_rejects_completed_before_started() -> None:
@@ -378,6 +633,62 @@ def test_receipt_provenance_rejects_completed_before_started() -> None:
             completed_at=datetime(2026, 7, 28, 12, tzinfo=timezone.utc),
             duration_seconds=1,
         )
+
+
+@pytest.mark.parametrize(
+    ("status", "candidate", "published", "message"),
+    [
+        ("changed", None, "b", "changed requires a candidate generation"),
+        ("dry_run", None, "a", "dry_run requires a candidate generation"),
+        (
+            "changed",
+            "b",
+            "a",
+            "changed transcode candidate must be the published generation",
+        ),
+        (
+            "dry_run",
+            "b",
+            "b",
+            "a non-publishing transcode must retain the previous generation",
+        ),
+        (
+            "skipped_not_smaller",
+            None,
+            "b",
+            "a non-publishing transcode must retain the previous generation",
+        ),
+        ("changed", "b", "b", None),
+        ("dry_run", "b", "a", None),
+        ("skipped_same_hash", None, "a", None),
+    ],
+)
+def test_transcode_receipt_generation_contract(
+    status: str, candidate: str | None, published: str, message: str | None
+) -> None:
+    timestamp = datetime(2026, 7, 28, 13, microsecond=1, tzinfo=timezone.utc)
+    payload = {
+        "batch_id": "batch-1",
+        "attempt": 1,
+        "config_sha256": "c" * 64,
+        "started_at": timestamp,
+        "completed_at": timestamp,
+        "duration_seconds": 0,
+        "job_id": "job-1",
+        "video_id": 1,
+        "status": status,
+        "previous_processed_sha256": "a" * 64,
+        "candidate_processed_sha256": candidate * 64 if candidate else None,
+        "published_processed_sha256": published * 64,
+        "old_size": 10,
+        "new_size": 9,
+        "detail": "",
+    }
+    if message is None:
+        assert VideoTranscodeReceipt.model_validate(payload).status == status
+    else:
+        with pytest.raises(ValidationError, match=message):
+            VideoTranscodeReceipt.model_validate(payload)
 
 
 def test_stage_lifecycle_log_is_private_and_records_success(tmp_path: Path) -> None:

@@ -14,6 +14,7 @@ from lx_dtypes.models.contracts.examination_revision import (
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonScalar, JsonValue
 from openpyxl import Workbook
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.privacy.response_boundary import (
     reject_transferred_identity_hashes,
 )
@@ -28,34 +29,15 @@ def _leaves(
     value: JsonValue, path: str = ""
 ) -> list[tuple[str, JsonScalar | None, str]]:
     """Lossless long-form scalar table, with explicit null and empty-container rows."""
-    if isinstance(value, dict):
-        if not value:
-            return [(path, None, "empty_object")]
-        return [
-            row
-            for key in sorted(value)
-            for row in _leaves(
-                value[key], f"{path}/{key.replace('~', '~0').replace('/', '~1')}"
-            )
-        ]
-    if isinstance(value, list):
-        if not value:
-            return [(path, None, "empty_list")]
-        return [
-            row
-            for index, item in enumerate(value)
-            for row in _leaves(item, f"{path}/{index}")
-        ]
-    kind = (
-        "null"
-        if value is None
-        else "boolean"
-        if isinstance(value, bool)
-        else "number"
-        if isinstance(value, (int, float))
-        else "string"
+    native_rows: list[tuple[bytes, object, str]] = native.study_revision_leaves(
+        value, path.encode("utf-8", errors="surrogatepass")
     )
-    return [(path, value, kind)]
+    rows: list[tuple[str, JsonScalar | None, str]] = []
+    for pointer, cell, kind in native_rows:
+        if cell is not None and not isinstance(cell, (str, int, float, bool)):
+            raise TypeError("Revision export leaves must contain scalar values")
+        rows.append((pointer.decode("utf-8", errors="surrogatepass"), cell, kind))
+    return rows
 
 
 @transaction.atomic
@@ -132,9 +114,8 @@ def case_export_workbook(payload: JsonObject | list[JsonObject]) -> bytes:
                 ),
             )
         ):
-            if isinstance(value, str) and (
-                len(value.encode("utf-16-le")) // 2 > 32767
-                or any(ord(char) < 32 and char not in "\t\n\r" for char in value)
+            if isinstance(value, str) and not native.study_workbook_text_is_lossless(
+                value.encode("utf-16-le")
             ):
                 raise ValueError(
                     "Content cannot be represented losslessly in XLSX; use JSON export"

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from endoreg_db.services.video_storage import frame_provenance
 
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false
+import os
 import subprocess
 import signal
 from pathlib import Path
@@ -324,6 +325,68 @@ def test_transcode_video_retries_timestamp_repair(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("force_cpu", "preserve_timestamps"),
+    [(False, False), (True, False), (False, True)],
+)
+def test_transcode_retry_attempt_order_and_partial_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    force_cpu: bool,
+    preserve_timestamps: bool,
+) -> None:
+    input_path = tmp_path / "input.mp4"
+    output_path = tmp_path / "output.mp4"
+    input_path.write_bytes(b"input")
+    monkeypatch.setattr(
+        transcode_execution, "_resolve_ffmpeg_executable", _smart_ffmpeg_path
+    )
+
+    attempts: list[tuple[str, str | None, bool]] = []
+
+    def fake_popen(command: list[str], **_kwargs: str | int | bool) -> FakePopen:
+        assert not output_path.exists()
+        codec_flag = "-c:v" if "-c:v" in command else "-c"
+        repair = command[command.index("-fflags") + 1] if "-fflags" in command else None
+        attempts.append(
+            (
+                command[command.index(codec_flag) + 1],
+                repair,
+                "-avoid_negative_ts" in command,
+            )
+        )
+        output_path.write_bytes(b"incomplete")
+        return FakePopen(command, returncode=1, stderr_output="Invalid DTS")
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+
+    result = transcode_video(
+        input_path,
+        output_path,
+        codec="auto" if force_cpu else "h264_nvenc",
+        preset="auto" if force_cpu else "p4",
+        force_cpu=force_cpu,
+        extra_args=["-copyts"] if preserve_timestamps else ["-fpsmax", "50"],
+    )
+
+    initial_encoder = "libx264" if force_cpu else "h264_nvenc"
+    expected: list[tuple[str, str | None, bool]] = [(initial_encoder, None, False)]
+    repair_modes = [
+        ("+genpts", False),
+        ("+genpts+igndts", False),
+        ("+genpts+igndts", True),
+    ]
+    if not preserve_timestamps:
+        expected.extend((initial_encoder, mode, reset) for mode, reset in repair_modes)
+        if not force_cpu:
+            expected.extend(("libx264", mode, reset) for mode, reset in repair_modes)
+            expected.append(("libx264", None, False))
+    assert attempts == expected
+    assert result is None
+    assert not output_path.exists()
+
+
+@pytest.mark.unit
 def test_transcode_videofile_if_required_accepts_full_range_yuvj420p_alias(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -411,6 +474,67 @@ def test_build_encoder_args_nvenc_forces_yuv420p_format(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("encoder_type", "quality_mode", "fallback", "custom_quality", "preset", "quality"),
+    [
+        ("cpu", "fast", False, None, "faster", "20"),
+        ("cpu", "balanced", False, None, "medium", "23"),
+        ("cpu", "quality", False, None, "slow", "18"),
+        ("cpu", "quality", True, None, "ultrafast", "28"),
+        ("cpu", "unsupported", False, 16, "medium", "16"),
+        ("nvenc", "fast", False, None, "p2", "25"),
+        ("nvenc", "balanced", False, None, "p4", "20"),
+        ("nvenc", "quality", False, None, "p6", "18"),
+        ("nvenc", "quality", True, None, "p1", "28"),
+        ("nvenc", "unsupported", True, 16, "p1", "16"),
+    ],
+)
+def test_encoder_arguments_preserve_quality_and_fallback_policy(
+    encoder_type: str,
+    quality_mode: str,
+    fallback: bool,
+    custom_quality: int | None,
+    preset: str,
+    quality: str,
+) -> None:
+    args, selected_encoder = _build_encoder_args(
+        quality_mode, fallback, custom_quality, encoder_type
+    )
+
+    assert selected_encoder == encoder_type
+    expected = (
+        [
+            "-c",
+            "h264_nvenc",
+            "-preset",
+            preset,
+            "-cq",
+            quality,
+            "-gpu",
+            "0",
+            "-rc",
+            "vbr",
+            "-vf",
+            "format=yuv420p",
+            "-profile:v",
+            "high",
+        ]
+        if encoder_type == "nvenc"
+        else [
+            "-c:v",
+            "libx264",
+            "-preset",
+            preset,
+            "-crf",
+            quality,
+            "-profile:v",
+            "high",
+        ]
+    )
+    assert args == expected
+
+
+@pytest.mark.unit
 def test_ffmpeg_timestamp_fault_detection_requires_timestamp_and_fault_signal() -> None:
     assert ffmpeg_wrapper._stderr_indicates_timestamp_fault(
         "Non monotonically increasing DTS in output stream"
@@ -422,6 +546,7 @@ def test_ffmpeg_timestamp_fault_detection_requires_timestamp_and_fault_signal() 
         "Encoder failed without timing detail"
     )
     assert not ffmpeg_wrapper._stderr_indicates_timestamp_fault("")
+    assert ffmpeg_wrapper._stderr_indicates_timestamp_fault("Invalid DTS\udcff")
 
 
 @pytest.mark.unit
@@ -523,6 +648,25 @@ def test_build_transcode_command_preserves_legacy_timestamp_repair_order() -> No
         "-an",
         "/data/output.mp4",
     ]
+
+
+@pytest.mark.unit
+def test_build_transcode_command_preserves_filesystem_path_bytes() -> None:
+    input_path = Path(os.fsdecode(b"/video/source-\xff.mp4"))
+    output_path = Path(os.fsdecode(b"/video/target-\xfe.mp4"))
+    command = _build_transcode_command(
+        ffmpeg_executable="/smart/bin/ffmpeg",
+        input_path=input_path,
+        output_path=output_path,
+        encoder_args=["-c:v", "libx264"],
+        audio_codec="aac",
+        audio_bitrate="128k",
+        extra_args=None,
+        timestamp_repair_mode=TimestampRepairMode.NONE,
+    )
+
+    assert os.fsencode(command[command.index("-i") + 1]) == b"/video/source-\xff.mp4"
+    assert os.fsencode(command[-1]) == b"/video/target-\xfe.mp4"
 
 
 @pytest.mark.unit
@@ -1104,8 +1248,10 @@ def test_build_blacken_filter_expression_uses_frame_counter_ranges() -> None:
         [(120, 240), (800, 900)]
     )
 
-    assert "drawbox=" in expression
-    assert "(gte(n\\,120)*lt(n\\,240))+(gte(n\\,800)*lt(n\\,900))" in expression
+    assert expression == (
+        "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable="
+        r"'(gte(n\,120)*lt(n\,240))+(gte(n\,800)*lt(n\,900))'"
+    )
 
 
 @pytest.mark.unit
@@ -1115,6 +1261,23 @@ def test_normalize_blacken_intervals_sorts_and_merges_ranges() -> None:
     normalized = ffmpeg_wrapper._normalize_blacken_intervals(intervals)
 
     assert normalized == [(10, 31), (40, 50), (80, 90)]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("intervals", "message"),
+    [
+        ([], "At least one interval is required"),
+        ([(-1, 2)], "start=-1 end=2"),
+        ([(3, 3)], "start=3 end=3"),
+        ([(3, 2)], "start=3 end=2"),
+    ],
+)
+def test_blackening_rejects_invalid_intervals(
+    intervals: list[tuple[int, int]], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        ffmpeg_wrapper._build_blacken_filter_expression(intervals)
 
 
 @pytest.mark.unit

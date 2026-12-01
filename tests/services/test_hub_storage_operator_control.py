@@ -180,8 +180,17 @@ def test_pause_allows_reconciliation_but_blocks_rebalance() -> None:
 
 
 @pytest.mark.django_db
-def test_retry_intent_requires_fresh_placement_without_mutating_failed_work() -> None:
+@pytest.mark.parametrize(
+    "reservation_status",
+    [StorageReservation.Status.RELEASED, StorageReservation.Status.EXPIRED],
+)
+def test_retry_intent_requires_fresh_placement_without_mutating_failed_work(
+    reservation_status: StorageReservation.Status,
+) -> None:
     work = _failed_work()
+    StorageReservation.objects.filter(pk=work.reservation_id).update(
+        status=reservation_status
+    )
     rotation = work.rotation
     target_placement = work.target_placement
     assert rotation is not None
@@ -211,13 +220,53 @@ def test_retry_intent_requires_fresh_placement_without_mutating_failed_work() ->
 
 
 @pytest.mark.django_db
-def test_retry_rejects_when_failed_target_capacity_is_still_active() -> None:
+@pytest.mark.parametrize(
+    ("reservation_status", "was_committed", "source_role"),
+    [
+        (
+            StorageReservation.Status.ACTIVE,
+            False,
+            StorageArtifactPlacement.Role.PRIMARY,
+        ),
+        (
+            StorageReservation.Status.CONSUMED,
+            False,
+            StorageArtifactPlacement.Role.PRIMARY,
+        ),
+        (
+            StorageReservation.Status.RELEASED,
+            True,
+            StorageArtifactPlacement.Role.PRIMARY,
+        ),
+        (
+            StorageReservation.Status.EXPIRED,
+            False,
+            StorageArtifactPlacement.Role.REPLICA,
+        ),
+        (StorageReservation.Status.ACTIVE, True, StorageArtifactPlacement.Role.REPLICA),
+    ],
+)
+def test_retry_rejects_unsafe_failed_work(
+    reservation_status: StorageReservation.Status,
+    was_committed: bool,
+    source_role: StorageArtifactPlacement.Role,
+) -> None:
     work = _failed_work()
     StorageReservation.objects.filter(pk=work.reservation_id).update(
-        status=StorageReservation.Status.ACTIVE
+        status=reservation_status
     )
+    StorageArtifactPlacement.objects.filter(pk=work.source_placement_id).update(
+        role=source_role
+    )
+    if was_committed:
+        StorageRotation.objects.filter(pk=work.rotation_id).update(
+            committed_at=timezone.now()
+        )
 
-    with pytest.raises(StorageOperatorControlError) as exc_info:
+    with pytest.raises(
+        StorageOperatorControlError,
+        match=r"^Retry requires an uncommitted failed target, released capacity, and the unchanged canonical source\.$",
+    ) as exc_info:
         request_storage_balance_retry(
             request=StorageBalanceRetryRequest(
                 work_item_id=work.pk,

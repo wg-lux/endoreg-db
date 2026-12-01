@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from django.db.models.fields.files import FieldFile
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.file_inventory import observe_file_operation
@@ -107,7 +108,7 @@ def ensure_disk_capacity(
 ) -> None:
     destination_dir = Path(destination_dir)
     free_bytes = shutil.disk_usage(destination_dir).free
-    minimum_required = int(required_bytes * safety_margin)
+    minimum_required = native.required_disk_capacity(required_bytes, safety_margin)
     if free_bytes < minimum_required:
         raise InsufficientStorageError(
             f"Insufficient disk space for write into {destination_dir}: "
@@ -206,12 +207,15 @@ def atomic_copy_file(
     return destination
 
 
-def _source_metadata_identity(stat_result: os.stat_result) -> tuple[int, int, int, int]:
+def _source_metadata_identity(
+    stat_result: os.stat_result,
+) -> tuple[int, int, int, int, int]:
     return (
         int(stat_result.st_dev),
         int(stat_result.st_ino),
         int(stat_result.st_size),
         int(stat_result.st_mtime_ns),
+        int(stat_result.st_ctime_ns),
     )
 
 
@@ -242,39 +246,59 @@ def atomic_report_source_snapshot(
     temporary_destination = destination.with_name(
         f"{destination.name}.snapshot.{os.getpid()}.{uuid4().hex}"
     )
-    backend = "atomic_copy_rust_hash"
+    backend = "atomic_copy_and_hash_rust"
+    created = False
     try:
         before = source.stat(follow_symlinks=False)
         if not stat.S_ISREG(before.st_mode):
             raise ValueError("Report snapshot source must be a regular file.")
-        sha256 = get_file_hash(source)
-        with source.open("rb") as handle:
-            atomic_create_file(
-                destination=temporary_destination,
-                content=iter(lambda: handle.read(chunk_size), b""),
-                required_bytes=before.st_size,
-                file_mode=file_mode if file_mode is not None else 0o600,
-            )
-        after = source.stat(follow_symlinks=False)
-        if (
-            _source_metadata_identity(before) != _source_metadata_identity(after)
-            or before.st_ctime_ns != after.st_ctime_ns
-            or get_file_hash(temporary_destination) != sha256
-        ):
-            raise RuntimeError("Report source changed during snapshot creation.")
+        expected_identity = _source_metadata_identity(before)
+
+        with open(
+            source,
+            "rb",
+            opener=lambda path, flags: os.open(
+                path, flags | os.O_NOFOLLOW | os.O_NONBLOCK
+            ),
+        ) as input_file:
+            if (
+                _source_metadata_identity(os.fstat(input_file.fileno()))
+                != expected_identity
+            ):
+                raise RuntimeError("Report source changed during snapshot creation.")
+            mode = file_mode if file_mode is not None else 0o600
+            with _open_temporary_file(temporary_destination, mode) as output_file:
+                created = True
+                os.fchmod(output_file.fileno(), mode)
+                sha256 = get_file_hash(
+                    source,
+                    snapshot_handles=(input_file, output_file),
+                    chunk_size=chunk_size,
+                )
+                target_identity = _source_metadata_identity(
+                    os.fstat(output_file.fileno())
+                )
+
+            if (
+                _source_metadata_identity(os.fstat(input_file.fileno()))
+                != expected_identity
+                or _source_metadata_identity(source.stat(follow_symlinks=False))
+                != expected_identity
+            ):
+                raise RuntimeError("Report source changed during snapshot creation.")
+
         size_bytes, modified_time_ns = before.st_size, before.st_mtime_ns
-        if temporary_destination.stat().st_size != size_bytes:
-            raise RuntimeError(
-                "Report snapshot target size differs from snapshot identity: "
-                f"target={temporary_destination.stat().st_size} identity={size_bytes}"
-            )
-        if file_mode is not None:
-            os.chmod(temporary_destination, file_mode)
-        os.link(temporary_destination, destination)
+        if (
+            _source_metadata_identity(temporary_destination.stat(follow_symlinks=False))
+            != target_identity
+        ):
+            raise RuntimeError("Report snapshot target changed before publication.")
+        os.link(temporary_destination, destination, follow_symlinks=False)
         safe_unlink_file(temporary_destination)
         _fsync_directory_best_effort(destination.parent)
     except Exception as exc:
-        safe_unlink_file(temporary_destination, missing_ok=True)
+        if created:
+            safe_unlink_file(temporary_destination, missing_ok=True)
         _emit_file_operation_event(
             operation="report_source_snapshot",
             status="error",

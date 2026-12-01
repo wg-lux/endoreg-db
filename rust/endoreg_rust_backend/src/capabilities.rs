@@ -1,7 +1,9 @@
 use pyo3::prelude::*;
+use pyo3_stub_gen::derive::gen_stub_pyfunction;
 
 const BACKEND_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn native_capabilities() -> Vec<(String, String, String)> {
     vec![
@@ -48,6 +50,16 @@ pub(crate) fn native_capabilities() -> Vec<(String, String, String)> {
         (
             "status_transition".to_owned(),
             "status_transition_v2".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "upload_job_retry".to_owned(),
+            "upload_job_retry_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "job_retry_policy".to_owned(),
+            "job_retry_policy_v1".to_owned(),
             BACKEND_IMPLEMENTATION_VERSION.to_owned(),
         ),
         (

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from django.test import SimpleTestCase, TestCase
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     AIDataSet,
     Center,
@@ -102,26 +103,30 @@ class AIDataSetFrameBucketPureUnitTests(SimpleTestCase):
         self,
     ) -> None:
         # Arrange
-        first_buckets: dict[int, set[int]] = {2: {20}, 1: {10, 11}, 3: set()}
-        second_buckets: dict[int, set[int]] = {1: {11, 12}, 4: set()}
+        first_buckets: dict[int, set[int]] = {2: {12, 20}, 1: {10, 11}, 3: set()}
+        second_buckets: dict[int, set[int]] = {
+            1: {11, 12},
+            2: {20},
+            4: set(),
+            5: {11, 30},
+        }
 
         # Act
-        merged = bucket_service._merge_label_frame_buckets(
-            first_buckets,
-            second_buckets,
+        annotated_count, segment_count, merged_count, label_counts = (
+            native.summarize_dataset_frame_buckets(first_buckets, second_buckets)
         )
-        frame_ids = bucket_service._union_frame_bucket_values(merged)
         serialized = bucket_service._serialize_label_frame_buckets(
-            merged,
-            label_names_by_id={1: "Alpha"},
+            label_counts,
+            label_names_by_id={1: "Alpha", 5: "Beta"},
         )
 
         # Assert
-        assert merged == {1: {10, 11, 12}, 2: {20}}
-        assert frame_ids == {10, 11, 12, 20}
+        assert (annotated_count, segment_count, merged_count) == (4, 4, 5)
+        assert label_counts == {1: 3, 2: 2, 5: 2}
         assert [item.model_dump() for item in serialized] == [
             {"label_id": 1, "label_name": "Alpha", "frame_count": 3},
-            {"label_id": 2, "label_name": "Label 2", "frame_count": 1},
+            {"label_id": 2, "label_name": "Label 2", "frame_count": 2},
+            {"label_id": 5, "label_name": "Beta", "frame_count": 2},
         ]
 
     def test_invalid_segment_range_does_not_create_a_bucket(self) -> None:

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.streaming.streamable_media_types import (
     STREAMABLE_ARTIFACT_SPECS,
     StreamableArtifactDecision,
@@ -59,24 +60,13 @@ def _resolve_streamable_artifact_decision(
     current_relative_path = str(getattr(video, spec.relative_path_attr, "") or "")
     expected_hash = str(getattr(video, spec.hash_attr, "") or "").strip()
     has_named_source = field_file is not None and bool(field_file_name)
-
-    if include and storage_policy == StoragePolicy.FS_STREAMABLE and has_named_source:
-        return StreamableArtifactDecision(
-            spec=spec,
-            include=include,
-            storage_policy=storage_policy,
-            disposition=StreamableArtifactDisposition.SYNC,
-            field_file=field_file,
-            field_file_name=field_file_name,
-            current_relative_path=current_relative_path,
-            expected_hash=expected_hash,
-            target_path=target_path_for_spec(video, spec=spec),
+    disposition = StreamableArtifactDisposition(
+        native.plan_streamable_artifact_disposition(
+            include,
+            storage_policy == StoragePolicy.FS_STREAMABLE,
+            has_named_source,
+            bool(current_relative_path),
         )
-
-    disposition = (
-        StreamableArtifactDisposition.CLEAR_STALE_PATH
-        if include and has_named_source and current_relative_path
-        else StreamableArtifactDisposition.IGNORE
     )
     return StreamableArtifactDecision(
         spec=spec,
@@ -87,7 +77,11 @@ def _resolve_streamable_artifact_decision(
         field_file_name=field_file_name,
         current_relative_path=current_relative_path,
         expected_hash=expected_hash,
-        target_path=None,
+        target_path=(
+            target_path_for_spec(video, spec=spec)
+            if disposition is StreamableArtifactDisposition.SYNC
+            else None
+        ),
     )
 
 
