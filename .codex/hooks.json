@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\" && .devenv/state/venv/bin/python feature-tracking/tracker.py message alarm --runtime codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\" && .devenv/state/venv/bin/python feature-tracking/tracker.py message alarm --runtime codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

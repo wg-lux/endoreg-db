@@ -3,6 +3,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import io
+import json
 import shlex
 import stat
 import subprocess
@@ -14,6 +16,8 @@ import yaml
 
 from tracker import (
     AgentMessage,
+    AgentRuntime,
+    MESSAGE_REALARM_INTERVAL,
     AgentMessageSeverity,
     Assessment,
     AssessmentStatus,
@@ -43,6 +47,8 @@ from tracker import (
     active_feature_locks,
     actively_tracked_features,
     agent_inbox,
+    bind_agent_session,
+    due_agent_message_alarm,
     checkpoint_orchestration,
     derive_readiness,
     find_feature_references,
@@ -1273,3 +1279,197 @@ def test_message_cli_and_lock_acquire_surface_unread_feedback(
     )
     inbox_output = capsys.readouterr().out
     assert '"recipient": "codex/worker"' in inbox_output
+
+
+def test_message_alarm_fires_once_then_realarms_until_acknowledged(
+    tmp_path: Path,
+) -> None:
+    _, features = load_registry(TRACKING_DIR)
+    created_at = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+    bind_agent_session(
+        "claude/worker",
+        runtime=AgentRuntime.CLAUDE_CODE,
+        session_id="session-1",
+        directory=tmp_path,
+        now=created_at,
+    )
+    message = send_agent_message(
+        features,
+        sender="codex/manager",
+        recipient="claude/worker",
+        subject="Stop editing the shared file",
+        body="Another agent owns this scope.",
+        directory=tmp_path,
+        now=created_at,
+    )
+    send_agent_message(
+        features,
+        sender="codex/manager",
+        recipient="claude/other",
+        subject="Not for the bound owner",
+        body="Must not alarm session-1.",
+        directory=tmp_path,
+        now=created_at,
+    )
+
+    def alarm(at: datetime, session_id: str = "session-1") -> tuple[AgentMessage, ...]:
+        return due_agent_message_alarm(
+            runtime=AgentRuntime.CLAUDE_CODE,
+            session_id=session_id,
+            directory=tmp_path,
+            now=at,
+        )
+
+    assert alarm(created_at) == (message,)
+    assert alarm(created_at + timedelta(minutes=1)) == ()
+    assert alarm(created_at + MESSAGE_REALARM_INTERVAL) == (message,)
+    assert alarm(created_at, session_id="unbound-session") == ()
+
+    acknowledge_agent_message(
+        message.message_id,
+        owner="claude/worker",
+        directory=tmp_path,
+        now=created_at + timedelta(minutes=6),
+    )
+    assert alarm(created_at + timedelta(minutes=20)) == ()
+
+
+def test_session_binding_expires_and_rejects_unsafe_session_ids(
+    tmp_path: Path,
+) -> None:
+    created_at = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+    binding = bind_agent_session(
+        "codex/worker",
+        runtime=AgentRuntime.CODEX,
+        session_id="thread-1",
+        directory=tmp_path,
+        now=created_at,
+    )
+    assert binding.owners == ("codex/worker",)
+    rebound = bind_agent_session(
+        "codex/subagent",
+        runtime=AgentRuntime.CODEX,
+        session_id="thread-1",
+        directory=tmp_path,
+        now=created_at,
+    )
+    assert rebound.owners == ("codex/worker", "codex/subagent")
+
+    assert (
+        due_agent_message_alarm(
+            runtime=AgentRuntime.CODEX,
+            session_id="thread-1",
+            directory=tmp_path,
+            now=binding.expires_at,
+        )
+        == ()
+    )
+    assert not (tmp_path / ".messages" / "sessions" / "codex-thread-1.json").exists()
+
+    for unsafe in ("../escape", "", "a/b"):
+        with pytest.raises(TrackerError, match="Session-ID"):
+            bind_agent_session(
+                "codex/worker",
+                runtime=AgentRuntime.CODEX,
+                session_id=unsafe,
+                directory=tmp_path,
+                now=created_at,
+            )
+
+
+@pytest.mark.parametrize(
+    ("runtime", "environment_variable", "hook_event_name"),
+    [
+        (AgentRuntime.CLAUDE_CODE, "CLAUDE_CODE_SESSION_ID", "PostToolUse"),
+        (AgentRuntime.CODEX, "CODEX_THREAD_ID", "UserPromptSubmit"),
+    ],
+)
+def test_message_alarm_cli_binds_owner_and_emits_hook_context(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    runtime: AgentRuntime,
+    environment_variable: str,
+    hook_event_name: str,
+) -> None:
+    policy, features = load_registry(TRACKING_DIR)
+    tracking_dir = tmp_path / "feature-tracking"
+    tracking_dir.mkdir()
+    (tracking_dir / "policy.yml").write_text(
+        yaml.safe_dump(
+            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
+                mode="json"
+            ),
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    standard = next(item for item in features if item.id == "standard")
+    (tracking_dir / "standard.yml").write_text(
+        yaml.safe_dump(_unassessed_feature(standard).model_dump(mode="json")),
+        encoding="utf-8",
+    )
+    for variable in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv(environment_variable, "session-42")
+
+    base = ["--directory", str(tracking_dir), "message"]
+    assert main([*base, "inbox", "--owner", "agent/worker"]) == 0
+    monkeypatch.delenv(environment_variable)
+    assert (
+        main(
+            [
+                *base,
+                "send",
+                "--from",
+                "agent/manager",
+                "--to",
+                "agent/worker",
+                "--subject",
+                "Lock conflict",
+                "--body",
+                "Pause and coordinate.",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    hook_stdin = json.dumps(
+        {"session_id": "session-42", "hook_event_name": hook_event_name, "cwd": "/x"}
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(hook_stdin))
+    assert main([*base, "alarm", "--runtime", runtime.value]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    context = payload["hookSpecificOutput"]["additionalContext"]
+    assert payload["hookSpecificOutput"]["hookEventName"] == hook_event_name
+    assert context.startswith("ALARM: 1 ungelesene")
+    assert "Lock conflict" in context and "message ack" in context
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(hook_stdin))
+    assert main([*base, "alarm", "--runtime", runtime.value]) == 0
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "hook_stdin",
+    [
+        '{"session_id": "../escape", "hook_event_name": "PostToolUse"}',
+        '{"session_id": "session-42", "hook_event_name": "Stop"}',
+        "not json",
+    ],
+)
+def test_message_alarm_hook_rejects_invalid_input_without_blocking(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    hook_stdin: str,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(hook_stdin))
+    assert (
+        main(["--directory", str(tmp_path), "message", "alarm", "--runtime", "codex"])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Nachrichtenalarm fehlgeschlagen" in captured.err

@@ -1,0 +1,92 @@
+name: Publish Python distributions
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Check release version
+        if: github.event_name == 'release'
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          if os.environ["GITHUB_REF_NAME"].removeprefix("v") != version:
+              raise SystemExit(f"Release tag must match pyproject.toml version {version}")
+          PY
+      - name: Build manylinux wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.15.0
+          target: ${{ matrix.target }}
+          manylinux: "2_17"
+          args: --release --locked --out dist --interpreter python3.12
+      - name: Install packaging tools
+        run: python -m pip install "maturin==1.15.0" "twine>=6.2,<7"
+      - name: Build source distribution
+        if: matrix.target == 'x86_64'
+        run: maturin sdist --out dist
+      - name: Verify installed wheel
+        run: |
+          python -m twine check --strict dist/*
+          wheel=(dist/*-manylinux*"$(uname -m)".whl)
+          test "${#wheel[@]}" -eq 1
+          python -m venv "$RUNNER_TEMP/wheel-smoke"
+          smoke_python="$RUNNER_TEMP/wheel-smoke/bin/python"
+          "$smoke_python" -m pip install --no-deps "${wheel[0]}"
+          cd "$RUNNER_TEMP"
+          "$smoke_python" -I - <<'PY'
+          from endoreg_db.endoreg_rust_backend import hash_bytes_sha256
+          from hashlib import sha256
+
+          assert hash_bytes_sha256(b"wheel smoke") == sha256(b"wheel smoke").hexdigest()
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          verify-metadata: false # The build job runs Twine 6 metadata checks.

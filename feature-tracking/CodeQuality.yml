@@ -2023,3 +2023,38 @@ definition_of_done:
       unterstützt. Medienstatus und Datenbankschema unverändert.
     assessed_by: codex-anon-status-20261019
     assessed_at: '2026-10-19T08:36:30.270523Z'
+- id: test_mock_lookup_sites
+  category: testing
+  title: Mocks ersetzen den Namen an der Aufrufstelle und bleiben klein
+  acceptance:
+  - Ein Patch ersetzt eine Abhängigkeit dort, wo der getestete Code sie nachschlägt. Wird ein Name per
+    Modulimport gebunden, patcht der Test das importierende Modul statt des definierenden Moduls; bei
+    funktionslokalen Imports bleibt das definierende Modul das Ziel.
+  - Negative Guards wie assert_not_called oder pytest.fail im Ersatz sind nur gültig, wenn der Ersatz
+    im Erfolgsfall desselben Pfads erreichbar ist. Ein Guard auf einen nie nachgeschlagenen Namen ist
+    ein Defekt.
+  - Patches, die im Test nie aufgerufen werden und keine Assertion beeinflussen, werden entfernt.
+  - Mocks ersetzen die direkte Abhängigkeit statt verschachtelter Rückgabeobjekte; erwartete Rückgaben
+    verwenden die echten typisierten Modelle oder einen spec.
+  required: false
+  verification:
+    kind: manual
+    instructions: Pyright vor pytest ausführen. Die Testsuite mit einem Laufzeit-Audit ausführen, das
+      nie aufgerufene Patches meldet, deren Original in einem anderen geladenen Modul per Name gebunden
+      ist; jeden Fund am Aufrufpfad prüfen. Geänderte Tests gezielt ausführen.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: '2026-12-02: Gesamtsuite mit Laufzeit-Audit nie aufgerufener Patches (8877 bestanden, 33
+        fehlgeschlagen ausserhalb der geänderten Dateien; 16 davon nur durch den Audit-Wrapper). 152 nie
+        aufgerufene Patchziele, 29 am definierenden Modul; davon 5 wirkungslose Guards und 1 toter Patch
+        behoben, die übrigen über Modulglobale oder funktionslokale Importe erreichbar.'
+    - kind: test
+      reference: '2026-12-02: pytest tests/services/test_hub_transfer_unit_decisions.py tests/services/test_hub_transfer_envelope.py
+        tests/test_tasks.py: bestanden. Pyright auf diesen Dateien: 0 Fehler, 0 Warnungen.'
+    note: Laufzeit-Audit vom 2026-12-02 fand fünf wirkungslose Staging-Guards in den Hub-Transfer-Tests
+      und einen toten Patch der Dispatch-Verzögerung in tests/test_tasks.py.
+    assessed_by: claude-review-endoreg
+    assessed_at: '2026-12-02T15:50:00Z'

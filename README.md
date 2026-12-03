@@ -39,6 +39,21 @@ separately, use `load_base_db_data` as described in the
 [configuration guide](setup/CONFIGURATION_GUIDE.md). That guide also covers
 environment variables, deployment roles, and protected storage.
 
+## PyPI distributions
+
+The [publish workflow](.github/workflows/publish.yml) builds CPython 3.12
+manylinux wheels for Linux x86-64 and ARM64 and one source distribution. It
+tests the installed native extension on each architecture. Full ARM64
+deployment still requires building pinned dependencies that currently ship
+only x86-64 wheels, including the report PDF renderer. Protected file recovery
+uses Linux filesystem interfaces.
+
+Dispatch the workflow to build and inspect the artifacts. Publish a GitHub
+release tagged `v<version>` matching `pyproject.toml` to upload the complete
+set through PyPI Trusted Publishing. Configure the `publish.yml` workflow with
+the `pypi` environment on the PyPI project. See the [wheel release
+criteria](feature-tracking/MultiplatformPyPIWheels.yml).
+
 ## Explore and contribute
 
 | Your goal | Start here |

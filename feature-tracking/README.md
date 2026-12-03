@@ -67,6 +67,19 @@ before changes; lock acquisition also shows unread messages.
 Messages expire and reject terminal control characters. Keep secrets, patient
 data, and sensitive payloads out of them.
 
+### Message alarm for running agents
+
+Every tracker command run with `--owner` or `--from` from inside a Claude Code
+or Codex session binds that owner to the session (`CLAUDE_CODE_SESSION_ID` or
+`CODEX_THREAD_ID`, stored in `.messages/sessions/` for up to 24 hours). The
+project hooks in `.claude/settings.json` and `.codex/hooks.json` run
+`tracker.py message alarm --runtime <claude_code|codex>` after every tool call
+and on every user prompt. Unread messages for a bound owner are injected into
+the agent's context as an `ALARM`: new messages immediately, unacknowledged
+ones again every five minutes until `message ack`. Hook errors exit `1` and
+never block the agent. Codex asks for a one-time trust review of project
+hooks (`/hooks`).
+
 ## Typed multi-agent orchestration
 
 Use multiple workers only for independently executable branches. A strict JSON

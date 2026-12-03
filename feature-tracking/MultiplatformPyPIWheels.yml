@@ -1,0 +1,125 @@
+schema_version: '1.0'
+id: multiplatform_pypi_wheels
+name: Multiplatform PyPI wheels
+description: Build and verify native release distributions for endoreg-db, lx-dtypes in the lx-data-models
+  repository, and lx-anonymizer.
+owners:
+- EndoReg maintainers
+- lx-dtypes maintainers
+- lx-anonymizer maintainers
+production_critical: false
+tracking:
+  state: active
+  history: []
+source_documents:
+- path: README.md
+  disposition: reference
+  note: EndoReg wheel targets and release procedure.
+definition_of_done:
+- id: platform_targets
+  category: requirements
+  title: The packages build on their supported native platforms
+  acceptance:
+  - All three packages build Linux x86-64 and ARM64 wheels with audited manylinux tags.
+  - lx-dtypes and lx-anonymizer also build Intel and Apple Silicon macOS wheels.
+  - EndoReg retains Linux filesystem guarantees for protected media recovery.
+  required: true
+  verification:
+    kind: manual
+    instructions: Inspect three successful release build matrices and compare wheel tags with the documented
+      targets.
+    timeout_seconds: 300
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: Maturin 1.15.0 with Zig and locked Cargo dependencies produced six Linux wheels across
+        x86-64 and ARM64 plus four macOS wheels across Intel and Apple Silicon. Both macOS Rust targets
+        passed cargo check in lx-dtypes and lx-anonymizer. Native macOS workflow execution remains pending.
+    assessed_by: codex-multiplatform-wheels-7f6d2
+    assessed_at: '2026-12-02T13:23:30.439958Z'
+- id: release_artifacts
+  category: functionality
+  title: Each release collects every platform wheel and one source distribution
+  acceptance:
+  - Each matrix entry uploads its own wheel and one job supplies the source distribution.
+  - Distribution metadata checks run before artifacts are uploaded for publication.
+  required: true
+  verification:
+    kind: manual
+    instructions: Download the artifacts from each build-only workflow and confirm the set and version.
+    timeout_seconds: 300
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: Strict Twine metadata checks passed for Linux artifacts and local source archives for
+        all three projects. Release workflow actionlint passed. Artifact aggregation and upload await
+        a GitHub Actions run.
+    assessed_by: codex-multiplatform-wheels-7f6d2
+    assessed_at: '2026-12-02T13:23:33.328954Z'
+- id: installed_smokes
+  category: testing
+  title: Native wheels run from an isolated installation
+  acceptance:
+  - Every host installs its native wheel outside the checkout and executes a smoke check against it.
+  - lx-dtypes loads packaged report templates and lx-anonymizer runs bundled German entity recognition.
+  - The anonymizer's named-pipe tests verify private permissions and rejection of an existing path on
+    macOS and Linux.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review platform-specific jobs and the installed-wheel smoke results.
+    timeout_seconds: 300
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: 'Isolated wheel installations passed on Linux x86-64 and Linux ARM64 under QEMU: EndoReg
+        native SHA-256, lx-dtypes packaged report templates, and lx-anonymizer native capability import
+        plus bundled German named-entity inference. lx-anonymizer passed 35 focused Python tests and 87
+        lx-video Rust tests with FFmpeg 7.1.1. Native macOS workflow smokes remain pending.'
+    assessed_by: codex-multiplatform-wheels-7f6d2
+    assessed_at: '2026-12-02T13:24:38.971304Z'
+- id: trusted_publishing
+  category: security
+  title: Only release publication jobs can obtain PyPI credentials
+  acceptance:
+  - The publisher runs only after every artifact job succeeds and uses PyPI Trusted Publishing.
+  - Build-only runs cannot publish to production PyPI.
+  required: true
+  verification:
+    kind: manual
+    instructions: Inspect workflow permissions, event conditions and the PyPI publisher configuration.
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: release_rehearsal
+  category: operations
+  title: Maintainers can rehearse every wheel build before publishing
+  acceptance:
+  - Each workflow supports a manual run without production publication.
+  - A release tag matches the package version validated by the build.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run each release workflow manually and review published workflow artifacts.
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: wheel_documentation
+  category: documentation
+  title: Readers can identify wheel targets and distinguish wheel checks from runtime certification
+  acceptance:
+  - The three READMEs list their wheel targets and release trigger.
+  - EndoReg documents the ARM64 dependency and deployment verification boundary.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare the three READMEs against the release workflows and installed smoke commands.
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
+    evidence: []

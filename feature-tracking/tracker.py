@@ -13,7 +13,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Callable, Literal, Sequence, cast
+from typing import Annotated, Callable, Literal, Mapping, Sequence, cast
 from uuid import uuid4
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +64,11 @@ DEFAULT_LOCK_TTL_MINUTES = 240
 MAXIMUM_LOCK_TTL_MINUTES = 1440
 DEFAULT_MESSAGE_TTL_HOURS = 168
 MAXIMUM_MESSAGE_TTL_HOURS = 720
+SESSION_DIRECTORY_NAME = "sessions"
+SESSION_BINDING_TTL = timedelta(minutes=MAXIMUM_LOCK_TTL_MINUTES)
+MESSAGE_REALARM_INTERVAL = timedelta(minutes=5)
+_AGENT_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._/@:-]*$"
+_SESSION_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$"
 
 _OUTSTANDING_WORK_PATTERN = re.compile(
     r"(?:\bausstehend\b|\boffen\s+bleib(?:t|en)\b|\bsteh(?:t|en)\s+noch\s+aus\b|"
@@ -445,6 +450,63 @@ class AgentMessage(BaseModel):
             if self.acknowledged_by != self.recipient:
                 raise ValueError("only the recipient can acknowledge a message")
         return self
+
+
+class AgentRuntime(StrEnum):
+    """Agent runtimes whose hooks deliver feature-tracker message alarms."""
+
+    CLAUDE_CODE = "claude_code"
+    CODEX = "codex"
+
+
+AGENT_SESSION_ENVIRONMENT: dict[AgentRuntime, str] = {
+    AgentRuntime.CLAUDE_CODE: "CLAUDE_CODE_SESSION_ID",
+    AgentRuntime.CODEX: "CODEX_THREAD_ID",
+}
+
+
+class AgentSessionBinding(BaseModel):
+    """Owners whose unread messages alarm one running agent session."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal["1.0"] = "1.0"
+    runtime: AgentRuntime
+    session_id: str = Field(pattern=_SESSION_ID_PATTERN)
+    owners: tuple[Annotated[str, Field(pattern=_AGENT_ID_PATTERN)], ...] = Field(
+        min_length=1
+    )
+    updated_at: datetime
+    alarmed_at: dict[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")], datetime] = (
+        Field(default_factory=dict)
+    )
+
+    @model_validator(mode="after")
+    def validate_binding(self) -> "AgentSessionBinding":
+        if len(self.owners) != len(set(self.owners)):
+            raise ValueError("session binding owners must be unique")
+        timestamps = (self.updated_at, *self.alarmed_at.values())
+        if any(timestamp.tzinfo is None for timestamp in timestamps):
+            raise ValueError("session binding timestamps must include a timezone")
+        return self
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.updated_at + SESSION_BINDING_TTL
+
+
+class AgentHookEvent(StrEnum):
+    POST_TOOL_USE = "PostToolUse"
+    USER_PROMPT_SUBMIT = "UserPromptSubmit"
+
+
+class AgentHookInput(BaseModel):
+    """The subset of Claude Code / Codex hook stdin the alarm relies on."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    session_id: str = Field(pattern=_SESSION_ID_PATTERN)
+    hook_event_name: AgentHookEvent
 
 
 class TaskTopology(StrEnum):
@@ -1547,16 +1609,217 @@ def print_agent_messages(
         print("Keine ungelesenen Agentennachrichten.")
         return
     for message in messages:
-        context = message.feature_id or "allgemein"
-        if message.criterion_id is not None:
-            context = f"{context}/{message.criterion_id}"
-        acknowledgement = "bestaetigt" if message.acknowledged_at else "ungelesen"
-        print(
-            f"[{message.severity.value}] {message.message_id} von {message.sender} "
-            f"({context}, {acknowledgement})\n"
-            f"  {message.subject}\n"
-            f"  {message.body}"
+        print(_format_agent_message(message))
+
+
+def _format_agent_message(message: AgentMessage) -> str:
+    context = message.feature_id or "allgemein"
+    if message.criterion_id is not None:
+        context = f"{context}/{message.criterion_id}"
+    acknowledgement = "bestaetigt" if message.acknowledged_at else "ungelesen"
+    return (
+        f"[{message.severity.value}] {message.message_id} von {message.sender} "
+        f"an {message.recipient} ({context}, {acknowledgement})\n"
+        f"  {message.subject}\n"
+        f"  {message.body}"
+    )
+
+
+def _session_binding_path(
+    directory: Path, runtime: AgentRuntime, session_id: str
+) -> Path:
+    if re.fullmatch(_SESSION_ID_PATTERN, session_id) is None:
+        raise TrackerError(f"Ungültige Agenten-Session-ID '{session_id}'")
+    return (
+        _message_directory(directory)
+        / SESSION_DIRECTORY_NAME
+        / f"{runtime.value}-{session_id}.json"
+    )
+
+
+def _load_session_binding(path: Path) -> AgentSessionBinding | None:
+    if not path.is_file():
+        return None
+    try:
+        return AgentSessionBinding.model_validate_json(path.read_bytes())
+    except (OSError, ValidationError) as exc:
+        raise TrackerError(
+            f"Ungültige Agenten-Session-Bindung in {path}: {exc}"
+        ) from exc
+
+
+def _write_session_binding(path: Path, binding: AgentSessionBinding) -> None:
+    serialized = binding.model_dump_json(indent=2).encode("utf-8") + b"\n"
+    atomic_write_file(
+        destination=path,
+        content=(serialized,),
+        required_bytes=len(serialized),
+        file_mode=0o600,
+        dir_mode=0o700,
+    )
+
+
+def current_agent_sessions(
+    environment: Mapping[str, str],
+) -> tuple[tuple[AgentRuntime, str], ...]:
+    """Return the agent runtime sessions that launched this tracker process."""
+
+    return tuple(
+        (runtime, environment[variable])
+        for runtime, variable in AGENT_SESSION_ENVIRONMENT.items()
+        if environment.get(variable)
+    )
+
+
+def bind_agent_session(
+    owner: str,
+    *,
+    runtime: AgentRuntime,
+    session_id: str,
+    directory: Path = TRACKING_DIR,
+    now: datetime | None = None,
+) -> AgentSessionBinding:
+    """Bind an owner to the agent session whose hooks raise message alarms."""
+
+    current_time = now or datetime.now(timezone.utc)
+    path = _session_binding_path(directory, runtime, session_id)
+    mutex_path = _message_directory(directory) / MESSAGE_MUTEX_FILE_NAME
+    with advisory_file_lock(lock_path=mutex_path, timeout_seconds=10):
+        for stale_path in path.parent.glob("*.json"):
+            stale = _load_session_binding(stale_path)
+            if stale is not None and stale.expires_at <= current_time:
+                safe_unlink_file(stale_path)
+        existing = _load_session_binding(path)
+        owners = existing.owners if existing is not None else ()
+        alarmed_at = existing.alarmed_at if existing is not None else {}
+        try:
+            binding = AgentSessionBinding(
+                runtime=runtime,
+                session_id=session_id,
+                owners=owners if owner in owners else (*owners, owner),
+                updated_at=current_time,
+                alarmed_at=alarmed_at,
+            )
+        except ValidationError as exc:
+            raise TrackerError(f"Ungültige Agenten-Session-Bindung: {exc}") from exc
+        _write_session_binding(path, binding)
+    return binding
+
+
+def _bind_invoking_agent_sessions(owner: str, directory: Path) -> None:
+    for runtime, session_id in current_agent_sessions(os.environ):
+        bind_agent_session(
+            owner, runtime=runtime, session_id=session_id, directory=directory
         )
+
+
+def due_agent_message_alarm(
+    *,
+    runtime: AgentRuntime,
+    session_id: str,
+    directory: Path = TRACKING_DIR,
+    now: datetime | None = None,
+) -> tuple[AgentMessage, ...]:
+    """Return unread messages whose alarm is due and record the alarm time.
+
+    New messages alarm immediately; unacknowledged ones re-alarm after
+    ``MESSAGE_REALARM_INTERVAL`` so a silent agent cannot overlook them.
+    """
+
+    current_time = now or datetime.now(timezone.utc)
+    path = _session_binding_path(directory, runtime, session_id)
+    mutex_path = _message_directory(directory) / MESSAGE_MUTEX_FILE_NAME
+    with advisory_file_lock(lock_path=mutex_path, timeout_seconds=10):
+        binding = _load_session_binding(path)
+        if binding is None:
+            return ()
+        if binding.expires_at <= current_time:
+            safe_unlink_file(path)
+            return ()
+        unread = tuple(
+            message
+            for message in _remove_expired_agent_messages(
+                _load_agent_messages(directory),
+                directory=directory,
+                now=current_time,
+            )
+            if message.recipient in binding.owners and message.acknowledged_at is None
+        )
+        due = tuple(
+            sorted(
+                (
+                    message
+                    for message in unread
+                    if message.message_id not in binding.alarmed_at
+                    or binding.alarmed_at[message.message_id]
+                    <= current_time - MESSAGE_REALARM_INTERVAL
+                ),
+                key=lambda item: (item.created_at, item.message_id),
+            )
+        )
+        alarmed_at = {
+            message.message_id: (
+                current_time
+                if message in due
+                else binding.alarmed_at[message.message_id]
+            )
+            for message in unread
+        }
+        if alarmed_at != binding.alarmed_at:
+            _write_session_binding(
+                path, binding.model_copy(update={"alarmed_at": alarmed_at})
+            )
+    return due
+
+
+def render_agent_message_alarm(messages: Sequence[AgentMessage]) -> str:
+    recipients = sorted({message.recipient for message in messages})
+    lines = [
+        f"ALARM: {len(messages)} ungelesene Feature-Tracker-Nachricht(en) für "
+        f"{', '.join(recipients)}. Unterbrich die aktuelle Arbeit und lies sie jetzt.",
+        *(_format_agent_message(message) for message in messages),
+        "Nach dem Umsetzen bestätigen: ./feature-tracking/tracker.py message ack "
+        "<message_id> --owner <empfänger>",
+        "Bei Rückfragen antworten: ./feature-tracking/tracker.py message reply "
+        '<message_id> --from <empfänger> --body "..."',
+        "Unbestätigte Nachrichten werden alle "
+        f"{int(MESSAGE_REALARM_INTERVAL.total_seconds() // 60)} Minuten erneut gemeldet.",
+    ]
+    return "\n".join(lines)
+
+
+def run_agent_message_alarm_hook(
+    runtime: AgentRuntime, *, stdin_payload: str, directory: Path
+) -> int:
+    """Claude Code / Codex hook boundary: emit due alarms as model context.
+
+    Errors exit 1 (shown to the user, non-blocking) rather than 2, which would
+    block a UserPromptSubmit event.
+    """
+
+    try:
+        hook_input = AgentHookInput.model_validate_json(stdin_payload)
+        due = due_agent_message_alarm(
+            runtime=runtime, session_id=hook_input.session_id, directory=directory
+        )
+    except (TrackerError, ValidationError, TimeoutError) as exc:
+        print(
+            f"Feature-Tracker-Nachrichtenalarm fehlgeschlagen: {exc}", file=sys.stderr
+        )
+        return 1
+    if due:
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": hook_input.hook_event_name.value,
+                        "additionalContext": render_agent_message_alarm(due),
+                    }
+                },
+                ensure_ascii=False,
+            )
+        )
+    return 0
 
 
 def load_orchestration_contract(path: Path) -> OrchestrationContract:
@@ -2280,6 +2543,11 @@ def build_parser() -> argparse.ArgumentParser:
     message_reply.add_argument("message_id")
     message_reply.add_argument("--from", dest="sender", required=True)
     message_reply.add_argument("--body", required=True)
+    message_alarm = message_subparsers.add_parser(
+        "alarm",
+        help="Hook für Claude Code/Codex: fällige Nachrichtenalarme ausgeben",
+    )
+    message_alarm.add_argument("--runtime", required=True, choices=tuple(AgentRuntime))
     message_reply.add_argument("--severity", choices=tuple(AgentMessageSeverity))
     message_reply.add_argument(
         "--ttl-hours", type=int, default=DEFAULT_MESSAGE_TTL_HOURS
@@ -2322,8 +2590,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "guard-commit-message":
         return guard_commit_message(cast(Path, args.message_file).resolve())
+    if command == "message" and cast(str, args.message_command) == "alarm":
+        return run_agent_message_alarm_hook(
+            AgentRuntime(cast(str, args.runtime)),
+            stdin_payload=sys.stdin.read(),
+            directory=directory,
+        )
 
     policy, features = load_registry(directory)
+    for owner_argument in ("owner", "sender"):
+        owner = cast(str | None, getattr(args, owner_argument, None))
+        if owner is not None:
+            _bind_invoking_agent_sessions(owner, directory)
 
     if command == "overview":
         print_overview(features, include_done=cast(bool, args.include_done))

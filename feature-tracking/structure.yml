@@ -9,10 +9,14 @@ responsibilities:
 boundaries:
 - Do not place secrets, patient information or parallel readiness records in messages.
 files:
+- file: MultiplatformPyPIWheels.yml
+  role: Release wheel targets, installed smoke checks and publication criteria across the three Python packages.
 - file: reports/rust_function_audit.yml
   role: Function-level evidence for the Rust migration criterion, including reviewed integration boundaries and unresolved policy extractions.
 - file: reports/publication_preparation_20261124.yml
   role: Reviewed publication cleanup cohorts and verification evidence; feature definitions retain readiness authority.
+- file: TableBlockParser.yml
+  role: Format-neutral table block parser phases, deletion plan and acceptance criteria for mapped study imports.
 - file: ElectricalToVideoMapping.yml
   role: Electrical sample and activation-summary import, PTS mapping and production acceptance criteria.
 - file: reports/release_preparation.yml
@@ -38,7 +42,7 @@ files:
 - file: README.md
   role: Tracker CLI, coordination and evidence governance reference
 - file: tracker.py
-  role: Typed feature validation, verification, locks and messages
+  role: Typed feature validation, verification, locks, messages and the Claude Code/Codex message-alarm hook
 - file: policy.yml
   role: Required feature categories and evidence policy
 - file: CodeQuality.yml
