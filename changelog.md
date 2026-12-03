@@ -1,3 +1,11 @@
+# Unreleased — Mapped table blocks
+
+- Mapped study imports support TSV, XLSM, XLSB, ODS, HTML and DOCX alongside
+  CSV, XLSX and XLS. The native reader rejects formulas anywhere in the selected
+  worksheet, including outside the mapped table. Mapping 1.1 supports table
+  blocks, key-value context and contiguous grouped records. Deploy with a
+  matching lx-dtypes build containing the `table_blocks` contract.
+
 # 1.8.8 — Unreleased
 
 - Requires `lx-dtypes>=0.7.1` for package kinds and deployment setup schema 2.0.

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import json
-from collections.abc import Iterator
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.studies import table_parser
 from endoreg_db.services.studies.table_mappings import mapping_vocabulary
 from endoreg_db.services.studies.table_parser import (
+    BlockValueColumn,
     MAX_INSPECTED_VALUES,
     extract_table_records,
     inspect_table,
@@ -131,18 +131,21 @@ def test_inspection_bounds_and_rejections() -> None:
     assert missing.value.code == "source_column_missing"
     with pytest.raises(ValueError, match="at most 50"):
         inspect_table(CSV, ".csv", SEMICOLON, value_columns=["sex", "sex"])
+    duplicates = inspect_table(b"id;id\n1;2\n", ".csv", SEMICOLON, value_columns=["id"])
+    assert duplicates.columns == ["id", "id"]
+    assert duplicates.values[0].values == ["2"]
     with pytest.raises(TableExtractionError) as header:
-        inspect_table(b"id;id\n1;2\n", ".csv", SEMICOLON)
+        inspect_table(b"id;\n1;2\n", ".csv", SEMICOLON)
     assert header.value.code == "empty_or_duplicate_header"
     with pytest.raises(ValueError, match="Supported table formats"):
-        inspect_table(CSV, ".ods", SEMICOLON)
+        inspect_table(CSV, ".pdf", SEMICOLON)
 
 
 @pytest.mark.parametrize(
     ("content", "expected"),
     [
         (b"ignore\nid;code\nonly_one_column\n", (3, "table", "row_width_mismatch")),
-        (b"ignore\nid;id\n1;a\n", (2, "header", "empty_or_duplicate_header")),
+        (b"ignore\nid;\n1;a\n", (2, "header", "empty_or_duplicate_header")),
         (b"ignore\nid;other\n1;a\n", (2, "header", "source_column_missing")),
         (b"ignore\nid;code\n\n1;a\n;\n", (5, "table", "table_limit_exceeded")),
     ],
@@ -219,10 +222,10 @@ def test_csv_normalization_rejects_cells_before_layout_validation(
         (" \udfff\u00a0", "\udfff"),
     ],
 )
-def test_cell_normalization_preserves_exact_scalar_text(
+def test_extractor_normalization_preserves_exact_scalar_text(
     value: object, expected: str
 ) -> None:
-    assert native.normalize_study_table_cell(value, 100) == expected
+    assert table_parser.normalize_extractor_value(value, 100) == expected
 
 
 @pytest.mark.parametrize(
@@ -234,22 +237,39 @@ def test_cell_normalization_preserves_exact_scalar_text(
         (time(1, 2), "Unsupported spreadsheet cell type"),
     ],
 )
-def test_cell_normalization_preserves_input_errors(value: object, reason: str) -> None:
+def test_extractor_normalization_preserves_input_errors(
+    value: object, reason: str
+) -> None:
     with pytest.raises(ValueError, match=reason) as error:
-        native.normalize_study_table_cell(value, 100)
+        table_parser.normalize_extractor_value(value, 100)
 
     assert type(error.value) is ValueError
 
 
-def test_row_normalization_stops_at_first_invalid_cell() -> None:
-    def cells() -> Iterator[object]:
-        yield "invalid\x00cell"
-        pytest.fail("Later spreadsheet cells must remain undecoded after a cell error")
-
-    with pytest.raises(
-        ValueError, match="Cell exceeds limits or contains a null character"
-    ):
-        native.normalize_study_table_row(cells(), 100)
+def test_inspection_layout_keeps_private_cells_out_of_the_response() -> None:
+    content = b"Patient:;PRIVATE CONTEXT\n\nid;Finding;Finding\n21;PRIVATE CELL;polyp\n22;PRIVATE CELL;none\n"
+    initial = inspect_table(content, ".csv", SEMICOLON, layout_only=True)
+    key_value = next(
+        block for block in initial.layout.blocks if block.kind == "key_value"
+    )
+    block = next(block for block in initial.layout.blocks if block.kind == "table")
+    assert key_value.keys == ["Patient"]
+    assert [column.key for column in block.columns] == [
+        "id",
+        "Finding #1",
+        "Finding #2",
+    ]
+    assert "PRIVATE" not in initial.model_dump_json()
+    inspection = inspect_table(
+        content,
+        ".csv",
+        SEMICOLON,
+        layout_only=True,
+        block_value_columns=[BlockValueColumn(block_id=block.id, key="Finding #2")],
+    )
+    (values,) = inspection.layout.values
+    assert values.values == ["none", "polyp"]
+    assert "PRIVATE" not in inspection.model_dump_json()
 
 
 def test_vocabulary_lists_template_identifiers(packaged_registry: Path) -> None:

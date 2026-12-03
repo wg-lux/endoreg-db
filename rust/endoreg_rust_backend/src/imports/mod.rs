@@ -9,5 +9,5 @@ pub(crate) mod study_prefill;
 pub(crate) mod study_projection;
 pub(crate) mod study_reference;
 pub(crate) mod study_revision_export;
-pub(crate) mod study_table;
+pub(crate) mod table_blocks;
 pub(crate) mod tabular;

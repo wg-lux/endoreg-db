@@ -9,6 +9,7 @@ from typing import cast
 from uuid import uuid5
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
@@ -27,6 +28,10 @@ from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.examination.examination import Examination
+from endoreg_db.models.medical.examination.examination_indication import (
+    ExaminationIndication,
+    ExaminationIndicationClassificationChoice,
+)
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
@@ -78,6 +83,20 @@ def _scoped_record(
                 ) in choice.patient_finding_classification_choice_descriptors:
                     descriptor.uuid = uuid5(namespace, str(descriptor.uuid))
                     descriptor.patient_finding_classification_choice = str(choice.uuid)
+        for interventions in finding.patient_finding_interventions:
+            interventions.uuid = uuid5(namespace, str(interventions.uuid))
+            interventions.patient_finding = str(finding.uuid)
+            for intervention in interventions.patient_finding_interventions:
+                intervention.uuid = uuid5(namespace, str(intervention.uuid))
+                intervention.patient_finding_interventions = str(interventions.uuid)
+    for indication in record.patient_indications:
+        indication.uuid = uuid5(namespace, str(indication.uuid))
+        for selection in indication.patient_indication_classifications:
+            selection.uuid = uuid5(namespace, str(selection.uuid))
+            selection.patient_indication = str(indication.uuid)
+            for descriptor in selection.patient_indication_classification_descriptors:
+                descriptor.uuid = uuid5(namespace, str(descriptor.uuid))
+                descriptor.patient_indication_classification = str(selection.uuid)
     return record
 
 
@@ -96,9 +115,49 @@ def _finding_payload(
                 for group in finding.patient_finding_classifications
                 for choice in group.patient_finding_classification_choices
             ],
+            "interventions": [
+                {"intervention": intervention.intervention}
+                for group in finding.patient_finding_interventions
+                for intervention in group.patient_finding_interventions
+            ],
         }
         for finding in record.patient_findings
     ]
+
+
+def _append_indications(
+    examination: PatientExamination, record: DtypesRecordPersistencePayload
+) -> None:
+    if not record.patient_indications:
+        return
+    from endoreg_db.services.reports.persistence import sync_report_indications
+
+    selections: list[Mapping[str, object]] = []
+    for item in record.patient_indications:
+        indication = ExaminationIndication.objects.get(name=item.indication)
+        indication_id = cast(int, indication.pk)
+        if not item.patient_indication_classifications:
+            selections.append({"examination_indication_id": indication_id})
+        for selected in item.patient_indication_classifications:
+            choice = ExaminationIndicationClassificationChoice.objects.get(
+                name=selected.classification_choice,
+            )
+            available_classifications = list(
+                indication.classifications.filter(choices=choice).values_list(
+                    "name", flat=True
+                )
+            )
+            if available_classifications != [selected.classification]:
+                raise ValueError(
+                    "Indication choice must resolve to its mapped classification"
+                )
+            selections.append(
+                {
+                    "examination_indication_id": indication_id,
+                    "indication_choice_id": cast(int, choice.pk),
+                }
+            )
+    sync_report_indications(examination, selections, replace=False)
 
 
 def _match_media(
@@ -227,6 +286,7 @@ def _persist_row(
     sync_report_findings(
         examination, _finding_payload(record), user=owner, replace=False
     )
+    _append_indications(examination, record)
     persist_patient_examination_dtypes_record_from_ledger(
         examination, descriptor_source=record
     )
@@ -303,7 +363,14 @@ def import_table(
                         source_hash=source_hash,
                     )
                 )
-            except (ValueError, Gender.DoesNotExist, Examination.DoesNotExist) as error:
+            except (
+                ValueError,
+                DjangoValidationError,
+                Gender.DoesNotExist,
+                Examination.DoesNotExist,
+                ExaminationIndication.DoesNotExist,
+                ExaminationIndicationClassificationChoice.DoesNotExist,
+            ) as error:
                 raise TableExtractionError(
                     row.row_number,
                     "persistence",

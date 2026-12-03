@@ -1,6 +1,6 @@
 # Importing Study Tables with YAML Mappings
 
-Responsible: endoreg_db, lx_dtypes, and lx-annotate. Scope and audit trails are exclusively located in [DtypesStudyDefinitions.yml](../feature-tracking/DtypesStudyDefinitions.yml), criteria `researcher_table_import`, `dataset_lifecycle`, and `study_persistence`.
+Responsible: endoreg_db, lx_dtypes, and lx-annotate. The import workflow, receipts, and cohort integration are tracked in [DtypesStudyDefinitions.yml](../feature-tracking/DtypesStudyDefinitions.yml). Document decoding and block selection are tracked in [TableBlockParser.yml](../feature-tracking/TableBlockParser.yml).
 
 ## Reference-data prerequisites and cohort compatibility
 
@@ -59,7 +59,7 @@ Existing Python imports from `lx_annotate.models.study_cohort` and `lx_annotate.
 1. Save and select a cohort with a name and hypothesis in lx-annotate.
 2. Either build the mapping from the table itself (see [Mapping assistant](#mapping-assistant)) or select **New mapping from template** or copy the [example mapping](../endoreg_db/data/study_import/colonoscopy.yml). Adapt column names to your own table, assign a custom UUID as the `mapping_id`, and select an existing knowledge base version. The template in the UI automatically receives a new UUID.
 3. In the **Import study table** section, load or edit the YAML file and select **Save mapping**. Already saved mappings are available in the dropdown list.
-4. Select the authorized center and the CSV, XLSX, or XLS file.
+4. Select the authorized center and the source document.
 5. **Validate table** executes the clinical import, dataset attachment, and study ledger capture, including database constraints and evaluation against the exact persisted full package snapshot; the complete transaction is rolled back.
 6. **Import into cohort** validates again and atomically saves clinical rows, the linked dataset, and immutable study collection entries for ledger Excel export or hub transfer. A missing package snapshot, invalid observation, or capture failure rolls back the clinical import, dataset attachment, and collection entries. Previously saved mapping files remain available. The preview is subsequently reloaded.
 
@@ -67,7 +67,7 @@ Existing Python imports from `lx_annotate.models.study_cohort` and `lx_annotate.
 
 The **Create mapping from the table** section of the import panel builds a mapping without editing YAML:
 
-1. After selecting the CSV, XLSX or XLS file, choose the delimiter and encoding (CSV), the worksheet (workbooks with several sheets) and the header row, then **Read columns**.
+1. Select the source document, set the delimiter and encoding for delimited text, and choose a sheet or document table if prompted. Select **Read columns**, then confirm the table block and any key-value context blocks. When automatic inspection cannot distinguish a header from data, confirm the header depth explicitly. For the legacy single-header workflow, set the header row.
 2. Assign a column to the row ID, first name, last name, birth date, gender and examination date, and choose a date format where cells are not ISO dates or native Excel dates. The examination is either the same for all rows or read from a column. Each finding group is a column or a constant finding, with optional classification columns.
 3. **Read values** lists the distinct cells of the gender, examination, finding and classification columns. The assistant displays localized terms from the selected package and saves their canonical identifiers. It suggests exact identifier, label and curated alias matches among eligible concepts. Ambiguous or unknown values remain unassigned for review.
 4. **Save mapping** stores an ordinary mapping (submitted as JSON, which is valid setup YAML) and selects it. Validation and import then proceed as in steps 4–6.
@@ -132,7 +132,7 @@ worksheets support review; editing their display cells is not a clinical correct
 workflow. Hub transfer and ledger workbook exchange use the same shared exchange
 contract.
 
-## Mapping Format 1.0
+## Mapping formats
 
 The shared contract is `lx_dtypes.models.contracts.table_import.TableMapping`.
 The parser loads its exact registered package through `lx_dtypes.packages.load_registered_package`
@@ -144,7 +144,7 @@ Unknown target fields, duplicate YAML keys, YAML aliases, and executable tags ar
 | --- | --- |
 | `mapping_id`, `name`, `schema_version` | Stable mapping identity, display name, and format version |
 | `knowledge_base` | Exact `knowledge_base_module` and `knowledge_base_version` |
-| `source` | `delimiter`, `encoding`, `sheet`, and 1-based `header_row` |
+| `source` | `delimiter`, `encoding`, `sheet`, and 1-based `header_row` in version 1.0. Version 1.1 uses `block`, optional `context`, and `record_shape`. |
 | `row_id` | Permanent source identity per examination row |
 | `first_name`, `last_name`, `dob`, `gender` | Complete patient identity and explicit gender terminology |
 | `examination_date`, `examination` | Examination date and canonical examination concept name |
@@ -218,6 +218,70 @@ preserve lesion identity when columns or rows are reordered.
 
 Interventions and laboratory aggregates are not permitted target fields in this version. They will be rejected and never silently discarded. New clinical concepts must be defined in the versioned terminology package and projected into existing database references; the compatibility route for this is `load_base_db_data`. The table import does not create terminology.
 
+### Block selectors and long-format records (1.1)
+
+Version 1.0 retains the original header-row interpretation, normalized cell
+values, and receipt identities. To create a 1.1 mapping, confirm a table block
+in the assistant and review its header geometry. The selector stores the
+upper-left A1 address of the header, the header depth and the orientation.
+Detection IDs belong to one inspection response. A growing table keeps its
+selector as long as the anchor and mapped headers still resolve. Use `last_row`
+when the source has an explicit physical row boundary.
+
+Use the displayed column keys exactly. A single header keeps its text and
+multiple header parts are joined with ` / `. An empty header uses `col:<letter>`.
+Duplicate headers use occurrence suffixes such as ` #1` and ` #2`. Review the sheet coordinates when
+choosing a duplicate header. The mapping saves the chosen column key. Version 1.0
+continues to resolve duplicate names to their last occurrence. A selected key-value block supplies
+`kv:<key>` to every source row. Inspection shows key names and table headers,
+plus geometry, inferred value types, and counts. Only explicitly requested table
+columns return distinct values. Key-value context values, titles, and notes
+stay out of the inspection response.
+
+The `row` record shape emits one examination per row. `grouped` uses one or
+more column keys to combine contiguous rows, for example when each row lists
+one lesion. A key repeated after another group fails with `group_not_contiguous`.
+Every row in a group must resolve to the same examination identity and agree on
+shared examination fields. Otherwise the import returns `group_field_conflict`. `row_id`
+continues to supply the stable receipt identity. Errors report absolute sheet
+row numbers or source column letters for transposed tables, with a field and
+code. A missing anchor or mapped column produces `source_column_missing`.
+
+<!-- table-block-mapping-example -->
+```yaml
+schema_version: '1.1'
+mapping_id: c05ba6f9-ae17-4cb0-802e-5179b3702ad8
+name: Grouped examination import
+knowledge_base:
+  knowledge_base_module: dgvs_reporting
+  knowledge_base_version: 0.1.0
+source:
+  block: {anchor: A5, header_rows: 1, orientation: rows}
+  context: [{anchor: A1}]
+  record_shape: {kind: grouped, key: [record_id]}
+row_id: record_id
+first_name: 'kv:Vorname'
+last_name: 'kv:Nachname'
+dob: 'kv:Geburtsdatum'
+gender: {value: female}
+examination_date: Untersuchungsdatum
+examination: {value: colonoscopy}
+findings:
+  lesion:
+    finding:
+      columns: [Befund]
+      values: {Polyp: colon_polyp}
+```
+
+Named finding groups can also map `interventions`. Use the top-level
+`indications` for examination indications, their classifications and
+classification choice descriptors, and `examiners` for examiner columns.
+Use canonical terms from the mapping’s pinned knowledge base and approved
+pseudonymous staff identifiers for examiner columns. At present,
+classification choice descriptors and examiner assignments are retained in the
+immutable `dtypes_record` snapshot. Relational indications store their selected
+classification choices.
+
 ## spaCy and Custom Extractors
 
 Individual mappings can invoke a registered extractor. The built-in `spacy_patient` uses `lx_anonymizer.ner.spacy_extractor.PatientDataExtractor`:
@@ -266,16 +330,28 @@ The following routes are located under the existing `endoreg-api/` mount; additi
 | --- | --- |
 | `GET media/studies/table-mappings/` | Own mappings (`id`, `name`), permitted centers, and `template` with a new mapping ID |
 | `POST media/studies/table-mappings/` | JSON `{"yaml": "…"}`; validates and saves an immutable mapping |
-| `POST media/studies/table-mappings/inspect/` | Multipart: `file` and optional JSON `options` `{"source": {…}, "value_columns": […], "prefill": false}`; returns `prefill` (field suggestions, gender spellings, `patient_line_column`, `patient_line_detection`) when requested, and `sheets`, `sheet_required`, `columns`, `row_count`, `values` as a list of `{column, values, truncated}`, and the template KB `vocabulary` (examinations with findings, findings with classifications, classifications with choices, genders). Nothing is stored |
+| `POST media/studies/table-mappings/inspect/` | Multipart: `file` and optional JSON `options` `{"source": {…}, "value_columns": […], "prefill": false}`; returns `prefill` (field suggestions, gender spellings, `patient_line_column`, `patient_line_detection`) when requested, and `sheets`, `sheet_required`, `columns`, `row_count`, `values` as a list of `{column, values, truncated}`, and `layout` (typed block geometry, columns, and explicit value selections), and the template KB `vocabulary` (examinations with findings, findings with classifications, classifications with choices, genders). Nothing is stored |
 | `GET media/studies/table-mappings/{uuid}/` | JSON with the YAML text in the `yaml` key |
 | `POST media/studies/cohorts/{id}/table-import/` | Multipart upload with `file`, `mapping_id`, `center_id`, selected package `module` and `version`, and `mode=validate` or `mode=import`. Clients may omit both package fields when the cohort declares exactly one package. |
 | `POST media/studies/cohorts/preview/` | Existing cohort definition; optional `cohort_id` for the imported examination scope |
+
+For block-based inspection, pass `layout_only: true`. Use
+`block_value_columns: [{block_id, key}]` to request distinct table values and
+`source.block` to confirm an ambiguous header. `prefill_by_block` contains
+suggestions keyed by block ID. Existing clients can continue to request the
+legacy `columns`, `values`, and `prefill` response fields.
 
 Authentication is required even in debug mode. Reading requires `patient:read`, writing requires `patient:write`; superusers are permitted. Mapping owner and cohort owner are derived from the logged-in user. Center rights are re-verified on every import and preview.
 
 Mappings are located under `get_runtime_paths().table_mappings / <owner_id> / <mapping_uuid>.yml`, i.e., `<LX_RUNTIME_ROOT>/storage/study_table_mappings/…`. API callers cannot select server paths. Files are created atomically with mode `0600` and directories with `0700`. The same identity and identical content can be repeated; differing content under the same mapping ID returns a `409`.
 
-Uploads are temporarily processed within the protected runtime storage and subsequently removed. Source file and mapping are identified via `get_file_hash`. Limits: 20 MiB upload, 10,000 data rows, 500 columns, 100,000 characters per cell, and 1 MiB YAML. Unzipped XLSX files may not exceed 100 MiB. If multiple worksheets exist, `source.sheet` is required. XLSX formulas and error cells are rejected; XLS uses stored cell values read by xlrd and does not execute macros or formulas.
+Uploads are temporarily processed within the protected runtime storage and subsequently removed. Source file and mapping are identified via `get_file_hash`. Limits: 20 MiB upload, 10,000 data rows, 500 columns, 100,000 characters per cell, and 1 MiB YAML. Supported sources are CSV, TSV, XLSX, XLSM, XLSB, XLS, ODS, HTML, and DOCX. Spreadsheet and document containers have a 100 MiB expansion limit. When more than one sheet or document table is available, set `source.sheet` to the selected name. The reader rejects formulas and error cells anywhere in the selected worksheet, including outside the mapped range. Imports require no database migration for document reading, layout inspection, or mapping 1.1 selection.
+
+HTML and DOCX tables appear as `Table 1`, `Table 2`, and so on in document
+order. HTML cell whitespace follows rendered text conventions. DOCX imports
+main-document tables and rejects dynamic fields. The SAP IS-H adapter uses the
+shared TSV reader with its existing encoding order and template projection. A
+hand-authored TSV study mapping sets `source.delimiter: "\t"`.
 
 Import responses contain `rows`, `created`, `replayed`, `videos`, `reports`, `captured_collections`, `dry_run`, `dataset_id`, and the saved `patient_examination_ids`. For a validation run, the ID list is empty. Row errors contain the row number, target field, and error code, not the original cell values. Database sequences can advance even during a rolled-back validation.
 
@@ -289,7 +365,7 @@ Immutable `StudyTableImport` receipts store the source and mapping hash, mapping
 
 The dataset links the receipts for rows in this upload, including exact replays. Migration 0124 removes historical links when multiple rows share an examination, owner, center and mapping and the dataset identity cannot prove the receipt came from its source file. Affected derived datasets retain their examinations but lose the unproven clinical deletion rights. The eligibility count applies the saved cohort filters and study metadata to the imported examinations before the preview limit. The selected cohort receives a reference to the import dataset. Its examination memberships determine the imported scope. During the preview, these are unified with examinations from linked datasets; study filters, eligibility criteria, and current center rights still apply. Imported examinations may appear without media. Without imported references, the existing preview semantics remain intact. References do not create annotations and do not expand permissions.
 
-The baseline mapped-table workflow requires the shared lx-dtypes contract, `xlrd`,
+The baseline mapped-table workflow requires the corresponding shared lx-dtypes contract,
 EndoReg migration `0096_studycohort`, and lx-annotate migration
 `0015_move_studycohort_to_endoreg`, including their predecessors. The current
 lx-annotate import-and-capture workflow additionally requires EndoReg migration

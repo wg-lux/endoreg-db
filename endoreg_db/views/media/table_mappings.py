@@ -29,6 +29,7 @@ from endoreg_db.models.other.gender import Gender
 from endoreg_db.openapi import OpenApiAPIView
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.services.studies.table_mappings import (
+    TableMappingVocabulary,
     cohort_table_packages,
     list_table_mappings,
     mapping_path,
@@ -37,8 +38,11 @@ from endoreg_db.services.studies.table_mappings import (
     select_cohort_table_package,
 )
 from endoreg_db.services.studies.table_parser import (
+    BlockValueColumn,
     MAX_INSPECTED_VALUE_COLUMNS,
     MAX_TABLE_BYTES,
+    SUPPORTED_TABLE_SUFFIXES,
+    TableInspection,
     inspect_table,
     load_table_mapping,
     parse_table_mapping,
@@ -173,9 +177,21 @@ class _InspectionOptions(BaseModel):
     value_columns: list[str] = Field(
         default_factory=list, max_length=MAX_INSPECTED_VALUE_COLUMNS
     )
+    block_value_columns: list[BlockValueColumn] = Field(
+        default_factory=list[BlockValueColumn], max_length=MAX_INSPECTED_VALUE_COLUMNS
+    )
+    layout_only: bool = False
     prefill: bool = False
     cohort_id: int | None = Field(default=None, gt=0)
     knowledge_base: KnowledgeBaseIdentity | None = None
+
+
+class InspectionVocabulary(TableMappingVocabulary):
+    genders: list[str]
+
+
+class TableMappingInspectionResponse(TableInspection):
+    vocabulary: InspectionVocabulary
 
 
 class TableMappingInspectionView(OpenApiAPIView):
@@ -194,12 +210,12 @@ class TableMappingInspectionView(OpenApiAPIView):
             return Response({"detail": "A table upload is required."}, status=400)
         suffix = Path(upload.name).suffix.lower()
         if (
-            suffix not in {".csv", ".xls", ".xlsx"}
+            suffix not in SUPPORTED_TABLE_SUFFIXES
             or upload.size is None
             or upload.size > MAX_TABLE_BYTES
         ):
             return Response(
-                {"detail": "Upload a CSV, XLSX or XLS table of at most 20 MiB."},
+                {"detail": "Upload a supported table of at most 20 MiB."},
                 status=400,
             )
         try:
@@ -215,6 +231,8 @@ class TableMappingInspectionView(OpenApiAPIView):
                 suffix,
                 options.source,
                 value_columns=options.value_columns,
+                block_value_columns=options.block_value_columns,
+                layout_only=options.layout_only,
                 prefill_rules=default_prefill_rules() if options.prefill else None,
                 patient_extractor=spacy_patient_extractor,
             )
@@ -260,15 +278,16 @@ class TableMappingInspectionView(OpenApiAPIView):
                 },
                 status=400,
             )
+        response = TableMappingInspectionResponse(
+            **inspection.model_dump(),
+            vocabulary=InspectionVocabulary(
+                **vocabulary.model_dump(),
+                genders=list(
+                    Gender.objects.order_by("name").values_list("name", flat=True)
+                ),
+            ),
+        )
         return Response(
-            {
-                **inspection.model_dump(mode="json"),
-                "vocabulary": {
-                    **vocabulary.model_dump(mode="json"),
-                    "genders": list(
-                        Gender.objects.order_by("name").values_list("name", flat=True)
-                    ),
-                },
-            },
+            response.model_dump(mode="json"),
             headers={"Cache-Control": "private, no-store"},
         )

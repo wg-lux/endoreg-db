@@ -74,7 +74,7 @@ def test_parser_creates_stable_lx_records(packaged_registry: Path) -> None:
     [
         (HEADER + ROW + ROW, "duplicate_source_identity"),
         (HEADER + ROW + ROW.replace("Erika,", ","), "required_value_missing"),
-        (HEADER.replace("first", "last") + ROW, "empty_or_duplicate_header"),
+        (HEADER.replace("first", "") + ROW, "empty_or_duplicate_header"),
         (HEADER + ROW.replace("Erika,", ","), "required_value_missing"),
         (
             HEADER + ROW.replace("1980-02-01", "1900-01-01"),
@@ -95,6 +95,100 @@ def test_bad_rows_fail_without_cell_values(
         extract_table_records(parse_table_mapping(SPEC), content.encode(), ".csv")
     assert "Erika" not in str(error.value)
     assert "Mustermann" not in str(error.value)
+
+
+def test_legacy_duplicate_header_uses_last_occurrence(packaged_registry: Path) -> None:
+    del packaged_registry
+    content = HEADER.replace("first,", "first,first,") + ROW.replace(
+        "Erika,", "Ignored,Erika,"
+    )
+    (record,) = extract_table_records(
+        parse_table_mapping(SPEC), content.encode(), ".csv"
+    )
+    assert record.patient.first_name == "Erika"
+
+
+BLOCK_SPEC = (
+    SPEC.replace("schema_version: '1.0'", "schema_version: '1.1'")
+    .replace("first_name: first", "first_name: ['kv:First']")
+    .replace("last_name: last", "last_name: ['kv:Last']")
+    .replace("dob: dob", "dob: ['kv:Birth']")
+    .replace("gender: gender", "gender: ['kv:Sex']")
+    + """
+source:
+  block: {anchor: A6, header_rows: 1}
+  context: [{anchor: A1}]
+  record_shape: {kind: grouped, key: [id]}
+"""
+)
+BLOCK_SOURCE = (
+    "First:,Erika\nLast:,Mustermann\nBirth:,1980-02-01\nSex:,female\n\n"
+    "id,date,finding\n"
+    "one,2026-01-10,colon_polyp\n"
+    "one,2026-01-10,colon_polyp\n"
+    "two,2026-01-11,colon_polyp\n"
+)
+
+
+def test_block_context_and_grouped_records(packaged_registry: Path) -> None:
+    del packaged_registry
+    spec = parse_table_mapping(BLOCK_SPEC)
+    first, second = extract_table_records(spec, BLOCK_SOURCE.encode(), ".csv")
+    assert [first.row_number, second.row_number] == [7, 9]
+    assert first.patient.first_name == second.patient.first_name == "Erika"
+    assert first.patient.dob == second.patient.dob == date(1980, 2, 1)
+    assert len({item.uuid for item in first.record.patient_findings}) == 2
+    assert len(second.record.patient_findings) == 1
+    assert (
+        first.source_id
+        == extract_table_records(
+            parse_table_mapping(SPEC), (HEADER + ROW).encode(), ".csv"
+        )[0].source_id
+    )
+
+    with pytest.raises(TableExtractionError, match="group_not_contiguous") as order:
+        extract_table_records(
+            spec, (BLOCK_SOURCE + "one,2026-01-10,colon_polyp\n").encode(), ".csv"
+        )
+    assert order.value.row_number == 10
+    with pytest.raises(TableExtractionError, match="source_column_missing") as header:
+        extract_table_records(
+            spec, BLOCK_SOURCE.replace("id,date,", "id,Changed,").encode(), ".csv"
+        )
+    assert header.value.row_number == 6
+    assert "Changed" not in str(header.value)
+    invalid = BLOCK_SOURCE.replace(
+        "one,2026-01-10,colon_polyp\ntwo", "one,2026-01-10,unknown_finding\ntwo"
+    )
+    with pytest.raises(
+        TableExtractionError, match="invalid_identity_or_terminology"
+    ) as finding:
+        extract_table_records(spec, invalid.encode(), ".csv")
+    assert finding.value.row_number == 8
+
+
+def test_transposed_records_preserve_source_column_coordinates(
+    packaged_registry: Path,
+) -> None:
+    del packaged_registry
+    raw = (
+        SPEC.replace("schema_version: '1.0'", "schema_version: '1.1'")
+        + """
+source:
+  block: {anchor: A1, header_rows: 1, orientation: columns, last_row: 7}
+"""
+    )
+    content = "\n".join(
+        ",".join(pair)
+        for pair in zip(HEADER.strip().split(","), ROW.strip().split(","), strict=True)
+    ).encode()
+    (record,) = extract_table_records(parse_table_mapping(raw), content, ".csv")
+    assert record.row_number == "B"
+    with pytest.raises(TableExtractionError, match="required_value_missing") as empty:
+        extract_table_records(
+            parse_table_mapping(raw), content.replace(b"first,Erika", b"first,"), ".csv"
+        )
+    assert empty.value.row_number == "B"
 
 
 @pytest.mark.parametrize(
@@ -185,6 +279,17 @@ def test_xlsx_and_formula_rejection(packaged_registry: Path) -> None:
     workbook.save(stream)
     with pytest.raises(ValueError, match="Formula"):
         extract_table_records(parse_table_mapping(SPEC), stream.getvalue(), ".xlsx")
+    sheet["B2"] = "Erika"
+    sheet.insert_rows(1)
+    sheet["A1"] = "=1+1"
+    stream = io.BytesIO()
+    workbook.save(stream)
+    with pytest.raises(ValueError, match="Formula"):
+        extract_table_records(
+            parse_table_mapping(SPEC + "\nsource: {header_row: 2}\n"),
+            stream.getvalue(),
+            ".xlsx",
+        )
 
 
 def test_xls_matches_csv_numeric_row_identity(packaged_registry: Path) -> None:
@@ -287,6 +392,158 @@ def test_atomic_import_replay_and_conflict(
     with pytest.raises(TableExtractionError):
         import_table(mapping, source, owner=owner, center=center, dry_run=False)
     assert StudyTableImport.objects.count() == receipt_count
+
+
+@pytest.mark.django_db
+def test_grouped_block_import_persists_clinical_content_and_replays(
+    import_context: tuple[User, Center, Path, Path],
+    monkeypatch: MonkeyPatch,
+) -> None:
+    from lx_dtypes.models.contracts.dtypes_record_persistence import (
+        DtypesRecordPersistencePayload,
+    )
+    from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+    from lx_dtypes.packages import load_registered_package
+
+    from endoreg_db.models.medical.examination.examination_indication import (
+        ExaminationIndication,
+        ExaminationIndicationClassification,
+        ExaminationIndicationClassificationChoice,
+    )
+    from endoreg_db.models.medical.finding.finding_intervention import (
+        FindingIntervention,
+    )
+    from endoreg_db.services.studies import table_parser
+
+    owner, center, _, source = import_context
+    intervention, _ = FindingIntervention.objects.get_or_create(
+        name="endoscopy_cold_snare_resection_generic"
+    )
+    Finding.objects.get(name="colon_polyp").finding_interventions.add(intervention)
+    indication, _ = ExaminationIndication.objects.get_or_create(
+        name="colonoscopy_screening"
+    )
+    classification, _ = ExaminationIndicationClassification.objects.get_or_create(
+        name="lesion_size_mm"
+    )
+    choice, _ = ExaminationIndicationClassificationChoice.objects.get_or_create(
+        name="lesion_size_oval_mm"
+    )
+    classification.choices.add(choice)
+    indication.classifications.add(classification)
+    Examination.objects.get(name="colonoscopy").indications.add(indication)
+
+    kb = load_registered_package("dgvs_reporting", version="0.1.0").model_copy(
+        deep=True
+    )
+    # Give the synthetic indication a taxonomy with an existing typed descriptor.
+    # The parser still runs the actual vocabulary and admissibility checks.
+    kb.indication[indication.name] = kb.get_indication(indication.name).model_copy(
+        update={"classifications": [classification.name]}
+    )
+
+    def clinical_kb(module: str, *, version: str) -> KnowledgeBase:
+        assert (module, version) == ("dgvs_reporting", "0.1.0")
+        return kb
+
+    monkeypatch.setattr(table_parser, "load_registered_package", clinical_kb)
+    raw = BLOCK_SPEC.replace(
+        "aea05eec-5f48-4b1a-8a75-744e2c7deebf", "aea05eec-5f48-4b1a-8a75-744e2c7deeb1"
+    ).replace(
+        "finding: {columns: [finding], required: false}",
+        """
+findings:
+  lesion:
+    finding: finding
+    interventions:
+      treatment: {value: endoscopy_cold_snare_resection_generic}
+indications:
+  reason:
+    indication: {value: colonoscopy_screening}
+    classifications:
+      lesion_size_mm:
+        choice: {value: lesion_size_oval_mm}
+        descriptors:
+          lesion_size_mm_value: {column: {value: '12.5'}, value_type: number}
+examiners:
+  primary: {value: staff_014}
+""",
+    )
+    spec = save_table_mapping(cast(int, owner.pk), raw)
+    mapping = mapping_path(cast(int, owner.pk), spec.mapping_id)
+    atomic_write_file(destination=source, content=[BLOCK_SOURCE.encode()])
+
+    dry_run = import_table(mapping, source, owner=owner, center=center)
+    assert dry_run.dry_run and dry_run.row_count == 2
+    assert not StudyTableImport.objects.exists()
+    result = import_table(mapping, source, owner=owner, center=center, dry_run=False)
+    assert result.created_count == 2
+    assert PatientFinding.objects.count() == 3
+    examination = PatientExamination.objects.get(date_start=date(2026, 1, 10))
+    assert examination.indications.filter(indication_choice=choice).count() == 1
+    assert (
+        examination.patient_findings.filter(
+            interventions__intervention=intervention
+        ).count()
+        == 2
+    )
+
+    edited = PatientFinding.objects.filter(patient_examination=examination).first()
+    assert edited is not None
+    client = Client()
+    client.force_login(owner)
+    response = client.patch(
+        f"/dtypes-api/patient-findings/{edited.pk}/",
+        data=json.dumps({"is_active": False}),
+        content_type="application/json",
+        secure=True,
+    )
+    assert response.status_code == 200, response.content
+    examination.refresh_from_db()
+    clinical = DtypesRecordPersistencePayload.model_validate(examination.dtypes_record)
+    assert clinical.examiners == ["staff_014"]
+    (persisted_indication,) = clinical.patient_indications
+    (selected,) = persisted_indication.patient_indication_classifications
+    (descriptor,) = selected.patient_indication_classification_descriptors
+    assert descriptor.descriptor_value == 12.5
+    assert descriptor.patient_indication_classification == str(selected.uuid)
+
+    replay = import_table(mapping, source, owner=owner, center=center, dry_run=False)
+    assert replay.replayed_count == 2
+    assert replay.receipt_ids == result.receipt_ids
+    changed = BLOCK_SOURCE.replace("Erika", "Other")
+    atomic_write_file(destination=source, content=[changed.encode()])
+    with pytest.raises(
+        TableExtractionError, match="identity_terminology_or_reimport_conflict"
+    ):
+        import_table(mapping, source, owner=owner, center=center, dry_run=False)
+    assert StudyTableImport.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_block_import_rolls_back_after_late_persistence_error(
+    import_context: tuple[User, Center, Path, Path],
+) -> None:
+    owner, center, _, source = import_context
+    raw = BLOCK_SPEC.replace(
+        "aea05eec-5f48-4b1a-8a75-744e2c7deebf", "aea05eec-5f48-4b1a-8a75-744e2c7deeb2"
+    ).replace("gender: ['kv:Sex']", "gender: sex")
+    spec = save_table_mapping(cast(int, owner.pk), raw)
+    mapping = mapping_path(cast(int, owner.pk), spec.mapping_id)
+    prefix, _, _ = BLOCK_SOURCE.partition("id,date,finding\n")
+    rows = (
+        "id,date,finding,sex\n"
+        "one,2026-01-10,colon_polyp,female\n"
+        "two,2026-01-11,colon_polyp,unknown_gender\n"
+    )
+    atomic_write_file(destination=source, content=[(prefix + rows).encode()])
+    with pytest.raises(
+        TableExtractionError, match="identity_terminology_or_reimport_conflict"
+    ) as failure:
+        import_table(mapping, source, owner=owner, center=center, dry_run=False)
+    assert failure.value.row_number == 8
+    assert not StudyTableImport.objects.exists()
+    assert not PatientExamination.objects.exists()
 
 
 @pytest.mark.django_db
