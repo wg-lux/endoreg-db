@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 from django.db import connections
@@ -163,20 +163,8 @@ def test_pdf_import_without_center_reaches_storage_with_local_default(
 
     source = tmp_path / "report.pdf"
     source.write_bytes(b"%PDF-1.4 test")
-    model = Mock()
-    model.objects.filter.return_value.first.return_value = None
-    model.return_value.file.save_local.side_effect = RuntimeError("storage sentinel")
-    with (
-        patch(
-            "endoreg_db.services.raw_pdf_files.imports._raw_pdf_model",
-            return_value=model,
-        ),
-        pytest.raises(RuntimeError, match="storage sentinel"),
-    ):
-        create_raw_pdf_file_from_path(source)
-    assert model.call_args.kwargs["center"] == Center.objects.get(
-        center_key="local-center"
-    )
+    report = create_raw_pdf_file_from_path(source)
+    assert report.center == Center.objects.get(center_key="local-center")
 
 
 def test_explicit_pdf_center_name_is_not_reinterpreted_as_key(tmp_path: Path) -> None:
@@ -186,18 +174,8 @@ def test_explicit_pdf_center_name_is_not_reinterpreted_as_key(tmp_path: Path) ->
     Center.objects.create(name="Unrelated", center_key="study-site")
     source = tmp_path / "report.pdf"
     source.write_bytes(b"%PDF-1.4 test")
-    model = Mock()
-    model.objects.filter.return_value.first.return_value = None
-    model.return_value.file.save_local.side_effect = RuntimeError("storage sentinel")
-    with (
-        patch(
-            "endoreg_db.services.raw_pdf_files.imports._raw_pdf_model",
-            return_value=model,
-        ),
-        pytest.raises(RuntimeError, match="storage sentinel"),
-    ):
-        create_raw_pdf_file_from_path(source, center_name="study-site")
-    assert model.call_args.kwargs["center"] == study
+    report = create_raw_pdf_file_from_path(source, center_name="study-site")
+    assert report.center == study
     with pytest.raises(ValueError, match="not found"):
         create_raw_pdf_file_from_path(source, center_name="unknown-study")
     assert Center.objects.count() == 2

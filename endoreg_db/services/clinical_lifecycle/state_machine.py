@@ -157,12 +157,19 @@ def _state(tokens: tuple[str, str, str]) -> ClinicalRecordState:
 
 
 def transition_clinical_record(
-    state: ClinicalRecordState, event: ClinicalLifecycleEvent
+    state: ClinicalRecordState,
+    event: ClinicalLifecycleEvent,
+    *,
+    raw_source_present: bool = True,
 ) -> ClinicalRecordState:
     """Apply one native transition and preserve the typed public error contract."""
     try:
         tokens = native.reduce_clinical_workflow(
-            state.privacy, state.annotation, state.release, event
+            state.privacy,
+            state.annotation,
+            state.release,
+            event,
+            raw_source_present=raw_source_present,
         )
     except ValueError as exc:
         raise ClinicalLifecycleTransitionError(
@@ -194,7 +201,11 @@ def evidence_rejection(
     facts: ClinicalRecordFacts, event: ClinicalLifecycleEvent
 ) -> TransitionRejection | None:
     reason = native.clinical_evidence_rejection(
-        event, facts.identity_verified, facts.kind is ClinicalRecordKind.REPORT
+        event,
+        facts.identity_verified,
+        facts.kind is ClinicalRecordKind.REPORT,
+        identifiers_erased=facts.direct_identifiers_erased,
+        legacy_exemption=facts.legacy_identity_exemption,
     )
     return TransitionRejection(reason) if reason is not None else None
 
@@ -219,7 +230,9 @@ def guarded_clinical_transition(
         raise ClinicalLifecycleTransitionError(
             state=state, event=event, reason=rejection
         )
-    return transition_clinical_record(state, event)
+    return transition_clinical_record(
+        state, event, raw_source_present=facts.raw_source_present
+    )
 
 
 def require_clinical_transition(

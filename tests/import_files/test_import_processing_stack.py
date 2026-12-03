@@ -17,7 +17,7 @@ from django.db import close_old_connections
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.import_files.context.import_context import ImportContext
-from endoreg_db.models import PortalUserInfo, UploadJob, VideoFile
+from endoreg_db.models import Center, PortalUserInfo, UploadJob, VideoFile
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.schemas.import_processing import (
     ImportProcessingEvent,
@@ -391,6 +391,39 @@ def test_live_or_cancelled_report_cannot_be_recovered(
     job.cancellation_requested_at = timezone.now()
     job.save(update_fields=["cancellation_requested_at"])
     assert recover_persisted_import_stacks() == 0
+
+
+@pytest.mark.parametrize(
+    ("retry_count", "payload", "code"),
+    [
+        (3, {}, "retry_exhausted"),
+        (0, {}, "retry_unsafe"),
+        (0, {"prioritize": True}, "prioritization_refused"),
+    ],
+)
+def test_retry_refusals_return_stable_codes(
+    retry_count: int, payload: dict[str, bool], code: str
+) -> None:
+    center = Center.objects.create(center_key="retry-refusal", name="Retry refusal")
+    job = UploadJob.objects.create(
+        source_center=center,
+        content_type="video/mp4",
+        status=UploadJob.Status.ERROR.value,
+        error_code=UploadJob.ErrorCode.PROCESSING_FAILED.value,
+        source_file_persisted=False,
+        retry_count=retry_count,
+        max_retries=3,
+    )
+    user = User.objects.create_user(username="import-retry-operator")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
+    request = APIRequestFactory().post("/retry/", payload, format="json")
+    force_authenticate(request, user=user)
+    response = UploadJobRetryView.as_view(permission_classes=[])(request, job_id=job.pk)
+    assert response.status_code == 409
+    assert response.data["code"] == code
+    job.refresh_from_db()
+    assert job.retry_count == retry_count
+    assert job.status == UploadJob.Status.ERROR.value
 
 
 def test_priority_is_idempotent_and_precedes_other_dispatches(

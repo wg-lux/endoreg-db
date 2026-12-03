@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import csv
-import io
 import json
 import stat
 import zipfile
@@ -66,6 +64,10 @@ TIMESTAMP_FIELDS = (
     "creation_date",
 )
 SidecarFormat = Literal["json", "yaml"]
+MAX_SAP_SOURCE_BYTES = 64 * 1024 * 1024
+MAX_SAP_SOURCE_ROWS = 250_000
+MAX_SAP_SOURCE_COLUMNS = 256
+MAX_SAP_CELL_CHARS = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,34 +109,47 @@ def sap_ish_external_id_origin(
     return f"{normalized_source}:{normalized_center}"
 
 
-def _read_text_with_fallbacks(path: Path) -> str:
-    for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+def _read_sap_text(path: Path) -> bytes:
+    with path.open("rb") as source:
+        content = source.read(MAX_SAP_SOURCE_BYTES + 1)
+    if len(content) > MAX_SAP_SOURCE_BYTES:
+        raise ValueError("SAP IS-H source exceeds the size limit")
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
         try:
-            return path.read_text(encoding=encoding)
+            text = content.decode(encoding)
         except UnicodeDecodeError:
             continue
-    return path.read_text(encoding="utf-8", errors="replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    raise ValueError("Invalid SAP IS-H source encoding")
 
 
 def _read_tsv_rows(path: Path) -> list[tuple[int, dict[str, Any]]]:
-    content = _read_text_with_fallbacks(path)
-    reader = csv.DictReader(io.StringIO(content), delimiter="\t")
-    if not reader.fieldnames:
+    document = native.TableDocument(
+        _read_sap_text(path),
+        ".tsv",
+        "\t",
+        "utf-8",
+        MAX_SAP_SOURCE_BYTES * 3,
+        MAX_SAP_SOURCE_BYTES * 3,
+        MAX_SAP_SOURCE_ROWS,
+        MAX_SAP_SOURCE_COLUMNS,
+        MAX_SAP_CELL_CHARS,
+    )
+    source_rows = iter(document.delimited_rows())
+    header = next(source_rows, None)
+    if not header:
         raise ValueError(f"No header row found in {path}")
 
     rows: list[tuple[int, dict[str, Any]]] = []
-    for row_number, row in enumerate(reader, start=2):
+    # DictReader skipped empty lines and supplied None for missing columns.
+    for row_number, values in enumerate(filter(None, source_rows), start=2):
         cleaned_row = {
-            str(key): value
-            for key, value in row.items()
-            if key is not None and str(key).strip()
+            name: values[index] if index < len(values) else None
+            for index, name in enumerate(header)
+            if name.strip()
         }
-        if not any(
-            isinstance(value, str) and value.strip() or value not in (None, "")
-            for value in cleaned_row.values()
-        ):
-            continue
-        rows.append((row_number, cleaned_row))
+        if any(value and value.strip() for value in cleaned_row.values()):
+            rows.append((row_number, cleaned_row))
     return rows
 
 

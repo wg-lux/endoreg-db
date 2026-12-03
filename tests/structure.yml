@@ -10,6 +10,8 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: services/test_table_block_mapping_documentation.py
+  role: Validate the documented version 1.1 grouped examination mapping against the shared contract.
 - file: label/test_label_video_segment.py
   role: Segment and serializer regression tests sharing one real video, persisted timeline and catalogue per isolated TestCase class.
 - file: media/video/test_video_file.py
@@ -90,6 +92,10 @@ files:
   role: Native/scalar timeline parity for irregular coordinates, origins, missing boundaries and exclusive terminal invariants.
 - file: services/test_video_owned_deletion.py
   role: Full video deletion removes owned assets synchronously, retains ownership on failure and rejects shared or aliased paths.
+- file: services/test_video_recovery_actions.py
+  role: Guarded recovery deletion preserves shared identity; reimports retain erased metadata through failure and persist a per-reviewer notice.
+- file: views/media/test_video_revalidation.py
+  role: Revalidation preserves erased identity, verifies the published generation, enforces reviewer and center scope, and journals subsequent guarded raw purge.
 - file: services/test_video_timestamp_backfill.py
   role: Canonical timestamp backfill, identity preservation, owned read-lease cleanup, playback preservation and concurrent writer/cleanup admission.
 - file: management/commands/test_backfill_video_timelines.py

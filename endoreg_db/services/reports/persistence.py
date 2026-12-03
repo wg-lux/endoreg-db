@@ -307,9 +307,11 @@ def persist_report_pdf_artifact(
     return full_report.pk, raw_pdf.pk
 
 
-def _sync_indications(
+def sync_report_indications(
     patient_examination: PatientExamination,
     indications_payload: Sequence[Mapping[str, object]] | None,
+    *,
+    replace: bool = True,
 ) -> None:
     if indications_payload is None:
         return
@@ -318,13 +320,20 @@ def _sync_indications(
         _resolve_indication_selection(patient_examination, item)
         for item in indications_payload
     ]
-    patient_examination.indications.all().delete()
+    if replace:
+        patient_examination.indications.all().delete()
     for selection in resolved:
-        PatientExaminationIndication.objects.create(
+        existing = PatientExaminationIndication.objects.filter(
             patient_examination=patient_examination,
             examination_indication=selection.indication,
             indication_choice=selection.choice,
         )
+        if replace or not existing.exists():
+            PatientExaminationIndication.objects.create(
+                patient_examination=patient_examination,
+                examination_indication=selection.indication,
+                indication_choice=selection.choice,
+            )
 
 
 def _positive_integer(value: object, *, field_name: str) -> int:
@@ -585,7 +594,7 @@ def _sync_submission_clinical_context(
     if patient_data:
         update_report_patient_context(patient_examination, patient_data)
     if indications is not None:
-        _sync_indications(patient_examination, indications)
+        sync_report_indications(patient_examination, indications)
     warnings: list[str] = []
     if findings is None:
         warnings.append(

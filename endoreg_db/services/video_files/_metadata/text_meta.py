@@ -41,7 +41,7 @@ def _update_text_metadata(
     State Transitions:
         - Post-condition: Sets state.text_meta_extracted=True (even if no text found).
     """
-    logger.debug(f"Updating text metadata for video {video.raw_video_hash}")
+    logger.debug("Updating text metadata for video ID %s", video.pk)
     state = video.get_or_create_state()
     state.refresh_from_db()
 
@@ -101,11 +101,7 @@ def _update_text_metadata(
                 if "center_name" not in extracted_data_dict.root and video.center
                 else extracted_data_dict
             )
-            logger.debug(
-                "Data for SensitiveMeta update for video %s: %s",
-                video.raw_video_hash,
-                extracted_data_dict.model_dump(mode="python"),
-            )
+            logger.debug("Applying extracted text metadata for video ID %s", video.pk)
 
             # Pass the Class, the data dict, and the current instance (or None)
             # This function might raise exceptions if data is invalid

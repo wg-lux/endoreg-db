@@ -8,6 +8,8 @@ boundaries:
 - Clinical workflow ownership belongs to services and import_files; preserve encrypted media and typed
   boundaries.
 files:
+- file: migrations/0127_media_recovery.py
+  role: Durable planning, per-item apply and quarantine persistence.
 - file: migrations/0126_report_source_documents.py
   role: Stable report UUIDs, examination-scoped document links and saved author profession.
 - file: migrations/0125_annotator_profile.py

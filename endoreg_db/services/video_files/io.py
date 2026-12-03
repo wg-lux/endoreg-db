@@ -212,6 +212,9 @@ def delete_video_with_owned_files(
     # Django accepts lists; its stub protocol omits list's positional-only index.
     owners = cast("_IndexableCollection[Model | None]", [video])
     collector.collect(owners, keep_parents=keep_parents)
+    # Storage cleanup removes HLS rows before Django collects the final cascade.
+    # Release the preflight graph so large frame collections are never retained twice.
+    del collector
     delete_video_owned_files(video, missing_ok=False)
 
     deleted = super(type(video), video).delete(

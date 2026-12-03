@@ -40,7 +40,7 @@ files:
 - file: table_prefill.py
   role: Normalize header keys for native synonym ranking and combine column suggestions with date formats and spaCy patient-line detection.
 - file: table_parser.py
-  role: Decode bounded table inputs and adapt native cell normalization, row validation, projection and inspection to LX records and mapping authoring.
+  role: Adapt bounded native table documents, selection, grouped members and inspection to LX records and mapping authoring.
 dependencies:
   internal:
   - endoreg_db/helpers
@@ -57,7 +57,7 @@ dependencies:
   - rust/endoreg_rust_backend/src/imports/study_reference.rs
   - rust/endoreg_rust_backend/src/imports/study_revision_export.rs
   - rust/endoreg_rust_backend/src/imports/study_projection.rs
-  - rust/endoreg_rust_backend/src/imports/study_table.rs
+  - rust/endoreg_rust_backend/src/imports/table_blocks
   external:
   - django
   - lx_anonymizer

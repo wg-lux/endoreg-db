@@ -5,8 +5,12 @@ from endoreg_db.views.video.electrical_measurements import (
     VideoElectricalMeasurementsView,
 )
 from django.urls import URLPattern, path
+from endoreg_db.urls.media_recovery import recovery_urlpatterns
 from endoreg_db.views.media.finding_suggestions import FindingSuggestionsView
-from endoreg_db.views.media.export_downloads import VideoExportDownloadView
+from endoreg_db.views.media.export_downloads import (
+    VideoExportDownloadNameView,
+    VideoExportDownloadView,
+)
 from endoreg_db.views.media.frame_annotation_export_downloads import (
     FrameAnnotationExportRunArchiveView,
     FrameAnnotationExportRunFilesView,
@@ -60,6 +64,7 @@ from endoreg_db.views.media.sensitive_metadata import (
     video_sensitive_metadata_verify,
 )
 from endoreg_db.views.media.video_media import VideoMediaView
+from endoreg_db.views.media.video_revalidation import VideoIdentityRevalidationView
 from endoreg_db.views.report.reimport import ReportLlmJobStatusView, ReportReimportView
 from endoreg_db.views.pdf.pdf_redaction import (
     PdfApplyRedactionsView,
@@ -290,6 +295,11 @@ VIDEO_ANNOTATION_URLPATTERNS: list[URLPattern] = [
         name="video-download",
     ),
     path(
+        "media/videos/<int:pk>/download-name/",
+        VideoExportDownloadNameView.as_view(),
+        name="video-download-name",
+    ),
+    path(
         "media/videos/<int:pk>/annotations.csv",
         VideoExportDownloadView.as_view(),
         {"kind": "annotations"},
@@ -484,6 +494,11 @@ SENSITIVE_METADATA_URLPATTERNS: list[URLPattern] = [
         name="video-sensitive-metadata",
     ),
     path(
+        "media/videos/<int:pk>/revalidation/",
+        VideoIdentityRevalidationView.as_view(),
+        name="video-identity-revalidation",
+    ),
+    path(
         "media/videos/<int:pk>/case-resolution/",
         video_case_resolution,
         name="video-case-resolution",
@@ -592,6 +607,7 @@ MEDIA_WORKFLOW_URLPATTERNS: list[URLPattern] = [
 ]
 
 urlpatterns: list[URLPattern] = [
+    *recovery_urlpatterns,
     *STUDY_TABLE_URLPATTERNS,
     *HUB_TRANSFER_URLPATTERNS,
     *QUARANTINE_URLPATTERNS,

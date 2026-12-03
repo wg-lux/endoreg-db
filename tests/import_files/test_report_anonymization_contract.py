@@ -715,6 +715,8 @@ def test_producer_extraction_reaches_native_fenced_host(
     import endoreg_db.import_files.processing.report_processing.report_anonymization as host
 
     reader = object.__new__(ReportReader)
+    # __init__ is bypassed, so create the native run state it would own.
+    reader._reset_run_state()  # pyright: ignore[reportPrivateUsage]
     reader.llm_available = True
     reader.sensitive_meta = ProducerSensitiveMeta()
     monkeypatch.setattr(

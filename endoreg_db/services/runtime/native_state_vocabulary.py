@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from enum import Enum
+from typing import TypeAliasType, get_args
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -24,6 +25,10 @@ def _choice_tokens(choices: Iterable[tuple[str, str]]) -> frozenset[str]:
     return frozenset(value for value, _label in choices)
 
 
+def _literal_tokens(alias: TypeAliasType) -> frozenset[str]:
+    return frozenset(str(token) for token in get_args(alias.__value__))
+
+
 def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
     """Python mirror tokens keyed by native vocabulary name."""
     from endoreg_db.services.clinical_lifecycle.state_machine import (
@@ -36,6 +41,7 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         TransitionRejection,
     )
     from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
+    from endoreg_db.models.hub.upload_job_file import UploadJobFile
     from endoreg_db.models.hub.storage_balancing import StorageBalanceWorkStatus
     from endoreg_db.models.hub.storage_placement import (
         StorageArtifactPlacement,
@@ -58,6 +64,15 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
     )
     from endoreg_db.services.hub.outbound_export_readiness import (
         HubExportIntegrityStatus,
+    )
+    from endoreg_db.services.hub.cleanup import (
+        RecoveryCanonicalEvidence,
+        RecoveryInventoryDisposition,
+        RecoveryInventoryObservation,
+    )
+    from endoreg_db.services.media.recovery.states import (
+        MediaRecoveryItemEvent,
+        MediaRecoveryRunEvent,
     )
     from endoreg_db.services.runtime.status_writers import StatusMachine
     from endoreg_db.models.state.hub_transfer import HubExportFailureClass
@@ -91,6 +106,11 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         HlsReservationAction,
         HubTransferEvent,
     )
+    from lx_dtypes.models.contracts.media_recovery import (
+        MediaRecoveryItemStatus,
+        MediaRecoveryRunStatus,
+        VideoIdentityState,
+    )
 
     return {
         "clinical_privacy": _enum_tokens(PrivacyStage),
@@ -100,7 +120,16 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         "clinical_approval": _enum_tokens(ExportApproval),
         "clinical_rejection": _enum_tokens(TransitionRejection),
         "clinical_violation": _enum_tokens(LifecycleInvariantViolation),
+        "video_revalidation_identity": _enum_tokens(VideoIdentityState),
+        "media_recovery_run_state": _literal_tokens(MediaRecoveryRunStatus),
+        "media_recovery_run_event": _enum_tokens(MediaRecoveryRunEvent),
+        "media_recovery_item_state": _literal_tokens(MediaRecoveryItemStatus),
+        "media_recovery_item_event": _enum_tokens(MediaRecoveryItemEvent),
         "hub_export_integrity": _enum_tokens(HubExportIntegrityStatus),
+        "recovery_inventory_role": _enum_tokens(UploadJobFile.Role),
+        "recovery_inventory_observation": _enum_tokens(RecoveryInventoryObservation),
+        "recovery_canonical_evidence": _enum_tokens(RecoveryCanonicalEvidence),
+        "recovery_inventory_disposition": _enum_tokens(RecoveryInventoryDisposition),
         "hub_local_status": _enum_tokens(OutboundHubTransferJob.LocalStatus),
         "hub_remote_status": _enum_tokens(TransferJob.TransferStatus),
         "hub_failure_class": _enum_tokens(HubExportFailureClass),

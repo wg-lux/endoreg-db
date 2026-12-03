@@ -9,6 +9,7 @@ from django.test import TestCase
 
 from endoreg_db.models import Center, Examiner, PortalUserInfo, RawPdfFile
 from endoreg_db.models import ReportLlmInferenceJob
+from endoreg_db.schemas.report_llm import ReportLlmDispatchResult
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
@@ -133,13 +134,17 @@ class ReportLlmStatusScopeTests(TestCase):
         self._login_center_user(self.center_a)
 
         with patch(
-            "endoreg_db.views.report.reimport.dispatch_report_llm_reimport"
+            "endoreg_db.views.report.reimport.dispatch_report_llm_reimport",
+            return_value=ReportLlmDispatchResult(
+                task_id="report-llm-reimport-task",
+                mode="celery",
+                status="queued",
+                operation="report_llm_reimport",
+                report_id=self.report.pk,
+                queue="pipeline",
+                job_id="report-llm-reimport-job",
+            ),
         ) as dispatch:
-            dispatch.return_value.to_dict.return_value = {
-                "status": "queued",
-                "operation": "report_llm_reimport",
-            }
-            dispatch.return_value.status = "queued"
             response = self.client.post(
                 f"/api/media/pdfs/{self.report.pk}/reimport/",
                 data={"retry": False},

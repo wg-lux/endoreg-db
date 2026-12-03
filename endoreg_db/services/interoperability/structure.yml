@@ -37,7 +37,7 @@ files:
 - file: sap_ish_clinical.py
   role: Exports persist_sap_ish_clinical_rows.
 - file: sap_ish_import.py
-  role: Decode SAP IS-H inputs, apply native case grouping and document selection, and publish validated sidecars through audited wrappers.
+  role: Read SAP IS-H text via the shared delimited grid, apply native case grouping and document selection, and publish validated sidecars through audited wrappers.
 dependencies:
   internal:
   - endoreg_db
@@ -52,6 +52,7 @@ dependencies:
   - rust/endoreg_rust_backend/src/interoperability/dicom_manifest.rs
   - rust/endoreg_rust_backend/src/interoperability/medical_ledger_request.rs
   - rust/endoreg_rust_backend/src/interoperability/sap_ish_projection.rs
+  - rust/endoreg_rust_backend/src/imports/table_blocks
   external:
   - django
   - lx_dtypes

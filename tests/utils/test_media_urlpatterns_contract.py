@@ -9,6 +9,56 @@ RouteContract = tuple[str, str, str]
 
 EXPECTED_MEDIA_ROUTE_CONTRACT: list[RouteContract] = [
     (
+        "media/recovery/runs/",
+        "media-recovery-run-list",
+        "endoreg_db.views.media.recovery.RecoveryRunListView",
+    ),
+    (
+        "media/recovery/runs/<uuid:run_id>/",
+        "media-recovery-run-detail",
+        "endoreg_db.views.media.recovery.RecoveryRunDetailView",
+    ),
+    (
+        "media/recovery/runs/<uuid:run_id>/decisions/",
+        "media-recovery-run-decisions",
+        "endoreg_db.views.media.recovery.RecoveryRunDecisionsView",
+    ),
+    (
+        "media/recovery/runs/<uuid:run_id>/apply/",
+        "media-recovery-run-apply",
+        "endoreg_db.views.media.recovery.RecoveryRunApplyView",
+    ),
+    (
+        "media/recovery/runs/<uuid:run_id>/cancel/",
+        "media-recovery-run-cancel",
+        "endoreg_db.views.media.recovery.RecoveryRunCancelView",
+    ),
+    (
+        "media/storage/quarantine/",
+        "media-recovery-quarantine-list",
+        "endoreg_db.views.media.recovery_quarantine.RecoveryQuarantineListView",
+    ),
+    (
+        "media/storage/quarantine/purge/",
+        "media-recovery-quarantine-purge",
+        "endoreg_db.views.media.recovery_quarantine.RecoveryQuarantinePurgeView",
+    ),
+    (
+        "media/videos/<int:video_id>/recovery-display-label/",
+        "media-recovery-display-label",
+        "endoreg_db.views.media.recovery_notice.recovery_display_label",
+    ),
+    (
+        "media/videos/<int:video_id>/recovery-notice/dismiss/",
+        "media-recovery-dismiss-notice",
+        "endoreg_db.views.media.recovery_notice.dismiss_recovery_notice",
+    ),
+    (
+        "media/videos/<int:pk>/revalidation/",
+        "video-identity-revalidation",
+        "endoreg_db.views.media.video_revalidation.VideoIdentityRevalidationView",
+    ),
+    (
         "media/pdfs/<int:pk>/finding-suggestions/",
         "pdf-finding-suggestions",
         "endoreg_db.views.media.finding_suggestions.FindingSuggestionsView",
@@ -52,6 +102,11 @@ EXPECTED_MEDIA_ROUTE_CONTRACT: list[RouteContract] = [
         "media/videos/<int:pk>/download/",
         "video-download",
         "endoreg_db.views.media.export_downloads.VideoExportDownloadView",
+    ),
+    (
+        "media/videos/<int:pk>/download-name/",
+        "video-download-name",
+        "endoreg_db.views.media.export_downloads.VideoExportDownloadNameView",
     ),
     (
         "media/videos/<int:pk>/timestamps.csv",
@@ -502,6 +557,7 @@ def _route_contract(pattern: URLPattern) -> RouteContract:
 
 def test_media_urlpatterns_reexports_flattened_concern_lists() -> None:
     assert media.urlpatterns == [
+        *media.recovery_urlpatterns,
         *media.STUDY_TABLE_URLPATTERNS,
         *media.HUB_TRANSFER_URLPATTERNS,
         *media.QUARANTINE_URLPATTERNS,

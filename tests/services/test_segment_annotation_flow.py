@@ -111,26 +111,23 @@ class TestSegmentAnnotationFlow(TestCase):
         with patch.object(
             LabelVideoSegment, "create_from_video", return_value=mock_segment
         ) as mock_create_from_video:
-            with patch.object(Label.objects, "filter") as mock_label_filter:
-                mock_label_filter.return_value.first.return_value = self.label
+            result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                result = create_user_segment_from_annotation(annotation_data, self.user)
+            # Verify segment was created
+            self.assertIsNotNone(result)
+            self.assertEqual(_segment_id(result), 123)
 
-                # Verify segment was created
-                self.assertIsNotNone(result)
-                self.assertEqual(_segment_id(result), 123)
+            # Verify create_from_video was called with correct parameters
+            mock_create_from_video.assert_called_once_with(
+                source=self.video,
+                prediction_meta=None,
+                label=self.label,
+                start_frame_number=250,  # 10.0 * 25 fps
+                end_frame_number=375,  # 15.0 * 25 fps
+            )
 
-                # Verify create_from_video was called with correct parameters
-                mock_create_from_video.assert_called_once_with(
-                    source=self.video,
-                    prediction_meta=None,
-                    label=self.label,
-                    start_frame_number=250,  # 10.0 * 25 fps
-                    end_frame_number=375,  # 15.0 * 25 fps
-                )
-
-                # Verify user source was set
-                mock_segment.save.assert_called_once()
+            # Verify user source was set
+            mock_segment.save.assert_called_once()
 
     def test_create_user_segment_uses_timestamp_mapping_without_fps(self) -> None:
         self.timestamp_to_frame.update({10.0: 271, 15.0: 409})
@@ -151,19 +148,16 @@ class TestSegmentAnnotationFlow(TestCase):
         with patch.object(
             LabelVideoSegment, "create_from_video", return_value=mock_segment
         ) as mock_create_from_video:
-            with patch.object(Label.objects, "filter") as mock_label_filter:
-                mock_label_filter.return_value.first.return_value = self.label
+            result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                result = create_user_segment_from_annotation(annotation_data, self.user)
-
-                self.assertIsNotNone(result)
-                mock_create_from_video.assert_called_once_with(
-                    source=self.video,
-                    prediction_meta=None,
-                    label=self.label,
-                    start_frame_number=271,
-                    end_frame_number=409,
-                )
+            self.assertIsNotNone(result)
+            mock_create_from_video.assert_called_once_with(
+                source=self.video,
+                prediction_meta=None,
+                label=self.label,
+                start_frame_number=271,
+                end_frame_number=409,
+            )
 
     def test_create_user_segment_from_updated_annotation(self) -> None:
         """Test creating a user segment when updating an existing annotation"""
@@ -198,25 +192,20 @@ class TestSegmentAnnotationFlow(TestCase):
             with patch.object(
                 LabelVideoSegment, "create_from_video", return_value=mock_new_segment
             ) as mock_create_from_video:
-                with patch.object(Label.objects, "filter") as mock_label_filter:
-                    mock_label_filter.return_value.first.return_value = self.label
+                result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                    result = create_user_segment_from_annotation(
-                        annotation_data, self.user
-                    )
+                # Verify new segment was created
+                self.assertIsNotNone(result)
+                self.assertEqual(_segment_id(result), 789)
 
-                    # Verify new segment was created
-                    self.assertIsNotNone(result)
-                    self.assertEqual(_segment_id(result), 789)
-
-                    # Verify create_from_video was called with updated parameters
-                    mock_create_from_video.assert_called_once_with(
-                        source=self.video,
-                        prediction_meta=original_segment.prediction_meta,
-                        label=self.label,
-                        start_frame_number=250,  # 10.0 * 25 fps
-                        end_frame_number=450,  # 18.0 * 25 fps (updated)
-                    )
+                # Verify create_from_video was called with updated parameters
+                mock_create_from_video.assert_called_once_with(
+                    source=self.video,
+                    prediction_meta=original_segment.prediction_meta,
+                    label=self.label,
+                    start_frame_number=250,  # 10.0 * 25 fps
+                    end_frame_number=450,  # 18.0 * 25 fps (updated)
+                )
 
     def test_no_segment_created_for_unchanged_annotation(self) -> None:
         """Test that no new segment is created if annotation hasn't changed"""
@@ -242,13 +231,10 @@ class TestSegmentAnnotationFlow(TestCase):
                 user_id="testdoctor",
             )
 
-            with patch.object(Label.objects, "filter") as mock_label_filter:
-                mock_label_filter.return_value.first.return_value = self.label
+            result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                result = create_user_segment_from_annotation(annotation_data, self.user)
-
-                # Verify no new segment was created
-                self.assertIsNone(result)
+            # Verify no new segment was created
+            self.assertIsNone(result)
 
     def test_segment_creation_preserves_original_prediction(self) -> None:
         """Test that original prediction segment remains unmodified"""
@@ -282,19 +268,14 @@ class TestSegmentAnnotationFlow(TestCase):
             with patch.object(
                 LabelVideoSegment, "create_from_video", return_value=mock_new_segment
             ) as _mock_create_from_video:
-                with patch.object(Label.objects, "filter") as mock_label_filter:
-                    mock_label_filter.return_value.first.return_value = self.label
+                result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                    result = create_user_segment_from_annotation(
-                        annotation_data, self.user
-                    )
-
-                    # Verify original segment was not modified
-                    # In a real test, you'd check the database state
-                    self.assertIsNotNone(result)
-                    assert result is not None
-                    self.assertNotEqual(_segment_id(result), original_segment.pk)
-                    self.assertEqual(result.source, self.user_source)
+                # Verify original segment was not modified
+                # In a real test, you'd check the database state
+                self.assertIsNotNone(result)
+                assert result is not None
+                self.assertNotEqual(_segment_id(result), original_segment.pk)
+                self.assertEqual(result.source, self.user_source)
 
     def test_non_segment_annotation_ignored(self) -> None:
         """Test that non-segment annotations don't create segments"""
@@ -390,19 +371,16 @@ class TestSegmentAnnotationFlow(TestCase):
         with patch.object(
             LabelVideoSegment, "create_from_video", return_value=mock_segment
         ) as mock_create_from_video:
-            with patch.object(Label.objects, "filter") as mock_label_filter:
-                mock_label_filter.return_value.first.return_value = self.label
+            result = create_user_segment_from_annotation(annotation_data, self.user)
 
-                result = create_user_segment_from_annotation(annotation_data, self.user)
-
-                self.assertIsNotNone(result)
-                mock_create_from_video.assert_called_once_with(
-                    source=self.video,
-                    prediction_meta=None,
-                    label=self.label,
-                    start_frame_number=7,
-                    end_frame_number=15,
-                )
+            self.assertIsNotNone(result)
+            mock_create_from_video.assert_called_once_with(
+                source=self.video,
+                prediction_meta=None,
+                label=self.label,
+                start_frame_number=7,
+                end_frame_number=15,
+            )
 
     def test_video_not_found_handling(self) -> None:
         """Test handling when video doesn't exist"""

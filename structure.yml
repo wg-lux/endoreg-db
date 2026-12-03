@@ -27,10 +27,16 @@ files:
   role: Strict type checking against installed locked dependencies without sibling source overrides.
 - file: .pre-commit-config.yaml
   role: Fast changed-file commit checks and explicitly invoked comprehensive hooks.
+- file: .claude/settings.json
+  role: Claude Code project hooks raising feature-tracker message alarms
+- file: .codex/hooks.json
+  role: Codex project hooks raising feature-tracker message alarms
 - file: pytest.ini
   role: Pytest markers, runtime isolation and grouped parallel execution capped at two workers by default.
 - file: .github/workflows/ci.yml
   role: Pinned, bounded CI invoking shared local quality tasks and Python/native tests.
+- file: .github/workflows/publish.yml
+  role: Builds and smoke-tests Linux x86-64 and ARM64 PyPI wheels and publishes release distributions.
 - file: .github/dependabot.yml
   role: Weekly reviewed updates for pinned GitHub Actions.
 submodules:

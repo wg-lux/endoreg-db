@@ -171,10 +171,6 @@ def test_media_tasks_share_retry_contract_when_media_busy(
     with (
         caplog.at_level(logging.INFO, logger="endoreg_db.jobs"),
         patch(service_path, side_effect=deferred),
-        patch(
-            "endoreg_db.config.env.get_video_post_validation_dispatch_delay_seconds",
-            return_value=17,
-        ),
         patch.object(current_task, "retry", side_effect=retry_exc) as retry,
         pytest.raises(RuntimeError, match="retry requested"),
     ):
