@@ -33,6 +33,7 @@ mod interoperability;
 mod laboratory;
 mod media;
 mod patient_identity;
+mod recovery;
 mod reports;
 mod runtime;
 mod storage;
@@ -46,6 +47,43 @@ pub use stubs::stub_info;
 
 #[pymodule]
 fn endoreg_rust_backend(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(
+        video_storage::integrity_probe::compare_recorded_media_digest,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        clinical_lifecycle::workflow::classify_video_revalidation_identity,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::inventory::classify_inventory_reference,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(recovery::planner::plan_media_recovery, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::planner::media_recovery_apply_admission,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::file_probe::probe_media_recovery_files,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::run_state::media_recovery_run_initial_state,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::run_state::media_recovery_item_initial_state,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::run_state::transition_media_recovery_run,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::run_state::transition_media_recovery_item,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(
         patient_identity::matching_output::matching_worker_output_limit,
         module
@@ -918,15 +956,8 @@ fn endoreg_rust_backend(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResul
         media::privacy_metrics::audit_privacy_release_projections,
         module
     )?)?;
-    module.add_class::<imports::study_table::StudyTableScanner>()?;
-    module.add_function(wrap_pyfunction!(
-        imports::study_table::normalize_study_table_cell,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(
-        imports::study_table::normalize_study_table_row,
-        module
-    )?)?;
+    module.add_class::<imports::table_blocks::TableDocument>()?;
+    module.add_class::<imports::table_blocks::RowStream>()?;
     module.add_function(wrap_pyfunction!(
         media::evaluation_manifest::evaluation_manifest_public_label,
         module

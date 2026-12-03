@@ -26,6 +26,7 @@ from lx_dtypes.models.contracts.hub_transfer import (
     HubTransferVideoSegmentPayload,
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
+from lx_dtypes.models.contracts.media_recovery import VideoRevalidationRequest
 from lx_dtypes.models.contracts.finding_extraction import FindingExtractionEvidence
 from lx_dtypes.models.contracts.lab_value import LabValueNormalRangePayload
 from lx_dtypes.serialization import serialize_path
@@ -299,6 +300,15 @@ class AnnotationExportImportReceipt(BaseModel):
     source_video_id: int = Field(gt=0)
 
 
+class VideoIdentityPreservingReview(BaseModel):
+    """Local review evidence bound to the authenticated processed generation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    processed_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    review: VideoRevalidationRequest
+
+
 class VideoFileMetaPayload(BaseModel):
     """Validated metadata persisted in VideoFile.meta.
 
@@ -331,6 +341,7 @@ class VideoFileMetaPayload(BaseModel):
     outside_frame_blackening: OutsideFrameBlackeningCheckpoint | None = None
     recording_time: VideoRecordingTimeEvidence | None = None
     export_file_name: VideoExportFileName | None = None
+    identity_preserving_review: VideoIdentityPreservingReview | None = None
     annotation_export_import: AnnotationExportImportReceipt | None = None
 
     @model_validator(mode="before")

@@ -131,6 +131,16 @@ class OfflineBatchPollSchedule:
         """
         ...
 
+class RowStream:
+    r"""
+    Stream selected rows or long-format record members in source order.
+    """
+
+    header: list[str]
+    header_row: int
+    is_transposed: bool
+    def next_member(self) -> typing.Optional[tuple[bool, int, list[str]]]: ...
+
 class SegmentFrameBucketPlan:
     r"""
     Request-local segment coverage for SQL-ordered segment and frame batches.
@@ -217,19 +227,47 @@ class StudyRowProjection:
     def project_field(self, index: int) -> bytes: ...
     def record_source_identity(self, value: bytes) -> bool: ...
 
-class StudyTableScanner:
-    def __new__(cls, last_allowed_row: int, max_columns: int): ...
-    def accept_row(
-        self, number: int, values: typing.Sequence[str]
-    ) -> tuple[bool, typing.Optional[tuple[str, str]]]: ...
-    def begin_inspection(
+class TableDocument:
+    r"""
+    Private row source and inspection view of one bounded uploaded document.
+    """
+    def __new__(
+        cls,
+        content: bytes,
+        format: str,
+        delimiter: str,
+        encoding: str,
+        max_bytes: int,
+        max_expanded_bytes: int,
+        max_rows: int,
+        max_columns: int,
+        max_cell_chars: int,
+    ): ...
+    def sheet_names(self) -> list[str]: ...
+    def layout(
         self,
-        value_columns: typing.Sequence[int],
-        limits: tuple[tuple[int, int], typing.Optional[tuple[int, int]]],
-    ) -> None: ...
-    def finish_inspection(
+        value_columns: typing.Sequence[tuple[str, str]],
+        value_limits: tuple[int, int, int],
+        sheet: typing.Optional[str],
+        sample_limits: typing.Optional[tuple[int, int]],
+        header_override: typing.Optional[tuple[str, int, str]],
+    ) -> tuple[str, list[tuple[str, list[tuple[str, list[str]]]]]]:
+        r"""
+        Return the public layout JSON and private samples for server-side prefill.
+        """
+        ...
+
+    def rows(
         self,
-    ) -> tuple[int, list[tuple[list[str], bool]], list[list[str]]]: ...
+        selection_json: str,
+        required_keys: typing.Sequence[str],
+        sheet: typing.Optional[str],
+    ) -> RowStream: ...
+    def delimited_rows(self) -> list[list[str]]:
+        r"""
+        Return raw delimited fields for typed import adapters owning normalization.
+        """
+        ...
 
 class TimelineIndex:
     r"""
@@ -330,7 +368,9 @@ def audit_privacy_release_projections(
     """
     ...
 
-def authz_role_satisfies(user_roles: set[str], needed: str) -> bool:
+def authz_role_satisfies(
+    user_roles: set[str], needed: str, *, allow_generic: bool = True
+) -> bool:
     r"""
     Apply the configured role entitlement and compatibility rules.
     """
@@ -406,6 +446,21 @@ def celery_strict_default(settings_module: str, deployment_role: str) -> bool:
     """
     ...
 
+def classify_inventory_reference(
+    path: bytes,
+    runtime_root: bytes,
+    allowed_roots: typing.Sequence[bytes],
+    canonical_roots: typing.Sequence[bytes],
+    role: str,
+    observation: str,
+    evidence: str,
+    flags: tuple[bool, bool, bool, bool],
+) -> str:
+    r"""
+    Classify a byte-preserving inventory observation for cleanup or maintenance.
+    """
+    ...
+
 def classify_presentation_timestamp_identity(
     source: tuple[typing.Sequence[int], tuple[int, int]],
     output: tuple[typing.Sequence[int], tuple[int, int]],
@@ -438,8 +493,20 @@ def classify_storage_observation(
     """
     ...
 
+def classify_video_revalidation_identity(
+    erasure_recorded: bool,
+    erasure_complete: bool,
+    identity_verified: bool,
+    identity_committed: bool,
+    legacy_exemption: bool,
+) -> str: ...
 def clinical_evidence_rejection(
-    event: str, identity_verified: bool, report: bool = False
+    event: str,
+    identity_verified: bool,
+    report: bool = False,
+    *,
+    identifiers_erased: bool = False,
+    legacy_exemption: bool = False,
 ) -> str | None:
     r"""
     Return the rejection token for missing event evidence.
@@ -478,6 +545,14 @@ def compare_frame_annotation_tracks(
 ) -> tuple[int, int, float | None, float | None, float | None, float | None, int]:
     r"""
     Compare positive frame-label time and jointly assessed labels in two tracks.
+    """
+    ...
+
+def compare_recorded_media_digest(
+    recorded: str, observed: str
+) -> typing.Optional[bool]:
+    r"""
+    Compare an observed content digest with the persisted value, if one exists.
     """
     ...
 
@@ -1202,6 +1277,24 @@ def matched_residual_identifier_fields(
     ...
 
 def matching_worker_output_limit() -> int: ...
+def media_recovery_apply_admission(expected_digest: str, facts_json: str) -> str:
+    r"""
+    Recheck an approved digest, distinguishing busy media from stale review evidence.
+    """
+    ...
+
+def media_recovery_item_initial_state() -> str:
+    r"""
+    Return the only initial state for a media recovery item.
+    """
+    ...
+
+def media_recovery_run_initial_state() -> str:
+    r"""
+    Return the only initial state for a media recovery run.
+    """
+    ...
+
 def media_validation_available(
     processing_error: bool, integrity_status: str
 ) -> bool: ...
@@ -1297,20 +1390,6 @@ def normalize_report_runtime_terminology(
 def normalize_sensitive_meta_verification_flag(value: object) -> bool | None:
     r"""
     Recognize Boolean values and the established verification flag strings.
-    """
-    ...
-
-def normalize_study_table_cell(value: object, max_cell_chars: int) -> str:
-    r"""
-    Normalize a decoded cell using the persisted study table text representation.
-    """
-    ...
-
-def normalize_study_table_row(
-    values: typing.Iterator[object], max_cell_chars: int
-) -> list[str]:
-    r"""
-    Normalize one decoded row in order, stopping at its first invalid cell.
     """
     ...
 
@@ -1427,6 +1506,12 @@ def plan_http_byte_response(
 ) -> tuple[int, int, int, int, str | None]:
     r"""
     Plan one byte response without allocating or reading its body.
+    """
+    ...
+
+def plan_media_recovery(facts_json: str) -> str:
+    r"""
+    Plan one video from validated internal facts, exposing only safe evidence identifiers.
     """
     ...
 
@@ -1670,6 +1755,14 @@ def privacy_wasserstein_samples(
 ) -> float:
     r"""
     Compare two ordered numeric distributions without materializing Python intervals.
+    """
+    ...
+
+def probe_media_recovery_files(
+    paths: list[bytes], master_keys: list[bytes], require_encrypted: bool = True
+) -> list[tuple[str, int | None, str | None]]:
+    r"""
+    Probe internal media paths in order, hashing verified generations with bounded buffers.
     """
     ...
 
@@ -1923,7 +2016,12 @@ def redact_structured_log_string(
     ...
 
 def reduce_clinical_workflow(
-    privacy: str, annotation: str, release: str, event: str
+    privacy: str,
+    annotation: str,
+    release: str,
+    event: str,
+    *,
+    raw_source_present: bool = True,
 ) -> tuple[str, str, str]: ...
 def reduce_hub_transfer_event(
     current_state: str,
@@ -2237,7 +2335,11 @@ def snapshot_runtime_staging_tree(
     ...
 
 def stable_file_identity(
-    path: pathlib.Path, chunk_size: int = ..., master_keys: list[bytes] = ...
+    path: pathlib.Path,
+    chunk_size: int = ...,
+    master_keys: list[bytes] = ...,
+    *,
+    require_encrypted: bool = False,
 ) -> tuple[int, int, str]: ...
 def startup_reconciliation_allowed(
     executable_name: str, command: str | None, pytest_active: bool
@@ -2399,6 +2501,18 @@ def transition_import_processing_stack(
 ) -> str:
     r"""
     Validate and advance a durable import processing stack.
+    """
+    ...
+
+def transition_media_recovery_item(state: str, event: str) -> str:
+    r"""
+    Perform a checked item transition. Terminal items cannot be replayed.
+    """
+    ...
+
+def transition_media_recovery_run(state: str, event: str) -> str:
+    r"""
+    Perform a checked run transition. Persistence and compare-and-set stay in Django.
     """
     ...
 

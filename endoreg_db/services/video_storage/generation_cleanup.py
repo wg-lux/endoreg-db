@@ -86,10 +86,36 @@ def cleanup_validated_raw_video(
             blockers = tuple(raw_cleanup_blockers(video))
             if blockers or not apply:
                 return blockers
+            _journal_erased_video_raw_purge(video)
             delete_raw_file_after_validation(video)
             return ()
     except MediaOperationDeferred:
         return ("active_media_operation_lease",)
+
+
+def _journal_erased_video_raw_purge(video: VideoFile) -> None:
+    """Keep the review journal aligned with the raw-source reference removal."""
+    from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+    from endoreg_db.models.state.clinical_workflow import ClinicalWorkflowRecord
+    from endoreg_db.services.clinical_lifecycle.persistence import (
+        advance_workflow_if_journaled,
+    )
+    from endoreg_db.services.clinical_lifecycle.state_machine import (
+        ClinicalLifecycleEvent,
+        ClinicalRecordKind,
+    )
+    from endoreg_db.services.privacy.quality_evaluation import (
+        direct_identifier_erasure_complete,
+    )
+
+    meta = video.sensitive_meta
+    if not isinstance(meta, SensitiveMeta) or not direct_identifier_erasure_complete(
+        meta
+    ):
+        return
+    kind = ClinicalRecordKind.VIDEO
+    if ClinicalWorkflowRecord.objects.filter(kind=kind, record_id=video.pk).exists():
+        advance_workflow_if_journaled(kind, video.pk, ClinicalLifecycleEvent.RAW_PURGED)
 
 
 def record_processed_replacement(

@@ -5,6 +5,7 @@ use crate::clinical_lifecycle::workflow;
 use crate::hub::{storage_rotation, transfer_state};
 use crate::imports::{anonymization_status, processing_stack};
 use crate::media::decisions;
+use crate::recovery::{inventory, run_state};
 use crate::state_token::Vocabulary;
 use crate::streaming::hls_state;
 use pyo3::prelude::*;
@@ -14,6 +15,8 @@ fn all_vocabularies() -> Vec<Vocabulary> {
     [
         workflow::vocabularies(),
         decisions::vocabularies(),
+        inventory::vocabularies(),
+        run_state::vocabularies(),
         processing_stack::vocabularies(),
         anonymization_status::vocabularies(),
         lifecycle_state::vocabularies(),

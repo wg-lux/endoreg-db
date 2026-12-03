@@ -12,6 +12,13 @@ use pyo3_stub_gen::{
     PyStubType,
 };
 
+/// Compare an observed content digest with the persisted value, if one exists.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn compare_recorded_media_digest(recorded: &str, observed: &str) -> Option<bool> {
+    (!recorded.is_empty()).then_some(recorded == observed)
+}
+
 fn optional_number<'py, T: PyTypeInfo>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, T>>> {

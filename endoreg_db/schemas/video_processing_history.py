@@ -3,6 +3,10 @@ from __future__ import annotations
 from typing import Any, cast
 
 from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.video_reimport import (
+    VIDEO_REIMPORT_HISTORY_KIND,
+    VideoRecoveryReimportPayload,
+)
 from pydantic import ConfigDict, TypeAdapter
 
 from .temporal_inference import UploadPredictionOperation
@@ -23,6 +27,12 @@ def validate_video_processing_history_config(value: Any) -> JsonObject:
     """
 
     validated: JsonObject = _JSON_OBJECT_ADAPTER.validate_python(value, strict=True)
+    if validated.get("recovery") is not None:
+        if validated.get("kind") != VIDEO_REIMPORT_HISTORY_KIND:
+            raise ValueError("Recovery identity belongs to a video reimport")
+        validated["recovery"] = VideoRecoveryReimportPayload.model_validate(
+            validated["recovery"]
+        ).model_dump(mode="json")
     if validated.get("upload_prediction") is not None:
         identity = UploadPredictionOperation.model_validate(
             validated["upload_prediction"]

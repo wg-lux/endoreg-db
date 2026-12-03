@@ -4,22 +4,28 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Mapping
+from contextlib import ExitStack, nullcontext
 from datetime import timedelta
 from typing import Any, Literal, cast
 
 from django.conf import settings
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from lx_dtypes.models.contracts.video_reimport import (
     VideoReimportDispatchResult,
     VideoReimportHistoryConfig,
     VideoReimportJobMode,
     VideoReimportJsonValue,
+    VideoRecoveryReimportPayload,
     dump_video_reimport_request_payload,
     validate_video_reimport_request_payload,
     video_reimport_json_safe_dict,
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
+from kombu.exceptions import OperationalError
+
+from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.import_files.context.file_lock import file_lock
 
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.jobs.timeouts import is_processing_timeout
@@ -58,6 +64,7 @@ from endoreg_db.services.jobs.stale_recovery import (
 from endoreg_db.services.hub.upload_job_state_machine import (
     transition_reimport_upload_jobs,
 )
+from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseBusy
 from endoreg_db.services.media.operation_gate import defer_if_video_media_busy
 from endoreg_db.services.video_files.direct_import import VideoImportService
 from endoreg_db.services.video_files.frames import initialize_video_frames
@@ -75,6 +82,7 @@ from endoreg_db.services.video_files.temporal_inference import (
     extract_temporal_options,
 )
 from endoreg_db.utils.api_urls import endoreg_api_path
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.storage import ensure_local_file
 
 logger = logging.getLogger(__name__)
@@ -250,11 +258,21 @@ def _update_reimport_upload_jobs(
         )
 
 
-def _reset_reimport_state(video: VideoFile) -> int:
+def _reset_reimport_state(
+    video: VideoFile, *, recovery: VideoRecoveryReimportPayload | None = None
+) -> int:
+    if recovery is not None:
+        video.refresh_from_db(from_queryset=VideoFile.objects.select_for_update())
     if _video_has_integrity_loss(video):
         raise RuntimeError(
             "Video is marked lost by media integrity and cannot be re-imported."
         )
+
+    if recovery is not None and video.sensitive_meta_id not in {
+        None,
+        recovery.previous_sensitive_meta_id,
+    }:
+        raise RuntimeError("The video identity changed after recovery was queued.")
 
     get_state = getattr(video, "get_or_create_state", None)
     if callable(get_state):
@@ -269,15 +287,11 @@ def _reset_reimport_state(video: VideoFile) -> int:
 
     old_meta_id = video.sensitive_meta_id
     if old_meta_id is not None:
-        logger.info(
-            "Clearing existing SensitiveMeta %s for video %s",
-            old_meta_id,
-            video.raw_video_hash,
-        )
         video.sensitive_meta = None
         video.save(update_fields=["sensitive_meta"])
-        SensitiveMeta.objects.filter(id=old_meta_id).delete()
-        logger.info("Deleted old SensitiveMeta %s", old_meta_id)
+        if recovery is None:
+            SensitiveMeta.objects.filter(id=old_meta_id).delete()
+            logger.info("Deleted old SensitiveMeta %s", old_meta_id)
 
     reset_count = _update_reimport_upload_jobs(
         video,
@@ -439,7 +453,9 @@ def _reserve_reimport_history(
             operation=VideoProcessingHistory.OPERATION_REPROCESSING,
             status=VideoProcessingHistory.STATUS_PENDING,
             task_id=task_id,
-            config=config.model_dump(mode="json"),
+            config=config.model_dump(
+                mode="json", exclude={"recovery"} if config.recovery is None else None
+            ),
         )
         return history, RESERVATION_CREATED
 
@@ -601,6 +617,37 @@ def _run_video_reimport_job(
     history_id: int | None = None,
 ) -> bool:
     history = _get_processing_history(history_id)
+    if history_id is not None and history is None:
+        return False
+    if history_id is None or history is None or history.config.get("recovery") is None:
+        return _execute_video_reimport_job(video_id, history)
+
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(
+                file_lock(f"video-recovery-{video_id}", timeout_seconds=0)
+            )
+        except TimeoutError as error:
+            raise MediaOperationDeferred(
+                "Recovery re-import is already running"
+            ) from error
+        history.refresh_from_db()
+        if history.video.pk != video_id:
+            raise ValueError("Recovery history does not belong to this video.")
+        if history.status in {
+            VideoProcessingHistory.STATUS_FAILURE,
+            VideoProcessingHistory.STATUS_CANCELLED,
+        }:
+            return False
+        return _execute_video_reimport_job(video_id, history, recovery_history=True)
+
+
+def _execute_video_reimport_job(
+    video_id: int,
+    history: VideoProcessingHistory | None,
+    *,
+    recovery_history: bool = False,
+) -> bool:
     if history is not None and history.status == VideoProcessingHistory.STATUS_SUCCESS:
         return True
 
@@ -609,23 +656,40 @@ def _run_video_reimport_job(
         defer_if_video_media_busy(video_id=int(video_id), history=history)
 
     video: VideoFile | None = None
+    recovery: VideoRecoveryReimportPayload | None = None
     try:
         video = VideoFile.objects.select_related(
             "center",
             "processor",
             "video_meta__processor",
         ).get(pk=video_id)
-        config = _config_from_history(history) or VideoReimportHistoryConfig(
+        stored_config = _config_from_history(history)
+        if recovery_history:
+            if stored_config is None or stored_config.recovery is None:
+                raise RuntimeError("Invalid persisted recovery reimport configuration.")
+        config = stored_config or VideoReimportHistoryConfig(
             queue=get_celery_ffmpeg_media_queue(),
         )
+        recovery = config.recovery if recovery_history else None
 
         with ensure_local_file(video.raw_file) as raw_file_path:
+            if (
+                recovery is not None
+                and get_file_hash(raw_file_path) != video.raw_video_hash
+            ):
+                raise ValueError(
+                    "The retained raw source changed after recovery was queued."
+                )
             reset_upload_jobs = 0
             owned_video = video
 
             def prepare_reimport() -> None:
                 nonlocal reset_upload_jobs
-                reset_upload_jobs = _reset_reimport_state(owned_video)
+                reset_upload_jobs = (
+                    _reset_reimport_state(owned_video)
+                    if recovery is None
+                    else _reset_reimport_state(owned_video, recovery=recovery)
+                )
                 owned_video.refresh_from_db()
 
             logger.info(
@@ -643,49 +707,75 @@ def _run_video_reimport_job(
         completed_upload_jobs = _mark_upload_jobs_anonymized(video)
         prediction_refresh = _run_prediction_refresh(video=video, config=config)
 
-        if history is not None:
-            output_file = getattr(getattr(video, "processed_file", None), "name", "")
-            history.mark_success(
-                output_file=output_file,
-                details=(
-                    "Video re-import completed: "
-                    f"reset_upload_jobs={reset_upload_jobs}, "
-                    f"completed_upload_jobs={completed_upload_jobs}, "
-                    f"hls_status={hls_refresh.get('status')}, "
-                    f"hls_key_id={hls_refresh.get('key_id')}, "
-                    f"prediction_refresh_status={prediction_refresh.get('status')}"
-                ),
-            )
+        with transaction.atomic() if recovery is not None else nullcontext():
+            if recovery is not None:
+                _retire_recovery_metadata(video, recovery)
+            if history is not None:
+                output_file = getattr(
+                    getattr(video, "processed_file", None), "name", ""
+                )
+                history.mark_success(
+                    output_file=output_file,
+                    details=(
+                        "Video re-import completed: "
+                        f"reset_upload_jobs={reset_upload_jobs}, "
+                        f"completed_upload_jobs={completed_upload_jobs}, "
+                        f"hls_status={hls_refresh.get('status')}, "
+                        f"hls_key_id={hls_refresh.get('key_id')}, "
+                        f"prediction_refresh_status={prediction_refresh.get('status')}"
+                    ),
+                )
         logger.info(
             "Video re-import completed successfully for %s",
             video.raw_video_hash,
         )
         return True
     except FileNotFoundError as exc:
-        error_detail = f"Raw video source could not be materialized from storage. {exc}"
+        _restore_detached_recovery_metadata(video, recovery)
+        error_detail = (
+            "recovery_source_unavailable"
+            if recovery is not None
+            else f"Raw video source could not be materialized from storage. {exc}"
+        )
         if video is not None:
             _mark_upload_jobs_lost(video, error_detail)
         _mark_history_failure(history, error_detail)
+        if recovery is not None:
+            raise FileNotFoundError(error_detail) from None
         logger.exception(
             "Raw source missing during asynchronous video re-import for %s.",
             video_id,
         )
         raise
     except Exception as exc:
+        if recovery is not None and isinstance(exc, UploadJobImportLeaseBusy):
+            raise MediaOperationDeferred(
+                "An active import owns the recovery source"
+            ) from exc
+        _restore_detached_recovery_metadata(video, recovery)
         if is_insufficient_storage(exc):
             # Source materialization and encrypted upload creation can fail
             # before the processing service enters its failure finalizer.
             # Persist all visible failure states together; retain valid media.
             _finalize_reimport_storage_failure(video, history)
+            if recovery is not None:
+                raise RuntimeError("insufficient_storage") from None
             logger.exception(
                 "Insufficient storage during video re-import for video %s.",
                 video_id,
             )
             raise
-        error_detail = "processing_timeout" if is_processing_timeout(exc) else str(exc)
+        if is_processing_timeout(exc):
+            error_detail = "processing_timeout"
+        else:
+            error_detail = (
+                "recovery_reprocessing_failed" if recovery is not None else str(exc)
+            )
         if video is not None:
             _mark_upload_jobs_error(video, error_detail)
         _mark_history_failure(history, error_detail)
+        if recovery is not None:
+            raise RuntimeError(error_detail) from None
         logger.exception(
             "Asynchronous video re-import failed for video %s: %s",
             video_id,
@@ -694,16 +784,102 @@ def _run_video_reimport_job(
         raise
 
 
+def _retire_recovery_metadata(
+    video: VideoFile, recovery: VideoRecoveryReimportPayload
+) -> None:
+    from endoreg_db.services.media.recovery.video_actions import (
+        retire_replaced_recovery_metadata,
+    )
+
+    previous_id = recovery.previous_sensitive_meta_id
+    current = VideoFile.objects.select_for_update().get(pk=video.pk)
+    if current.sensitive_meta_id is None or current.sensitive_meta_id == previous_id:
+        raise RuntimeError("The recovery import has no newly published metadata.")
+    if previous_id is not None:
+        metadata = (
+            SensitiveMeta.objects.select_for_update().filter(pk=previous_id).first()
+        )
+        if metadata is not None:
+            retire_replaced_recovery_metadata(metadata)
+
+
+def _restore_detached_recovery_metadata(
+    video: VideoFile | None, recovery: VideoRecoveryReimportPayload | None
+) -> None:
+    if video is None or recovery is None or recovery.previous_sensitive_meta_id is None:
+        return
+    with transaction.atomic():
+        current = VideoFile.objects.select_for_update().get(pk=video.pk)
+        if current.sensitive_meta_id is not None:
+            return
+        previous = (
+            SensitiveMeta.objects.select_for_update()
+            .filter(pk=recovery.previous_sensitive_meta_id)
+            .first()
+        )
+        if previous is not None:
+            current.sensitive_meta = previous
+            current.save(update_fields=["sensitive_meta"])
+
+
+def _enqueue_reimport(
+    video: VideoFile,
+    history: VideoProcessingHistory,
+    queue: str,
+    *,
+    recovery_dispatch: bool = False,
+) -> str:
+    from endoreg_db.tasks import run_video_reimport_task
+
+    budget = video_reimport_budget(video.frame_count)
+    ensure_secure_transport_for_job_kind(HeavyJobKind.VIDEO_REIMPORT)
+    async_result = run_video_reimport_task.apply_async(
+        args=(video.pk,),
+        kwargs={"history_id": history.pk},
+        queue=queue,
+        routing_key=queue,
+        countdown=get_video_reimport_dispatch_delay_seconds(),
+        soft_time_limit=budget.soft_seconds,
+        time_limit=budget.hard_seconds,
+        **({"task_id": history.task_id} if recovery_dispatch else {}),
+    )
+    task_id = str(async_result.id)
+    _set_history_task_id(history, task_id)
+    return task_id
+
+
+def _enqueue_committed_recovery_reimport(
+    video: VideoFile, history: VideoProcessingHistory, queue: str
+) -> None:
+    try:
+        _enqueue_reimport(video, history, queue, recovery_dispatch=True)
+    except (DatabaseError, OSError, OperationalError, RuntimeError):
+        history.mark_failure("recovery_dispatch_unavailable")
+        logger.error("Recovery re-import dispatch failed for video %s.", video.pk)
+
+
 @profiled_function
 def dispatch_video_reimport(
     *,
     video_id: int,
     payload: Any | None = None,
+    recovery: VideoRecoveryReimportPayload | None = None,
 ) -> VideoReimportDispatchResult:
     mode = get_video_reimport_job_mode()
     task_id = str(uuid.uuid4())
     ffmpeg_media_queue = queue_for_job_kind(HeavyJobKind.VIDEO_REIMPORT)
     config = _config_from_payload(payload or {}, queue=ffmpeg_media_queue)
+    if recovery is not None:
+        if mode != "celery":
+            return _job_dispatch_result(
+                task_id=task_id,
+                mode=mode,
+                status="failed",
+                video_id=video_id,
+                queue=ffmpeg_media_queue,
+                reason="recovery_requires_background_worker",
+            )
+        config = config.model_copy(update={"recovery": recovery})
     video = VideoFile.objects.get(pk=video_id)
     history, reservation_status = _reserve_reimport_history(
         video=video,
@@ -732,6 +908,21 @@ def dispatch_video_reimport(
             queue=ffmpeg_media_queue,
             history_id=history.pk,
             message="Video re-import is already queued or running.",
+        )
+
+    if recovery is not None:
+        transaction.on_commit(
+            lambda: _enqueue_committed_recovery_reimport(
+                video, history, ffmpeg_media_queue
+            )
+        )
+        return _job_dispatch_result(
+            task_id=task_id,
+            mode=mode,
+            status="queued",
+            video_id=video_id,
+            queue=ffmpeg_media_queue,
+            history_id=history.pk,
         )
 
     if mode == "inline":
@@ -772,22 +963,9 @@ def dispatch_video_reimport(
         )
 
     try:
-        from endoreg_db.tasks import run_video_reimport_task
-
-        budget = video_reimport_budget(video.frame_count)
-        ensure_secure_transport_for_job_kind(HeavyJobKind.VIDEO_REIMPORT)
-        async_result = run_video_reimport_task.apply_async(
-            args=(int(video_id),),
-            kwargs={"history_id": history.pk},
-            queue=ffmpeg_media_queue,
-            routing_key=ffmpeg_media_queue,
-            countdown=get_video_reimport_dispatch_delay_seconds(),
-            soft_time_limit=budget.soft_seconds,
-            time_limit=budget.hard_seconds,
-        )
-        _set_history_task_id(history, str(async_result.id))
+        task_id = _enqueue_reimport(video, history, ffmpeg_media_queue)
         return _job_dispatch_result(
-            task_id=str(async_result.id),
+            task_id=task_id,
             mode=mode,
             status="queued",
             video_id=int(video_id),

@@ -32,6 +32,8 @@ files:
   role: Service for generating patient pseudonyms using SensitiveMeta sensitive_meta_logic.
 - file: quality_evaluation.py
   role: Anonymization quality audit with native residual identifier matching and shared locked identifier erasure.
+- file: video_revalidation.py
+  role: Revalidate a stable encrypted video generation under its committed erased identity and record the native workflow transition.
 - file: workflow.py
   role: Exports AnonymizationService.
 dependencies:
@@ -41,6 +43,8 @@ dependencies:
   - endoreg_db/models
   - endoreg_db/schemas
   - endoreg_db/services/hub
+  - endoreg_db/services/clinical_lifecycle
+  - endoreg_db/services/patient_identity
   - endoreg_db/services/raw_pdf_files
   - endoreg_db/services/reports
   - endoreg_db/services/video_files

@@ -762,14 +762,15 @@ def _reconcile_processed_hash(
 ) -> tuple[int, bool]:
     expected_hash = (video.processed_video_hash or "").strip()
     actual_hash = get_file_hash(video.processed_file)
-    if not expected_hash:
+    comparison = native.compare_recorded_media_digest(expected_hash, actual_hash)
+    if comparison is None:
         repaired = _persist_missing_processed_hash(
             video,
             actual_hash=actual_hash,
             dry_run=dry_run,
         )
         return repaired, False
-    if expected_hash == actual_hash:
+    if comparison:
         return 0, False
 
     repaired_ok, repaired = _processed_hash_matches_after_repair(
@@ -1003,13 +1004,14 @@ def reconcile_upload_job_integrity(
 
     actual_hash = get_file_hash(upload_job.file)
     expected_hash = (upload_job.content_hash or "").strip()
-    if not expected_hash:
+    comparison = native.compare_recorded_media_digest(expected_hash, actual_hash)
+    if comparison is None:
         if not dry_run:
             upload_job.content_hash = actual_hash
             upload_job.save(update_fields=["content_hash", "updated_at"])
         report["action"] = "set_content_hash"
         repaired += 1
-    elif expected_hash != actual_hash:
+    elif not comparison:
         if not dry_run:
             mark_upload_job_integrity_lost(
                 upload_job,

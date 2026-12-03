@@ -9,6 +9,10 @@ boundaries:
 - Preserve concurrent operation ownership and canonical media generation identity; raw media export is
   prohibited.
 files:
+- file: media_recovery_quarantine.py
+  role: Durable identity receipts for quarantined recovery artifacts.
+- file: media_recovery.py
+  role: Durable recovery run and item receipts with typed validation.
 - file: operation_lease.py
   role: Concurrent media operation leases.
 - file: anonymization_metrics.py

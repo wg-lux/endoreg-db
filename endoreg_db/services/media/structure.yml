@@ -20,6 +20,18 @@ entrypoints:
   file: export_ready.py
   purpose: Approve the current processed generation after center, state, clinical lifecycle, hash and audit checks.
 files:
+- file: recovery/facts.py
+  role: Read-only recovery observations with private native payloads and shared ownership evidence.
+- file: recovery/runs.py
+  role: Center-scoped recovery review, worker fencing and durable per-item orchestration.
+- file: recovery/states.py
+  role: Typed native recovery run and item event mirrors.
+- file: recovery/executor.py
+  role: Re-plans from locked facts and applies native recovery options with path-free audit receipts.
+- file: recovery/quarantine.py
+  role: Quarantine reservations and receipt-verified manual purge.
+- file: recovery/video_actions.py
+  role: Guarded recovery deletion and reprocessing while preserving identity links.
 - file: state.py
   role: Row-locked explicit video/report evidence writes and domain mutation rules using exact one-use model permits; lifecycle statuses remain native.
 - file: frame_intervals.py
@@ -89,6 +101,8 @@ tests:
     tests/services/test_export_file_names.py tests/services/test_frame_annotation_export_jobs.py
     tests/services/test_frame_annotation_export_downloads.py
   files:
+  - tests/services/test_media_recovery_runs.py
+  - tests/services/test_video_recovery_actions.py
   - tests/services/test_media_csv_export.py
   - tests/services/test_hls_media.py
   - tests/services/test_media_integrity_reconciliation_plan.py

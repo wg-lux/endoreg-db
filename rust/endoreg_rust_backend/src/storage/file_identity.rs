@@ -1,10 +1,12 @@
 use crate::encryption::format::{
-    chunk_aad, chunk_nonce, decrypt_aes_gcm, invalid_data, read_header, unwrap_data_key,
-    validate_chunk_length, AUTHENTICATION_TAG_BYTES, MAX_CHUNK_BYTES,
+    chunk_aad, chunk_nonce, invalid_data, read_header, unwrap_data_key, validate_chunk_length,
+    AUTHENTICATION_TAG_BYTES, MAX_CHUNK_BYTES,
 };
 use crate::encryption::status::has_encryption_magic;
 use crate::errors::map_io_error;
 use crate::errors::validation_error;
+use aes_gcm::aead::{AeadInPlace, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
@@ -68,7 +70,7 @@ impl BatchProcessor {
             self.pool.install(|| {
                 paths
                     .into_par_iter()
-                    .map(|path| stable_file_identity_impl(path, chunk_size, &master_keys))
+                    .map(|path| stable_file_identity_impl(path, chunk_size, &master_keys, false))
                     .collect::<Result<Vec<_>, _>>()
             })
         })
@@ -82,6 +84,7 @@ struct FileMetadataIdentity {
     inode: u64,
     size_bytes: u64,
     modified_time_ns: i128,
+    changed_time_ns: i128,
 }
 
 impl FileMetadataIdentity {
@@ -92,6 +95,8 @@ impl FileMetadataIdentity {
             size_bytes: metadata.len(),
             modified_time_ns: i128::from(metadata.mtime()) * 1_000_000_000
                 + i128::from(metadata.mtime_nsec()),
+            changed_time_ns: i128::from(metadata.ctime()) * 1_000_000_000
+                + i128::from(metadata.ctime_nsec()),
         }
     }
 }
@@ -128,7 +133,12 @@ fn hash_file_contents(
     if encrypted {
         let (header, header_bytes) = read_header(reader)?;
         let dek = unwrap_data_key(&header, master_keys)?;
+        let cipher = Aes256Gcm::new_from_slice(&dek)
+            .map_err(|_| invalid_data("unwrapped data encryption key has invalid length"))?;
+        let intermediate_aad = chunk_aad(&header, &header_bytes, false);
+        let final_aad = chunk_aad(&header, &header_bytes, true);
         let maximum = header.chunk_size + AUTHENTICATION_TAG_BYTES;
+        let mut ciphertext = Vec::new();
         let mut counter: u64 = 0;
         // Read one length field ahead so each chunk knows whether it is final.
         let mut pending = read_chunk_length(reader)?;
@@ -144,7 +154,14 @@ fn hash_file_contents(
             ));
         }
         while let Some(size) = pending {
-            let mut ciphertext = vec![0_u8; size as usize];
+            // Framing bounds the buffer. Reuse it for ciphertext and plaintext.
+            let record_len = size as usize;
+            if record_len > ciphertext.len() {
+                ciphertext
+                    .try_reserve_exact(record_len - ciphertext.len())
+                    .map_err(|_| io::Error::other("could not allocate encrypted record buffer"))?;
+            }
+            ciphertext.resize(record_len, 0);
             reader.read_exact(&mut ciphertext)?;
             pending = read_chunk_length(reader)?;
             // Reject an unbounded next length before it can change this chunk's role.
@@ -156,8 +173,22 @@ fn hash_file_contents(
             let is_final = pending.is_none();
             validate_chunk_length(&header, counter, size, is_final)?;
             let nonce = chunk_nonce(&header, counter)?;
-            let aad = chunk_aad(&header, &header_bytes, is_final);
-            hasher.update(decrypt_aes_gcm(&dek, &nonce, &ciphertext, &aad)?);
+            let aad = if is_final {
+                &final_aad
+            } else {
+                &intermediate_aad
+            };
+            let (plaintext, tag) =
+                ciphertext.split_at_mut(record_len - AUTHENTICATION_TAG_BYTES as usize);
+            cipher
+                .decrypt_in_place_detached(
+                    Nonce::from_slice(&nonce),
+                    aad,
+                    plaintext,
+                    Tag::from_slice(tag),
+                )
+                .map_err(|_| invalid_data("AES-GCM authentication failed"))?;
+            hasher.update(plaintext);
             counter += 1;
         }
     } else {
@@ -257,16 +288,18 @@ pub(crate) fn copy_snapshot_and_hash(
         .map_err(map_io_error)
 }
 
-fn stable_file_identity_impl(
+pub(crate) fn stable_file_identity_impl(
     path: PathBuf,
     chunk_size: usize,
     master_keys: &[Vec<u8>],
+    require_encrypted: bool,
 ) -> Result<(u64, i128, String), std::io::Error> {
-    let file = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&path)?;
-    if !file.metadata()?.is_file() {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             format!(
@@ -275,18 +308,27 @@ fn stable_file_identity_impl(
             ),
         ));
     }
-    let before = FileMetadataIdentity::from_metadata(&file.metadata()?);
-    let mut reader = BufReader::with_capacity(chunk_size, file);
-    let encrypted = has_encryption_magic(&mut reader)?;
+    let before = FileMetadataIdentity::from_metadata(&metadata);
+    let encrypted = has_encryption_magic(&mut file)?;
+    if require_encrypted && !encrypted {
+        return Err(invalid_data("expected an encrypted artifact"));
+    }
+    // Bound read-ahead and stop at the size of the original descriptor even if
+    // another process keeps appending. The metadata check below rejects changes.
+    let mut reader = BufReader::with_capacity(
+        chunk_size.min(DEFAULT_CHUNK_SIZE),
+        file.take(before.size_bytes),
+    );
     let digest = hash_file_contents(&mut reader, encrypted, master_keys)?;
 
-    let after_read = FileMetadataIdentity::from_metadata(&reader.get_ref().metadata()?);
+    let stream = reader.get_ref();
+    let after_read = FileMetadataIdentity::from_metadata(&stream.get_ref().metadata()?);
     let current_path_metadata = std::fs::symlink_metadata(&path)?;
     if !current_path_metadata.is_file() {
         return Err(changed_during_read_error(&path));
     }
     let current_path = FileMetadataIdentity::from_metadata(&current_path_metadata);
-    if before != after_read || after_read != current_path {
+    if stream.limit() != 0 || before != after_read || after_read != current_path {
         return Err(changed_during_read_error(&path));
     }
 
@@ -294,17 +336,20 @@ fn stable_file_identity_impl(
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, chunk_size=DEFAULT_CHUNK_SIZE, master_keys=Vec::new()))]
+#[pyo3(signature = (path, chunk_size=DEFAULT_CHUNK_SIZE, master_keys=Vec::new(), *, require_encrypted=false))]
 pub(crate) fn stable_file_identity(
     py: Python<'_>,
     path: PathBuf,
     chunk_size: usize,
     master_keys: Vec<Vec<u8>>,
+    require_encrypted: bool,
 ) -> PyResult<(u64, i128, String)> {
     if chunk_size == 0 || chunk_size as u64 > MAX_CHUNK_BYTES {
         return Err(validation_error("chunk_size must be greater than zero"));
     }
 
-    py.allow_threads(move || stable_file_identity_impl(path, chunk_size, &master_keys))
-        .map_err(map_io_error)
+    py.allow_threads(move || {
+        stable_file_identity_impl(path, chunk_size, &master_keys, require_encrypted)
+    })
+    .map_err(map_io_error)
 }

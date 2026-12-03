@@ -17,6 +17,26 @@ source_documents:
   disposition: reference
   note: Streaming- und Berechtigungsvertrag.
 definition_of_done:
+- id: manual_quarantine_purge
+  category: functionality
+  title: Purge quarantined recovery artifacts after verifying their identity
+  acceptance:
+  - Only an explicitly authorized request can purge; the current artifact must match its confined quarantine
+    receipt under lock.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run quarantine purge authorization, drift and repeat request tests.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: '2026-12-02: 7 compiled PostgreSQL tests passed for receipt replay, lease and generation
+        drift, mutation, and explicit role and center scope.'
+    note: Local protected quarantine receipts and manual purge verified; no deployment.
+    assessed_by: codex-gc10-anon-72d9
+    assessed_at: '2026-12-02T09:28:54.666689Z'
 - id: storage_contract
   category: requirements
   title: Schutz- und Storagevertrag ist über endoreg_db, lx-annotate und LuxNix einheitlich

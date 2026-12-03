@@ -49,6 +49,7 @@ state_tokens! {
         ArtifactPublished => "artifact_published",
         CorrectionRequested => "correction_requested",
         AnonymizationValidated => "anonymization_validated",
+        IdentityPreservingRevalidation => "identity_preserving_revalidation",
         RawPurged => "raw_purged",
         ProcessingFailed => "processing_failed",
         IntegrityLost => "integrity_lost",
@@ -62,6 +63,14 @@ state_tokens! {
         ExportRevoked => "export_revoked",
         Exported => "exported",
         DatasetIngested => "dataset_ingested",
+    }
+}
+
+state_tokens! {
+    enum RevalidationIdentity {
+        Editable => "editable",
+        ErasedCommitted => "erased_committed",
+        ErasedUnavailable => "erased_unavailable",
     }
 }
 
@@ -104,6 +113,10 @@ pub(crate) fn vocabularies() -> Vec<Vocabulary> {
         ("clinical_annotation", Annotation::tokens()),
         ("clinical_release", Release::tokens()),
         ("clinical_event", Event::tokens()),
+        (
+            "video_revalidation_identity",
+            RevalidationIdentity::tokens(),
+        ),
         ("clinical_approval", Approval::tokens()),
         ("clinical_rejection", Rejection::tokens()),
         ("clinical_violation", Violation::tokens()),
@@ -195,6 +208,9 @@ impl State {
             {
                 self.privacy = P::Validated
             }
+            E::IdentityPreservingRevalidation if self.privacy == P::AwaitingValidation => {
+                self.privacy = P::Validated
+            }
             E::RawPurged if matches!(self.privacy, P::Validated | P::RawPurged) => {
                 self.privacy = P::RawPurged
             }
@@ -229,36 +245,94 @@ impl State {
     }
 }
 
-#[gen_stub_pyfunction]
 #[pyfunction]
+#[pyo3(signature = (privacy, annotation, release, event, *, raw_source_present=true))]
 pub(crate) fn reduce_clinical_workflow(
     privacy: &str,
     annotation: &str,
     release: &str,
     event: &str,
+    raw_source_present: bool,
 ) -> PyResult<(&'static str, &'static str, &'static str)> {
-    State::from_tokens(privacy, annotation, release)?
-        .reduce(parse(event)?)
-        .map(State::tokens)
-        .map_err(|reason| validation_error(reason.as_str()))
+    let event = parse(event)?;
+    let target = State::from_tokens(privacy, annotation, release)?
+        .reduce(event)
+        .map_err(|reason| validation_error(reason.as_str()))?;
+    if event == Event::IdentityPreservingRevalidation && !raw_source_present {
+        return target
+            .reduce(Event::RawPurged)
+            .map(State::tokens)
+            .map_err(|reason| validation_error(reason.as_str()));
+    }
+    Ok(target.tokens())
+}
+
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn classify_video_revalidation_identity(
+    erasure_recorded: bool,
+    erasure_complete: bool,
+    identity_verified: bool,
+    identity_committed: bool,
+    legacy_exemption: bool,
+) -> &'static str {
+    match (
+        erasure_recorded,
+        erasure_complete,
+        identity_verified,
+        identity_committed,
+        legacy_exemption,
+    ) {
+        (false, _, _, _, _) => RevalidationIdentity::Editable,
+        (true, true, true, true, false) => RevalidationIdentity::ErasedCommitted,
+        (true, _, _, _, _) => RevalidationIdentity::ErasedUnavailable,
+    }
+    .as_str()
 }
 
 #[pyfunction]
-#[pyo3(signature = (event, identity_verified, report=false))]
+#[pyo3(signature = (event, identity_verified, report=false, *, identifiers_erased=false, legacy_exemption=false))]
 pub(crate) fn clinical_evidence_rejection(
     event: &str,
     identity_verified: bool,
     report: bool,
+    identifiers_erased: bool,
+    legacy_exemption: bool,
 ) -> PyResult<Option<&'static str>> {
-    Ok(reject_evidence(parse(event)?, identity_verified, report).map(|reason| reason.as_str()))
+    Ok(reject_evidence(
+        parse(event)?,
+        identity_verified,
+        report,
+        identifiers_erased,
+        legacy_exemption,
+    )
+    .map(|reason| reason.as_str()))
 }
 
-fn reject_evidence(event: Event, identity_verified: bool, report: bool) -> Option<Rejection> {
+fn reject_evidence(
+    event: Event,
+    identity_verified: bool,
+    report: bool,
+    identifiers_erased: bool,
+    legacy_exemption: bool,
+) -> Option<Rejection> {
     match event {
         Event::ExportApproved | Event::Exported | Event::DatasetIngested if report => {
             Some(Rejection::EventNotPermittedInState)
         }
-        Event::AnonymizationValidated if !identity_verified => Some(Rejection::IdentityNotVerified),
+        Event::IdentityPreservingRevalidation
+            if report || !identifiers_erased || legacy_exemption =>
+        {
+            Some(Rejection::EventNotPermittedInState)
+        }
+        Event::AnonymizationValidated if !report && identifiers_erased => {
+            Some(Rejection::EventNotPermittedInState)
+        }
+        Event::AnonymizationValidated | Event::IdentityPreservingRevalidation
+            if !identity_verified =>
+        {
+            Some(Rejection::IdentityNotVerified)
+        }
         _ => None,
     }
 }
@@ -402,7 +476,15 @@ pub(crate) fn clinical_workflow_allowed_events(
         .iter()
         .copied()
         .filter(|&event| {
-            reject_evidence(event, facts.identity_verified, report).is_none()
+            event != Event::IdentityPreservingRevalidation
+                && reject_evidence(
+                    event,
+                    facts.identity_verified,
+                    report,
+                    facts.direct_identifiers_erased,
+                    facts.legacy_identity_exemption,
+                )
+                .is_none()
                 && state.reduce(event).is_ok()
         })
         .map(Event::as_str)
@@ -504,6 +586,7 @@ pub(crate) fn clinical_workflow_tables() -> TrackTables {
             | ArtifactPublished
             | CorrectionRequested
             | AnonymizationValidated
+            | IdentityPreservingRevalidation
             | RawPurged
             | ProcessingFailed
             | IntegrityLost
@@ -567,18 +650,44 @@ mod tests {
             Event::DatasetIngested,
         ] {
             assert_eq!(
-                reject_evidence(event, true, true),
+                reject_evidence(event, true, true, false, false),
                 Some(Rejection::EventNotPermittedInState)
             );
-            assert_eq!(reject_evidence(event, true, false), None);
+            assert_eq!(reject_evidence(event, true, false, false, false), None);
         }
         assert_eq!(
-            reject_evidence(Event::AnnotationCompleted, true, true),
+            reject_evidence(Event::AnnotationCompleted, true, true, false, false),
             None
         );
         assert_eq!(
-            reject_evidence(Event::AnonymizationValidated, false, true),
+            reject_evidence(Event::AnonymizationValidated, false, true, false, false),
             Some(Rejection::IdentityNotVerified)
+        );
+    }
+
+    #[test]
+    fn revalidation_requires_erased_verified_identity_without_legacy_exemption() {
+        let event = Event::IdentityPreservingRevalidation;
+        assert_eq!(reject_evidence(event, true, false, true, false), None);
+        for (verified, report, erased, exempt) in [
+            (false, false, true, false),
+            (true, false, false, false),
+            (true, false, true, true),
+            (true, true, true, false),
+        ] {
+            assert!(reject_evidence(event, verified, report, erased, exempt).is_some());
+        }
+        assert_eq!(
+            reject_evidence(Event::AnonymizationValidated, true, false, true, false),
+            Some(Rejection::EventNotPermittedInState)
+        );
+        assert_eq!(
+            classify_video_revalidation_identity(true, true, true, false, false),
+            "erased_unavailable"
+        );
+        assert_eq!(
+            classify_video_revalidation_identity(true, true, true, true, false),
+            "erased_committed"
         );
     }
 

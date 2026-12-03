@@ -631,6 +631,10 @@ use the existing validated generation-publication workflow with fresh content ke
 - **constant frame rate (CFR):** video whose frames follow a constant interval.
 - **JavaScript Object Notation (JSON):** the structured output and log format.
 - **identifier (ID):** a stable reference to a video or migration batch.
+- **Recovery plan digest:** a fingerprint of a recovery item’s reviewed evidence
+  and options. A worker checks it again under lock before applying a decision.
+- **Quarantine receipt:** the recorded identity of an artifact held in protected
+  storage for an explicit purge decision.
 - **bits per second (BPS):** the bitrate unit used in the corresponding
   configuration-variable suffix.
 - **millisecond (ms):** one thousandth of a second.
@@ -1196,6 +1200,17 @@ anonymization validation remains successful when one of these cleanup gates is
 missing; it logs the blockers and preserves every raw artifact.
 
 ## Abort and Recovery
+
+### Maintainer media recovery
+
+In **Administration → Medienwiederherstellung**, select the affected video
+identifiers, start a check, and review the reported evidence and consequences.
+Apply only the options offered for the current plan. A busy video is deferred.
+If the evidence changes, run a new check and review its options again. Open
+**Storage Monitor → Quarantäne** to review any held artifacts. Purge is a
+separate manual decision and requires the stored artifact to match its receipt.
+See [Maintainer Media Recovery](maintainer_media_recovery.md) for action and
+authorization contracts.
 
 Model availability is distinct from media integrity. The compute contract in
 [`video_import_concurrency_contract.md`](video_import_concurrency_contract.md)

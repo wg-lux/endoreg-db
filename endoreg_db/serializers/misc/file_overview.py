@@ -12,6 +12,7 @@ from lx_dtypes.models.contracts import DocumentType as DocumentTypeContract
 from lx_dtypes.models.contracts.anonymization_overview import (
     OverviewHlsMaterializationData,
     OverviewHlsMaterializationPayload,
+    OverviewRecoveryNoticePayload,
     OverviewUploadJobMonitoringData,
     OverviewUploadJobMonitoringPayload,
 )
@@ -292,6 +293,7 @@ class FileOverviewSerializer(serializers.Serializer[_FileOverviewPayload]):
     pseudo_examination_id = serializers.IntegerField(
         read_only=True, allow_null=True, required=False
     )
+    hub_reimport_notice = serializers.DictField(read_only=True, required=False)
 
     def _overview_upload_job(
         self, instance: object
@@ -465,6 +467,15 @@ class FileOverviewSerializer(serializers.Serializer[_FileOverviewPayload]):
                 getattr(sensitive_meta, "pseudo_examination_id", None)
                 if sensitive_meta
                 else None
+            ),
+            **(
+                {
+                    "hub_reimport_notice": OverviewRecoveryNoticePayload(
+                        kind="hub_reimport"
+                    ).to_data()
+                }
+                if self.context.get("hub_reimport_notice") is True
+                else {}
             ),
         }
 

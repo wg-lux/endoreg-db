@@ -7,12 +7,16 @@ responsibilities:
 boundaries:
 - Routes live under media; heavy streaming may be delegated to the configured proxy.
 files:
+- file: recovery.py
+  role: Center-scoped recovery run planning, decisions, application and cancellation.
 - file: hub/transfers.py
   role: Authenticated transfer endpoints with fixed rejection codes and phases for registration, media attachment, replay and verification conflicts.
 - file: frame_annotation_export_jobs.py
   role: Dataset export job list, start, validate and detail endpoints (media/videos/export-annotated/jobs/) with explicit response serializers.
 - file: frame_annotation_export_downloads.py
   role: File listing, single-file and ZIP download of completed dataset export jobs (media/videos/export-annotated/jobs/<id>/files/ and archive.zip) for saving to a user-chosen folder.
+- file: export_downloads.py
+  role: Center-scoped anonymized attachment downloads and their privacy-safe filename preview.
 - file: annotation_comparisons.py
   role: Authenticated paginated personal annotation comparisons with explicit response serializers.
 - file: video_media.py
@@ -25,6 +29,12 @@ files:
   role: Decoded frame streaming API.
 - file: sensitive_metadata.py
   role: Sensitive metadata and case-resolution API.
+- file: video_revalidation.py
+  role: Center-scoped video revalidation accepting reviewer evidence and preserving the committed erased identity.
+- file: recovery_quarantine.py
+  role: Center-scoped recovery quarantine inventory and manual receipt-verified purge API.
+- file: recovery_notice.py
+  role: Center-scoped audited reimport-notice dismissal and a separately authorized local filename label.
 - file: table_mappings.py
   role: Study-table mapping options scoped to the selected cohort package, inspection and prefill.
 - file: hub/__init__.py

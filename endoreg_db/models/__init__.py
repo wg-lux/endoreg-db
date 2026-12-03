@@ -7,6 +7,8 @@ from .medical.patient.examination_revision import (
     CaseExaminationRecord,
 )
 
+from .media.media_recovery import MediaRecoveryItem, MediaRecoveryRun
+from .media.media_recovery_quarantine import MediaRecoveryQuarantineEntry
 from .media.video.video_transcode_job import VideoTranscodeJob
 from .media.video.frame_annotation_export_job import FrameAnnotationExportJob
 from .media.video.electrosurgical_measurement import (
@@ -242,6 +244,9 @@ __all__ = [
     "StudySetupImport",
     "ExaminationRevision",
     "CaseExaminationRecord",
+    "MediaRecoveryRun",
+    "MediaRecoveryItem",
+    "MediaRecoveryQuarantineEntry",
     "VideoTranscodeJob",
     "FrameAnnotationExportJob",
     "VideoElectrosurgicalMeasurement",

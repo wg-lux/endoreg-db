@@ -351,6 +351,9 @@ class VideoExportFileName(BaseModel):
     file_name: str = Field(min_length=1)
     source: VideoExportFileNameSource
     recording_hash: str = Field(min_length=1)
+    original_file_name_sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$", repr=False
+    )
 
     @field_validator("file_name")
     @classmethod

@@ -22,6 +22,28 @@ source_documents:
   disposition: reference
   note: Repository-weites Risikoinventar und rückwärtskompatible FPS-zu-PTS-Migration.
 definition_of_done:
+- id: maintainer_media_recovery_api
+  category: functionality
+  title: Clinical administrators can plan, review and apply media recovery
+  acceptance:
+  - Center-scoped API and UI display native options and consequences; apply rechecks the digest and refuses
+    drift, unsafe files and busy media.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the Rust planner, scoped API, executor and Vue recovery tests.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: '2026-12-02: 106 native tests, 9 compiled recovery run and route tests, 103 export/authorization/streaming/reconciliation
+        tests, and 127 Vue tests passed.'
+    note: Recovery planner, reviewed apply, and administration interface verified locally. Generation-cleanup
+      and general integrity-repair actions are withheld pending scoped evidence and execution support.
+      No production acceptance.
+    assessed_by: codex-gc10-anon-72d9
+    assessed_at: '2026-12-02T09:28:51.770216Z'
 - id: offline_annotation_export_publication
   category: functionality
   title: Lokale Wiederherstellung einer verifizierten verarbeiteten Videogeneration
@@ -180,6 +202,8 @@ definition_of_done:
   - Vor dem Import gespeicherte Präsentationszeitstempel sind explizit auswählbar; fehlende historische
     Werte werden nicht aus der Bildrate rekonstruiert.
   - Downloads schreiben keine zusätzlichen unverschlüsselten Mediendateien auf dem Server.
+  - Browser video downloads use the approved export basename for full and byte-range responses. Identifying
+    or unverified original names remain outside the exported filename.
   - Medienantworten werden unter ASGI blockweise statt vollständig im Arbeitsspeicher konsumiert; langsame
     Leser, Abbruch während eines Lesevorgangs, Fehler und WSGI bleiben getestet.
   - Browser- und Datei-Medienexport verwenden dieselbe Integritätsentscheidung; aktuelle Inhaltsidentität,
@@ -361,6 +385,11 @@ definition_of_done:
     verhindern die Löschung vor der ersten Dateimutation.
   - Bekannte Eingangsdateien, aufgezeichnete Generationen und HTTP-Live-Streaming-Derivate werden entfernt;
     bei Dateisystemfehlern bleiben Datenbankbelege für einen erneuten Versuch erhalten.
+  - Source verification and integrity reconciliation hash one stable file through bounded Rust buffers.
+    Managed ciphertext requires authenticated plaintext hashing, and unproven working artifacts block
+    deletion before files or database references are removed.
+  - An inventory entry for an already removed temporary file does not prevent deletion once its absence
+    and confinement are verified. Existing files still require ownership evidence.
   required: true
   verification:
     kind: manual

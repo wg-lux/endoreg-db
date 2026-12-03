@@ -23,6 +23,27 @@ source_documents:
   disposition: reference
   note: Definiert bestehende Import-Ownership-, Heartbeat-, Lease- und Fencing-Grenzen.
 definition_of_done:
+- id: media_recovery_run_state_machine
+  category: functionality
+  title: Media recovery runs use persistent native state and fenced workers
+  acceptance:
+  - Runs survive worker restart; concurrent apply is fenced, duplicate delivery is idempotent and each
+    item commits independently.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run native state tests and PostgreSQL/Celery execution recovery tests.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: '2026-12-02: 9 compiled recovery workflow and route tests passed, including compare-and-set,
+        replay, drift, leases and stale claims.'
+    note: Local maintenance worker and database state tests passed. Release and site verification remain
+      open.
+    assessed_by: codex-gc10-anon-72d9
+    assessed_at: '2026-12-02T09:28:56.103107Z'
 - id: service_inventory_and_scope
   category: requirements
   title: Alle langlaufenden Dienste und Operationen besitzen einen verantworteten Lebenszyklusvertrag

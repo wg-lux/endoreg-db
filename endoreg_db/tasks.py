@@ -732,3 +732,41 @@ def refresh_audit_ledger_integrity_status_task(
     )
 
     return refresh_audit_ledger_integrity_status_once()
+
+
+@shared_task(
+    name="endoreg_db.run_media_recovery",
+    acks_late=True,
+    reject_on_worker_lost=True,
+    track_started=True,
+)
+def run_media_recovery_task(run_id: str) -> str:
+    """Fence worker failures and return only a non-sensitive state token."""
+    import logging
+    from uuid import UUID, uuid4
+
+    from endoreg_db.services.media.recovery.runs import mark_worker_failure, run_worker
+
+    identifier = UUID(run_id)
+    token = uuid4()
+    try:
+        return run_worker(identifier, token)
+    except Exception as exc:
+        mark_worker_failure(identifier, token)
+        logging.getLogger(__name__).error(
+            "Media recovery worker failed run=%s error_type=%s",
+            identifier,
+            type(exc).__name__,
+        )
+        return "failed"
+
+
+@shared_task(
+    name="endoreg_db.recover_stale_media_recovery",
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def recover_stale_media_recovery_task() -> int:
+    from endoreg_db.services.media.recovery.runs import recover_stale_runs
+
+    return recover_stale_runs()

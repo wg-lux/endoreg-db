@@ -26,6 +26,10 @@ files:
   role: Annotation export selection, canonical artifact identity and shared browser/file export contracts.
 - file: image_hash_publication.md
   role: German scientific protocol, data dictionary, figure captions and reproduction instructions.
+- file: hub_transfer_storage_freeing.md
+  role: Application-setting cleanup policy for local files after validated hub transfers and for quarantine purge, filename-display rule and reimport re-attachment.
+- file: maintainer_media_recovery.md
+  role: Plan, review and apply design for API-driven media recovery with Rust-owned classification, planning and run states.
 - file: hub_transfer_state_machine.md
   role: Outbound hub transfer states, events, transition rules, guarantees and caller contract.
 - file: state_mutation_ownership.md
