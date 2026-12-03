@@ -7,15 +7,15 @@ from typing import TypeVar, cast
 from uuid import UUID
 
 from django.contrib.auth.models import User
+from drf_spectacular.utils import OpenApiResponse
 from pydantic import BaseModel, ValidationError
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.schemas.openapi import AutoSchema
 
 from endoreg_db.authz.permissions import PolicyPermission
-from endoreg_db.openapi import OpenApiAPIView
+from endoreg_db.openapi import OpenApiAPIView, operation_schema
 from endoreg_db.services.media.recovery import runs
 from lx_dtypes.models.contracts.media_recovery import (
     MediaRecoveryApplyRequest,
@@ -29,6 +29,7 @@ from lx_dtypes.models.contracts.media_recovery import (
 
 
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
+ViewHandler = TypeVar("ViewHandler", bound=Callable[..., Response])
 
 
 def _respond(
@@ -57,73 +58,33 @@ def _parse_request(model: type[ResponseModel], payload: object) -> ResponseModel
         raise runs.MediaRecoveryConflict("invalid_request") from exc
 
 
-class RecoverySchema(AutoSchema):
-    """Reuse the shared Pydantic wire models as the OpenAPI source of truth."""
+_RECOVERY_ERROR_RESPONSES = {
+    400: OpenApiResponse(MediaRecoveryErrorResponse, description="Invalid request"),
+    403: OpenApiResponse(
+        MediaRecoveryErrorResponse,
+        description="Center or maintenance access denied",
+    ),
+    404: OpenApiResponse(MediaRecoveryErrorResponse, description="Resource not found"),
+    409: OpenApiResponse(
+        MediaRecoveryErrorResponse,
+        description="Recovery state, version or digest conflict",
+    ),
+}
 
-    def __init__(
-        self,
-        *,
-        responses: dict[str, tuple[int, type[BaseModel]]],
-        body: type[BaseModel] | None = None,
-    ) -> None:
-        super().__init__()
-        self.responses = responses
-        self.body = body
 
-    @staticmethod
-    def _content(model: type[BaseModel]) -> dict[str, object]:
-        return {
-            "application/json": {
-                "schema": {"$ref": f"#/components/schemas/{model.__name__}"}
-            }
-        }
-
-    def get_components(self, path: str, method: str) -> dict[str, object]:
-        response = self.responses.get(method.upper())
-        if response is None:
-            return {}
-        models: list[type[BaseModel]] = [response[1], MediaRecoveryErrorResponse]
-        if self.body is not None and method.upper() == "POST":
-            models.append(self.body)
-        components: dict[str, object] = {}
-        for model in models:
-            schema = model.model_json_schema(
-                ref_template="#/components/schemas/{model}"
-            )
-            definitions = cast(dict[str, object], schema.pop("$defs", {}))
-            components.update(definitions)
-            components[model.__name__] = schema
-        return components
-
-    def get_request_body(self, path: str, method: str) -> dict[str, object]:
-        if method.upper() != "POST" or self.body is None:
-            return {}
-        return {"required": True, "content": self._content(self.body)}
-
-    def get_responses(self, path: str, method: str) -> dict[str, object]:
-        configured = self.responses.get(method.upper())
-        if configured is None:
-            return super().get_responses(path, method)
-        code, model = configured
-        return {
-            str(code): {"description": "", "content": self._content(model)},
-            "400": {
-                "description": "Invalid request",
-                "content": self._content(MediaRecoveryErrorResponse),
-            },
-            "403": {
-                "description": "Center or maintenance access denied",
-                "content": self._content(MediaRecoveryErrorResponse),
-            },
-            "404": {
-                "description": "Resource not found",
-                "content": self._content(MediaRecoveryErrorResponse),
-            },
-            "409": {
-                "description": "Recovery state, version or digest conflict",
-                "content": self._content(MediaRecoveryErrorResponse),
-            },
-        }
+def recovery_schema(
+    *,
+    status_code: int,
+    response: type[BaseModel],
+    request: type[BaseModel] | None = None,
+    operation_id: str | None = None,
+) -> Callable[[ViewHandler], ViewHandler]:
+    """Document a recovery operation with the shared Pydantic wire models."""
+    return operation_schema(
+        operation_id=operation_id,
+        request=request,
+        responses={status_code: response, **_RECOVERY_ERROR_RESPONSES},
+    )
 
 
 class RecoveryView(OpenApiAPIView):
@@ -131,20 +92,22 @@ class RecoveryView(OpenApiAPIView):
 
 
 class RecoveryRunListView(RecoveryView):
-    schema = RecoverySchema(
-        responses={
-            "GET": (200, MediaRecoveryRunListResponse),
-            "POST": (202, MediaRecoveryRunSummary),
-        },
-        body=MediaRecoveryStartRequest,
+    @recovery_schema(
+        status_code=200,
+        response=MediaRecoveryRunListResponse,
+        operation_id="media_recovery_runs_list",
     )
-
     def get(self, request: Request) -> Response:
         actor = cast(User, request.user)
         return _respond(
             lambda: MediaRecoveryRunListResponse(runs=runs.list_runs(actor))
         )
 
+    @recovery_schema(
+        status_code=202,
+        response=MediaRecoveryRunSummary,
+        request=MediaRecoveryStartRequest,
+    )
     def post(self, request: Request) -> Response:
         actor = cast(User, request.user)
         return _respond(
@@ -158,18 +121,17 @@ class RecoveryRunListView(RecoveryView):
 
 
 class RecoveryRunDetailView(RecoveryView):
-    schema = RecoverySchema(responses={"GET": (200, MediaRecoveryRunDetail)})
-
+    @recovery_schema(status_code=200, response=MediaRecoveryRunDetail)
     def get(self, request: Request, run_id: UUID) -> Response:
         return _respond(lambda: runs.run_detail(run_id, cast(User, request.user)))
 
 
 class RecoveryRunDecisionsView(RecoveryView):
-    schema = RecoverySchema(
-        responses={"POST": (200, MediaRecoveryRunSummary)},
-        body=MediaRecoveryDecisionsRequest,
+    @recovery_schema(
+        status_code=200,
+        response=MediaRecoveryRunSummary,
+        request=MediaRecoveryDecisionsRequest,
     )
-
     def post(self, request: Request, run_id: UUID) -> Response:
         actor = cast(User, request.user)
         return _respond(
@@ -184,11 +146,11 @@ class RecoveryRunDecisionsView(RecoveryView):
 
 
 class RecoveryRunApplyView(RecoveryView):
-    schema = RecoverySchema(
-        responses={"POST": (202, MediaRecoveryRunSummary)},
-        body=MediaRecoveryApplyRequest,
+    @recovery_schema(
+        status_code=202,
+        response=MediaRecoveryRunSummary,
+        request=MediaRecoveryApplyRequest,
     )
-
     def post(self, request: Request, run_id: UUID) -> Response:
         actor = cast(User, request.user)
         return _respond(
@@ -204,8 +166,7 @@ class RecoveryRunApplyView(RecoveryView):
 
 
 class RecoveryRunCancelView(RecoveryView):
-    schema = RecoverySchema(responses={"POST": (200, MediaRecoveryRunSummary)})
-
+    @recovery_schema(status_code=200, response=MediaRecoveryRunSummary)
     def post(self, request: Request, run_id: UUID) -> Response:
         return _respond(
             lambda: runs.summary(runs.cancel_run(run_id, cast(User, request.user)))

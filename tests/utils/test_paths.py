@@ -80,6 +80,45 @@ def test_ensure_directories_bootstraps_resolved_topology(tmp_path: Path) -> None
         assert path.is_dir()
 
 
+@pytest.mark.parametrize("production", [False, True])
+def test_ensure_directories_is_idempotent_and_repairs_partial_topology(
+    monkeypatch: MonkeyPatch, tmp_path: Path, production: bool
+) -> None:
+    monkeypatch.setattr(paths_module, "is_production_runtime", lambda: production)
+    paths = paths_module.EndoregPathsModel.from_root(tmp_path / "runtime")
+    paths.runtime_root.mkdir()
+    paths.ensure_directories()
+    (paths.terminology / "registry.json").write_text("{}", encoding="utf-8")
+    paths.terminology.rename(tmp_path / "moved-away")
+
+    paths.ensure_directories()
+    paths.ensure_directories()
+
+    assert all(path.is_dir() for path in paths.dirs)
+    assert list(paths.terminology.iterdir()) == []
+    assert (tmp_path / "moved-away" / "registry.json").read_text(
+        encoding="utf-8"
+    ) == "{}"
+
+
+def test_ensure_directories_refuses_missing_production_root(
+    monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(paths_module, "is_production_runtime", lambda: True)
+    paths = paths_module.EndoregPathsModel.from_root(tmp_path / "missing-root")
+
+    with pytest.raises(RuntimeError, match="Runtime root does not exist"):
+        paths.ensure_directories()
+
+    assert not paths.runtime_root.exists()
+
+
+def test_validate_runtime_storage_contract_accepts_provisioned_topology() -> None:
+    paths_module.get_runtime_paths().ensure_directories()
+
+    paths_module.validate_runtime_storage_contract()
+
+
 def test_get_runtime_paths_is_cached() -> None:
     first = paths_module.get_runtime_paths()
     second = paths_module.get_runtime_paths()

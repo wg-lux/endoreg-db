@@ -139,7 +139,7 @@ Review every acceptance bullet against evidence before marking it `verified`.
 Describe the fulfilled state in the assessment note. `validate` rejects verified
 criteria with outstanding work. `verify --update` records successful commands as
 `in_progress` and failures as `blocked`. A review is required to mark a criterion
-`verified`. Updates use atomic file-operation wrappers with structured logging.
+`verified`. Updates use atomic, structured-logging file-operation wrappers.
 
 `done` records assessor, time, and rationale and moves YAML atomically into
 `feature-tracking/done/`. Reopening moves it back and sets the named criterion
@@ -168,7 +168,8 @@ directories. A criterion may define `command` or `commands`, never both.
 5. Run `validate`, then `check <feature>`.
 6. Review definition, assessment, and evidence changes together.
 
-`policy.yml` lists migrated Markdown plans and TODOs. Each links to a feature
-through `source_documents` with `disposition: migrated`. Keep useful design
-history in those pages and maintain criteria, assessments, and evidence in YAML.
+Consolidate scope, acceptance criteria, and readiness assessments into the owning
+feature YAML. Keep useful design history, operational instructions, and executable
+contracts in Markdown. Link those pages from the feature’s `source_documents`
+with `disposition: reference` and link back to the owning feature YAML.
 See [AGENTS.md](../AGENTS.md) for the tracking rules.

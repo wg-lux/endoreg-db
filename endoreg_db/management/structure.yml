@@ -36,7 +36,7 @@ files:
 - file: commands/setup_endoreg_db.py
   role: Application setup command.
 - file: commands/materialize_video_hls.py
-  role: HTTP Live Streaming (HLS) derivative backfill.
+  role: Encrypted HTTP Live Streaming (HLS) backfill and queued recovery of missing processed sources.
 - file: commands/backfill_video_timelines.py
   role: Dry-run-by-default presentation timeline backfill; scoped operator-confirmed processed-ordinal recovery, JSON reporting and nonzero exit on failure.
 - file: commands/normalize_video_storage.py

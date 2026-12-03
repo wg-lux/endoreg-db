@@ -15,6 +15,8 @@ submodules:
   manifest: reidentification/structure.yml
   summary: Isolated synthetic incremental reidentification and baseline comparison.
 files:
+- file: release_wheel.sh
+  role: Single local and CI recipe that builds Linux wheels in pinned manylinux containers, macOS wheels on a matching host and the sdist, then checks metadata and smokes the installed wheel.
 - file: smoke_native_wheel.py
   role: Verify installed native exports, SHA-256, LXENC round trip and wrong-key refusal.
 - file: check_clinical_reference_inventory.py

@@ -28,18 +28,89 @@ from endoreg_db.services.jobs.video_reimport_jobs import (
     _reset_reimport_state,
     _restore_detached_recovery_metadata,
     _retire_recovery_metadata,
+    _run_video_reimport_job,
+    dispatch_missing_processed_generation,
 )
 from endoreg_db.services.media.recovery.video_actions import (
     NOTICE_DISMISSED,
     RecoveryActionBlocked,
     delete_recovery_video,
     dismiss_hub_reimport_notice,
+    dismiss_raw_reimport_notice,
     queue_recovery_video_reprocessing,
     visible_hub_reimport_notices,
+    visible_raw_reimport_notices,
 )
 from endoreg_db.views.media.recovery_notice import _local_basename
 
 pytestmark = pytest.mark.django_db
+
+
+def test_missing_raw_notice_shows_basename_and_is_dismissed_per_reviewer(
+    erased_video: VideoFile, monkeypatch: pytest.MonkeyPatch, client: Client
+) -> None:
+    erased_video.raw_file.name = "sensitive_videos/missing.mp4"
+    erased_video.original_file_name = r"C:\device\original.mp4"
+    monkeypatch.setattr(
+        erased_video.raw_file.storage, "exists", set[str]().__contains__
+    )
+    erased_video.save(update_fields=["raw_file", "original_file_name"])
+    reviewer = User.objects.create_user(username="raw-reviewer", is_staff=True)
+    other = User.objects.create_user(username="raw-other")
+    role, _ = Group.objects.get_or_create(name="maintenance:write")
+    cast(Callable[[Group], None], getattr(getattr(reviewer, "groups"), "add"))(role)
+    expected = {erased_video.pk: "original.mp4"}
+    assert visible_raw_reimport_notices([erased_video], reviewer) == expected
+    client.force_login(reviewer)
+    overview = client.get("/api/anonymization/items/overview/")
+    assert overview.status_code == 200
+    row = next(item for item in overview.json() if item["id"] == erased_video.pk)
+    assert row["raw_reimport_notice"] == {"original_filename": "original.mp4"}
+    assert overview.headers["Cache-Control"] == "private, no-store"
+
+    dismissed = client.post(
+        f"/api/media/videos/{erased_video.pk}/recovery-notice/dismiss/",
+        {"kind": "raw_reimport"},
+        content_type="application/json",
+    )
+    assert dismissed.status_code == 204
+    dismiss_raw_reimport_notice(erased_video, reviewer)
+    assert visible_raw_reimport_notices([erased_video], reviewer) == {}
+    assert visible_raw_reimport_notices([erased_video], other) == expected
+    assert (
+        AuditLedger.objects.filter(action=NOTICE_DISMISSED, user=reviewer).count() == 1
+    )
+
+
+def test_missing_processed_recovery_is_bounded_and_stale_work_is_refused(
+    erased_video: VideoFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from endoreg_db.services.jobs import video_reimport_jobs as reimport
+
+    erased_video.raw_file.name = "sensitive_videos/recovery-source.mp4"
+    erased_video.processed_file.name = "processed_videos_final/missing.mp4"
+    erased_video.save(update_fields=["raw_file", "processed_file"])
+    present = {erased_video.raw_file.name}
+    monkeypatch.setattr(erased_video.raw_file.storage, "exists", present.__contains__)
+    monkeypatch.setattr(
+        erased_video.processed_file.storage, "exists", present.__contains__
+    )
+    monkeypatch.setattr(reimport, "get_video_reimport_job_mode", lambda: "celery")
+    send = Mock()
+    monkeypatch.setattr(reimport, "_enqueue_committed_recovery_reimport", send)
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        queued = dispatch_missing_processed_generation(erased_video.pk)
+        assert queued is not None and queued.history_id is not None
+        assert queued.status == "queued"
+        assert dispatch_missing_processed_generation(erased_video.pk) is None
+    send.assert_called_once()
+
+    present.add(erased_video.processed_file.name)
+    assert not _run_video_reimport_job(erased_video.pk, history_id=queued.history_id)
+    erased_video.refresh_from_db()
+    assert erased_video.sensitive_meta_id is not None
+    present.remove(erased_video.processed_file.name)
+    assert dispatch_missing_processed_generation(erased_video.pk) is None
 
 
 @pytest.fixture

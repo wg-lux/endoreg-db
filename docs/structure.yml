@@ -8,6 +8,12 @@ responsibilities:
 boundaries:
 - Feature scope and readiness evidence belong in feature-tracking YAML.
 files:
+- file: api_route_test_matrix.md
+  role: Versioned API coverage matrix and mount contract consumed by scripts/check_route_matrix.py.
+- file: colonoscopy-requirements-plan.md
+  role: Historical clinical requirements context and configuration sketch.
+- file: wiki/dataloader_yaml_authoring.md
+  role: Deployment provisioning, reference-data ownership, and YAML authoring contracts.
 - file: hub_intake_gateway.md
   role: Trust, handoff, rollback and receipt verification for the dedicated ciphertext intake listener.
 - file: package_kinds_host_guide.md

@@ -101,10 +101,12 @@ class EndoregDbConfig(AppConfig):
         from endoreg_db.utils.paths import (
             validate_runtime_storage_contract,
             EndoregPathsModel,
+            get_runtime_paths,
         )
 
         EndoregPathsModel.model_rebuild()
 
+        get_runtime_paths().ensure_directories()
         validate_runtime_storage_contract()
 
         from endoreg_db.services.runtime.native_state_vocabulary import (

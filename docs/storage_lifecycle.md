@@ -67,8 +67,13 @@ an independent media root.
 ```
 
 The complete typed topology, including compatibility aliases, is defined in
-`endoreg_db/utils/paths.py`. Calling `ensure_directories()` creates the known
-directories; defining a path does not by itself create a retention or cleanup
+`endoreg_db/utils/paths.py`. Application startup calls `ensure_directories()`
+before validating the contract. The call is idempotent: it creates missing known
+directories through the logged file-operation wrapper and leaves existing content
+untouched. In production the deployment owns the runtime root itself, so a
+missing root fails startup instead of being created. Django's `TERMINOLOGY_ROOT`
+setting points at `terminology/`, so the lx_dtypes registry stays inside this
+topology. Defining a path does not by itself create a retention or cleanup
 policy for it.
 
 ## What is stored and how it is protected

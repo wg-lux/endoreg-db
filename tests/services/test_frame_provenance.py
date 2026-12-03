@@ -195,7 +195,7 @@ def test_encoder_clock_offsets_are_independent_and_preserve_half_tick_limit(
     stats.write_text(
         f"０ ０ 2 1/2000 99 1/1000\n"
         f"1 2 {encoded_tick} 1/2000 {input_tick} 1/1000\n"
-        "2 3 162 1/2000 179 1/1000\n",
+        "2 3 81 1/1000 358 1/2000\n",
         encoding="utf-8",
     )
     expected = proof()
@@ -232,6 +232,11 @@ def test_encoder_clock_offsets_are_independent_and_preserve_half_tick_limit(
         ("0 0 0 bad 100 1/1000", ValueError, "Invalid literal for Fraction"),
         ("0 0 0 1/0 100 1/1000", ZeroDivisionError, "Fraction"),
         ("0 0 0 1/1000 100", ValueError, "Invalid encoder frame provenance length"),
+        (
+            "0 0 0 1/1000 100 1/1000\n1 2 40 1/1000 150 1/0",
+            ZeroDivisionError,
+            "Fraction",
+        ),
     ],
 )
 def test_encoder_provenance_preserves_malformed_row_diagnostics(

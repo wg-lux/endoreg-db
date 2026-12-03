@@ -1030,6 +1030,66 @@ definition_of_done:
       Successful verified apply and completion remain separately visible.
     assessed_by: codex-hub-transfer-ready
     assessed_at: '2026-08-03T12:36:05.874456Z'
+- id: hub_production_database_contract
+  category: operations
+  title: Hub deployments refuse to start without a durable multi-user production database
+  acceptance:
+  - Production settings with ENDOREG_DEPLOYMENT_ROLE central_hub or local_study_server fail at startup
+    with an explicit error when DB_ENGINE is not django.db.backends.postgresql; no SQLite fallback exists
+    for these roles.
+  - tests/deployment/test_prod_settings_contract.py covers the accepted PostgreSQL engine and the rejected
+    SQLite engine for every hub role.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run Pyright, then pytest tests/deployment/test_prod_settings_contract.py; review prod.py
+      engine validation against the deployment role enumeration.
+    timeout_seconds: 600
+  assessment:
+    status: not_assessed
+    evidence: []
+    note: Consolidated from the retired multi-centre storage hub roadmap on 2026-12-03. prod.py currently
+      requires only a non-empty DB_ENGINE.
+- id: resource_class_authority
+  category: requirements
+  title: Every federated resource class has exactly one documented authoritative node role
+  acceptance:
+  - docs/wiki/hub_ingest_current_state.md lists each transferred resource class (patient pseudonym, examination,
+    report metadata, video metadata, segments, processed media) with its single authoritative node role.
+  - Writes from a non-authoritative role for a resource class are rejected fail-closed with a typed error;
+    multi-writer cases without an explicit conflict rule are rejected rather than merged.
+  - Regression tests cover one accepted and one rejected writer per resource class.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare the documented authority table with the transfer receiver code paths and their
+      tests; run Pyright before the relevant pytest suites.
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
+    note: Consolidated from the retired multi-centre storage hub roadmap on 2026-12-03. Ownership conflicts
+      currently fail closed for operator review, but per-class authority is not yet documented.
+- id: kms_key_lifecycle
+  category: security
+  title: Long-lived key lifecycle is delegated to LuxNix KMS or Vault when available (Phase 3)
+  acceptance:
+  - When LuxNix provides Vault or KMS integration, recipient and storage key rotation and machine identity
+    policy are delegated to it through IAM or machine identity; no long-lived master key is stored in
+    application configuration or transmitted.
+  - Rotation through KMS preserves decryptability of existing envelopes during the documented retirement
+    window and fails loudly when a key is unavailable.
+  required: false
+  verification:
+    kind: manual
+    instructions: Review the deployed KMS integration, rotation rehearsal logs and envelope decrypt tests
+      once LuxNix offers the integration.
+    timeout_seconds: 1800
+  assessment:
+    status: not_assessed
+    evidence: []
+    note: Consolidated from the retired multi-centre storage hub roadmap on 2026-12-03. Optional until LuxNix
+      offers a KMS/Vault key lifecycle integration.
 - id: operator_runbook
   category: documentation
   title: Deployment, approval, transfer, incident, and recovery procedures are executable

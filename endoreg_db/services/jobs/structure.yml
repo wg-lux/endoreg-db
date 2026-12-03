@@ -42,7 +42,7 @@ files:
 - file: video_reimport_budget.py
   role: Bounded admission budgets for exhaustive video re-import.
 - file: video_reimport_jobs.py
-  role: Exports get_video_reimport_job_mode, get_video_reimport_dispatch_delay_seconds, dispatch_video_reimport.
+  role: Reserve and run fenced video reimport and bounded recovery of missing processed generations.
 - file: video_task_cleanup.py
   role: Exports cleanup_staged_frame_artifacts, rollback_video_frame_artifacts.
 dependencies:

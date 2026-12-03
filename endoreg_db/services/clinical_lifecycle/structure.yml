@@ -18,7 +18,7 @@ boundaries:
   drift row.
 - A caller of apply_workflow_event commits the fact change that realizes the event in the same transaction; other side
   effects stay in the owning services after commit.
-- Wire types, PRIVACY_INACTIVE and StateSource come from
+- Wire types and StateSource come from
   lx_dtypes.models.contracts.media_workflow(_api). Local additions the contract does not declare are
   LifecycleInvariantViolation (fact invariants), the worklist import-feed stage set and the
   stored-only privacy set UNPROJECTABLE_PRIVACY.

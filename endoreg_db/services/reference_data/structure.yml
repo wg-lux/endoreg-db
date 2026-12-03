@@ -33,7 +33,7 @@ files:
 - file: catalog_migration.py
   role: Historical digest-bound colorectal reconciliation for existing receipt compatibility; current CLI provisioning uses catalog.py.
 - file: catalog_models.py
-  role: Explicit reference-catalog model bindings; YAML cannot import model classes.
+  role: Explicit reference-catalog model bindings and shared batched name lookup; YAML cannot import model classes.
 - file: clinical_projection.py
   role: Fail-closed clinical graph projection and receipt-backed package reuse under the catalogue transaction.
 dependencies:

@@ -46,8 +46,7 @@ def test_pre_catalogue_upgrade_preserves_clinical_history(outcome: str) -> None:
     before = [("endoreg_db", "0086_upload_job_current_error_state")]
     executor = MigrationExecutor(connection)
     try:
-        executor.migrate(before)
-        old = executor.loader.project_state(before).apps
+        old = executor.migrate(before).apps
         # These definitions come from the retired host fixtures, never from the
         # new importer, its exporter, or its versioned catalogue snapshot.
         examination_fields = _legacy_fields(

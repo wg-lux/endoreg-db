@@ -12,7 +12,6 @@ explains how repository pages may be selected for a generated Wiki.
 - [New setup overview](new_setup_overview.md)
 - [General purpose and operating model](new_setup_general_purpose.md)
 - [Dataloader YAML authoring](dataloader_yaml_authoring.md)
-- [Dataloader layers and naming](dataloader_layers_and_naming.md)
 - [Current frame-annotation support](frame_annotation_current_support.md)
 - [Annotation export](../annotation_export_guide.md)
 - [Video frame extraction contract](../video_frame_extraction_contract.md)

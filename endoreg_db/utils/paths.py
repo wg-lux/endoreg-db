@@ -253,8 +253,16 @@ class EndoregPathsModel(FilesAndDirsModel):
         return cls.from_root(get_runtime_root())
 
     def ensure_directories(self) -> None:
-        """Create the resolved runtime topology explicitly."""
+        """Idempotently provision the runtime topology below the runtime root.
 
+        Production deployments own the root itself: a missing root indicates a
+        misconfigured ``LX_RUNTIME_ROOT`` and must not become a fresh empty tree.
+        """
+
+        if is_production_runtime() and not self.runtime_root.is_dir():
+            raise RuntimeError(
+                f"Runtime root does not exist or is not a directory: {self.runtime_root}"
+            )
         for path in self.dirs:
             _ensure_directory(path)
 

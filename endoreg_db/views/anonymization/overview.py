@@ -1,75 +1,78 @@
 # endoreg_db/api/views/anonymization_overview.py
 
+import logging
 from collections.abc import Mapping
 from typing import Any, Protocol, cast
 from uuid import UUID
+
+from django.contrib.auth.models import Group, User
 from django.db import transaction
-from django.contrib.auth.models import User
 from django.db.models import Q
 from django.utils import timezone
+from lx_dtypes.models.contracts.anonymization_overview import (
+    AnonymizationStatusInfoData,
+    OverviewUploadJobMonitoringPayload,
+    UploadJobCancellationResponsePayload,
+)
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
-from rest_framework.request import Request
-from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
 
-from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.authz.policy import satisfies
+from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.anonymization import (
     AnonymizationState,
     anonymization_phase,
 )
-from endoreg_db.utils.permissions import DEBUG_PERMISSIONS
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.openapi import api_view
+from endoreg_db.serializers.misc.file_overview import (
+    CrossCenterProcessedOverviewSerializer,
+    FileOverviewSerializer,
+    overview_upload_job_media_type,
+    overview_upload_job_retry_summary,
+    overview_upload_job_summary,
+    safe_upload_job_original_filename,
+)
+from endoreg_db.services.centers.access import resolve_allowed_center_ids
+from endoreg_db.services.hub.import_monitoring import (
+    can_dismiss_upload_job,
+    dismissed_upload_job_filter,
+    is_retryable_storage_failure,
+    schedule_storage_retry,
+)
+from endoreg_db.services.hub.ingest import hub_mode_enabled
+from endoreg_db.services.imports.processing import import_source_hash
+from endoreg_db.services.media.recovery.video_actions import (
+    visible_hub_reimport_notices,
+    visible_raw_reimport_notices,
+)
 from endoreg_db.services.privacy.workflow import AnonymizationService
 from endoreg_db.services.runtime.polling_coordinator import (
     PollingCoordinator,
     ProcessingLockContext,
 )
-from endoreg_db.services.centers.access import resolve_allowed_center_ids
-from endoreg_db.services.imports.processing import import_source_hash
-from endoreg_db.services.hub.ingest import hub_mode_enabled
-from endoreg_db.services.hub.import_monitoring import (
-    is_retryable_storage_failure,
-    schedule_storage_retry,
-    can_dismiss_upload_job,
-    dismissed_upload_job_filter,
-)
-from endoreg_db.services.media.recovery.video_actions import (
-    visible_hub_reimport_notices,
-)
 from endoreg_db.services.video_files.queries import get_video_by_pk
-from endoreg_db.views.access_control import (
-    filter_video_read_queryset,
-    has_cross_center_hub_processed_access,
-)
-from endoreg_db.serializers.misc.file_overview import (
-    CrossCenterProcessedOverviewSerializer,
-    FileOverviewSerializer,
-    overview_upload_job_summary,
-    overview_upload_job_retry_summary,
-    safe_upload_job_original_filename,
-    overview_upload_job_media_type,
-)
-from ...serializers import VoPPatientDataSerializer
 from endoreg_db.utils.operation_log import (
-    record_operation,
     ACTION_ANONYMIZATION_START,
     ACTION_ANONYMIZATION_START_REQUESTED,
     STATUS_NOT_STARTED,
     STATUS_PROCESSING,
+    record_operation,
 )
-import logging
+from endoreg_db.utils.permissions import DEBUG_PERMISSIONS
+from endoreg_db.views.access_control import (
+    filter_video_read_queryset,
+    has_cross_center_hub_processed_access,
+)
 
-from lx_dtypes.models.contracts.anonymization_overview import (
-    AnonymizationStatusInfoData,
-    OverviewUploadJobMonitoringPayload,
-    UploadJobCancellationResponsePayload,
-)
+from ...serializers import VoPPatientDataSerializer
 
 logger = logging.getLogger(__name__)
 PERMS = DEBUG_PERMISSIONS  # shorten
@@ -210,21 +213,29 @@ class AnonymizationOverviewView(APIView):
                 "No center membership is assigned. Contact an administrator."
             )
         items = self.get_queryset(request_user=request.user)
+        user = cast(User, request.user)
+        local_notice_videos = [
+            item
+            for item in items
+            if isinstance(item, VideoFile)
+            and (allowed_center_ids is None or item.center_id in allowed_center_ids)
+        ]
         notice_video_ids: set[int] = (
             visible_hub_reimport_notices(
-                (
-                    item.pk
-                    for item in items
-                    if isinstance(item, VideoFile)
-                    and (
-                        allowed_center_ids is None
-                        or item.center_id in allowed_center_ids
-                    )
-                ),
-                cast(User, request.user),
+                (item.pk for item in local_notice_videos), user
             )
             if request.user.is_authenticated
             else set()
+        )
+        raw_notices = (
+            visible_raw_reimport_notices(local_notice_videos, user)
+            if user.is_authenticated
+            and satisfies(
+                set(Group.objects.filter(user=user).values_list("name", flat=True)),
+                "maintenance:write",
+                allow_generic=False,
+            )
+            else {}
         )
         serializer_data = [
             cast(
@@ -243,6 +254,12 @@ class AnonymizationOverviewView(APIView):
                             "request": request,
                             "hub_reimport_notice": isinstance(item, VideoFile)
                             and item.pk in notice_video_ids,
+                            "raw_reimport_notice": (
+                                {"original_filename": raw_notices[item.pk]}
+                                if isinstance(item, VideoFile)
+                                and item.pk in raw_notices
+                                else None
+                            ),
                         },
                     ),
                 ).data,
@@ -267,6 +284,7 @@ class AnonymizationOverviewView(APIView):
         return Response(
             serializer_data,
             status=status.HTTP_200_OK,
+            headers={"Cache-Control": "private, no-store"} if raw_notices else None,
         )
 
     def _unattached_retryable_upload_job_rows(
@@ -551,14 +569,17 @@ class UploadJobRetryView(APIView):
         ):
             raise PermissionDenied("Upload job is outside the assigned center scope.")
 
-        from endoreg_db.services.imports.checkpoints import checkpoint_retry_media
-        from endoreg_db.services.imports.processing import prioritize_checkpoint
         from pydantic import (
             BaseModel,
             ConfigDict,
             StrictBool,
+        )
+        from pydantic import (
             ValidationError as PayloadValidationError,
         )
+
+        from endoreg_db.services.imports.checkpoints import checkpoint_retry_media
+        from endoreg_db.services.imports.processing import prioritize_checkpoint
 
         class PriorityRequest(BaseModel):
             model_config = ConfigDict(extra="forbid")

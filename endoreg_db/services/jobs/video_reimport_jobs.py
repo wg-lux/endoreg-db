@@ -11,61 +11,62 @@ from typing import Any, Literal, cast
 from django.conf import settings
 from django.db import DatabaseError, transaction
 from django.db.models import Q
+from kombu.exceptions import OperationalError
+from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.video_reimport import (
+    VideoRecoveryReimportPayload,
     VideoReimportDispatchResult,
     VideoReimportHistoryConfig,
     VideoReimportJobMode,
     VideoReimportJsonValue,
-    VideoRecoveryReimportPayload,
     dump_video_reimport_request_payload,
     validate_video_reimport_request_payload,
     video_reimport_json_safe_dict,
 )
-from lx_dtypes.models.contracts.json_types import JsonValue
-from kombu.exceptions import OperationalError
+from pydantic import Field
 
-from endoreg_db.exceptions import MediaOperationDeferred
-from endoreg_db.import_files.context.file_lock import file_lock
-
-from endoreg_db.services.media.state import update_media_state
-from endoreg_db.services.jobs.timeouts import is_processing_timeout
-from endoreg_db.services.jobs.processing_history import (
-    set_history_task_id as _set_history_task_id,
-)
-from endoreg_db.services.jobs.error_handling import is_insufficient_storage
-from endoreg_db.services.jobs.video_reimport_budget import (
-    MAX_REIMPORT_SOFT_SECONDS,
-    REIMPORT_CLEANUP_SECONDS,
-    video_reimport_budget,
-)
-from endoreg_db.utils.profiling import profiled_function
 from endoreg_db.config.env import (
     env_choice,
     env_int,
     get_celery_broker_url,
     get_celery_ffmpeg_media_queue,
 )
+from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.import_files.context.file_lock import file_lock
 from endoreg_db.models.administration.ai.ai_model import AiModel
+from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.state.video import VideoState
+from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseBusy
+from endoreg_db.services.hub.upload_job_state_machine import (
+    transition_reimport_upload_jobs,
+)
+from endoreg_db.services.jobs.error_handling import is_insufficient_storage
 from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
     ensure_secure_transport_for_job_kind,
     queue_for_job_kind,
 )
+from endoreg_db.services.jobs.processing_history import (
+    set_history_task_id as _set_history_task_id,
+)
 from endoreg_db.services.jobs.stale_recovery import (
     recover_stale_video_processing_history,
 )
-from endoreg_db.services.hub.upload_job_state_machine import (
-    transition_reimport_upload_jobs,
+from endoreg_db.services.jobs.timeouts import is_processing_timeout
+from endoreg_db.services.jobs.video_reimport_budget import (
+    MAX_REIMPORT_SOFT_SECONDS,
+    REIMPORT_CLEANUP_SECONDS,
+    video_reimport_budget,
 )
-from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseBusy
 from endoreg_db.services.media.operation_gate import defer_if_video_media_busy
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.streaming.hls_media import get_ready_hls_artifact
 from endoreg_db.services.video_files.direct_import import VideoImportService
 from endoreg_db.services.video_files.frames import initialize_video_frames
 from endoreg_db.services.video_files.metadata import (
@@ -75,7 +76,6 @@ from endoreg_db.services.video_files.processor_resolution import (
     resolve_processor_name_for_import,
 )
 from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.services.streaming.hls_media import get_ready_hls_artifact
 from endoreg_db.services.video_files.temporal_inference import (
     TemporalInferenceConfigError,
     dispatch_video_temporal_inference,
@@ -83,9 +83,66 @@ from endoreg_db.services.video_files.temporal_inference import (
 )
 from endoreg_db.utils.api_urls import endoreg_api_path
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.profiling import profiled_function
 from endoreg_db.utils.storage import ensure_local_file
+from endoreg_db.utils.structured_logging import hash_identifier
 
 logger = logging.getLogger(__name__)
+
+
+class _VideoReimportHistoryConfig(VideoReimportHistoryConfig):
+    """Local admission snapshot for a missing canonical generation."""
+
+    missing_processed_generation: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$"
+    )
+
+
+class _MissingGenerationChanged(RuntimeError):
+    pass
+
+
+def _missing_processed_generation(video: VideoFile) -> str | None:
+    from endoreg_db.services.hub.deployment import (
+        hub_mode_enabled,
+        local_study_server_mode_enabled,
+    )
+    from endoreg_db.services.media.recovery.video_actions import (
+        processed_generation_is_missing,
+    )
+
+    if hub_mode_enabled() or local_study_server_mode_enabled():
+        return None
+    if not video.raw_video_hash or not processed_generation_is_missing(video):
+        return None
+    if not (video.raw_file.name and video.raw_file.storage.exists(video.raw_file.name)):
+        return None
+    if (
+        OutboundHubTransferJob.objects.filter(video_file=video)
+        .exclude(
+            local_status__in=(
+                OutboundHubTransferJob.LocalStatus.COMPLETED,
+                OutboundHubTransferJob.LocalStatus.FAILED,
+            )
+        )
+        .exists()
+    ):
+        return None
+    if _video_has_integrity_loss(video):
+        detail = (video.meta or {}).get("integrity_error")
+        if not isinstance(detail, str) or not (
+            detail.startswith("processed file missing: ")
+            or detail == "validated video has no canonical processed-file reference"
+        ):
+            return None
+    return hash_identifier(
+        (
+            video.raw_video_hash,
+            video.processed_video_hash,
+            video.processed_file.name,
+        )
+    )
+
 
 DEFAULT_SEGMENTATION_MODEL_NAME = "image_multilabel_classification_colonoscopy_default"
 INACTIVE_UPLOAD_JOB_STATUSES = {
@@ -144,10 +201,10 @@ def _as_bool(value: Any, *, default: bool) -> bool:
 
 def _config_from_payload(
     payload: Mapping[str, VideoReimportJsonValue], *, queue: str
-) -> VideoReimportHistoryConfig:
+) -> _VideoReimportHistoryConfig:
     request_payload = validate_video_reimport_request_payload(payload)
     safe_payload = dump_video_reimport_request_payload(request_payload)
-    return VideoReimportHistoryConfig(
+    return _VideoReimportHistoryConfig(
         queue=queue,
         refresh_predictions=_as_bool(
             safe_payload.get("refresh_predictions"),
@@ -159,11 +216,11 @@ def _config_from_payload(
 
 def _config_from_history(
     history: VideoProcessingHistory | None,
-) -> VideoReimportHistoryConfig | None:
+) -> _VideoReimportHistoryConfig | None:
     if history is None:
         return None
     try:
-        return VideoReimportHistoryConfig.model_validate(history.config)
+        return _VideoReimportHistoryConfig.model_validate(history.config)
     except Exception:
         logger.warning(
             "VideoProcessingHistory %s does not contain a valid video reimport config.",
@@ -425,7 +482,7 @@ def _reserve_reimport_history(
     *,
     video: VideoFile,
     task_id: str,
-    config: VideoReimportHistoryConfig,
+    config: _VideoReimportHistoryConfig,
 ) -> tuple[VideoProcessingHistory, str]:
     with transaction.atomic():
         locked_video = VideoFile.objects.select_for_update().get(pk=video.pk)
@@ -453,9 +510,7 @@ def _reserve_reimport_history(
             operation=VideoProcessingHistory.OPERATION_REPROCESSING,
             status=VideoProcessingHistory.STATUS_PENDING,
             task_id=task_id,
-            config=config.model_dump(
-                mode="json", exclude={"recovery"} if config.recovery is None else None
-            ),
+            config=config.model_dump(mode="json", exclude_none=True),
         )
         return history, RESERVATION_CREATED
 
@@ -667,10 +722,18 @@ def _execute_video_reimport_job(
         if recovery_history:
             if stored_config is None or stored_config.recovery is None:
                 raise RuntimeError("Invalid persisted recovery reimport configuration.")
-        config = stored_config or VideoReimportHistoryConfig(
+        config = stored_config or _VideoReimportHistoryConfig(
             queue=get_celery_ffmpeg_media_queue(),
         )
         recovery = config.recovery if recovery_history else None
+        generation = (
+            config.missing_processed_generation if recovery is not None else None
+        )
+        if (
+            generation is not None
+            and _missing_processed_generation(video) != generation
+        ):
+            raise _MissingGenerationChanged
 
         with ensure_local_file(video.raw_file) as raw_file_path:
             if (
@@ -685,6 +748,19 @@ def _execute_video_reimport_job(
 
             def prepare_reimport() -> None:
                 nonlocal reset_upload_jobs
+                if generation is not None:
+                    owned_video.refresh_from_db(
+                        from_queryset=VideoFile.objects.select_for_update()
+                    )
+                    defer_if_video_media_busy(video_id=owned_video.pk)
+                    if _missing_processed_generation(owned_video) != generation:
+                        raise _MissingGenerationChanged
+                    if _video_has_integrity_loss(owned_video):
+                        meta = dict(owned_video.meta or {})
+                        meta.pop("integrity_error", None)
+                        meta.pop("integrity_status", None)
+                        owned_video.meta = meta
+                        owned_video.save(update_fields=["meta"])
                 reset_upload_jobs = (
                     _reset_reimport_state(owned_video)
                     if recovery is None
@@ -730,6 +806,11 @@ def _execute_video_reimport_job(
             video.raw_video_hash,
         )
         return True
+    except _MissingGenerationChanged:
+        _mark_history_failure(history, "missing_processed_generation_changed")
+        return False
+    except MediaOperationDeferred:
+        raise
     except FileNotFoundError as exc:
         _restore_detached_recovery_metadata(video, recovery)
         error_detail = (
@@ -858,17 +939,63 @@ def _enqueue_committed_recovery_reimport(
         logger.error("Recovery re-import dispatch failed for video %s.", video.pk)
 
 
+def dispatch_missing_processed_generation(
+    video_id: int,
+) -> VideoReimportDispatchResult | None:
+    """Reserve one unattended recovery attempt for a missing generation."""
+    if get_video_reimport_job_mode() != "celery":
+        return None
+    with transaction.atomic():
+        video = VideoFile.objects.select_for_update().get(pk=video_id)
+        generation = _missing_processed_generation(video)
+        if (
+            generation is None
+            or VideoProcessingHistory.objects.filter(
+                video=video, config__missing_processed_generation=generation
+            )
+            .exclude(
+                status=VideoProcessingHistory.STATUS_FAILURE,
+                details="recovery_dispatch_unavailable",
+            )
+            .exists()
+        ):
+            return None
+        return dispatch_video_reimport(
+            video_id=video_id,
+            payload={"refresh_predictions": False},
+            recovery=VideoRecoveryReimportPayload(
+                previous_sensitive_meta_id=video.sensitive_meta_id,
+                hub_reimport_notice=OutboundHubTransferJob.objects.filter(
+                    video_file=video,
+                    local_status=OutboundHubTransferJob.LocalStatus.COMPLETED,
+                    remote_transfer_status="applied",
+                ).exists(),
+            ),
+            missing_processed_generation=generation,
+        )
+
+
 @profiled_function
 def dispatch_video_reimport(
     *,
     video_id: int,
     payload: Any | None = None,
     recovery: VideoRecoveryReimportPayload | None = None,
+    missing_processed_generation: str | None = None,
 ) -> VideoReimportDispatchResult:
     mode = get_video_reimport_job_mode()
     task_id = str(uuid.uuid4())
     ffmpeg_media_queue = queue_for_job_kind(HeavyJobKind.VIDEO_REIMPORT)
     config = _config_from_payload(payload or {}, queue=ffmpeg_media_queue)
+    if missing_processed_generation is not None:
+        if recovery is None:
+            raise ValueError("Missing-generation recovery requires a recovery receipt.")
+        config = _VideoReimportHistoryConfig.model_validate(
+            {
+                **config.model_dump(),
+                "missing_processed_generation": missing_processed_generation,
+            }
+        )
     if recovery is not None:
         if mode != "celery":
             return _job_dispatch_result(

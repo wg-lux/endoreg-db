@@ -3381,6 +3381,7 @@ models:
   - service:endoreg_db/services/hub/network_nodes.py
   - service:endoreg_db/services/hub/storage_placement.py
   - service:endoreg_db/services/hub/storage_telemetry.py
+  - service:endoreg_db/services/hub/transfer_cleanup.py
   - service:endoreg_db/services/hub/transfers.py
   dynamic_model_references:
   - endoreg_db/views/media/hub/transfers.py

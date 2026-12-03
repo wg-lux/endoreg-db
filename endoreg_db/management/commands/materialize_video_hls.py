@@ -246,6 +246,7 @@ class Command(BaseVideoCommand):
         queue: str,
     ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
+        reimporting: set[int] = set()
         if run_options.apply_changes:
             from endoreg_db.services.video_storage.generation_cleanup import (
                 cleanup_validated_raw_video,
@@ -257,10 +258,33 @@ class Command(BaseVideoCommand):
         # Finish the selected processed pass before starting any raw artifact.
         for artifact_kind in run_options.artifact_kinds:
             for video in videos:
+                if video.pk in reimporting:
+                    continue
                 # A preceding processed pass may have completed validation cleanup.
                 if run_options.apply_changes:
                     video.refresh_from_db()
                 if not self._video_has_source(video, artifact_kind=artifact_kind):
+                    if (
+                        artifact_kind == VideoArtifactKind.PROCESSED
+                        and run_options.apply_changes
+                        and not run_options.inline
+                    ):
+                        from endoreg_db.services.jobs.video_reimport_jobs import (
+                            dispatch_missing_processed_generation,
+                        )
+
+                        reimport = dispatch_missing_processed_generation(int(video.pk))
+                        if reimport is not None:
+                            if reimport.status in {"queued", "already_queued", "busy"}:
+                                reimporting.add(video.pk)
+                            result = {
+                                **reimport.to_dict(),
+                                "artifact_kind": artifact_kind,
+                                "operation": "recover_missing_processed_generation",
+                            }
+                            results.append(result)
+                            if not run_options.json_output:
+                                self._write_result(result)
                     continue
                 result, stop = self._process_artifact(
                     video_id=int(video.pk),
@@ -451,6 +475,12 @@ class Command(BaseVideoCommand):
             source_filter |= Q(**{f"{source_field}__isnull": False}) & ~Q(
                 **{source_field: ""}
             )
+            if parsed_kind == VideoArtifactKind.PROCESSED:
+                source_filter |= (
+                    (Q(state__anonymized=True) | Q(state__anonymization_validated=True))
+                    & Q(raw_file__isnull=False)
+                    & ~Q(raw_file="")
+                )
         queryset = VideoFile.objects.filter(source_filter).order_by("pk")
         if VideoArtifactKind.PROCESSED.value in artifact_kinds:
             has_processed = Q(processed_file__isnull=False) & ~Q(processed_file="")

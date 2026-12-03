@@ -1,5 +1,6 @@
 from pathlib import Path
 from endoreg_db.config.identity_hashing import load_identity_salt
+from endoreg_db.utils.paths import get_runtime_paths
 
 import django_stubs_ext
 from kombu import Exchange, Queue
@@ -327,6 +328,10 @@ PROTECTED_MEDIA_URL = get_protected_media_url()
 PROTECTED_MEDIA_ROOT = get_protected_media_root()
 ALLOW_INSECURE_PROTECTED_MEDIA = allow_insecure_protected_media_serving()
 
+# lx_dtypes resolves its registry from the host's TERMINOLOGY_ROOT; keep it inside
+# the one runtime topology so provisioning and backups cover it.
+TERMINOLOGY_ROOT = get_runtime_paths().terminology
+
 # Keep Django's media settings aligned with the protected-media contract so any
 # remaining FileField.url consumers resolve to the protected prefix rather than
 # the legacy public /media/ path.
@@ -443,6 +448,7 @@ __all__ = [
     "PROTECTED_MEDIA_URL",
     "PROTECTED_MEDIA_ROOT",
     "ALLOW_INSECURE_PROTECTED_MEDIA",
+    "TERMINOLOGY_ROOT",
     "MEDIA_URL",
     "MEDIA_ROOT",
     "CACHES",

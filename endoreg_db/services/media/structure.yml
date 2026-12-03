@@ -31,7 +31,7 @@ files:
 - file: recovery/quarantine.py
   role: Quarantine reservations and receipt-verified manual purge.
 - file: recovery/video_actions.py
-  role: Guarded recovery deletion and reprocessing while preserving identity links.
+  role: Guarded recovery deletion and reprocessing, missing-media observations and per-reviewer dismissal receipts.
 - file: state.py
   role: Row-locked explicit video/report evidence writes and domain mutation rules using exact one-use model permits; lifecycle statuses remain native.
 - file: frame_intervals.py

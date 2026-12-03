@@ -18,14 +18,13 @@ source_documents:
 definition_of_done:
 - id: contract_in_lx_dtypes
   category: requirements
-  title: Zustands-, Ereignis- und Übergangsvertrag liegt in lx-data-models
+  title: Typisierter Medien-Workflow-Vertrag liegt in lx-data-models
   acceptance:
-  - Privacy- und Annotationsspur sowie Ereignisse sind als typisierte Enums ohne I/O und ohne Django deklariert.
-  - Die Übergangstabelle ist exhaustiv; ungültige Ereignisse und unmögliche Zustandspaare schlagen laut
-    fehl.
-  - Rohmedien müssen vor Export gelöscht sein; nach Validierung ist keine Korrektur möglich; Widerruf
-    ist aus jedem Zustand erlaubt und löscht lokale Artefakte; LOST verlässt keinen automatischen Weg.
-  - Vertragstests prüfen Vollständigkeit, Idempotenz (Selbstübergänge) und die GDPR-Löschpunkte.
+  - Datenschutz-, Annotations- und Freigabezustände sowie Ereignisse sind als typisierte Enums
+    ohne I/O und ohne Django deklariert.
+  - Der Anfragevertrag weist Systemereignisse und die identitätserhaltende Revalidierung am
+    allgemeinen Übergangsendpunkt ab.
+  - Die nativen Übergangstabellen haben keine Kopie in lx-data-models.
   required: true
   verification:
     kind: command
@@ -49,7 +48,10 @@ definition_of_done:
   category: functionality
   title: Reiner Rust-Reducer setzt den Vertrag um
   acceptance:
-  - reduce(state, event) ist I/O-frei, exhaustiv und gegen den Vertrag paritätsgetestet.
+  - reduce(state, event) ist I/O-frei und behandelt jedes Zustands- und Ereignispaar.
+  - Tests der nativen Übergänge prüfen Export erst nach Rohdatenlöschung, Endgültigkeit der
+    Validierung, Widerruf aus allen Zuständen und ausschließlich explizite Ausgänge aus LOST.
+  - Die Laufzeit prüft die Parität der Rust- und Python-Zustands- und Ereignistokens.
   required: true
   verification:
     kind: manual

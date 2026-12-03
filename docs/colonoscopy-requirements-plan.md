@@ -1,7 +1,8 @@
 # Colonoscopy Requirements Context
 
-> Status tracking lives in `feature-tracking/Colonoscopy.yml`. This historical
-> requirements page does not carry an independent completion status.
+This historical reference preserves the early clinical design and configuration
+sketch. [Colonoscopy.yml](../feature-tracking/Colonoscopy.yml) defines the current
+acceptance criteria and records readiness evidence.
 
 The intended report content includes:
 

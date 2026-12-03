@@ -3,6 +3,7 @@
 from django.db import models
 from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 
+
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.medical.contraindication import Contraindication
@@ -180,3 +181,13 @@ CATALOG_MODELS: dict[ReferenceKind, type[models.Model]] = {
     ReferenceKind.TRANSPORT_ROUTE: TransportRoute,
     ReferenceKind.WASTE: Waste,
 }
+
+
+def index_reference_rows_by_name(
+    rows: models.QuerySet[models.Model], names: set[str]
+) -> dict[str, list[models.Model]]:
+    """Fetch requested natural keys together and retain ambiguous matches."""
+    indexed: dict[str, list[models.Model]] = {}
+    for row in rows.filter(name__in=names):
+        indexed.setdefault(str(getattr(row, "name")), []).append(row)
+    return indexed

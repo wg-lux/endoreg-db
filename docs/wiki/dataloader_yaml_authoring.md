@@ -12,6 +12,33 @@ auch lokale Feldänderungen. Änderungen am Inhalt benötigen eine neue Version.
 Klinische CLI-Aufrufe benötigen weiterhin eine explizite Paketauswahl.
 Abnahmekriterien: `DtypesStudyDefinitions.yml`, `legacy_migration`.
 
+## Reference provisioning layers
+
+[DataLoading.yml](../../feature-tracking/DataLoading.yml) tracks loader contracts
+and verification. [DtypesStudyDefinitions.yml](../../feature-tracking/DtypesStudyDefinitions.yml)
+tracks versioned reference-data and study provisioning.
+
+- `setup_deployment` composes site provisioning, versioned catalogue imports,
+  and optional knowledge-base activation. Its reviewed lock pins the resolved
+  content. Database provisioning and registry activation have separate recovery
+  boundaries.
+- `lx_dtypes.models.interface.DataLoader` resolves standard knowledge-base YAML
+  and validates shared contracts. Registry provisioning owns filesystem sources.
+- `endoreg_db.services.reference_data.catalog` projects validated
+  `ReferenceCatalogSnapshot` data atomically into explicitly allowed ORM models.
+  `endoreg_db.services.reference_data.clinical_projection` projects the clinical
+  graph with its immutable definition snapshot.
+- `endoreg_db.management.reference_catalog_command` preserves public command
+  names with explicit package versions and dependency closure.
+  `endoreg_db.helpers.data_load_orchestrator` exposes `load_base_db_data` and the
+  other command wrappers through the compatibility implementation in
+  `endoreg_db.helpers.data_loader`.
+
+Callers migrating from the removed `endoreg_db.utils.dataloader` and
+`endoreg_db.utils.yaml_model_loader` APIs should use the public management
+commands or the typed reference-data services. Arbitrary fixture directories,
+Python model names, and warning-and-skip imports are no longer supported.
+
 ## Configure a deployment with one setup file
 
 `setup_deployment` is the operator entry point for a site and its exact package
@@ -325,14 +352,6 @@ Green Endoscopy records without names use declared composite natural keys;
 quantities are definition content, not identity. Legacy missing weight values
 represented as NaN reconcile to null, matching the existing weight model.
 Other non-finite numbers are rejected.
-
-The raw Python APIs `endoreg_db.utils.dataloader` and
-`endoreg_db.utils.yaml_model_loader` have been removed. Replace external callers
-with the public management commands or `services.reference_catalog` using an
-already validated `ReferenceCatalogSnapshot`. Arbitrary fixture directories,
-Python model names and warning-and-skip imports are no longer supported.
-`helpers.data_load_orchestrator` retains the existing command wrappers.
-The separate `lx_dtypes` package resolver remains the supported YAML reader.
 
 The old qualification/shift commands had incorrect source-directory wiring.
 The versioned package carries the intended existing source definitions. An

@@ -454,16 +454,24 @@ def _write_tiny_ffmpeg_mp4(
 def test_materialize_video_hls_streams_decrypted_source_and_cleans_temp_key(
     hls_center: Center,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     source_payload = b"source payload that should only exist in the stream"
     video = _create_processed_video(center=hls_center, payload=source_payload)
-    paths = EndoregPathsModel.from_environment()
+    paths = get_runtime_paths()
     fake_hls = FakeHlsOutputRecorder()
     monkeypatch.setattr(hls_media, "_run_ffmpeg_hls", fake_hls.run)
+    # Keep both the cached Python default and the process environment local.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
 
     with PlaintextLeakSpy(
         needle=source_payload,
-        roots=(paths.transcoding, Path(tempfile.gettempdir())),
+        roots=(
+            paths.transcoding,
+            paths.streamable_videos_processed_media / "hls" / str(video.uuid),
+            tmp_path,
+        ),
     ):
         result = hls_media.materialize_video_hls(video.pk, artifact_kind="processed")
 

@@ -36,7 +36,7 @@ files:
 - file: recovery_quarantine.py
   role: Center-scoped recovery quarantine inventory and manual receipt-verified purge API.
 - file: recovery_notice.py
-  role: Center-scoped audited reimport-notice dismissal and a separately authorized local filename label.
+  role: Center-scoped audited dismissal of raw and hub reimport notices and authorized local filename labels.
 - file: table_mappings.py
   role: Study-table mapping options scoped to the selected cohort package, inspection and prefill.
 - file: hub/__init__.py

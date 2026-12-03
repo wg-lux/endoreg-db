@@ -8,6 +8,7 @@ from typing import Literal, cast
 from django.db import connection, models, transaction
 from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.models.contracts.reference_catalog import (
+    CATALOG_RECORD_TYPES,
     CatalogIdentity,
     CatalogRecordBase,
     ReferenceCatalogPayload,
@@ -45,7 +46,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.services.reference_data.catalog_export import export_reference_row
-from endoreg_db.services.reference_data.catalog_models import CATALOG_MODELS
+from endoreg_db.services.reference_data.catalog_models import (
+    CATALOG_MODELS,
+    index_reference_rows_by_name,
+)
 from endoreg_db.utils.file_operations import advisory_file_lock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event
@@ -271,11 +275,39 @@ def plan_reference_catalog(
         if previous
         else {}
     )
-    changes: list[CatalogChange] = []
-    for record in snapshot.payload.records:
-        candidates = list(
-            CATALOG_MODELS[record.kind]._base_manager.filter(**_lookup(record))
+    records = snapshot.payload.records
+    lookups = [_lookup(record) for record in records]
+    names: dict[tuple[ReferenceKind, int | None], set[str]] = {}
+    for record, lookup in zip(records, lookups, strict=True):
+        name = lookup.get("name")
+        if isinstance(name, str) and lookup.keys() <= {"name", "version"}:
+            row_version = cast(int | None, lookup.get("version"))
+            names.setdefault((record.kind, row_version), set()).add(name)
+    named_rows: dict[
+        tuple[ReferenceKind, int | None], dict[str, list[models.Model]]
+    ] = {}
+    for (kind, row_version), requested_names in names.items():
+        contract = CATALOG_RECORD_TYPES[kind]
+        rows = CATALOG_MODELS[kind]._base_manager.all()
+        if row_version is not None:
+            rows = rows.filter(version=row_version)
+        foreign_keys = contract.relation_targets.keys() - contract.many_relations
+        if foreign_keys:
+            rows = rows.select_related(*sorted(foreign_keys))
+        named_rows[kind, row_version] = index_reference_rows_by_name(
+            rows.prefetch_related(*sorted(contract.many_relations)),
+            requested_names,
         )
+    changes: list[CatalogChange] = []
+    for record, lookup in zip(records, lookups, strict=True):
+        name = lookup.get("name")
+        if isinstance(name, str) and lookup.keys() <= {"name", "version"}:
+            row_version = cast(int | None, lookup.get("version"))
+            candidates = named_rows[record.kind, row_version].get(name, [])
+        else:
+            candidates = list(
+                CATALOG_MODELS[record.kind]._base_manager.filter(**lookup)
+            )
         differences: list[str] = []
         display_fields: list[str] = []
         migration: ReferenceRowMigration | None = None

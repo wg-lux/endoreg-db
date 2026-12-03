@@ -638,6 +638,12 @@ definition_of_done:
         von 450,38 auf 0,06 Sekunden durch explizite Wartezeit null. Die 13 Segmentfälle benötigten einmalig
         203,61 Sekunden für den ersten Setup-Abschnitt und zusammen 4,46 Sekunden Aufrufzeit. Die Testkörper
         aller 25 Django-Methoden sind unverändert. Pyright 0 Fehler und 2 bestehende Warnungen.'
+    - kind: test
+      reference: '2026-12-03, codex-rust-perf-7c31: HTTP Live Streaming plaintext-leak test passed with
+        one worker in 114.2 s total, including setup and teardown. The call took 0.25 s; earlier concurrent
+        suite runs recorded 83.36 s and 93.58 s. The test scans its isolated temporary directory,
+        protected staging, and published output for the selected video. Scoped Pyright reported no
+        errors or warnings. The timings are from different load conditions.'
     note: Gezielte Fixture- und Protokolloptimierung verifiziert. Originale Testkörper und Transaktionsmarker
       der betroffenen Prüfungen wurden erhalten. Die Messwerte summieren Setup, Ausführung und Teardown
       ausgewählter identischer Fälle unter paralleler Last. Ein kontrollierter Laufzeitvergleich der Gesamtsuite

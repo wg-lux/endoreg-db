@@ -124,7 +124,7 @@ def django_db_modify_db_settings(
 def packaged_registry() -> Iterator[Path]:
     """Provision the shipped KB catalog through the canonical terminology service.
 
-    The service was bound to ``TEST_DIR / "terminology"`` before Django
+    The service was bound to the runtime ``terminology`` directory before Django
     imported the lx-dtypes routes, so direct loaders and HTTP routes share the
     same registry.
     """

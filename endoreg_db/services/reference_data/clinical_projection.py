@@ -63,6 +63,9 @@ from endoreg_db.schemas.clinical_reference import (
     ReferenceKey,
     ReferenceModel,
 )
+from endoreg_db.services.reference_data.catalog_models import (
+    index_reference_rows_by_name,
+)
 from endoreg_db.utils.file_operations import advisory_file_lock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event
@@ -430,7 +433,7 @@ def _difference(
         )
     for field, refs in definition.relations.items():
         manager = cast(ReferenceRelation, getattr(row, field))
-        existing = list(manager.all().values_list("name", flat=True))
+        existing = [str(getattr(related, "name")) for related in manager.all()]
         if definition.model == ReferenceModel.EXAMINATION and field == "findings":
             # A new package can extend the union; replay must still detect lost links.
             if allow_finding_extensions or {ref.name for ref in refs}.issubset(
@@ -441,7 +444,7 @@ def _difference(
             differences.append(
                 ReferenceDifference(
                     field=field,
-                    existing=sorted(existing),
+                    existing=[name for name in sorted(existing)],
                     proposed=[name for name in sorted(ref.name for ref in refs)],
                 )
             )
@@ -553,10 +556,22 @@ def plan_clinical_reference_import(
         if existing_receipt
         else {}
     )
+    names: dict[ReferenceModel, set[str]] = {}
+    relation_fields: dict[ReferenceModel, set[str]] = {}
     for definition in definitions:
-        candidates = list(
-            MODEL_TYPES[definition.model]._default_manager.filter(name=definition.name)
+        names.setdefault(definition.model, set()).add(definition.name)
+        relation_fields.setdefault(definition.model, set()).update(definition.relations)
+    named_rows = {
+        model: index_reference_rows_by_name(
+            MODEL_TYPES[model]._default_manager.prefetch_related(
+                *sorted(relation_fields[model])
+            ),
+            requested_names,
         )
+        for model, requested_names in names.items()
+    }
+    for definition in definitions:
+        candidates = named_rows[definition.model].get(definition.name, [])
         action: Literal["create", "reuse", "adopt", "migrate", "conflict"]
         row_id: int | None = None
         differences: list[str] = []

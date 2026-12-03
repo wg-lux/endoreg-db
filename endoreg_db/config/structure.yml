@@ -11,6 +11,8 @@ files:
   role: Single source for pinned application and clinical fixture package identities.
 - file: settings/test.py
   role: Isolated test settings; configured identity salts take precedence over generated test material.
+- file: settings/prod.py
+  role: Production Django settings and deployment admission, including PostgreSQL for central hub and local study server roles.
 - file: exception_reporter.py
   role: Shared Django error-report filtering for identity salts and injected bundles.
 - file: env.py
@@ -35,5 +37,6 @@ tests:
   files:
   - tests/environment/test_env.py
   - tests/environment/test_secret_resolution.py
+  - tests/deployment/test_prod_settings_contract.py
 parent: ../structure.yml
 submodules: []

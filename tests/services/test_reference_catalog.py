@@ -7,7 +7,8 @@ import json
 
 import pytest
 from django.core.management import call_command
-from django.db import connections
+from django.db import connection, connections
+from django.test.utils import CaptureQueriesContext
 from lx_dtypes.models.interface.DataLoader import DataLoader
 from lx_dtypes.models.contracts.reference_catalog import (
     ReferenceCatalogPayload,
@@ -70,9 +71,14 @@ def canonical(
 def test_fresh_catalog_complete_roundtrip_and_idempotence():
     source = snapshot()
     assert len(source.payload.records) == 673
-    assert plan_reference_catalog(source).can_import
+    with CaptureQueriesContext(connection) as fresh_queries:
+        assert plan_reference_catalog(source).can_import
+    assert len(fresh_queries) < len(source.payload.records) // 2
     import_reference_catalog(source)
     assert canonical(export_reference_catalog()) == canonical(source.payload)
+    with CaptureQueriesContext(connection) as installed_queries:
+        assert plan_reference_catalog(source).unchanged
+    assert len(installed_queries) < len(source.payload.records) // 2
     assert import_reference_catalog(source).unchanged
     assert ReferenceCatalogImport.objects.count() == 1
 

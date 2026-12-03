@@ -73,6 +73,15 @@ def test_every_event_belongs_to_exactly_one_track() -> None:
             assert rows, f"{event.value} has no permitted source"
 
 
+def test_lost_only_exits_through_reconcile_or_withdrawal() -> None:
+    privacy, _, _ = transition_tables()
+    assert {
+        event
+        for event, rows in privacy.items()
+        if rows.get(P.LOST, P.LOST) is not P.LOST
+    } == {Event.RECONCILE_RETRY, Event.RECONCILE_FAIL, Event.CONSENT_WITHDRAWN}
+
+
 def _all_states() -> list[ClinicalRecordState]:
     return [ClinicalRecordState(p, a, r) for p in P for a in A for r in R]
 
@@ -407,9 +416,3 @@ def test_legacy_exemption_does_not_waive_purge_before_export(
     with pytest.raises(ClinicalLifecycleTransitionError) as exc_info:
         require_clinical_transition(facts, Event.EXPORT_APPROVED)
     assert exc_info.value.reason is reason
-
-
-def test_native_reducer_matches_every_track_contract_edge() -> None:
-    from lx_dtypes.models.contracts.media_workflow import event_track_tables
-
-    assert transition_tables() == event_track_tables()

@@ -85,7 +85,6 @@ Start with your task below. Guides describe operation; the
 - [AI model setup](../setup/AI_MODEL_SETUP.md)
 - [Dataloader YAML authoring](wiki/dataloader_yaml_authoring.md)
 - [Legacy reference catalogue reconciliation](wiki/reference_catalog_migration.md)
-- [Dataloader layers and naming](wiki/dataloader_layers_and_naming.md)
 - [Supported tabular import formats](supported_formats_csv.md)
 - [Stable concurrent report imports](report_import_concurrency_implementation.md)
 - [AI model configuration](ai_model_configuration.md)
@@ -113,7 +112,6 @@ storage, transcoding, publication, or cleanup behavior.
 
 ## Reference and Supporting Material
 
-- [API and endpoint test matrix](api_route_test_matrix.md)
 - [Profiling imports and reimports](profiling.md)
 - [Supported tabular import formats](supported_formats_csv.md)
 - [Dataloader setup overview](wiki/new_setup_overview.md)
@@ -128,12 +126,12 @@ storage, transcoding, publication, or cleanup behavior.
 - `source/*.rst` contains the Sphinx API-reference entry points. Build output is
   disposable and is not a documentation source.
 
-## Historical and Migrated Planning Documents
+## Design References
 
 These pages explain earlier designs and decisions. Their linked feature YAML
 records current scope and evidence.
 
-- [Colonoscopy requirements plan](colonoscopy-requirements-plan.md) →
+- [Historical colonoscopy requirements context](colonoscopy-requirements-plan.md) →
   [`Colonoscopy.yml`](../feature-tracking/Colonoscopy.yml)
 - [Report import design](report_import_concurrency_implementation.md) →
   [Reporting.yml](../feature-tracking/Reporting.yml)

@@ -64,6 +64,7 @@ secure_proxy_ssl_header = (
 payload = {
     "debug": prod.DEBUG,
     "allowed_hosts": prod.ALLOWED_HOSTS,
+    "db_engine": prod.DATABASES["default"]["ENGINE"],
     "endoreg_deployment_role": prod.ENDOREG_DEPLOYMENT_ROLE,
     "endoreg_enable_hub_transfers": prod.ENDOREG_ENABLE_HUB_TRANSFERS,
     "endoreg_hub_transfer_require_secure_transport": prod.ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT,
@@ -165,6 +166,7 @@ def test_prod_settings_accept_central_hub_role() -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout.strip().splitlines()[-1])
     assert payload["endoreg_deployment_role"] == "central_hub"
+    assert payload["db_engine"] == "django.db.backends.postgresql"
     assert payload["endoreg_enable_hub_transfers"] is False
     assert payload["secure_proxy_ssl_header"] == [
         "HTTP_X_FORWARDED_PROTO",
@@ -339,8 +341,35 @@ def test_prod_settings_accept_local_study_server_role() -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout.strip().splitlines()[-1])
     assert payload["endoreg_deployment_role"] == "local_study_server"
+    assert payload["db_engine"] == "django.db.backends.postgresql"
     assert payload["endoreg_enable_hub_transfers"] is False
     assert payload["endoreg_hub_transfer_require_mtls"] is False
+
+
+@pytest.mark.parametrize("role", ("central_hub", "local_study_server"))
+@pytest.mark.parametrize("engine", ("django.db.backends.sqlite3", ""))
+def test_prod_settings_require_postgresql_for_hub_roles(role: str, engine: str) -> None:
+    result = _run_prod_settings_probe(
+        {
+            "DJANGO_DEBUG": "false",
+            "DJANGO_SECRET_KEY": "x" * 64,
+            "DJANGO_ALLOWED_HOSTS": "study.example.org",
+            "DB_ENGINE": engine,
+            "DB_NAME": "endoreg_study",
+            "OIDC_RP_CLIENT_ID": "endoregdb-api",
+            "OIDC_RP_CLIENT_SECRET": "test-secret",
+            "ENDOREG_DEPLOYMENT_ROLE": role,
+            "ENDOREG_HUB_TRANSFER_REQUIRE_MTLS": "true",
+            "DJANGO_SECURE_PROXY_SSL_HEADER_NAME": "HTTP_X_FORWARDED_PROTO",
+            "DJANGO_SECURE_PROXY_SSL_HEADER_VALUE": "https",
+        }
+    )
+
+    assert result.returncode != 0
+    assert (
+        f"ENDOREG_DEPLOYMENT_ROLE={role} requires "
+        "DB_ENGINE=django.db.backends.postgresql in production"
+    ) in result.stderr
 
 
 def test_prod_settings_refuse_transfer_api_outside_central_hub_role() -> None:

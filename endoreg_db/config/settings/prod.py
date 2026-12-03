@@ -65,10 +65,19 @@ if not _allowed_hosts:
         )
 ALLOWED_HOSTS = _allowed_hosts
 
+_postgresql_engine = "django.db.backends.postgresql"
 _db_engine = env_str("DB_ENGINE")
+if (
+    ENDOREG_DEPLOYMENT_ROLE in ("central_hub", "local_study_server")
+    and _db_engine != _postgresql_engine
+):
+    raise ValueError(
+        f"ENDOREG_DEPLOYMENT_ROLE={ENDOREG_DEPLOYMENT_ROLE} requires "
+        f"DB_ENGINE={_postgresql_engine} in production"
+    )
 if not _db_engine:
     if pytest_active:
-        _db_engine = "django.db.backends.postgresql"
+        _db_engine = _postgresql_engine
     else:
         raise ValueError("DB_ENGINE must be set in production")
 DB_ENGINE = _db_engine

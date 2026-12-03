@@ -294,6 +294,7 @@ class FileOverviewSerializer(serializers.Serializer[_FileOverviewPayload]):
         read_only=True, allow_null=True, required=False
     )
     hub_reimport_notice = serializers.DictField(read_only=True, required=False)
+    raw_reimport_notice = serializers.DictField(read_only=True, required=False)
 
     def _overview_upload_job(
         self, instance: object
@@ -475,6 +476,11 @@ class FileOverviewSerializer(serializers.Serializer[_FileOverviewPayload]):
                     ).to_data()
                 }
                 if self.context.get("hub_reimport_notice") is True
+                else {}
+            ),
+            **(
+                {"raw_reimport_notice": self.context["raw_reimport_notice"]}
+                if self.context.get("raw_reimport_notice") is not None
                 else {}
             ),
         }

@@ -10,8 +10,8 @@ tracking:
   history: []
 source_documents:
 - path: docs/colonoscopy-requirements-plan.md
-  disposition: migrated
-  note: Fachliche Anforderungen wurden in überprüfbare DoD-Kriterien überführt.
+  disposition: reference
+  note: Historischer klinischer Kontext und frühe Konfigurationsskizze.
 definition_of_done:
 - id: documented_scope
   category: requirements

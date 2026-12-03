@@ -1130,7 +1130,10 @@ class TransferJobContractTests(TestCase):
         def authenticate_source_node(
             _request: object,
             _source_node_key: str,
+            *,
+            gateway_transport: bool = False,
         ) -> NetworkNode:
+            assert gateway_transport is False
             return self.source_node
 
         def allow_center_scope(

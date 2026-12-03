@@ -1203,6 +1203,18 @@ missing; it logs the blockers and preserves every raw artifact.
 
 ### Maintainer media recovery
 
+The scheduled encrypted HLS backfill also checks for missing processed masters.
+At a local site it can queue one fenced reimport per missing generation when
+the raw source is still available. The worker verifies the raw hash and
+rechecks the missing generation before changing the record. A replacement
+requires clinical validation before release. Missing playlists or segments
+are rebuilt through the existing encrypted HLS materializer.
+
+When raw media is required and absent, local maintainers see a reimport
+notice in the anonymization overview. It shows the original basename when
+recorded. Acknowledgment hides the notice for that maintainer and leaves the
+media recovery state intact.
+
 In **Administration → Medienwiederherstellung**, select the affected video
 identifiers, start a check, and review the reported evidence and consequences.
 Apply only the options offered for the current plan. A busy video is deferred.

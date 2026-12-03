@@ -13,8 +13,6 @@ TEST_DIR = get_runtime_paths().test
 
 TEST_DB_DIR = ensure_directory(get_runtime_paths().test / "data" / "tests" / "db")
 
-TERMINOLOGY_ROOT = ensure_directory(get_runtime_paths().test / "terminology")
-
 
 def gen_salt() -> str:
     """Generate a 256-bit CSPRNG salt as both string and UTF-8 bytes."""

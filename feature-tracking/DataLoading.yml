@@ -9,9 +9,6 @@ tracking:
   state: active
   history: []
 source_documents:
-- path: docs/wiki/dataloader_layers_and_naming.md
-  disposition: migrated
-  note: The previous migration plan is now part of the binding definition of done.
 - path: docs/wiki/dataloader_yaml_authoring.md
   disposition: reference
   note: Authoring contract for YAML base data.
@@ -97,9 +94,7 @@ definition_of_done:
     status: verified
     evidence:
     - kind: document
-      reference: docs/wiki/dataloader_layers_and_naming.md
-    - kind: document
-      reference: docs/wiki/dataloader_yaml_authoring.md
+      reference: docs/wiki/dataloader_yaml_authoring.md#reference-provisioning-layers
     - kind: code
       reference: endoreg_db/utils/yaml_model_loader.py; endoreg_db/helpers/data_load_orchestrator.py;
         endoreg_db/management/commands/load_base_db_data.py
@@ -131,6 +126,9 @@ definition_of_done:
     missing bound rows, or --verify run the full fail-closed reconciliation.
   - The native lx-dtypes loader preserves the released endoreg_reference@2.0.0 catalogue and
     terminology snapshot identities so existing database receipts can be reused and verified.
+  - Planning the 673-record reference catalogue uses fewer than half as many SQL queries as
+    records on both fresh and populated PostgreSQL schemas. Batched reads preserve plan order,
+    duplicate detection and field-level drift reporting.
   required: true
   verification:
     kind: manual
@@ -150,6 +148,13 @@ definition_of_done:
       reference: 'Isolated PostgreSQL upgrade from lx-dtypes 0.7.6 to the built 0.8.0 wheel: --reconcile-legacy and --verify passed; both existing receipt primary keys and digests matched.'
     - kind: command
       reference: 'lx-dtypes YAML parser, packaged resources, and reference and snapshot contracts: 92 passed; installed wheel YAML parser parity: 38 passed.'
+    - kind: test
+      reference: '2026-12-03, codex-rust-perf-7c31: Compared serialized plans against the previous
+        implementation on the same PostgreSQL fixture. Plans matched and SQL queries fell from
+        674 to 52 on an empty catalogue and from 1667 to 88 on a populated catalogue.
+        The first run logged 18 passes before SIGTERM. A separate one-worker run passed all
+        4 selected clinical round-trip, receipt drift, deployment overlap and rollback checks in
+        228.50 s. Scoped Pyright reported no errors or warnings.'
     note: Native compatibility is verified locally. The EndoReg dependency lock still selects
       lx-dtypes 0.7.6.
     assessed_by: codex-base-db-integration-20261130-7f2c
@@ -316,9 +321,7 @@ definition_of_done:
     status: verified
     evidence:
     - kind: document
-      reference: docs/wiki/dataloader_layers_and_naming.md
-    - kind: document
-      reference: docs/wiki/dataloader_yaml_authoring.md
+      reference: docs/wiki/dataloader_yaml_authoring.md#reference-provisioning-layers
     - kind: command
       reference: './feature-tracking/tracker.py validate (OK: 34 feature definitions are valid)'
     - kind: document

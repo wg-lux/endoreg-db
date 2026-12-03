@@ -10,8 +10,8 @@ tracking:
   history: []
 source_documents:
 - path: docs/api_route_test_matrix.md
-  disposition: migrated
-  note: The route matrix remains the coverage reference; completion status is derived here.
+  disposition: reference
+  note: Versioned route coverage and mount contract consumed by scripts/check_route_matrix.py.
 definition_of_done:
 - id: practitioner_annotation_comparisons
   category: functionality
@@ -109,6 +109,10 @@ definition_of_done:
     requests to snake_case and responses to camelCase without endpoint-specific special paths.
   - Every Django REST Framework APIView and @api_view endpoint exposes either a concrete serializer or
     the endoreg_db.openapi fallback serializer metadata, so schema generation does not omit the operation.
+  - Per-operation request and response contracts are declared through endoreg_db.openapi.operation_schema
+    (drf-spectacular), never through a Django REST Framework-only AutoSchema subclass; drf-spectacular
+    generates the schema of every endoreg_db urlpattern without errors or operationId collisions
+    (tests/utils/test_openapi_metadata.py).
   - GET media/videos/{id}/fps/ and GET/POST media/videos/{id}/segments/normalize-fps/ validate the persisted
     positive, finite frame rate without complete media staging. Missing or invalid persisted values return
     HTTP 422; file-based verification remains reserved for the resource-intensive worker or an explicit
@@ -162,6 +166,10 @@ definition_of_done:
     - kind: command
       reference: '.devenv/state/venv/bin/pytest tests/utils/test_openapi_metadata.py -q: 3 passed, 2 warnings
         in 7.05s'
+    - kind: test
+      reference: '2026-12-03, codex-rust-perf-7c31: tests/utils/test_openapi_metadata.py, 5 passed
+        in 164.2 s with one worker. Recovery notice dismissal documents an optional body and kind,
+        the hub_reimport default, both accepted kinds, and the empty HTTP 204 response.'
     - kind: test
       reference: 'tests/views/case/test_case_viewset.py; tests/services/test_case_media_attachments.py:
         21 passed, 1 skipped'

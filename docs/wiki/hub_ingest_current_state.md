@@ -6,8 +6,8 @@ This page documents the hub-related behavior that is implemented in this
 repository today.
 
 It is a current-state engineering and operator note. It describes the code that
-exists now, not the full target architecture from
-`endoreg_db/import_files/multi_centre_storage_hub_roadmap.md`.
+exists now. Open hub scope, acceptance criteria and readiness evidence live only
+in [HubTransfer.yml](../../feature-tracking/HubTransfer.yml).
 
 ## Ingest code navigation
 
@@ -444,6 +444,20 @@ The safe operator interpretation is:
 - treat transfer support as controlled hub synchronization, not full mesh
   federation
 
+## Compatibility Guardrails
+
+Changes that tighten hub behavior must preserve these existing safe workflows:
+
+- keep `center_key` immutable
+- keep name-based centre resolution only where needed for compatibility
+- keep default-centre fallback outside strict API upload modes
+- keep watcher-compatible service functions for trusted local ingestion
+- keep `local_study_server` raw watcher ingest disabled
+- keep upload source cleanup retention-driven
+- do not position Django fixture export/import as hub disaster recovery; use
+  the paired database and media backups in `docs/hub_ingest_operations.md`
+- keep all API payload fields snake_case
+
 ## Code Map
 
 Primary files for current hub functionality:
@@ -465,4 +479,4 @@ Primary files for current hub functionality:
 
 - `docs/hub_ingest_operations.md`
 - `docs/deployment_note_hub_contract.md`
-- `endoreg_db/import_files/multi_centre_storage_hub_roadmap.md`
+- `feature-tracking/HubTransfer.yml`

@@ -4,7 +4,9 @@ name: Backend Idempotency Guarantee
 description: 'Backend-owned guarantee for exact retry, concurrent delivery and crash recovery across the
   video lifecycle. Requested after the lx-annotate frontend readiness implementation. This is a verification
   and implementation handoff, not a claim that database concurrency or deployed acceptance has passed.
-  Frontend handoff: /home/admin/dev/lx-annotate/feature-tracking/VideoLifecycleFrontendReadiness.yml.'
+  Production readiness also requires mixed-workflow PostgreSQL capacity evidence from an isolated deployment
+  of the packaged backend through lx-annotate and the LuxNix lx-annotate-local service profile. Frontend
+  handoff: /home/admin/dev/lx-annotate/feature-tracking/VideoLifecycleFrontendReadiness.yml.'
 owners:
 - endoreg_db maintainers
 - lx-annotate maintainers
@@ -375,6 +377,83 @@ definition_of_done:
       persistierten Erfolg.'
     assessed_by: codex-idempotency-20260907-a
     assessed_at: '2026-09-07T12:56:42.915494Z'
+- id: parallel_workflow_postgresql_capacity
+  category: operations
+  title: The deployed application sustains parallel workflows within its PostgreSQL capacity budget
+  acceptance:
+  - Record the tested endoreg-db artifact, lx-annotate revision, LuxNix revision and resolved staging
+    topology. Operations approves a workload envelope with peak and sustained rates, overlapping workflow
+    counts, test duration, latency and queue-drain limits, and database connection headroom. Derive the
+    connection budget from web processes and threads, worker replicas and concurrency, persistent connections,
+    periodic jobs, and reserved administrative and recovery capacity.
+  - On an isolated PostgreSQL deployment using the packaged backend and the LuxNix service profile, drive
+    simultaneous lx-annotate requests and worker jobs for video and report import, annotation review,
+    and hub transfer or recovery where enabled. Exercise distinct resources and contention on the same
+    resource through independent database sessions during steady load and a burst.
+  - Demonstrate bounded latency and backlog recovery against the approved envelope. Record connection
+    high-water marks, lock waits, deadlocks, transaction retries and exhausted retries, and check for
+    connection exhaustion, leaked sessions and failed transactions. Repeat with a worker interruption
+    and redelivery under load, then confirm backlog drain and connection headroom.
+  - Use the existing LuxNix and lx-annotate operational monitoring contracts to collect a bounded time
+    series during the acceptance run. Capture PostgreSQL connection limits and usage, lock waits and deadlock
+    counters alongside queue age, job throughput, retries and recovery by workflow family. Record missing
+    samples, stale telemetry and counter resets explicitly. Use bounded read-only probes and aggregate
+    labels that contain no SQL text, resource or patient identifiers, or credentials.
+  - Reconcile database rows and published artifacts after the run. Exact retries produce one logical outcome,
+    stale owners cannot commit, and one workflow cannot indefinitely block unrelated work. Keep Rust-owned
+    workflow decisions in their existing state machines.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the local PostgreSQL lease, report concurrency and transfer registration tests.
+      For deployment evidence, use the lx-annotate production settings contract and the LuxNix lx-annotate-local
+      Workers guide and acceptance service to resolve topology. Run the approved mixed workload in isolated
+      staging and record sanitized metrics and invariant checks against the recorded envelope. Attribute
+      the assessment to the reviewer who verified the results.
+    timeout_seconds: 3600
+  assessment:
+    status: blocked
+    evidence:
+    - kind: test
+      reference: '.devenv/state/venv/bin/pytest -n 0 -q tests/services/test_upload_job_import_lease_postgresql.py
+        tests/services/test_transfer_registration_postgresql.py tests/services/test_report_import_concurrency.py:
+        18 passed, 1 pytest cache assertion-rewrite warning in 118.94s. Upload ownership uses separate
+        processes, transfer registration uses separate PostgreSQL sessions, and report snapshot and lock
+        tests do not use the database.'
+    - kind: review
+      reference: lx-annotate production settings, lx_annotate/settings/settings_prod.py; LuxNix lx-annotate-local
+        Workers guide and lx-annotate-acceptance.nix. Reviewed local working trees, with no deployed capacity
+        measurements.
+    - kind: test
+      reference: 'lx-annotate working tree with installed endoreg-db 1.9.5: .devenv/state/venv/bin/python
+        -m pytest -o addopts= --ds=lx_annotate.settings.settings_test -q tests/hub/test_hub_export_concurrency.py
+        tests/system/test_production_celery_routing.py: 33 passed in 162.46s; disposable PostgreSQL for
+        database tests.'
+    - kind: review
+      reference: lx-annotate lx_annotate/monitoring/database.py and feature-tracking/AdminRuntimeMonitoring.yml
+        provide bounded diagnostic snapshots. LuxNix feature-tracking/lx_annotate_operational_monitoring.yaml
+        covers retention, dashboards and alerts. Neither local review supplies an isolated deployed mixed-workflow
+        measurement.
+    - kind: test
+      reference: 'LuxNix working tree evaluation: .devenv/state/venv/bin/python -m pytest -o addopts=
+        -q tests/lx-annotate/test_lx_annotate_worker_shape.py tests/lx-annotate/test_database_ownership.py:
+        55 passed in 210.69s. Nix contracts only; no host activation or capacity benchmark.'
+    - kind: review
+      reference: The TestPyPI lx-annotate Simple and project JSON endpoints returned HTTP 404. The lx-annotate
+        wheel-testpypi workflow admits the exact candidate by SHA-256 from RELEASE_EVIDENCE.json. The
+        current source pins endoreg-db 1.9.5; the local lx-annotate 1.9.0 wheel pins 1.9.4 and cannot
+        establish the candidate contract. LuxNix wheel staging uses an offline, separately reviewed dependency
+        wheelhouse.
+    - kind: review
+      reference: LuxNix tests/lx-annotate/wheel-staging-contract.nix evaluated true; read-only composition
+        with lxAnnotateLocal confirmed wheel mode, protected mount dependencies and worker dependency
+        on the wheel runtime. Wheelhouse installer test passed (1) and documentation contracts passed
+        (26). These were configuration and contract checks; no VM boot or TestPyPI install.
+    note: LuxNix wheel staging overlay and module composition evaluated. No LX-Annotate TestPyPI candidate
+      was available to install. The bounded telemetry collector, approved workload envelope, staging runtime
+      with reviewed wheels, and mixed-workflow evidence are outstanding.
+    assessed_by: codex-consolidation-7f3a
+    assessed_at: '2026-12-03T14:11:13.818511Z'
 - id: contract_and_ownership_documented
   category: documentation
   title: Document the backend guarantee and its cross-repository ownership

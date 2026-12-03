@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import PurePosixPath
 from typing import TypeVar, cast
+from unicodedata import category
 
+from django.contrib.auth.models import User
 from django.db import models
 from django.db.models.deletion import ProtectedError, RestrictedError
-from django.contrib.auth.models import User
 from lx_dtypes.models.contracts.video_reimport import VideoRecoveryReimportPayload
 
 from endoreg_db.models.administration.person.patient.patient import Patient
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.media.anonymization_metrics import AnonymizationValidationMetric
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import (
@@ -20,19 +22,94 @@ from endoreg_db.models.media.pdf.report_file import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.metadata.video_meta import VideoImportMeta, VideoMeta
-from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.audit_ledger import AuditLedger
+from endoreg_db.models.state.video import VideoState
+from endoreg_db.services.hub.deployment import (
+    hub_mode_enabled,
+    local_study_server_mode_enabled,
+)
 from endoreg_db.services.media.operation_gate import defer_if_video_media_busy
 
 ModelT = TypeVar("ModelT", bound=models.Model)
 NOTICE_LEDGER_TYPE = "VideoRecoveryReimport"
 NOTICE_DISMISSED = "recovery_notice_dismissed"
+RAW_NOTICE_LEDGER_TYPE = "VideoRawReimport"
 
 
 class RecoveryActionBlocked(RuntimeError):
     """The guarded service refused a planned action."""
+
+
+def local_basename(filename: str | None) -> str | None:
+    label = PurePosixPath((filename or "").replace("\\", "/")).name
+    label = "".join(
+        char for char in label if not category(char).startswith("C")
+    ).strip()
+    return label if label and label not in {".", ".."} else None
+
+
+def processed_generation_is_missing(video: VideoFile) -> bool:
+    if video.processed_file.name:
+        missing = not video.processed_file.storage.exists(video.processed_file.name)
+    else:
+        state = getattr(video, "state", None)
+        missing = bool(state and (state.anonymized or state.anonymization_validated))
+    return (
+        missing
+        and not OutboundHubTransferJob.objects.filter(
+            video_file=video,
+            processed_media_hash=video.processed_video_hash,
+            local_status=OutboundHubTransferJob.LocalStatus.COMPLETED,
+            remote_transfer_status="applied",
+            local_files_cleanup_started_at__isnull=False,
+        ).exists()
+    )
+
+
+def raw_reimport_is_needed(video: VideoFile) -> bool:
+    if hub_mode_enabled() or local_study_server_mode_enabled():
+        return False
+    if video.raw_file.name and video.raw_file.storage.exists(video.raw_file.name):
+        return False
+    state = getattr(video, "state", None)
+    return bool(
+        video.raw_file.name and not (state and state.anonymization_validated)
+    ) or processed_generation_is_missing(video)
+
+
+def _raw_notice_dismissals(user: User):
+    return AuditLedger.objects.filter(
+        user=user, object_type=RAW_NOTICE_LEDGER_TYPE, action=NOTICE_DISMISSED
+    )
+
+
+def visible_raw_reimport_notices(
+    videos: Iterable[VideoFile], user: User
+) -> dict[int, str | None]:
+    dismissed = set(_raw_notice_dismissals(user).values_list("object_pk", flat=True))
+    return {
+        video.pk: local_basename(video.original_file_name)
+        for video in videos
+        if str(video.pk) not in dismissed and raw_reimport_is_needed(video)
+    }
+
+
+def dismiss_raw_reimport_notice(video: VideoFile, user: User) -> None:
+    if (
+        not raw_reimport_is_needed(video)
+        or _raw_notice_dismissals(user).filter(object_pk=str(video.pk)).exists()
+    ):
+        return
+    AuditLedger.objects.create(
+        user=user,
+        object_type=RAW_NOTICE_LEDGER_TYPE,
+        object_pk=str(video.pk),
+        action=NOTICE_DISMISSED,
+        data={},
+    )
 
 
 def _lock_rows(model: type[ModelT], ids: Iterable[int | None]) -> list[ModelT]:

@@ -36,7 +36,7 @@ files:
 - file: .github/workflows/ci.yml
   role: Pinned, bounded CI invoking shared local quality tasks and Python/native tests.
 - file: .github/workflows/publish.yml
-  role: Builds Linux and macOS PyPI wheels, verifies installed native APIs and encryption, and publishes release distributions.
+  role: Thin runner matrix over scripts/release_wheel.sh plus PyPI Trusted Publishing; not required to build or verify wheels.
 - file: .github/dependabot.yml
   role: Weekly reviewed updates for pinned GitHub Actions.
 submodules:

@@ -244,9 +244,7 @@ def test_check_returns_failure_until_definition_of_done_is_verified(
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -424,9 +422,7 @@ def test_verify_update_records_each_atomic_command_as_evidence(
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -471,9 +467,7 @@ def test_update_verified_requires_each_acceptance_bullet(tmp_path: Path) -> None
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -549,7 +543,7 @@ def test_commit_guard_uses_staged_readiness_not_unstaged_yaml(
     source = next(item for item in repository_features if item.id == "standard")
     feature = _unassessed_feature(source)
     policy, _ = load_registry(TRACKING_DIR)
-    staged_policy = policy.model_copy(update={"migrated_markdown_trackers": ()})
+    staged_policy = policy
     tracking_dir = tmp_path / "feature-tracking"
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
@@ -678,9 +672,7 @@ def test_evaluation_moves_done_definition_out_of_active_tracking(
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -711,9 +703,7 @@ def test_evaluation_does_not_move_active_definition_out_of_done_directory(
     done_dir.mkdir(parents=True)
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -867,9 +857,7 @@ def test_lock_cli_acquires_reports_and_releases(tmp_path: Path) -> None:
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -1206,9 +1194,7 @@ def test_message_cli_and_lock_acquire_surface_unread_feedback(
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",
@@ -1397,9 +1383,7 @@ def test_message_alarm_cli_binds_owner_and_emits_hook_context(
     tracking_dir.mkdir()
     (tracking_dir / "policy.yml").write_text(
         yaml.safe_dump(
-            policy.model_copy(update={"migrated_markdown_trackers": ()}).model_dump(
-                mode="json"
-            ),
+            policy.model_dump(mode="json"),
             sort_keys=False,
         ),
         encoding="utf-8",

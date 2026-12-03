@@ -42,8 +42,7 @@ def test_case_anchor_migration_backfills_stable_case_id() -> None:
     executor = MigrationExecutor(connection)
 
     try:
-        executor.migrate(migrate_from)
-        old_apps = executor.loader.project_state(migrate_from).apps
+        old_apps = executor.migrate(migrate_from).apps
         patient_model = old_apps.get_model("endoreg_db", "Patient")
         case_model = old_apps.get_model("endoreg_db", "Case")
         patient = patient_model.objects.create(
@@ -57,8 +56,7 @@ def test_case_anchor_migration_backfills_stable_case_id() -> None:
         )
 
         executor = MigrationExecutor(connection)
-        executor.migrate(migrate_to)
-        migrated_apps = executor.loader.project_state(migrate_to).apps
+        migrated_apps = executor.migrate(migrate_to).apps
         migrated_case_model = migrated_apps.get_model("endoreg_db", "Case")
         migrated_case = migrated_case_model.objects.get(pk=patient_case.pk)
 
@@ -82,8 +80,7 @@ def test_multiple_document_migration_preserves_legacy_video_link(
     executor = MigrationExecutor(connection)
 
     try:
-        executor.migrate(migrate_from)
-        old_apps = executor.loader.project_state(migrate_from).apps
+        old_apps = executor.migrate(migrate_from).apps
         patient_model = old_apps.get_model("endoreg_db", "Patient")
         center_model = old_apps.get_model("endoreg_db", "Center")
         patient_examination_model = old_apps.get_model(
@@ -133,8 +130,7 @@ def test_multiple_document_migration_preserves_legacy_video_link(
             video.save(update_fields=["examination"])
 
         executor = MigrationExecutor(connection)
-        executor.migrate(migrate_to)
-        migrated_apps = executor.loader.project_state(migrate_to).apps
+        migrated_apps = executor.migrate(migrate_to).apps
         migrated_video_model = migrated_apps.get_model("endoreg_db", "VideoFile")
         migrated_patient_examination_model = migrated_apps.get_model(
             "endoreg_db", "PatientExamination"

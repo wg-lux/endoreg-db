@@ -192,7 +192,6 @@ class FeatureTracking(BaseModel):
 
 
 class SourceDisposition(StrEnum):
-    MIGRATED = "migrated"
     REFERENCE = "reference"
 
 
@@ -329,16 +328,11 @@ class ReadinessPolicy(BaseModel):
     minimum_required_criteria: int = Field(ge=1)
     require_owner: bool = True
     verified_evidence_minimum: int = Field(default=1, ge=1)
-    migrated_markdown_trackers: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_policy(self) -> "ReadinessPolicy":
         if len(self.required_categories) != len(set(self.required_categories)):
             raise ValueError("required_categories must be unique")
-        if len(self.migrated_markdown_trackers) != len(
-            set(self.migrated_markdown_trackers)
-        ):
-            raise ValueError("migrated_markdown_trackers must be unique")
         return self
 
 
@@ -912,27 +906,6 @@ def _validate_registry(
     ids = tuple(feature.id for feature in features)
     if len(ids) != len(set(ids)):
         raise TrackerError("Feature-IDs müssen über alle YAML-Dateien eindeutig sein")
-    migrated_sources = tuple(
-        source.path
-        for feature in features
-        for source in feature.source_documents
-        if source.disposition is SourceDisposition.MIGRATED
-    )
-    if len(migrated_sources) != len(set(migrated_sources)):
-        raise TrackerError(
-            "Migrierte Markdown-Tracker dürfen nur einem Feature zugeordnet sein"
-        )
-    expected_sources = set(policy.migrated_markdown_trackers)
-    actual_sources = set(migrated_sources)
-    if expected_sources != actual_sources:
-        missing = sorted(expected_sources - actual_sources)
-        unexpected = sorted(actual_sources - expected_sources)
-        details: list[str] = []
-        if missing:
-            details.append("nicht zugeordnet: " + ", ".join(missing))
-        if unexpected:
-            details.append("nicht in policy.yml: " + ", ".join(unexpected))
-        raise TrackerError("Markdown-Migration unvollständig: " + "; ".join(details))
     all_sources = {
         source.path for feature in features for source in feature.source_documents
     }

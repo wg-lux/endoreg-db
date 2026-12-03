@@ -41,14 +41,27 @@ environment variables, deployment roles, and protected storage.
 
 ## PyPI distributions
 
-The [publish workflow](.github/workflows/publish.yml) builds CPython 3.12
-wheels for Linux x86-64 and ARM64 (manylinux), macOS Intel and Apple Silicon,
-and one source distribution. Windows is unsupported. The workflow tests the
-installed native extension on each target. Full Linux ARM64 deployment still requires building pinned dependencies that currently ship
+Release distributions are CPython 3.12 wheels for Linux x86-64 and ARM64
+(manylinux2014), macOS Intel and Apple Silicon, and one source distribution.
+Windows is unsupported. [scripts/release_wheel.sh](scripts/release_wheel.sh)
+builds each target, checks metadata with Twine, and smoke-tests the installed
+native extension. It runs the same way locally and in the
+[publish workflow](.github/workflows/publish.yml):
+
+```sh
+scripts/release_wheel.sh build linux-x86_64 dist   # also linux-aarch64, sdist
+scripts/release_wheel.sh check dist
+scripts/release_wheel.sh smoke dist/<wheel>.whl
+```
+
+Linux builds need podman or docker. Smoke-testing the ARM64 wheel on an
+x86-64 host needs QEMU user emulation; on NixOS, set
+`boot.binfmt.emulatedSystems = [ "aarch64-linux" ];`. macOS wheels build only
+on a macOS host of the matching architecture. Full Linux ARM64 deployment still requires building pinned dependencies that currently ship
 only x86-64 wheels, including the report PDF renderer. Protected file recovery
 uses Linux filesystem interfaces.
 
-Dispatch the workflow to build and inspect the artifacts. Publish a GitHub
+Dispatching the workflow is optional; use it when no macOS host is available. Publish a GitHub
 release tagged `v<version>` matching `pyproject.toml` to upload the complete
 set through PyPI Trusted Publishing. Configure the `publish.yml` workflow with
 the `pypi` environment on the PyPI project. See the [wheel release

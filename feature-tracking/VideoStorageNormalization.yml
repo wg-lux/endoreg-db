@@ -28,6 +28,11 @@ definition_of_done:
   acceptance:
   - Center-scoped API and UI display native options and consequences; apply rechecks the digest and refuses
     drift, unsafe files and busy media.
+  - Scheduled media backfill queues at most one automatic reimport per missing processed generation with
+    a retained raw source. The worker rechecks absence and source identity, and a replacement requires
+    clinical validation before release. Missing encrypted HLS is regenerated from its current master.
+  - Local maintainers see a raw-reimport notice for missing required raw media, with only the original
+    basename when recorded. Acknowledgment hides the notice for that reviewer, without modifying media.
   required: true
   verification:
     kind: manual
@@ -39,11 +44,16 @@ definition_of_done:
     - kind: test
       reference: '2026-12-02: 106 native tests, 9 compiled recovery run and route tests, 103 export/authorization/streaming/reconciliation
         tests, and 127 Vue tests passed.'
-    note: Recovery planner, reviewed apply, and administration interface verified locally. Generation-cleanup
-      and general integrity-repair actions are withheld pending scoped evidence and execution support.
-      No production acceptance.
-    assessed_by: codex-gc10-anon-72d9
-    assessed_at: '2026-12-02T09:28:51.770216Z'
+    - kind: test
+      reference: '2026-12-03: 67 focused Python tests passed, one existing pytest plugin warning, 103.45
+        s. Covers scheduled HLS command, encrypted derivative repair for missing playlist and segment,
+        bounded processed reimport reservation, stale-work refusal, local overview filename and audited
+        per-reviewer dismissal. Scoped Pyright 0 errors and 0 warnings; Ruff and 68 structure manifests
+        passed.'
+    note: Existing reviewed recovery retained. Automatic missing-generation reimport and per-reviewer
+      missing-raw acknowledgment verified locally. Deployment and runtime acceptance on gc-10 remain open.
+    assessed_by: codex-rust-perf-7c31
+    assessed_at: '2026-12-03T14:24:41.607926Z'
 - id: offline_annotation_export_publication
   category: functionality
   title: Lokale Wiederherstellung einer verifizierten verarbeiteten Videogeneration
@@ -510,6 +520,9 @@ definition_of_done:
   - Jede neue Transkodierung speichert eine inhaltsgebundene Out-of-Band-Tabelle mit vollständigen ffprobe-Quellzeitstempeln,
     rationaler Zeitbasis und tatsächlichem Decoder-Quellindex pro Encoder-Ausgabeframe. Resampling darf
     keine Herkunft durch Zeitnähe schätzen; fehlende oder widersprüchliche Herkunft blockiert Erfolg.
+  - Für wiederholte Encoder- und Decoder-Zeitbasen sinkt die mediane CPU-Zeit der nativen Herkunftsprüfung
+    gegenüber dem vorherigen Release-Build bei identischem synthetischem Eingang. Wechselnde und ungültige
+    Zeitbasen werden weiterhin pro Zeile geprüft.
   - Mehrstufige Transformationen bleiben bis zur Aufnahmequelle zusammensetzbar. HLS und kompatible MP4-Derivate
     bewahren Herkunft, ohne eigenständige kanonische Generationen zu werden.
   - Maskierung und Frame-Entfernung verwenden die Implementierung von lx-anonymizer; typisierte, instanzgebundene
@@ -578,8 +591,23 @@ definition_of_done:
       reference: '2026-11-23: scoped Pyright for timelines.py, workflow.py, processed_transcode.py and
         both changed tests: 0 errors, 0 warnings; Ruff check/format, git diff --check and 68 structure
         manifests passed.'
-    assessed_by: codex-import-pts-20261123
-    assessed_at: '2026-11-23T11:26:59.796852Z'
+    - kind: command
+      reference: '2026-12-03: CPython 3.12, zwei lokale maturin-Release-Wheels, CPU 11, Reihenfolge vorher/nachher/nachher/vorher.
+        Pro Lauf eine Aufwärmrunde und fünf process_time-Messungen über 150.000 Zeilen. Zeile i enthält
+        i, i, i, 1/25, 40*i, 1/1000; Quellzeitstempel 40*i bei 1/1000, Ausgabe 3600*i bei 1/90000. Identische
+        Herkunftsindizes und Null-Offsets in jedem Lauf. Median 3,896 s vorher und 1,447 s nachher (62,9
+        % weniger CPU-Zeit).'
+    - kind: test
+      reference: 'cargo test --locked --manifest-path rust/endoreg_rust_backend/Cargo.toml --lib: 133
+        bestanden. Gesamt-Pyright: 0 Fehler und 1 bestehende Stub-Warnung.'
+    - kind: test
+      reference: '2026-12-03: tests/services/test_frame_provenance.py -n 0 mit dem neu gebauten Release-Wheel,
+        RUN_VIDEO_TESTS=true, SKIP_EXPENSIVE_TESTS=false und USE_STUB_MODEL_META=true: 81 bestanden, 1
+        Pytest-Pluginwarnung, 74,03 s. Enthält echte FFmpeg-Transkodierungen, wechselnde Zeitbasen und
+        einen Fehler in der zweiten Statistikzeile.'
+    note: Encoder-Herkunftsprüfung auf synthetischen Daten gemessen. Keine Messung des vollständigen Videoimports.
+    assessed_by: codex-rust-perf-7c31
+    assessed_at: '2026-12-03T13:41:53.346903Z'
 - id: storage_profile_contract
   category: requirements
   title: Rollen und Größenbudgets aller Videoartefakte sind verbindlich definiert

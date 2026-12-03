@@ -474,7 +474,7 @@ Restore drill:
 
 * [`docs/wiki/hub_ingest_current_state.md`](wiki/hub_ingest_current_state.md)
 * [`docs/deployment_note_hub_contract.md`](deployment_note_hub_contract.md)
-* [`endoreg_db/import_files/multi_centre_storage_hub_roadmap.md`](../endoreg_db/import_files/multi_centre_storage_hub_roadmap.md)
+* [`feature-tracking/HubTransfer.yml`](../feature-tracking/HubTransfer.yml) for open hub scope and readiness
 ## Completed-stage import checkpoints
 
 Imports persist `import_checkpoint` after preparation: anonymization and storage

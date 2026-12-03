@@ -16,7 +16,7 @@ maintainers = [
 ]
 name = "endoreg_db"
 readme = "README.md"
-version = "1.9.4"
+version = "1.9.6"
 
 requires-python = ">=3.12,<3.13"
 
@@ -34,6 +34,7 @@ dependencies = [
   "django-extensions>=3.2.3",
   "django>=5.2.4",
   "djangorestframework>=3.16.1",
+  "drf-spectacular>=0.28.0",
   "dotenv>=0.9.9",
   "faker>=37.6.0",
   "icecream>=2.1.4",
@@ -90,7 +91,7 @@ dependencies = [
   "lx-ai-core[torch]==0.0.4",
   "celery-types>=0.26.0",
   "lightning-fabric>=2.6.5",
-  "lx-dtypes==0.8.1",
+  "lx-dtypes==0.8.2",
   "snakemake==9.23.1",
   "psutil>=7.2.2",
   "dateparser>=1.5.1",

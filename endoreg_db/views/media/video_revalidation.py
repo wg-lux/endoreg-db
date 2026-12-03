@@ -16,12 +16,11 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.schemas.openapi import AutoSchema
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.openapi import OpenApiAPIView
+from endoreg_db.openapi import OpenApiAPIView, operation_schema
 from endoreg_db.services.clinical_lifecycle.persistence import (
     WorkflowConcurrencyError,
     WorkflowStateDriftError,
@@ -56,18 +55,6 @@ class VideoIdentityReviewResponseSerializer(serializers.Serializer[dict[str, obj
     video_id = serializers.IntegerField(min_value=1)
 
 
-class VideoIdentityReviewSchema(AutoSchema):
-    def get_request_serializer(
-        self, path: str, method: str
-    ) -> VideoIdentityReviewRequestSerializer:
-        return VideoIdentityReviewRequestSerializer()
-
-    def get_response_serializer(
-        self, path: str, method: str
-    ) -> VideoIdentityReviewResponseSerializer:
-        return VideoIdentityReviewResponseSerializer()
-
-
 @identity_rotation_transaction
 def _apply_review(request: Request, pk: int, command: VideoRevalidationRequest) -> None:
     video = get_object_or_404(VideoFile.objects.select_for_update(), pk=pk)
@@ -81,8 +68,11 @@ def _apply_review(request: Request, pk: int, command: VideoRevalidationRequest) 
 class VideoIdentityRevalidationView(OpenApiAPIView):
     permission_classes = [IsAuthenticated, PolicyPermission]
     serializer_class = VideoIdentityReviewResponseSerializer
-    schema = VideoIdentityReviewSchema()
 
+    @operation_schema(
+        request=VideoIdentityReviewRequestSerializer,
+        responses={200: VideoIdentityReviewResponseSerializer},
+    )
     def post(self, request: Request, pk: int) -> Response:
         try:
             command = VideoRevalidationRequest.model_validate(request.data)

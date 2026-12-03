@@ -5,7 +5,7 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
 use pyo3::prelude::*;
-use pyo3::types::{PyInt, PyIterator, PyList, PySequence};
+use pyo3::types::{PyInt, PyIterator, PyList, PySequence, PyString};
 use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
 
 pub(crate) struct FrameTimeline<'py> {
@@ -91,6 +91,28 @@ pub(crate) fn classify_presentation_timestamp_identity(
 const MISSING_INPUT_TICK: i64 = i64::MAX;
 type OffsetParts = (Py<PyInt>, Py<PyInt>);
 type EncoderProvenance = (Vec<usize>, OffsetParts, OffsetParts);
+type TimeBaseCache = (Option<String>, BigRational);
+
+fn read_time_base<'a>(
+    fraction: &Bound<'_, PyAny>,
+    field: &Bound<'_, PyAny>,
+    cache: &'a mut TimeBaseCache,
+) -> PyResult<&'a BigRational> {
+    let token = field
+        .downcast_exact::<PyString>()
+        .ok()
+        .and_then(|value| value.to_str().ok());
+    let (cached_token, value) = cache;
+    if token.is_none() || cached_token.as_deref() != token {
+        let parsed = fraction.call1((field,))?;
+        *value = BigRational::new_raw(
+            parsed.getattr("numerator")?.extract()?,
+            parsed.getattr("denominator")?.extract()?,
+        );
+        *cached_token = token.map(str::to_owned);
+    }
+    Ok(value)
+}
 
 fn offset_parts(py: Python<'_>, offset: BigRational) -> PyResult<OffsetParts> {
     let (numerator, denominator) = offset.into_raw();
@@ -144,6 +166,9 @@ pub(crate) fn read_encoder_frame_provenance(
     // fraction syntax and exact malformed-token exceptions.
     let integer = py.get_type_bound::<PyInt>();
     let fraction = py.import_bound("fractions")?.getattr("Fraction")?;
+    // FFmpeg normally repeats the same clock tokens for every frame.
+    let mut encoded_time_base = (None, BigRational::zero());
+    let mut input_time_base = (None, BigRational::zero());
 
     for (index, line) in lines.clone().enumerate() {
         let fields = line?.call_method0("split")?.downcast_into::<PyList>()?;
@@ -152,19 +177,12 @@ pub(crate) fn read_encoder_frame_provenance(
         }
         let read_integer =
             |column| -> PyResult<BigInt> { integer.call1((fields.get_item(column)?,))?.extract() };
-        let read_fraction = |column| -> PyResult<BigRational> {
-            let parsed = fraction.call1((fields.get_item(column)?,))?;
-            Ok(BigRational::new_raw(
-                parsed.getattr("numerator")?.extract()?,
-                parsed.getattr("denominator")?.extract()?,
-            ))
-        };
         let number = read_integer(0)?;
         let source_index = read_integer(1)?;
         let encoded_tick = read_integer(2)?;
-        let encoded_base = read_fraction(3)?;
+        let encoded_base = read_time_base(&fraction, &fields.get_item(3)?, &mut encoded_time_base)?;
         let input_tick = read_integer(4)?;
-        let input_base = read_fraction(5)?;
+        let input_base = read_time_base(&fraction, &fields.get_item(5)?, &mut input_time_base)?;
         let source_index = source_index
             .to_usize()
             .filter(|&position| number == BigInt::from(index) && position < source_count)

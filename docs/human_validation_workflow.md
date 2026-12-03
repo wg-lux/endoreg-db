@@ -69,8 +69,8 @@ anonymized document remains in place.
 The [clinical Rust reducer](../rust/endoreg_rust_backend/src/clinical_lifecycle/workflow.rs)
 projects persisted video and report facts onto three tracks and decides their
 transitions. Django supplies the facts and persists versioned workflow journal
-entries. The reducer exports its transition tables for comparison with the
-shared lx-dtypes contract.
+entries. The reducer exports its transition tables for exhaustiveness tests.
+Startup checks the shared lx-dtypes state and event tokens against Rust.
 
 ```mermaid
 stateDiagram-v2

@@ -13,10 +13,9 @@ from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.schemas.openapi import AutoSchema
 
 from endoreg_db.authz.permissions import PolicyPermission
-from endoreg_db.openapi import OpenApiAPIView
+from endoreg_db.openapi import OpenApiAPIView, operation_schema
 from endoreg_db.services.media.recovery.quarantine import (
     list_recovery_quarantine,
     purge_recovery_quarantine,
@@ -59,18 +58,6 @@ class RecoveryQuarantinePurgeResponseSerializer(
     blocked = RecoveryQuarantinePurgeBlockSerializer(many=True)
 
 
-class RecoveryQuarantinePurgeSchema(AutoSchema):
-    def get_request_serializer(
-        self, path: str, method: str
-    ) -> RecoveryQuarantinePurgeRequestSerializer:
-        return RecoveryQuarantinePurgeRequestSerializer()
-
-    def get_response_serializer(
-        self, path: str, method: str
-    ) -> RecoveryQuarantinePurgeResponseSerializer:
-        return RecoveryQuarantinePurgeResponseSerializer()
-
-
 def _invalid_request() -> Response:
     return Response({"code": "invalid_request"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -96,8 +83,11 @@ class RecoveryQuarantineListView(OpenApiAPIView):
 class RecoveryQuarantinePurgeView(OpenApiAPIView):
     permission_classes = [IsAuthenticated, PolicyPermission]
     serializer_class = RecoveryQuarantinePurgeResponseSerializer
-    schema = RecoveryQuarantinePurgeSchema()
 
+    @operation_schema(
+        request=RecoveryQuarantinePurgeRequestSerializer,
+        responses={200: RecoveryQuarantinePurgeResponseSerializer},
+    )
     def post(self, request: Request) -> Response:
         try:
             payload = MediaRecoveryQuarantinePurgeRequest.model_validate(request.data)

@@ -1,8 +1,7 @@
 # API Route Test Matrix
 
-> Status tracking was migrated to `feature-tracking/ApiContracts.yml`. This
-> document is a coverage reference and must not carry an independent completion
-> status.
+[ApiContracts.yml](../feature-tracking/ApiContracts.yml) records API acceptance
+criteria and readiness evidence.
 
 This matrix tracks high-risk API routes and the backend tests that exercise them.
 Routes are shown with the canonical `/endoreg-api/` mount. `/api/` remains a

@@ -10,6 +10,8 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: openapi_schema_settings.py
+  role: Test settings selecting drf-spectacular before view import, as lx-annotate does, for subprocess schema generation.
 - file: hub/intake_gateway/envelope_cases.py
   role: Generator for the lx_dtypes envelope parity cases sent through the running gateway.
 - file: hub/intake_gateway/test_envelope_parity_fixture.py
