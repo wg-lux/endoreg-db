@@ -109,8 +109,12 @@ def test_editable_build_cache_tracks_native_sources() -> None:
         cache_keys = tomllib.load(source)["tool"]["uv"]["cache-keys"]
 
     assert {"file": "pyproject.toml"} in cache_keys
-    for native_input in ("Cargo.toml", "Cargo.lock", "src/**/*.rs"):
-        assert {"file": f"rust/endoreg_rust_backend/{native_input}"} in cache_keys
+    for native_input in (
+        "rust/**/Cargo.toml",
+        "rust/Cargo.lock",
+        "rust/**/src/**/*.rs",
+    ):
+        assert {"file": native_input} in cache_keys
 
 
 def test_default_commit_hooks_cannot_start_full_repository_checks() -> None:

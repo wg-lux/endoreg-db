@@ -148,6 +148,7 @@ packages = ["endoreg_db", "workflow", "workflow.scripts"]
 
 [tool.maturin]
 manifest-path = "rust/endoreg_rust_backend/Cargo.toml"
+sdist-generator = "git"
 module-name = "endoreg_db.endoreg_rust_backend"
 bindings = "pyo3"
 features = ["extension-module"]
@@ -159,6 +160,8 @@ include = [
   "endoreg_db/endoreg_rust_backend.pyi",
   "endoreg_db/data/study_import/*.yml",
   "endoreg_db/data/spacy/manifest.yml",
+  { path = "rust/Cargo.toml", format = "sdist" },
+  { path = "rust/Cargo.lock", format = "sdist" },
   "rust/endoreg_rust_backend/Cargo.toml",
   "rust/endoreg_rust_backend/src/**/*",
   "workflow/Snakefile",
@@ -245,9 +248,9 @@ test-features = "feature-tracking/tracker.py"
 # Editable installs must rebuild the extension when native sources change.
 cache-keys = [
   { file = "pyproject.toml" },
-  { file = "rust/endoreg_rust_backend/Cargo.toml" },
-  { file = "rust/endoreg_rust_backend/Cargo.lock" },
-  { file = "rust/endoreg_rust_backend/src/**/*.rs" },
+  { file = "rust/**/Cargo.toml" },
+  { file = "rust/Cargo.lock" },
+  { file = "rust/**/src/**/*.rs" },
 ]
 # The native anonymizer and the devenv runtime target Linux with CPython.
 environments = [

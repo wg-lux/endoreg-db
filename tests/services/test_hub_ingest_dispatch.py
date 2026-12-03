@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 # pyright: reportUnknownVariableType=false
-from datetime import timedelta
 from unittest.mock import Mock, patch
 
+from celery.result import AsyncResult
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
-from django.utils import timezone
+from django.test.utils import CaptureQueriesContext
 
 from endoreg_db.models import Center, ReportLlmInferenceJob, UploadJob
 from endoreg_db.services.hub.ingest import (
@@ -15,57 +16,6 @@ from endoreg_db.services.hub.ingest import (
     process_upload_job,
     start_upload_job_processing,
 )
-from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLease
-
-
-class _FakeUploadFile:
-    name = "dispatch.mp4"
-
-
-class _FakeVideoUploadJob:
-    pk = "upload-job-id"
-    status: str = UploadJob.Status.PENDING
-    file = _FakeUploadFile()
-    source_center = object()
-    processing_provenance: dict[str, object] = {}
-    processing_fencing_token = 0
-    error_detail = ""
-    error_code = ""
-
-    def __init__(self) -> None:
-        self.saved_update_fields: list[str] | None = None
-        self.mark_processing_called = False
-        self.refresh_called = False
-
-    def refresh_from_db(self) -> None:
-        self.refresh_called = True
-
-    def mark_processing(self) -> None:
-        self.mark_processing_called = True
-        self.status = UploadJob.Status.PROCESSING
-
-    def save(self, *, update_fields: list[str]) -> None:
-        self.saved_update_fields = update_fields
-
-
-class _RecordingUploadJobManager:
-    def __init__(self, job: _FakeVideoUploadJob) -> None:
-        self.job = job
-        self.select_for_update_kwargs: dict[str, object] | None = None
-        self.select_related_fields: tuple[str, ...] | None = None
-        self.get_id: str | None = None
-
-    def select_for_update(self, **kwargs: object) -> "_RecordingUploadJobManager":
-        self.select_for_update_kwargs = kwargs
-        return self
-
-    def select_related(self, *fields: str) -> "_RecordingUploadJobManager":
-        self.select_related_fields = fields
-        return self
-
-    def get(self, *, id: str) -> _FakeVideoUploadJob:
-        self.get_id = id
-        return self.job
 
 
 class UploadJobDispatchTests(TestCase):
@@ -178,51 +128,42 @@ class UploadJobDispatchTests(TestCase):
         )
 
     def test_video_upload_import_reservation_locks_only_upload_job_row(self):
-        job = _FakeVideoUploadJob()
-        upload_job_manager = _RecordingUploadJobManager(job)
-        fake_upload_job_model = Mock()
-        fake_upload_job_model.objects = upload_job_manager
-        fake_upload_job_model.Status = UploadJob.Status
-
-        lease = UploadJobImportLease(
-            upload_job_id="upload-job-id",
-            owner="video-import-task-id",
-            fencing_epoch=1,
-            expires_at=timezone.now() + timedelta(minutes=5),
+        job = UploadJob.objects.create(
+            file=SimpleUploadedFile(
+                name="dispatch.mp4",
+                content=b"video",
+                content_type="video/mp4",
+            ),
+            content_type="video/mp4",
+            source_center=self.center,
+            source_system="api",
+            processing_provenance={"entrypoint": "api"},
         )
-        with (
-            patch("endoreg_db.services.hub.ingest.UploadJob", fake_upload_job_model),
-            patch(
-                "endoreg_db.services.imports.processing.update_import_processing_stack"
-            ),
-            patch(
-                "endoreg_db.services.hub.upload_job_state_machine.UploadJob.objects.select_for_update"
-            ) as transition_lock,
-            patch(
-                "endoreg_db.services.hub.ingest.acquire_upload_job_import_lease",
-                return_value=lease,
-            ),
-        ):
-            transition_lock.return_value.get.return_value = job
+
+        with CaptureQueriesContext(connection) as queries:
             reserved_job, reserved_lease, should_dispatch = (
                 _reserve_video_upload_import_handoff(
-                    upload_job_id="upload-job-id",
+                    upload_job_id=str(job.pk),
                     queue="ffmpeg_media",
                     task_id="video-import-task-id",
                 )
             )
 
-        assert reserved_job is job
-        assert reserved_lease == lease
+        assert reserved_job.pk == job.pk
+        assert reserved_job.status == UploadJob.Status.PROCESSING
+        assert reserved_lease is not None
+        assert reserved_lease.owner == "queued-task:video-import-task-id"
         assert should_dispatch is True
-        assert upload_job_manager.select_for_update_kwargs == {"of": ("self",)}
-        assert upload_job_manager.select_related_fields == (
-            "source_center",
-            "sensitive_meta",
+        joined_locks = [
+            query["sql"]
+            for query in queries.captured_queries
+            if "FOR UPDATE" in query["sql"] and "JOIN" in query["sql"]
+        ]
+        assert joined_locks
+        assert all(
+            sql.rstrip().endswith('FOR UPDATE OF "endoreg_db_uploadjob"')
+            for sql in joined_locks
         )
-        assert upload_job_manager.get_id == "upload-job-id"
-        assert job.mark_processing_called is True
-        assert job.refresh_called is True
 
     def test_create_or_reuse_upload_job_normalizes_provenance_contract(self):
         with patch("endoreg_db.services.hub.audit.logger.info") as audit_log:
@@ -266,7 +207,7 @@ class UploadJobDispatchTests(TestCase):
 
         with patch(
             "endoreg_db.tasks.run_report_llm_import_task.apply_async",
-            return_value=Mock(id="llm-import-task"),
+            return_value=AsyncResult("llm-import-task"),
         ) as apply_async:
             processed = process_upload_job(str(upload_job.id))
 
@@ -331,7 +272,7 @@ class UploadJobDispatchTests(TestCase):
 
         with patch(
             "endoreg_db.tasks.run_video_upload_import_task.apply_async",
-            return_value=Mock(id="retry-video-import-task"),
+            return_value=AsyncResult("retry-video-import-task"),
         ) as apply_async:
             processed = process_upload_job(str(upload_job.id))
 

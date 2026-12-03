@@ -1,9 +1,10 @@
-"""Freeze reviewed ownership metadata for the transferred persistence cohort."""
+"""Check discovered model metadata against the canonical ownership inventory."""
 
 import pytest
 
 from scripts.check_lx_dtypes_model_inventory import (
     DEFAULT_INVENTORY,
+    classification_errors,
     compare_inventory,
     discover_models,
     load_inventory,
@@ -12,7 +13,7 @@ from scripts.check_lx_dtypes_model_inventory import (
 pytestmark = pytest.mark.no_db
 
 
-def test_transferred_cohort_matches_reviewed_inventory() -> None:
+def test_repository_models_match_reviewed_inventory() -> None:
     names = {
         "AIDatasetSplitPlan",
         "OutboundHubTransferJob",
@@ -23,15 +24,13 @@ def test_transferred_cohort_matches_reviewed_inventory() -> None:
     }
     labels = {f"endoreg_db.{name}" for name in names}
     inventory = load_inventory(DEFAULT_INVENTORY)
-    cohort = inventory.model_copy(
-        update={
-            "models": [entry for entry in inventory.models if entry.label in labels],
-        }
-    )
-    discovered = tuple(entry for entry in discover_models() if entry.label in labels)
-    assert {entry.label for entry in discovered} == labels
-    result = compare_inventory(discovered, cohort)
-    assert not result.new_models
-    assert not result.stale_models
-    assert not result.changed_models
-    assert all(entry.owner == "endoreg_db maintainers" for entry in cohort.models)
+    result = compare_inventory(discover_models(), inventory)
+    assert not tuple(entry.label for entry in result.new_models)
+    assert not tuple(entry.label for entry in result.stale_models)
+    assert not tuple(actual.label for _, actual in result.changed_models)
+    assert not classification_errors(inventory)
+    assert {
+        entry.label
+        for entry in inventory.models
+        if entry.label in labels and entry.owner == "endoreg_db maintainers"
+    } == labels

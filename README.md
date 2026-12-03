@@ -42,9 +42,9 @@ environment variables, deployment roles, and protected storage.
 ## PyPI distributions
 
 The [publish workflow](.github/workflows/publish.yml) builds CPython 3.12
-manylinux wheels for Linux x86-64 and ARM64 and one source distribution. It
-tests the installed native extension on each architecture. Full ARM64
-deployment still requires building pinned dependencies that currently ship
+wheels for Linux x86-64 and ARM64 (manylinux), macOS Intel and Apple Silicon,
+and one source distribution. Windows is unsupported. The workflow tests the
+installed native extension on each target. Full Linux ARM64 deployment still requires building pinned dependencies that currently ship
 only x86-64 wheels, including the report PDF renderer. Protected file recovery
 uses Linux filesystem interfaces.
 

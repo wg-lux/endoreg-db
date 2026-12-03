@@ -6,6 +6,7 @@ from lx_dtypes.models.contracts.frame_annotation import FrameAnnotationQueueSpec
 
 from endoreg_db.models import (
     AIDataSet,
+    ApplicationSettings,
     Center,
     Frame,
     ImageClassificationAnnotation,
@@ -539,18 +540,17 @@ class FrameAnnotationStateTest(TestCase):
 
         for selection in ("id", "name", "settings"):
             with self.subTest(selection=selection):
-                with patch(
-                    "endoreg_db.utils.set_default_center.get_application_settings"
-                ) as get_settings:
-                    get_settings.return_value.ai_dataset_name = (
-                        dataset.name if selection == "settings" else ""
-                    )
-                    get_settings.return_value.ai_dataset_type = ""
-                    resolved = resolve_ai_dataset_for_queue(
-                        dataset_id_raw=dataset.pk if selection == "id" else None,
-                        dataset_name_raw=dataset.name if selection == "name" else None,
-                        dataset_type_raw=None,
-                    )
+                settings_obj = ApplicationSettings.get_solo()
+                settings_obj.ai_dataset_name = (
+                    dataset.name if selection == "settings" else ""
+                )
+                settings_obj.ai_dataset_type = ""
+                settings_obj.save(update_fields=["ai_dataset_name", "ai_dataset_type"])
+                resolved = resolve_ai_dataset_for_queue(
+                    dataset_id_raw=dataset.pk if selection == "id" else None,
+                    dataset_name_raw=dataset.name if selection == "name" else None,
+                    dataset_type_raw=None,
+                )
 
                 self.assertEqual(resolved, dataset)
 

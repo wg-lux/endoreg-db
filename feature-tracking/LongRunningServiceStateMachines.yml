@@ -29,6 +29,7 @@ definition_of_done:
   acceptance:
   - Runs survive worker restart; concurrent apply is fenced, duplicate delivery is idempotent and each
     item commits independently.
+  - Recovery details read the run version and its items under the same run lock as planning and apply.
   required: true
   verification:
     kind: manual

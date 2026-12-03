@@ -831,6 +831,7 @@ def attach_enveloped_transfer_media(
     ciphertext_size: int,
     media_role: str,
     envelope_json: str,
+    staged_ciphertext_sha256: str | None = None,
 ) -> TransferJob:
     """Authenticate and atomically publish one processed-media envelope."""
 
@@ -897,6 +898,7 @@ def attach_enveloped_transfer_media(
             ciphertext_size=ciphertext_size,
             envelope_json=envelope_json,
             media_role=media_role,
+            staged_ciphertext_sha256=staged_ciphertext_sha256,
         ) as prepared:
             if transfer_job.transfer_status == TransferJob.TransferStatus.APPLIED.value:
                 existing_receipt = get_media_envelope_receipt(transfer_job)

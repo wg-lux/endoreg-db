@@ -7,9 +7,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from celery.result import AsyncResult
 from pytest import MonkeyPatch
 
 from endoreg_db.config.env import EnvironmentValueError
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
@@ -514,9 +517,8 @@ def test_reimport_timeout_persists_safe_failure_without_hls_or_retry(
     from billiard.exceptions import SoftTimeLimitExceeded
     import endoreg_db.services.jobs.video_reimport_jobs as jobs
 
-    video = Mock()
-    video.raw_file = "raw.mp4"
-    history = Mock(status="running")
+    video = VideoFile(pk=15, raw_file="raw.mp4")
+    history = Mock(spec=VideoProcessingHistory, status="running")
     error = SoftTimeLimitExceeded()
     failure = RuntimeError("wrapped vendor error")
     failure.__cause__ = error
@@ -563,8 +565,8 @@ def test_dispatch_supplies_bounded_limits_or_rejects(
     import endoreg_db.services.jobs.video_reimport_jobs as jobs
     from endoreg_db.tasks import run_video_reimport_task
 
-    video = Mock(pk=15, frame_count=frame_count)
-    history = Mock(pk=1)
+    video = VideoFile(pk=15, frame_count=frame_count)
+    history = Mock(spec=VideoProcessingHistory, pk=1)
     manager = Mock()
     manager.get.return_value = video
     monkeypatch.setattr(jobs.VideoFile, "objects", manager)
@@ -576,7 +578,7 @@ def test_dispatch_supplies_bounded_limits_or_rejects(
     )
     monkeypatch.setattr(jobs, "ensure_secure_transport_for_job_kind", Mock())
     monkeypatch.setattr(jobs, "_set_history_task_id", Mock())
-    enqueue = Mock(return_value=SimpleNamespace(id="opaque-test-task"))
+    enqueue = Mock(return_value=AsyncResult("opaque-test-task"))
     monkeypatch.setattr(run_video_reimport_task, "apply_async", enqueue)
     result = jobs.dispatch_video_reimport(video_id=15)
     assert result.status == expected_status

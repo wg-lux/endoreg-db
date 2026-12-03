@@ -1,0 +1,3 @@
+[workspace]
+members = ["endoreg_rust_backend", "endoreg_atomic_stage", "endoreg_hub_gateway", "endoreg_state", "endoreg_crypto", "endoreg_platform"]
+resolver = "2"

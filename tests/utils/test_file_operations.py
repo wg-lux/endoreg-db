@@ -14,10 +14,12 @@ from types import SimpleNamespace
 
 import pytest
 from _pytest.logging import LogCaptureFixture
+from cryptography.exceptions import InvalidTag
 from django.db.models.fields.files import FieldFile
 from pytest import MonkeyPatch
 
 from endoreg_db.utils import file_operations
+from endoreg_db.endoreg_rust_backend import NativeIntegrityError
 from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.utils.hashs import new_streaming_file_digest
 from endoreg_db.utils.paths import get_runtime_paths
@@ -192,9 +194,17 @@ def test_get_file_hash_reads_encrypted_storage_plaintext(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("damage", ["plaintext", "wrong_key", "tampered", "truncated"])
+@pytest.mark.parametrize(
+    ("damage", "expected_error"),
+    [
+        ("plaintext", NativeIntegrityError),
+        ("wrong_key", InvalidTag),
+        ("tampered", InvalidTag),
+        ("truncated", NativeIntegrityError),
+    ],
+)
 def test_get_file_hash_rejects_unverified_encrypted_storage(
-    tmp_path: Path, master_key_env: bytes, damage: str
+    tmp_path: Path, master_key_env: bytes, damage: str, expected_error: type[Exception]
 ) -> None:
     storage = EncryptedStorage(
         location=tmp_path, master_key=master_key_env, chunk_size=64
@@ -203,7 +213,8 @@ def test_get_file_hash_rejects_unverified_encrypted_storage(
     name = storage.save("source.mp4", ContentFile(payload))
     path = Path(storage.path(name))
     if damage == "wrong_key":
-        storage = EncryptedStorage(location=tmp_path, master_key=os.urandom(32))
+        wrong_key = bytes([master_key_env[0] ^ 1]) + master_key_env[1:]
+        storage = EncryptedStorage(location=tmp_path, master_key=wrong_key)
     elif damage == "plaintext":
         path.write_bytes(payload)
     else:
@@ -214,7 +225,7 @@ def test_get_file_hash_rejects_unverified_encrypted_storage(
             path.write_bytes(contents[:-1])
     source = FieldFile(VideoFile(), FileField(storage=storage), name)
 
-    with pytest.raises(OSError):
+    with pytest.raises(expected_error):
         get_file_hash(source)
 
 

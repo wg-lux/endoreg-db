@@ -11,7 +11,7 @@ evidence live only in
 ## Design in one paragraph
 
 Every change is one **event** applied to the current status. A pure Rust function,
-[`reduce_hub_transfer_event`](../rust/endoreg_rust_backend/src/hub/transfer_state.rs),
+[`reduce_hub_transfer_event`](../rust/endoreg_state/src/transfer.rs),
 decides the result. One Python function,
 [`apply_outbound_transfer_event`](../endoreg_db/services/hub/outbound_transfer_state.py),
 is the only code that writes the status fields: it locks the database row, reloads

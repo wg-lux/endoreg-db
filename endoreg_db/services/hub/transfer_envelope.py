@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
+from endoreg_db.utils.hashs import get_bytes_hash, get_file_hash
 
 import base64
 import hashlib
 import io
 import uuid
 from collections.abc import Buffer, Generator, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Literal, cast
@@ -32,7 +32,6 @@ from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.utils.file_operations import (
     atomic_handoff_file,
     safe_unlink_file,
-    get_file_hash,
 )
 from endoreg_db.utils.paths import get_runtime_paths
 
@@ -41,6 +40,7 @@ _WRAP_INFO = b"lx-hub-media-envelope-wrap-v1"
 
 
 HubMediaEnvelopeRejectionCode = Literal[
+    "ciphertext_digest_mismatch",
     "ciphertext_size_mismatch",
     "envelope_identity_mismatch",
     "envelope_metadata_invalid",
@@ -226,12 +226,12 @@ class _AuthenticatedEnvelopeReader(io.RawIOBase):
     def __init__(
         self,
         *,
-        ciphertext_path: Path,
+        ciphertext_source: BinaryIO,
         data_encryption_key: bytes,
         metadata: HubMediaEnvelopeMetadata,
     ) -> None:
         super().__init__()
-        self._source = ciphertext_path.open("rb")
+        self._source = ciphertext_source
         self._metadata = metadata
         self._decryptor = Cipher(
             algorithms.AES(data_encryption_key),
@@ -298,10 +298,6 @@ class _AuthenticatedEnvelopeReader(io.RawIOBase):
             buffer_view[:count] = self._pending[:count]
             del self._pending[:count]
         return count
-
-    def close(self) -> None:
-        self._source.close()
-        super().close()
 
 
 @dataclass
@@ -400,6 +396,7 @@ def prepare_inbound_hub_envelope(
     ciphertext_size: int,
     envelope_json: str,
     media_role: str,
+    staged_ciphertext_sha256: str | None = None,
 ) -> Generator[PreparedInboundHubEnvelope]:
     try:
         metadata = HubMediaEnvelopeMetadata.model_validate_json(envelope_json)
@@ -417,25 +414,40 @@ def prepare_inbound_hub_envelope(
             rejection_phase="ciphertext_staging",
         )
 
-    destination = (
-        get_runtime_paths().transcoding / f"hub-envelope-{uuid.uuid4().hex}.ciphertext"
-    )
-    atomic_handoff_file(
-        destination=destination,
-        content=_ciphertext_chunks(ciphertext_stream),
-        required_bytes=ciphertext_size,
-        file_mode=0o600,
-        dir_mode=0o700,
-    )
-    try:
-        ciphertext_sha256 = get_file_hash(destination)
+    with ExitStack() as stack:
+        if staged_ciphertext_sha256 is None:
+            destination = (
+                get_runtime_paths().transcoding
+                / f"hub-envelope-{uuid.uuid4().hex}.ciphertext"
+            )
+            atomic_handoff_file(
+                destination=destination,
+                content=_ciphertext_chunks(ciphertext_stream),
+                required_bytes=ciphertext_size,
+                file_mode=0o600,
+                dir_mode=0o700,
+            )
+            stack.callback(safe_unlink_file, destination, missing_ok=True)
+            ciphertext_sha256 = get_file_hash(destination)
+            source = stack.enter_context(destination.open("rb"))
+        else:
+            source = ciphertext_stream
+            ciphertext_sha256 = get_file_hash((source, ciphertext_size))
+            if ciphertext_sha256 != staged_ciphertext_sha256:
+                raise HubMediaEnvelopeError(
+                    "Gateway stage ciphertext digest mismatch",
+                    rejection_code="ciphertext_digest_mismatch",
+                    rejection_phase="ciphertext_staging",
+                )
         data_encryption_key = _unwrap_data_encryption_key(metadata)
         reader = _AuthenticatedEnvelopeReader(
-            ciphertext_path=destination,
+            ciphertext_source=source,
             data_encryption_key=data_encryption_key,
             metadata=metadata,
         )
-        buffered_reader = io.BufferedReader(reader, buffer_size=_CHUNK_SIZE)
+        buffered_reader = stack.enter_context(
+            io.BufferedReader(reader, buffer_size=_CHUNK_SIZE)
+        )
         prepared = PreparedInboundHubEnvelope(
             metadata=metadata,
             plaintext_stream=buffered_reader,
@@ -445,13 +457,8 @@ def prepare_inbound_hub_envelope(
             receiver_node_key=transfer_job.target_node.node_key,
             _reader=reader,
         )
-        try:
-            yield prepared
-            prepared.require_verified()
-        finally:
-            buffered_reader.close()
-    finally:
-        safe_unlink_file(destination, missing_ok=True)
+        yield prepared
+        prepared.require_verified()
 
 
 __all__ = [

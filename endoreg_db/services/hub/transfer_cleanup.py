@@ -1,9 +1,12 @@
 """Explicit site file reclamation backed by a freshly verified hub receipt."""
 
+from typing import cast
+
 from django.db import transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
 
+from endoreg_db.models.hub.network_node import NetworkNode
 from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.services.runtime.status_writers import set_outbound_local_cleanup_status
@@ -31,22 +34,39 @@ def _verify_master(video: VideoFile, receipt: HubMediaEnvelopeReceipt) -> None:
 
 
 @transaction.atomic
-def verify_received_video_media(transfer_job: TransferJob) -> None:
-    """Re-read the accepted master, holding the publication/deletion row lock."""
-    transfer_job = TransferJob.objects.select_for_update().get(pk=transfer_job.pk)
-    receipt = get_media_envelope_receipt(transfer_job)
+def verify_received_video_media(transfer_job: TransferJob) -> TransferJob:
+    """Return the same locked transfer snapshot whose master was verified."""
     if (
         transfer_job.resource_kind != TransferJob.ResourceKind.VIDEO
         or transfer_job.transfer_status != TransferJob.TransferStatus.APPLIED
-        or receipt is None
-        or receipt.receiver_transfer_id != str(transfer_job.pk)
-        or receipt.transfer_key != transfer_job.transfer_key
+        or transfer_job.target_object_id is None
     ):
-        raise ValueError("Applied video transfer receipt is required.")
+        raise ValueError("An applied, bound video transfer is required.")
+    # Publication locks the video before updating its transfer.
     video = VideoFile.objects.select_for_update().get(
         pk=transfer_job.target_object_id, center_id=transfer_job.source_center_id
     )
+    verified_job = (
+        TransferJob.objects.select_for_update(of=("self",))
+        .select_related("source_center", "source_node", "target_node")
+        .get(pk=transfer_job.pk)
+    )
+    receipt = get_media_envelope_receipt(verified_job)
+    if (
+        verified_job.resource_kind != TransferJob.ResourceKind.VIDEO
+        or verified_job.transfer_status != TransferJob.TransferStatus.APPLIED
+        or verified_job.target_object_id != video.pk
+        or cast(NetworkNode, verified_job.source_node).pk
+        != cast(NetworkNode, transfer_job.source_node).pk
+        or verified_job.source_center_id != video.center_id
+        or verified_job.transfer_key != transfer_job.transfer_key
+        or receipt is None
+        or receipt.receiver_transfer_id != str(verified_job.pk)
+        or receipt.transfer_key != verified_job.transfer_key
+    ):
+        raise ValueError("Applied video transfer receipt is required.")
     _verify_master(video, receipt)
+    return verified_job
 
 
 def cleanup_transferred_video_files(

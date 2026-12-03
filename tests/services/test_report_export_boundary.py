@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from io import BytesIO
-from types import SimpleNamespace
-from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from endoreg_db.models import RawPdfFile, RawPdfState
 from endoreg_db.models.hub.storage_placement import StorageArtifactKind
 from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.services.hub import storage_artifact_resolution, transfers
@@ -30,15 +29,17 @@ def test_storage_artifact_contract_has_no_raw_report_kind() -> None:
     "state",
     [
         None,
-        SimpleNamespace(
+        RawPdfState(
             anonymization_validated=False,
             processed_file_sha256="a" * 64,
         ),
     ],
     ids=["missing-state", "not-human-validated"],
 )
-def test_report_storage_resolution_rejects_unapproved_reports(state: object) -> None:
-    report = SimpleNamespace(pk=17, state=state)
+def test_report_storage_resolution_rejects_unapproved_reports(
+    state: RawPdfState | None,
+) -> None:
+    report = RawPdfFile(pk=17, state=state)
     manager = _report_manager(report)
 
     with (
@@ -58,9 +59,9 @@ def test_report_storage_resolution_rejects_unapproved_reports(state: object) -> 
 
 def test_report_storage_resolution_selects_validated_processed_artifact() -> None:
     digest = "b" * 64
-    report = SimpleNamespace(
+    report = RawPdfFile(
         pk=23,
-        state=SimpleNamespace(
+        state=RawPdfState(
             anonymization_validated=True,
             processed_file_sha256=digest,
         ),
@@ -90,16 +91,11 @@ def test_report_storage_resolution_selects_validated_processed_artifact() -> Non
 
 
 def test_encrypted_transfer_boundary_rejects_raw_report_before_staging() -> None:
-    transfer_job = cast(
-        TransferJob,
-        SimpleNamespace(
-            transfer_status=TransferJob.TransferStatus.PENDING.value,
-            processing_decision=(
-                TransferJob.ProcessingDecision.WAIT_FOR_MISSING_MEDIA.value
-            ),
-            transfer_mode=(TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value),
-            resource_kind=TransferJob.ResourceKind.REPORT.value,
-        ),
+    transfer_job = TransferJob(
+        transfer_status=TransferJob.TransferStatus.PENDING.value,
+        processing_decision=TransferJob.ProcessingDecision.WAIT_FOR_MISSING_MEDIA.value,
+        transfer_mode=TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value,
+        resource_kind=TransferJob.ResourceKind.REPORT.value,
     )
 
     with (

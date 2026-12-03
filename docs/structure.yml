@@ -8,6 +8,8 @@ responsibilities:
 boundaries:
 - Feature scope and readiness evidence belong in feature-tracking YAML.
 files:
+- file: hub_intake_gateway.md
+  role: Trust, handoff, rollback and receipt verification for the dedicated ciphertext intake listener.
 - file: package_kinds_host_guide.md
   role: Host behavior per lx-dtypes package kind, deployment roles, projection receipts and conflict handling; the kind contract stays in lx-dtypes.
 - file: electrosurgical_video_alignment.md

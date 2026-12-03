@@ -293,7 +293,7 @@ def main() -> int:
         "endoreg_db/utils/file_operations.py",
         "endoreg_db/utils/paths.py",
         "rust/endoreg_rust_backend/src/storage/file_identity.rs",
-        "rust/endoreg_rust_backend/Cargo.lock",
+        "rust/Cargo.lock",
         "pytest.ini",
         "pyproject.toml",
         "uv.lock",

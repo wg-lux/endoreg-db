@@ -1,0 +1,16 @@
+[package]
+name = "endoreg-atomic-stage"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+serde_json = "1"
+endoreg-crypto = { path = "../endoreg_crypto" }
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt"] }

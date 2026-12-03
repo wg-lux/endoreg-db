@@ -6,7 +6,6 @@ from pathlib import Path
 from datetime import timedelta
 from django.utils import timezone
 from unittest.mock import patch
-from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import User
@@ -14,6 +13,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import Center, Frame, VideoFile
 from endoreg_db.models.media.operation_lease import MediaOperationLease
+from endoreg_db.models.state.video import VideoState
 from endoreg_db.services.video_files.frames import (
     extract_video_frames,
     extract_video_frame_range,
@@ -165,7 +165,7 @@ def test_prediction_source_uses_annotation_generation_unless_explicit(
     with patch.object(
         video,
         "get_or_create_state",
-        return_value=SimpleNamespace(frames_extracted=False),
+        return_value=VideoState(frames_extracted=False),
     ):
         source = _prediction_source(
             video=video, frame_source_mode="stream", frame_source_file_type=requested

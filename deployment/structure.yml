@@ -8,6 +8,8 @@ responsibilities:
 boundaries:
 - Required mutual TLS must fail closed; raw media export remains prohibited.
 files:
+- file: luxnix/hub-intake-gateway.nix
+  role: Opt-in gateway and private receiver services with separate identities and an isolated staging mount.
 - file: nginx/hub-transfer.conf
   role: Hub transfer proxy configuration
 contracts:

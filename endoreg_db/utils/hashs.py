@@ -259,7 +259,7 @@ def get_hub_record_pseudonym(
 
 
 def get_file_hash(
-    file: str | Path | FieldFile | None,
+    file: str | Path | FieldFile | tuple[BinaryIO, int] | None,
     *,
     snapshot_handles: tuple[BinaryIO, BinaryIO] | None = None,
     chunk_size: int = 1024 * 1024,
@@ -276,6 +276,9 @@ def get_file_hash(
             chunk_size,
             list(ring.readers) if ring is not None else [],
         )
+    if isinstance(file, tuple):
+        source, size = file
+        return _hash_open_file(source, size=size, chunk_size=chunk_size)
     storage = getattr(file, "storage", None)
     if storage is not None:
         from endoreg_db.utils.encryption.encrypted import (
@@ -324,3 +327,24 @@ def get_file_hash(
         logger.debug("Hash created for %s bytes", size)
         return hash_canonical
     raise ValueError("HASH COULD NOT BE CREATED")
+
+
+def _hash_open_file(source: BinaryIO, *, size: int, chunk_size: int) -> str:
+    """Hash a bounded, already-open binary file and restore its read position."""
+    if size < 0 or chunk_size <= 0:
+        raise ValueError("File size and chunk size must describe a bounded read")
+    digest = new_streaming_file_digest()
+    position = source.tell()
+    try:
+        remaining = size
+        while remaining:
+            data = source.read(min(remaining, chunk_size))
+            if not data:
+                raise ValueError("Opened file ended before its declared size")
+            digest.update(data)
+            remaining -= len(data)
+        if source.read(1):
+            raise ValueError("Opened file exceeded its declared size")
+        return digest.hexdigest()
+    finally:
+        source.seek(position)

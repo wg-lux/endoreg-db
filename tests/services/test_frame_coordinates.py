@@ -1,11 +1,9 @@
-from types import SimpleNamespace
-from typing import cast
-from unittest.mock import Mock
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
 import numpy as np
 import pytest
 
+from endoreg_db.models import Center, Frame
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.video_meta import FFMpegMeta, VideoMeta
 from endoreg_db.services.video_files import frame_coordinates as service
@@ -204,10 +202,13 @@ def test_segment_duration_uses_presentation_time(
     assert service.prediction_segments(_video(), values, 0.2) == [[(0, 2)], []]
 
 
+@pytest.mark.django_db
 def test_missing_prediction_coordinates_reject() -> None:
-    frames = Mock()
-    frames.order_by.return_value.values_list.return_value = [(0, None)]
-    video = cast(VideoFile, SimpleNamespace(frames=frames))
+    center = Center.objects.create(name="frame-coordinates-center")
+    video = VideoFile.objects.create(center=center, raw_video_hash="c" * 64)
+    Frame.objects.create(
+        video=video, frame_number=0, relative_path="frame_0000000.jpg", timestamp=None
+    )
     with pytest.raises(ValueError, match="complete persisted"):
         service.prediction_frame_boundaries(video, 1)
 

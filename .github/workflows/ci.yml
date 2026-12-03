@@ -45,6 +45,14 @@ jobs:
         shell: devenv shell bash -- -euo pipefail {0}
         run: scripts/run_rust_tests.sh --locked
 
+      - name: Verify the hub intake over mutual TLS
+        shell: devenv shell bash -- -euo pipefail {0}
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked -p endoreg-hub-gateway
+          RUN_HUB_GATEWAY_TESTS=true .devenv/state/venv/bin/pytest -q -n0 \
+            tests/hub/intake_gateway \
+            tests/views/media/test_hub_transfer_endpoints.py::HubTransferEndpointTests::test_gateway_handoff_verifies_staged_ciphertext_before_publishing
+
       - name: Run test suite including authentication and deployment security contracts
         run: devenv tasks run ci:tests
 

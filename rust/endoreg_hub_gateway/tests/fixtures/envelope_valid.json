@@ -1,0 +1,22 @@
+{
+  "contract_version": "hub_media_envelope_v1",
+  "ephemeral_public_key": "WZYeWC9cOVr-UQQH75EmjjnuOGpZfF0IYQ-Kc_i8vXY",
+  "media_role": "processed",
+  "payload_nonce": "L5EkOrvwhy3dkOK3",
+  "payload_tag": "PPCu_bpnpgEfb22es7-HwA",
+  "plaintext_sha256": "44e3eb4a0b12124dc552c627467d5282f1fce7012b1dad1701d46147fbd27d96",
+  "plaintext_size": 4096,
+  "processed_media_hash": "44e3eb4a0b12124dc552c627467d5282f1fce7012b1dad1701d46147fbd27d96",
+  "profile": "x25519-hkdf-sha256-aes256gcm-v1",
+  "recipient_key_id": "665d0698dbc8fb95afc25c3a4d9cf280d87a585b7999243ca6008fd03258975f",
+  "resource_hash": "44e3eb4a0b12124dc552c627467d5282f1fce7012b1dad1701d46147fbd27d96",
+  "resource_kind": "video",
+  "source_center_key": "test-center",
+  "source_node_key": "site-node",
+  "target_node_key": "hub-node",
+  "transfer_key": "site-node__video__abc__processed_v1",
+  "transfer_mode": "metadata_and_processed_media",
+  "wrap_nonce": "e3ffTANFe7KNI9Hc",
+  "wrap_salt": "GTKTGda6o_DAN1shzel-vA",
+  "wrapped_data_encryption_key": "p5xTE6hKP4tmHNZNKZOHZB449vy8i6ZvQbF2VOZHHI3xh7LvUJbpgLqx9b9pj78Y"
+}

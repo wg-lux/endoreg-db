@@ -200,13 +200,22 @@ def test_boundary_reference_discovery_tracks_static_and_dynamic_consumers(
     model_path = source_root / "models" / "example.py"
     model_path.parent.mkdir(parents=True)
     model_path.write_text("Example = object\n", encoding="utf-8")
+    (service_path.parent / "structure.yml").write_text(
+        "summary: Example service\n", encoding="utf-8"
+    )
+    (service_path.parent / "preset.yml").write_text(
+        "model: Example\n", encoding="utf-8"
+    )
     entry = _entry("endoreg_db.Example")
 
     references = discover_boundary_references((entry,), source_root=source_root)
 
     assert references == {
         "endoreg_db.Example": (
-            ("service:endoreg_db/services/example.py",),
+            (
+                "service:endoreg_db/services/example.py",
+                "service:endoreg_db/services/preset.yml",
+            ),
             ("endoreg_db/services/example.py",),
         )
     }

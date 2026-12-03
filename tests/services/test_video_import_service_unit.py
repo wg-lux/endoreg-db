@@ -31,7 +31,15 @@ from endoreg_db.import_files import video_import_service as sut
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.models import Center
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
+from endoreg_db.models.state.video import VideoState
+from endoreg_db.schemas.video_storage import (
+    VideoArtifactProbe,
+    VideoStorageNormalizationEvidence,
+)
+from endoreg_db.services.hub.media_integrity import (
+    MediaIntegrityResult,
+    MediaIntegrityStatus,
+)
 
 CONTENT_HASH = "a" * 64
 
@@ -727,7 +735,7 @@ class TestExistingCompletedVideoLookup:
         monkeypatch.setattr(
             sut,
             "get_or_create_video_state",
-            Mock(return_value=SimpleNamespace(anonymization_validated=False)),
+            Mock(return_value=VideoState(anonymization_validated=False)),
         )
         copy = Mock(side_effect=AssertionError("checkpoint must not copy source"))
         monkeypatch.setattr(sut, "create_sensitive_copy", copy)
@@ -924,7 +932,7 @@ class TestNormalizationExecution:
         evidence = VideoStorageNormalizationEvidence.model_construct(
             profile_name="clinical_h264_bounded_v1"
         )
-        probe = Mock(return_value=SimpleNamespace(timeline=timeline))
+        probe = Mock(return_value=VideoArtifactProbe.model_construct(timeline=timeline))
         segment_references = Mock(return_value=segments)
         normalize = Mock(return_value=evidence)
         monkeypatch.setattr(sut, "probe_video_artifact", probe)
@@ -1593,7 +1601,15 @@ class TestCompletedLookupAndDuplicateCleanup:
         monkeypatch.setattr(
             sut,
             "check_video_media_integrity",
-            Mock(return_value=SimpleNamespace(ok=True)),
+            Mock(
+                return_value=MediaIntegrityResult(
+                    ok=True,
+                    status=MediaIntegrityStatus.OK,
+                    reason="",
+                    content_hash=CONTENT_HASH,
+                    media_pk=7,
+                )
+            ),
         )
         monkeypatch.setattr(sut, "validate_directories", Mock())
         service = sut.VideoImportService(anonymizer=Mock())

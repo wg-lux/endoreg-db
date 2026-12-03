@@ -4,7 +4,7 @@ from typing import Protocol, cast
 from endoreg_db.models import Examination, Finding
 from endoreg_db.serializers.examination.base import ExaminationSerializer
 from django.test import TestCase
-from ..helpers.data_loader import load_data
+from ..helpers.data_loader import load_examination_data
 
 EXAMINATION_COLONOSCOPY_NAME = "colonoscopy"
 FINDING_COLON_POLYP_NAME = "colon_polyp"
@@ -16,14 +16,16 @@ class _SerializerData(Protocol):
 
 
 class ExaminationTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        load_examination_data()
+
     def setUp(self):
         """
         Initializes test data for the ExaminationTest class.
 
         Creates and retrieves Examination instances.
         """
-
-        load_data()
 
         self.examination_colonoscopy = Examination.objects.get(
             name=EXAMINATION_COLONOSCOPY_NAME

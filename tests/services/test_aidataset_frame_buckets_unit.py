@@ -4,7 +4,6 @@ from importlib import import_module
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 from django.test import SimpleTestCase, TestCase
@@ -83,22 +82,6 @@ class AIDataSetFrameBucketPureUnitTests(SimpleTestCase):
         with pytest.raises(TypeError, match="timestamp must be a datetime"):
             bucket_service._model_datetime(instance, "timestamp")
 
-    def test_label_filtering_handles_missing_and_restricted_label_sets(self) -> None:
-        # Arrange
-        label_set = MagicMock()
-        label_set.labels.filter.return_value.exists.return_value = False
-
-        # Act
-        missing_label_allowed = bucket_service._label_allowed_by_set(None, None)
-        unrestricted_label_allowed = bucket_service._label_allowed_by_set(7, None)
-        restricted_label_allowed = bucket_service._label_allowed_by_set(7, label_set)
-
-        # Assert
-        assert missing_label_allowed is False
-        assert unrestricted_label_allowed is True
-        assert restricted_label_allowed is False
-        label_set.labels.filter.assert_called_once_with(pk=7)
-
     def test_bucket_collection_helpers_sort_merge_deduplicate_and_drop_empty(
         self,
     ) -> None:
@@ -129,31 +112,24 @@ class AIDataSetFrameBucketPureUnitTests(SimpleTestCase):
             {"label_id": 5, "label_name": "Beta", "frame_count": 2},
         ]
 
-    def test_invalid_segment_range_does_not_create_a_bucket(self) -> None:
-        # Arrange
-        invalid_segment = SimpleNamespace(
-            label_id=3,
-            video_file_id=9,
-            start_frame_number=5,
-            end_frame_number=5,
-            source=SimpleNamespace(name="prediction"),
-            prediction_meta_id=None,
-        )
-        segments = MagicMock()
-        segments.select_related.return_value.filter.return_value.order_by.return_value.iterator.return_value = [
-            invalid_segment
-        ]
-        dataset = SimpleNamespace(video_annotations=segments)
+    def test_empty_segment_range_does_not_create_a_bucket(self) -> None:
+        for end, expected_bounds, expected_buckets in (
+            (5, [], {}),
+            (6, [(9, 5, 6)], {3: {105}}),
+        ):
+            with self.subTest(end=end):
+                # Arrange
+                plan = native.SegmentFrameBucketPlan()
+                plan.add_segments([(9, 3, 5, end)])
 
-        # Act
-        result = bucket_service._build_segment_frame_buckets(
-            dataset,
-            label_set=None,
-            prediction_segments_only=True,
-        )
+                # Act
+                bounds = list(plan.query_bounds())
+                for video_id, _start, _end in bounds:
+                    plan.add_video_frames(video_id, [(5, 105)])
 
-        # Assert
-        assert result == {}
+                # Assert
+                assert bounds == expected_bounds
+                assert dict(plan.take_nonempty_buckets()) == expected_buckets
 
 
 class AIDataSetFrameBucketDatabaseUnitTests(TestCase):
@@ -222,6 +198,25 @@ class AIDataSetFrameBucketDatabaseUnitTests(TestCase):
             start_frame_number=start,
             end_frame_number=end,
         )
+
+    def test_label_filtering_handles_missing_and_restricted_label_sets(self) -> None:
+        # Act
+        missing_label_allowed = bucket_service._label_allowed_by_set(None, None)
+        unrestricted_label_allowed = bucket_service._label_allowed_by_set(
+            self.excluded_label.pk, None
+        )
+        restricted_label_allowed = bucket_service._label_allowed_by_set(
+            self.excluded_label.pk, self.label_set
+        )
+        member_label_allowed = bucket_service._label_allowed_by_set(
+            self.target_label.pk, self.label_set
+        )
+
+        # Assert
+        assert missing_label_allowed is False
+        assert unrestricted_label_allowed is True
+        assert restricted_label_allowed is False
+        assert member_label_allowed is True
 
     def test_empty_dataset_creates_stable_empty_buckets_and_summary(self) -> None:
         # Arrange

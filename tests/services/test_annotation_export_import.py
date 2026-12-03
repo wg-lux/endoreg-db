@@ -146,6 +146,7 @@ def _convert(center: Center, path: Path, *, apply: bool = False) -> dict[str, ob
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.ffmpeg
 @override_settings(ENDOREG_DEPLOYMENT_ROLE="standalone")
 def test_full_export_roundtrip_and_zip_replay(
     full_export: tuple[Center, Path, str],
@@ -206,6 +207,7 @@ def test_full_export_roundtrip_and_zip_replay(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.ffmpeg
 @override_settings(ENDOREG_DEPLOYMENT_ROLE="standalone")
 @pytest.mark.parametrize("tamper", ["coordinate", "media"])
 def test_tampered_frame_coordinate_is_rejected(

@@ -1,8 +1,8 @@
 use std::collections::HashSet;
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
@@ -71,10 +71,7 @@ fn open_private_regular_file(path: &Path) -> Result<(File, Metadata), ReadError>
     if path.as_os_str().as_bytes().contains(&0) {
         return Err(ReadError::NullByte);
     }
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    let file = endoreg_platform::open_nonblocking_read(path, false)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(ReadError::InvalidMetadata);
@@ -84,8 +81,7 @@ fn open_private_regular_file(path: &Path) -> Result<(File, Metadata), ReadError>
 
 fn read_private_file(path: PathBuf, limit: isize) -> Result<Vec<u8>, ReadError> {
     let (file, metadata) = open_private_regular_file(&path)?;
-    // geteuid reads process credentials and has no pointer arguments.
-    let service_uid = unsafe { libc::geteuid() };
+    let service_uid = endoreg_platform::current_effective_uid();
     if metadata.mode() & 0o077 != 0 || (metadata.uid() != 0 && metadata.uid() != service_uid) {
         return Err(ReadError::InvalidMetadata);
     }
@@ -125,12 +121,7 @@ impl From<ReadError> for HubRecipientReadError {
         match error {
             ReadError::RelativePath => Self::RelativePath,
             ReadError::InvalidMetadata | ReadError::NullByte => Self::NotRegular,
-            ReadError::Io(error)
-                if matches!(
-                    error.raw_os_error(),
-                    Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP | libc::ENXIO)
-                ) =>
-            {
+            ReadError::Io(error) if endoreg_platform::missing_private_file(&error) => {
                 Self::NotRegular
             }
             ReadError::Io(_) | ReadError::InvalidLength | ReadError::LimitOverflow => Self::Invalid,

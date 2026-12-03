@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import subprocess
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from unittest.mock import patch
 from typing import NoReturn, Protocol, cast
@@ -58,19 +59,8 @@ class _OptimizerStep(Protocol):
     def step(self) -> None: ...
 
 
-@pytest.fixture
-def retained_video(
-    monkeypatch: pytest.MonkeyPatch,
-    request: pytest.FixtureRequest,
-) -> tuple[VideoFile, AIDataSet, LabelSet, int]:
-    frame_rate: object = getattr(request, "param", "25")
-    assert isinstance(frame_rate, str)
-    rate = Fraction(frame_rate)
-    monkeypatch.setenv("DJANGO_DEBUG", "false")
-    monkeypatch.setenv(
-        "LX_ANNOTATE_MASTER_KEY", base64.urlsafe_b64encode(b"0" * 32).decode()
-    )
-    monkeypatch.delenv("LX_ANNOTATE_MASTER_KEY_FILE", raising=False)
+@lru_cache(maxsize=2)
+def _retained_video_bytes(frame_rate: str) -> tuple[bytes, bytes]:
     # Generate a real, non-clinical video so decoding and training use actual media.
     media = subprocess.run(
         [
@@ -117,6 +107,24 @@ def retained_video(
         check=True,
         capture_output=True,
     ).stdout
+    return media, raw_media
+
+
+@pytest.fixture
+def retained_video(
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> tuple[VideoFile, AIDataSet, LabelSet, int]:
+    frame_rate: object = getattr(request, "param", "25")
+    assert isinstance(frame_rate, str)
+    rate = Fraction(frame_rate)
+    monkeypatch.setenv("DJANGO_DEBUG", "false")
+    monkeypatch.setenv(
+        "LX_ANNOTATE_MASTER_KEY", base64.urlsafe_b64encode(b"0" * 32).decode()
+    )
+    monkeypatch.delenv("LX_ANNOTATE_MASTER_KEY_FILE", raising=False)
+    monkeypatch.delenv("LX_ANNOTATE_MASTER_KEYRING_FILE", raising=False)
+    media, raw_media = _retained_video_bytes(frame_rate)
     center = Center.objects.create(name="Hub source", center_key="hub-source")
     video = VideoFile(
         center=center,
@@ -500,7 +508,6 @@ def test_training_rejects_encrypted_media_damage_without_plaintext_leaks(
     consumer: str,
 ) -> None:
     from cryptography.exceptions import InvalidTag
-    from endoreg_db.utils.encryption.encrypted import EncryptedStorage
     from endoreg_db.services.frames.training_images import read_processed_training_image
     from endoreg_db.utils.file_operations import atomic_write_file
 
@@ -511,9 +518,8 @@ def test_training_rejects_encrypted_media_damage_without_plaintext_leaks(
     ciphertext = encrypted_path.read_bytes()
     assert ciphertext.startswith(b"LXENC01")
     if damage == "wrong_key":
-        frame.video.processed_file.storage = EncryptedStorage(
-            location=video.processed_file.storage.path(""),
-            master_key=b"1" * 32,
+        monkeypatch.setenv(
+            "LX_ANNOTATE_MASTER_KEY", base64.urlsafe_b64encode(b"1" * 32).decode()
         )
     else:
         damaged = ciphertext[:-1] + bytes([ciphertext[-1] ^ 1])
@@ -536,14 +542,12 @@ def test_training_rejects_encrypted_media_damage_without_plaintext_leaks(
             )
 
             provider = ProcessedTrainingFrameProvider(allowed_frame_ids=[int(frame.pk)])
-            with patch.object(Frame.objects, "select_related") as query:
-                query.return_value.get.return_value = frame
-                with provider.open_frame(
-                    ProcessedFrameReference(
-                        video_id=video.pk, frame_number=frame.frame_number
-                    )
-                ) as stream:
-                    stream.read(1)
+            with provider.open_frame(
+                ProcessedFrameReference(
+                    video_id=video.pk, frame_number=frame.frame_number
+                )
+            ) as stream:
+                stream.read(1)
     assert set(Path("/tmp").glob("endoreg-fieldfile-*")) == before
 
 

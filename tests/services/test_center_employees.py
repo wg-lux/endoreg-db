@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 from django.core.management import call_command
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from lx_dtypes.terminology.terminology_service import TerminologyService
 
 from endoreg_db.import_files.processing.report_processing.report_anonymization import (
     ReportAnonymizer,
@@ -93,14 +94,13 @@ def test_active_report_reader_receives_only_optional_overrides(
 
 def test_command_uses_exact_package_identity() -> None:
     Center.objects.create(name="clinic", center_key="clinic")
-    with patch(
-        "endoreg_db.management.commands.import_center_employees.get_terminology_service",
-        return_value=Mock(load=Mock(return_value=employee_package("clinic"))),
-    ) as loader:
+    with patch.object(
+        TerminologyService, "load", return_value=employee_package("clinic")
+    ) as load:
         call_command(
             "import_center_employees",
             module="employees",
             module_version="1.0.0",
             stdout=StringIO(),
         )
-    loader.return_value.load.assert_called_once_with("employees", "1.0.0")
+    load.assert_called_once_with("employees", "1.0.0")

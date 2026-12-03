@@ -1,6 +1,4 @@
 # endoreg_db/root_urls.py
-from typing import cast
-
 from django.urls import include, path
 from django.urls.resolvers import URLPattern, URLResolver
 from django.http import HttpRequest, HttpResponse
@@ -29,7 +27,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     # independently.
     path(
         django_path_prefix(DTYPES_API_PREFIX),
-        cast(tuple[list[URLPattern | URLResolver], str, str], dtypes_api.urls),
+        dtypes_api.urls,
     ),
     # path("admin/", admin.site.urls),
     # Canonical main API mount.

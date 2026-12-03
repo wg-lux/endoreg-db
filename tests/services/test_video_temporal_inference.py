@@ -12,10 +12,12 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from celery.result import AsyncResult
 from django.utils import timezone
 from numpy.typing import NDArray
 from pytest import MonkeyPatch
 
+from endoreg_db import tasks
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.label.label import Label
@@ -1887,11 +1889,7 @@ def test_upload_prediction_broker_failure_keeps_same_pending_operation(
     model_meta, _, _ = _create_model_meta()
     monkeypatch.setenv("VIDEO_TEMPORAL_INFERENCE_JOB_MODE", "celery")
     broker = Mock(side_effect=RuntimeError("broker down"))
-    monkeypatch.setattr(
-        "endoreg_db.tasks.run_video_temporal_inference_task",
-        types.SimpleNamespace(apply_async=broker),
-        raising=False,
-    )
+    monkeypatch.setattr(tasks.run_video_temporal_inference_task, "apply_async", broker)
     upload_id = str(uuid.uuid4())
     result = jobs.dispatch_video_temporal_inference(
         video_id=video.pk, model_meta_id=model_meta.pk, upload_job_id=upload_id
@@ -1900,7 +1898,7 @@ def test_upload_prediction_broker_failure_keeps_same_pending_operation(
     history = VideoProcessingHistory.objects.get(pk=result.history_id)
     assert history.status == VideoProcessingHistory.STATUS_PENDING
     broker.side_effect = None
-    broker.return_value.id = history.task_id
+    broker.return_value = AsyncResult(history.task_id)
     retry = jobs.dispatch_video_temporal_inference(
         video_id=video.pk, model_meta_id=model_meta.pk, upload_job_id=upload_id
     )

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from typing import Literal, Protocol, cast
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
+import requests
 from django.test import override_settings
 from lx_dtypes.models.contracts.json_types import JsonValue
 
@@ -75,16 +77,16 @@ def test_oidc_group_sync_ignores_untrusted_client_resource_roles() -> None:
 def test_init_uses_ssl_verify_for_discovery() -> None:
     KeycloakJWTAuthentication.reset_cached_oidc_metadata()
 
-    response = Mock()
-    response.json.return_value = {
-        "issuer": "https://kc.example/realms/test",
-        "jwks_uri": "https://kc.example/realms/test/protocol/openid-connect/certs",
-    }
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps(
+        {
+            "issuer": "https://kc.example/realms/test",
+            "jwks_uri": "https://kc.example/realms/test/protocol/openid-connect/certs",
+        }
+    ).encode()
 
-    with (
-        patch("endoreg_db.authz.auth.requests.get", return_value=response) as get_mock,
-        patch("endoreg_db.authz.auth.PyJWKClient", return_value=Mock()),
-    ):
+    with patch("endoreg_db.authz.auth.requests.get", return_value=response) as get_mock:
         KeycloakJWTAuthentication.initialize_oidc_client()
 
     get_mock.assert_called_once_with(

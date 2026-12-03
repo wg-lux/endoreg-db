@@ -1,10 +1,10 @@
 from importlib import import_module
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 
-from types import SimpleNamespace
 from typing import TypedDict, Unpack
 from unittest.mock import patch
 import json
+import lx_ai_core
 import numpy as np
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory
@@ -138,18 +138,28 @@ class FrameAnnotationTemporalInferenceWorkflowIntegrationTest(TestCase):
             patch.object(
                 temporal_jobs,
                 "_run_lx_ai_core_temporal_inference",
-                return_value=SimpleNamespace(
-                    temporal_segments=[
-                        SimpleNamespace(
-                            label=self.predicted_label.name,
-                            start_frame=0,
-                            end_frame=2,
-                        )
-                    ],
-                    backend="torch",
+                return_value=lx_ai_core.InferenceResult(
+                    model_spec=lx_ai_core.ModelSpec(
+                        name=self.model_meta.name,
+                        version=str(self.model_meta.version),
+                        modality=lx_ai_core.Modality.VIDEO,
+                        task_kind=lx_ai_core.TaskKind.TEMPORAL_MULTILABEL_SEGMENTATION,
+                        backend=lx_ai_core.BackendName.TORCH,
+                        labels=[self.predicted_label.name],
+                        parameters={"model_meta_id": self.model_meta.pk},
+                    ),
+                    backend=lx_ai_core.BackendName.TORCH,
                     device="cpu",
                     duration_ms=1.0,
                     provenance={"test": "temporal"},
+                    temporal_segments=[
+                        lx_ai_core.TemporalSegment(
+                            label=self.predicted_label.name,
+                            start_frame=0,
+                            end_frame=2,
+                            score=1.0,
+                        )
+                    ],
                 ),
             ),
         ):

@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Use get_runtime_paths and get_file_hash; filesystem side effects go through typed file_operations wrappers.
 files:
+- file: paths.py
+  role: Canonical runtime topology, including encrypted hub gateway staging.
 - file: cors.py
   role: Adapt request headers and configured origins to native protected-response origin selection.
 - file: workload_timing.py

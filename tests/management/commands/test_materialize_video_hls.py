@@ -26,7 +26,7 @@ def test_inline_backfill_non_ready_result_is_a_failure(
     hls_command_center: Center,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from unittest.mock import Mock, patch
+    from unittest.mock import patch
 
     _patch_command_preflight(monkeypatch)
     video = _create_raw_and_processed_video(center=hls_command_center)
@@ -35,8 +35,14 @@ def test_inline_backfill_non_ready_result_is_a_failure(
         patch.object(
             command_module,
             "materialize_video_hls",
-            return_value=Mock(
-                as_dict=lambda: {"video_id": video.pk, "status": status},
+            return_value=hls_media.HlsMaterializationResult(
+                video_id=video.pk,
+                artifact_kind="processed",
+                status=status,
+                key_id="",
+                playlist_relative_path="",
+                segment_directory_relative_path="",
+                segment_count=0,
             ),
         ) as materialize,
         pytest.raises(CommandError),

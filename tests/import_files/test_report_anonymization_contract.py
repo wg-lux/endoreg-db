@@ -692,9 +692,6 @@ def test_producer_extraction_reaches_native_fenced_host(
     # OCR and model calls are isolated deterministic boundaries.
     from lx_anonymizer.report_reader import ReportReader
     from lx_anonymizer import report_contracts
-    from lx_anonymizer.sensitive_meta_interface import (
-        SensitiveMeta as ProducerSensitiveMeta,
-    )
 
     provider_error = cast(
         type[RuntimeError], getattr(report_contracts, "ProviderUnavailableError")
@@ -703,7 +700,7 @@ def test_producer_extraction_reaches_native_fenced_host(
         ReportProcessRequest,
         ReportProcessResult,
     )
-    from lx_anonymizer.report_reader import reader as producer_module
+    from lx_anonymizer.config import settings as producer_settings
     from endoreg_db.services.imports.execution import ImportExecutionFence
     from endoreg_db.services.reports.import_fencing import (
         acquire_report_import_fence,
@@ -714,13 +711,11 @@ def test_producer_extraction_reaches_native_fenced_host(
     from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
     import endoreg_db.import_files.processing.report_processing.report_anonymization as host
 
-    reader = object.__new__(ReportReader)
-    # __init__ is bypassed, so create the native run state it would own.
-    reader._reset_run_state()  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(producer_settings, "LLM_ENABLED", False)
+    reader = ReportReader()
     reader.llm_available = True
-    reader.sensitive_meta = ProducerSensitiveMeta()
     monkeypatch.setattr(
-        producer_module.settings,
+        producer_settings,
         "METADATA_MODEL_ORDER",
         ["llm", "spacy"] if fallback else ["llm"],
     )
@@ -759,7 +754,7 @@ def test_producer_extraction_reaches_native_fenced_host(
             anonymized_pdf_path=output,
         )
 
-    monkeypatch.setattr(reader, "_process_report_request", process)
+    monkeypatch.setattr(reader, "_process_request_with_state", process)
 
     def make_reader(self: ReportAnonymizer, report: RawPdfFile) -> ReportReader:
         return reader

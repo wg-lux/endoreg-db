@@ -37,7 +37,7 @@ impl OutputProgress {
         let metadata = match fs::metadata(path) {
             Ok(metadata) if metadata.is_file() => metadata,
             Ok(_) => return Ok(()),
-            Err(error) if error.raw_os_error() == Some(libc::ENOENT) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error),
         };
         self.file_count += 1;
@@ -60,12 +60,7 @@ fn scan_segments(segment_dir: &Path) -> Result<OutputProgress, PathError> {
     match fs::metadata(segment_dir) {
         Ok(metadata) if metadata.is_dir() => (),
         Ok(_) => return Ok(progress),
-        Err(error)
-            if matches!(
-                error.raw_os_error(),
-                Some(libc::ENOENT | libc::ENOTDIR | libc::EBADF | libc::ELOOP)
-            ) =>
-        {
+        Err(error) if endoreg_platform::missing_descriptor_entry(&error) => {
             return Ok(progress);
         }
         Err(error) => return Err((error, segment_dir.to_path_buf())),

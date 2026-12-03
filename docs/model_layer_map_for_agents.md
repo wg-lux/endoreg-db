@@ -91,11 +91,16 @@ The binding readiness record for this work is feature
 to perform and review the work; it does not carry an independent completion
 status.
 
-Every Django model is recorded in
-`quality/lx_dtypes_model_inventory.yml`. The inventory is checked against both
-the Django app registry and statically declared abstract models by
-`scripts/check_lx_dtypes_model_inventory.py`. A model must have exactly one
-target:
+`quality/lx_dtypes_model_inventory.yml` is the canonical record of model
+ownership decisions. The checker derives runtime metadata from the Django app
+registry, abstract model declarations, and executable consumers. Architecture
+manifests describe navigation and are excluded from consumer discovery.
+Review new or removed models before refreshing derived metadata with
+`scripts/check_lx_dtypes_model_inventory.py --refresh-runtime-metadata`. The
+refresh preserves ownership decisions, and the repository-wide pytest guard
+checks the same inventory.
+
+A model must have exactly one target:
 
 | Target | Use when | Required evidence |
 | --- | --- | --- |

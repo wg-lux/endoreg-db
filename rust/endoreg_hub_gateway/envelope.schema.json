@@ -1,0 +1,149 @@
+{
+  "$defs": {
+    "HubMediaEnvelopeContractVersion": {
+      "const": "hub_media_envelope_v1",
+      "type": "string"
+    },
+    "HubMediaEnvelopeProfile": {
+      "const": "x25519-hkdf-sha256-aes256gcm-v1",
+      "type": "string"
+    },
+    "HubMediaResourceKind": {
+      "enum": [
+        "video",
+        "report"
+      ],
+      "type": "string"
+    },
+    "HubMediaRole": {
+      "const": "processed",
+      "type": "string"
+    },
+    "HubMediaTransferMode": {
+      "const": "metadata_and_processed_media",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Authenticated metadata for one processed-media Hub transfer.",
+  "properties": {
+    "contract_version": {
+      "$ref": "#/$defs/HubMediaEnvelopeContractVersion",
+      "default": "hub_media_envelope_v1"
+    },
+    "ephemeral_public_key": {
+      "title": "Ephemeral Public Key",
+      "type": "string"
+    },
+    "media_role": {
+      "$ref": "#/$defs/HubMediaRole",
+      "default": "processed"
+    },
+    "payload_nonce": {
+      "title": "Payload Nonce",
+      "type": "string"
+    },
+    "payload_tag": {
+      "title": "Payload Tag",
+      "type": "string"
+    },
+    "plaintext_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Plaintext Sha256",
+      "type": "string"
+    },
+    "plaintext_size": {
+      "exclusiveMinimum": 0,
+      "title": "Plaintext Size",
+      "type": "integer"
+    },
+    "processed_media_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Processed Media Hash",
+      "type": "string"
+    },
+    "profile": {
+      "$ref": "#/$defs/HubMediaEnvelopeProfile",
+      "default": "x25519-hkdf-sha256-aes256gcm-v1"
+    },
+    "recipient_key_id": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Recipient Key Id",
+      "type": "string"
+    },
+    "resource_hash": {
+      "maxLength": 255,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Resource Hash",
+      "type": "string"
+    },
+    "resource_kind": {
+      "$ref": "#/$defs/HubMediaResourceKind"
+    },
+    "source_center_key": {
+      "maxLength": 255,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "title": "Source Center Key",
+      "type": "string"
+    },
+    "source_node_key": {
+      "maxLength": 253,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "title": "Source Node Key",
+      "type": "string"
+    },
+    "target_node_key": {
+      "maxLength": 253,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "title": "Target Node Key",
+      "type": "string"
+    },
+    "transfer_key": {
+      "maxLength": 255,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "title": "Transfer Key",
+      "type": "string"
+    },
+    "transfer_mode": {
+      "$ref": "#/$defs/HubMediaTransferMode",
+      "default": "metadata_and_processed_media"
+    },
+    "wrap_nonce": {
+      "title": "Wrap Nonce",
+      "type": "string"
+    },
+    "wrap_salt": {
+      "title": "Wrap Salt",
+      "type": "string"
+    },
+    "wrapped_data_encryption_key": {
+      "title": "Wrapped Data Encryption Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "transfer_key",
+    "source_node_key",
+    "source_center_key",
+    "target_node_key",
+    "resource_kind",
+    "resource_hash",
+    "processed_media_hash",
+    "plaintext_sha256",
+    "plaintext_size",
+    "recipient_key_id",
+    "ephemeral_public_key",
+    "wrap_salt",
+    "wrap_nonce",
+    "wrapped_data_encryption_key",
+    "payload_nonce",
+    "payload_tag"
+  ],
+  "title": "HubMediaEnvelopeMetadata",
+  "type": "object"
+}

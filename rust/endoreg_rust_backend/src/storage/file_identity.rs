@@ -1,23 +1,22 @@
+use super::duplicate_descriptor;
 use crate::encryption::format::{
-    chunk_aad, chunk_nonce, invalid_data, read_header, unwrap_data_key, validate_chunk_length,
-    AUTHENTICATION_TAG_BYTES, MAX_CHUNK_BYTES,
+    authentication_failure, chunk_aad, chunk_nonce, invalid_data, read_header, unwrap_data_key,
+    validate_chunk_length, AuthenticationFailure, AUTHENTICATION_TAG_BYTES, MAX_CHUNK_BYTES,
 };
 use crate::encryption::status::has_encryption_magic;
-use crate::errors::map_io_error;
-use crate::errors::validation_error;
+use crate::errors::{integrity_error, map_io_error, validation_error};
 use aes_gcm::aead::{AeadInPlace, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use pyo3::types::PyType;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use sha2::{Digest, Sha256};
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata};
 use std::io::{self, BufRead, BufReader, Read, Take, Write};
-use std::os::fd::FromRawFd;
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
 const DEFAULT_CHUNK_SIZE: usize = 1024 * 1024;
@@ -112,7 +111,7 @@ fn changed_during_read_error(path: &PathBuf) -> std::io::Error {
 }
 
 /// Read the next chunk length, or `None` at a clean end of file.
-fn read_chunk_length(reader: &mut impl Read) -> std::io::Result<Option<u64>> {
+fn read_chunk_length(reader: &mut impl Read, maximum: u64) -> io::Result<Option<u64>> {
     let mut length = [0_u8; 4];
     match reader.read_exact(&mut length[..1]) {
         Ok(()) => {}
@@ -120,7 +119,13 @@ fn read_chunk_length(reader: &mut impl Read) -> std::io::Result<Option<u64>> {
         Err(error) => return Err(error),
     }
     reader.read_exact(&mut length[1..])?;
-    Ok(Some(u64::from(u32::from_be_bytes(length))))
+    let size = u64::from(u32::from_be_bytes(length));
+    if size > maximum {
+        return Err(invalid_data(
+            "encrypted chunk length does not match chunk geometry",
+        ));
+    }
+    Ok(Some(size))
 }
 
 fn hash_file_contents(
@@ -141,16 +146,10 @@ fn hash_file_contents(
         let mut ciphertext = Vec::new();
         let mut counter: u64 = 0;
         // Read one length field ahead so each chunk knows whether it is final.
-        let mut pending = read_chunk_length(reader)?;
+        let mut pending = read_chunk_length(reader, maximum)?;
         if pending.is_none() && header.authenticates_end() {
             return Err(invalid_data(
                 "encrypted file lacks its authenticated terminal chunk",
-            ));
-        }
-        let exceeds = |size: Option<u64>| size.is_some_and(|size| size > maximum);
-        if exceeds(pending) {
-            return Err(invalid_data(
-                "encrypted chunk length does not match chunk geometry",
             ));
         }
         while let Some(size) = pending {
@@ -163,13 +162,7 @@ fn hash_file_contents(
             }
             ciphertext.resize(record_len, 0);
             reader.read_exact(&mut ciphertext)?;
-            pending = read_chunk_length(reader)?;
-            // Reject an unbounded next length before it can change this chunk's role.
-            if exceeds(pending) {
-                return Err(invalid_data(
-                    "encrypted chunk length does not match chunk geometry",
-                ));
-            }
+            pending = read_chunk_length(reader, maximum)?;
             let is_final = pending.is_none();
             validate_chunk_length(&header, counter, size, is_final)?;
             let nonce = chunk_nonce(&header, counter)?;
@@ -187,7 +180,7 @@ fn hash_file_contents(
                     plaintext,
                     Tag::from_slice(tag),
                 )
-                .map_err(|_| invalid_data("AES-GCM authentication failed"))?;
+                .map_err(|_| authentication_failure("AES-GCM authentication failed"))?;
             hasher.update(plaintext);
             counter += 1;
         }
@@ -219,23 +212,37 @@ impl Read for SnapshotReader<'_> {
     }
 }
 
-fn duplicate_descriptor(fd: i32) -> io::Result<File> {
-    // fcntl checks the supplied descriptor before returning an owned duplicate.
-    let duplicate = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
-    if duplicate < 0 {
-        return Err(io::Error::last_os_error());
+fn map_encrypted_identity_error(py: Python<'_>, error: io::Error) -> PyErr {
+    if let Some(failure) = error
+        .get_ref()
+        .and_then(|cause| cause.downcast_ref::<AuthenticationFailure>())
+    {
+        let message = failure.to_string();
+        return (|| {
+            let exception = py
+                .import_bound("cryptography.exceptions")?
+                .getattr("InvalidTag")?;
+            Ok(PyErr::from_type_bound(
+                exception.downcast_into::<PyType>()?,
+                message,
+            ))
+        })()
+        .unwrap_or_else(|error| error);
     }
-    Ok(unsafe { File::from_raw_fd(duplicate) })
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+            integrity_error(error.to_string())
+        }
+        _ => map_io_error(error),
+    }
 }
 
 fn copy_snapshot(
-    source_fd: i32,
-    destination_fd: i32,
+    mut source: File,
+    mut destination: File,
     chunk_size: usize,
     master_keys: &[Vec<u8>],
 ) -> io::Result<String> {
-    let mut source = duplicate_descriptor(source_fd)?;
-    let mut destination = duplicate_descriptor(destination_fd)?;
     let source_metadata = source.metadata()?;
     let destination_metadata = destination.metadata()?;
     if !source_metadata.is_file()
@@ -284,7 +291,9 @@ pub(crate) fn copy_snapshot_and_hash(
     }
     // A caller can request a smaller buffer. Large inputs still use bounded scratch space.
     let chunk_size = chunk_size.min(DEFAULT_CHUNK_SIZE);
-    py.allow_threads(|| copy_snapshot(source_fd, destination_fd, chunk_size, &master_keys))
+    let source = duplicate_descriptor(source_fd).map_err(map_io_error)?;
+    let destination = duplicate_descriptor(destination_fd).map_err(map_io_error)?;
+    py.allow_threads(move || copy_snapshot(source, destination, chunk_size, &master_keys))
         .map_err(map_io_error)
 }
 
@@ -294,10 +303,7 @@ pub(crate) fn stable_file_identity_impl(
     master_keys: &[Vec<u8>],
     require_encrypted: bool,
 ) -> Result<(u64, i128, String), std::io::Error> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)?;
+    let mut file = endoreg_platform::open_nonblocking_read(&path, false)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(std::io::Error::new(
@@ -351,5 +357,11 @@ pub(crate) fn stable_file_identity(
     py.allow_threads(move || {
         stable_file_identity_impl(path, chunk_size, &master_keys, require_encrypted)
     })
-    .map_err(map_io_error)
+    .map_err(|error| {
+        if require_encrypted {
+            map_encrypted_identity_error(py, error)
+        } else {
+            map_io_error(error)
+        }
+    })
 }

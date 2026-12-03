@@ -58,11 +58,11 @@ repos:
         types: [python]
       - id: rust-tests
         stages: [manual]
-        name: rust native backend unit tests
+        name: rust workspace tests
         entry: scripts/run_rust_tests.sh
         language: system
         pass_filenames: false
-        files: ^(rust/endoreg_rust_backend/|scripts/run_rust_tests\.sh$)
+        files: ^(rust/|scripts/run_rust_tests\.sh$)
       - id: state-mutation-owners
         stages: [manual]
         name: every status/state write has a reviewed owner

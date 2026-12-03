@@ -82,15 +82,14 @@ def _videos(scope: RecoveryRunScope) -> QuerySet[VideoFile]:
     return videos
 
 
-def _get_run(run_id: UUID, actor: User, *, lock: bool = False) -> MediaRecoveryRun:
-    runs = MediaRecoveryRun.objects.filter(requested_by=actor)
-    if lock:
-        runs = runs.select_for_update()
+def _lock_run(run_id: UUID, actor: User, *, write: bool) -> MediaRecoveryRun:
     try:
-        run = runs.get(pk=run_id)
+        run = MediaRecoveryRun.objects.select_for_update().get(
+            pk=run_id, requested_by=actor
+        )
     except MediaRecoveryRun.DoesNotExist as exc:
         raise MediaRecoveryConflict("not_found") from exc
-    _check_actor(actor, run.read_scope(), write=lock)
+    _check_actor(actor, run.read_scope(), write=write)
     return run
 
 
@@ -213,8 +212,10 @@ def _item_payload(item: MediaRecoveryItem) -> MediaRecoveryItemPayload:
     )
 
 
+@transaction.atomic
 def run_detail(run_id: UUID, actor: User) -> MediaRecoveryRunDetail:
-    run = _get_run(run_id, actor)
+    # Item writers hold this lock, so the version and items describe one revision.
+    run = _lock_run(run_id, actor, write=False)
     items = (
         tuple(_item_payload(item) for item in run.items.iterator())
         if run.plan_digest
@@ -232,7 +233,7 @@ def run_detail(run_id: UUID, actor: User) -> MediaRecoveryRunDetail:
 def choose_actions(
     run_id: UUID, payload: MediaRecoveryDecisionsRequest, actor: User
 ) -> MediaRecoveryRun:
-    run = _get_run(run_id, actor, lock=True)
+    run = _lock_run(run_id, actor, write=True)
     if run.status != "awaiting_decision" or run.state_version != payload.state_version:
         raise MediaRecoveryConflict("state_conflict")
     changed = False
@@ -264,7 +265,7 @@ def choose_actions(
 def queue_apply(
     run_id: UUID, payload: MediaRecoveryApplyRequest, actor: User
 ) -> MediaRecoveryRun:
-    run = _get_run(run_id, actor, lock=True)
+    run = _lock_run(run_id, actor, write=True)
     if run.plan_digest != payload.plan_digest:
         raise MediaRecoveryConflict("digest_mismatch")
     if run.status in {"apply_queued", "applying", "completed", "completed_with_blocks"}:
@@ -283,7 +284,7 @@ def queue_apply(
 
 @transaction.atomic
 def cancel_run(run_id: UUID, actor: User) -> MediaRecoveryRun:
-    run = _get_run(run_id, actor, lock=True)
+    run = _lock_run(run_id, actor, write=True)
     _advance(run, MediaRecoveryRunEvent.CANCEL)
     return run
 
@@ -324,6 +325,7 @@ def _plan(run: MediaRecoveryRun, token: UUID) -> None:
         digest.update(f"{video.pk}:{plan.plan_digest}\n".encode("ascii"))
         with transaction.atomic():
             owner = _owned_run(run.pk, token)
+            # jsonfield-write-guard: validated -- plan_video validates the frozen MediaRecoveryPlan and each nested finding.
             MediaRecoveryItem.objects.bulk_create(
                 MediaRecoveryItem(
                     run=owner,

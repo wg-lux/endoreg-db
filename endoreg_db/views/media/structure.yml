@@ -7,10 +7,12 @@ responsibilities:
 boundaries:
 - Routes live under media; heavy streaming may be delegated to the configured proxy.
 files:
+- file: hub/gateway_wsgi.py
+  role: Dedicated Unix-socket receiver validates staged records and opens private ciphertext for the shared upload endpoint.
 - file: recovery.py
   role: Center-scoped recovery run planning, decisions, application and cancellation.
 - file: hub/transfers.py
-  role: Authenticated transfer endpoints with fixed rejection codes and phases for registration, media attachment, replay and verification conflicts.
+  role: Authenticated transfer endpoints with fixed rejection codes and uncached status from the verified transfer snapshot.
 - file: frame_annotation_export_jobs.py
   role: Dataset export job list, start, validate and detail endpoints (media/videos/export-annotated/jobs/) with explicit response serializers.
 - file: frame_annotation_export_downloads.py
@@ -58,5 +60,7 @@ contracts:
 tests:
   directory: tests/views/media
   fast_lane_command: .devenv/state/venv/bin/pytest tests/views/media
+  files:
+  - tests/views/media/test_hub_transfer_endpoints.py
 parent: ../structure.yml
 submodules: []

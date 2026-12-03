@@ -190,15 +190,6 @@ def test_unusable_update_values_keep_the_persisted_identity(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("iso_dob", ["1961-07-04", "1961-07-24"])
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Pre-existing: the create path parses ISO dates of birth with dateparser "
-        "DATE_ORDER=DMY. A day of 12 or less swaps day and month; a larger day "
-        "drops the date of birth and the patient hash. The update path and "
-        "examination dates parse ISO correctly."
-    ),
-)
 def test_create_keeps_an_iso_date_of_birth(center: Center, iso_dob: str) -> None:
     sensitive_meta = SensitiveMeta.create_from_dict(
         _payload(center, patient_dob=iso_dob)

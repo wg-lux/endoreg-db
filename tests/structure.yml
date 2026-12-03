@@ -10,6 +10,28 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: hub/intake_gateway/envelope_cases.py
+  role: Generator for the lx_dtypes envelope parity cases sent through the running gateway.
+- file: hub/intake_gateway/test_envelope_parity_fixture.py
+  role: Fails when lx_dtypes verdicts drift from the committed envelope parity fixture.
+- file: hub/intake_gateway/test_gateway_envelope_parity.py
+  role: Sends every envelope parity case through the gateway binary and compares verdicts with lx_dtypes.
+- file: rust_backend/test_native_api_surface.py
+  role: Native API surface pinned by snapshot so the pyo3-free crate split keeps the Python API; hub_intake_gateway.
+- file: rust_backend/native_api_surface.py
+  role: Stub parser and snapshot writer for the native API surface test.
+- file: rust_backend/native_api_surface.json
+  role: Committed native API snapshot; regenerate only for an intentional API change.
+- file: hub/intake_gateway/gateway_harness.py
+  role: Authoritative black-box contract for the Rust hub intake gateway (configuration, rejections, handoff and staging).
+- file: hub/intake_gateway/conftest.py
+  role: Opt-in fixtures (RUN_HUB_GATEWAY_TESTS) that fail when enabled without the gateway binary.
+- file: hub/intake_gateway/test_gateway_startup.py
+  role: Gateway fails closed on unusable mTLS material, missing settings and unsafe staging permissions.
+- file: hub/intake_gateway/test_gateway_mtls.py
+  role: In-process client certificate verification and identity binding; only the media route is served.
+- file: hub/intake_gateway/test_gateway_intake.py
+  role: Ciphertext staging, receiver handoff, rejection codes, cleanup and structured logging.
 - file: services/test_table_block_mapping_documentation.py
   role: Validate the documented version 1.1 grouped examination mapping against the shared contract.
 - file: label/test_label_video_segment.py

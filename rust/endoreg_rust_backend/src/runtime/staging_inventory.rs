@@ -12,12 +12,11 @@ use pyo3_stub_gen::{
     PyStubType, TypeInfo,
 };
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io;
-use std::mem::MaybeUninit;
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // Stub generator 0.6 emits an unparameterized os.PathLike for PathBuf.
@@ -78,16 +77,9 @@ struct StagingDirectory {
     file: File,
 }
 
-fn absent_directory(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(libc::ENOENT | libc::ENOTDIR | libc::EBADF | libc::ELOOP)
-    )
-}
-
 fn entry_c_name(py: Python<'_>, name: &OsStr, path: &Path) -> PyResult<CString> {
     CString::new(name.as_bytes())
-        .map_err(|_| map_path_io_error(py, io::Error::from_raw_os_error(libc::EINVAL), path))
+        .map_err(|_| map_path_io_error(py, endoreg_platform::invalid_path_error(), path))
 }
 
 fn encode_staging_path(os: &Bound<'_, PyModule>, path: &Bound<'_, PyAny>) -> PyResult<PathBuf> {
@@ -117,12 +109,7 @@ impl StagingDirectory {
     fn open_root(py: Python<'_>, path: PathBuf) -> PyResult<Option<Self>> {
         // The configured root may be a symlink. Pin its target before looking
         // at child names, and retain the configured path for ownership lookup.
-        match py.allow_threads(|| {
-            OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_DIRECTORY)
-                .open(&path)
-        }) {
+        match py.allow_threads(|| endoreg_platform::open_directory(&path)) {
             Ok(file) => Ok(Some(Self { path, file })),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(map_path_io_error(py, error, &path)),
@@ -130,51 +117,20 @@ impl StagingDirectory {
     }
 
     fn is_directory_entry(&self, py: Python<'_>, name: &CStr, path: &Path) -> PyResult<bool> {
-        let result = py.allow_threads(|| {
-            let mut metadata = MaybeUninit::<libc::stat>::uninit();
-            // SAFETY: The directory descriptor and name live through the call.
-            // fstatat initializes the writable stat buffer on success.
-            let status = unsafe {
-                libc::fstatat(
-                    self.file.as_raw_fd(),
-                    name.as_ptr(),
-                    metadata.as_mut_ptr(),
-                    libc::AT_SYMLINK_NOFOLLOW,
-                )
-            };
-            if status < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            // SAFETY: A successful fstatat initialized the buffer.
-            Ok(unsafe { metadata.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFDIR)
-        });
+        let result =
+            py.allow_threads(|| endoreg_platform::dir_entry_is_directory(&self.file, name));
         match result {
             Ok(is_directory) => Ok(is_directory),
-            Err(error) if absent_directory(&error) => Ok(false),
+            Err(error) if endoreg_platform::missing_descriptor_entry(&error) => Ok(false),
             Err(error) => Err(map_path_io_error(py, error, path)),
         }
     }
 
     fn open_child(&self, py: Python<'_>, name: &CStr, path: PathBuf) -> PyResult<Option<Self>> {
-        let result = py.allow_threads(|| {
-            // SAFETY: The descriptor and name live through the call. A
-            // successful openat returns an owned descriptor.
-            let descriptor = unsafe {
-                libc::openat(
-                    self.file.as_raw_fd(),
-                    name.as_ptr(),
-                    libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-                )
-            };
-            if descriptor < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            // SAFETY: This process owns the descriptor returned by openat.
-            Ok(unsafe { File::from_raw_fd(descriptor) })
-        });
+        let result = py.allow_threads(|| endoreg_platform::open_child_directory(&self.file, name));
         match result {
             Ok(file) => Ok(Some(Self { path, file })),
-            Err(error) if absent_directory(&error) => Ok(None),
+            Err(error) if endoreg_platform::missing_descriptor_entry(&error) => Ok(None),
             Err(error) => Err(map_path_io_error(py, error, &path)),
         }
     }

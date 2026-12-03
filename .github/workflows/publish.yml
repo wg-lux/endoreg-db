@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and verify (${{ matrix.target }})
+    name: Build and verify (${{ matrix.platform }} ${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -19,8 +19,16 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64
+            platform: manylinux
           - os: ubuntu-24.04-arm
             target: aarch64
+            platform: manylinux
+          - os: macos-15-intel
+            target: x86_64
+            platform: macosx
+          - os: macos-15
+            target: aarch64
+            platform: macosx
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -41,35 +49,40 @@ jobs:
               raise SystemExit(f"Release tag must match pyproject.toml version {version}")
           PY
       - name: Build manylinux wheel
+        if: matrix.platform == 'manylinux'
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: v1.15.0
           target: ${{ matrix.target }}
           manylinux: "2_17"
           args: --release --locked --out dist --interpreter python3.12
+      - name: Build macOS wheel
+        if: matrix.platform == 'macosx'
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.15.0
+          target: ${{ matrix.target }}
+          args: --release --locked --out dist --interpreter python3.12
       - name: Install packaging tools
         run: python -m pip install "maturin==1.15.0" "twine>=6.2,<7"
       - name: Build source distribution
-        if: matrix.target == 'x86_64'
+        if: matrix.platform == 'manylinux' && matrix.target == 'x86_64'
         run: maturin sdist --out dist
       - name: Verify installed wheel
         run: |
           python -m twine check --strict dist/*
-          wheel=(dist/*-manylinux*"$(uname -m)".whl)
+          architecture="$(uname -m)"
+          wheel=(dist/*-${{ matrix.platform }}*"${architecture}".whl)
           test "${#wheel[@]}" -eq 1
           python -m venv "$RUNNER_TEMP/wheel-smoke"
           smoke_python="$RUNNER_TEMP/wheel-smoke/bin/python"
           "$smoke_python" -m pip install --no-deps "${wheel[0]}"
           cd "$RUNNER_TEMP"
-          "$smoke_python" -I - <<'PY'
-          from endoreg_db.endoreg_rust_backend import hash_bytes_sha256
-          from hashlib import sha256
-
-          assert hash_bytes_sha256(b"wheel smoke") == sha256(b"wheel smoke").hexdigest()
-          PY
+          "$smoke_python" -I "$GITHUB_WORKSPACE/scripts/smoke_native_wheel.py" \
+            "$GITHUB_WORKSPACE/tests/rust_backend/native_api_surface.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: dist-${{ matrix.target }}
+          name: dist-${{ matrix.platform }}-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
 

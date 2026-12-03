@@ -1,11 +1,11 @@
 use std::ffi::OsStr;
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind};
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::{Component, Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path};
 
+use endoreg_platform::{descriptor_path, open_recovery_directory};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3_stub_gen::{
@@ -27,23 +27,12 @@ type Probe = (&'static str, Option<u64>, Option<String>);
 const ABSENT: Probe = ("absent", None, None);
 const UNSAFE: Probe = ("unsafe", None, None);
 
-fn descriptor_path(file: &File) -> PathBuf {
-    PathBuf::from("/proc/self/fd").join(file.as_raw_fd().to_string())
-}
-
-fn directory(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(path)
-}
-
 fn pin_parent(path: &Path) -> io::Result<File> {
     let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-    let mut current = directory(Path::new("/"))?;
+    let mut current = open_recovery_directory(Path::new("/"))?;
     // Missing descriptor-relative access is a probe failure, never evidence
     // that a clinical artifact is absent.
-    let root_via_descriptor = descriptor_path(&current)
+    let root_via_descriptor = descriptor_path(&current)?
         .metadata()
         .map_err(|_| ErrorKind::InvalidData)?;
     if !same_inode(&current.metadata()?, &root_via_descriptor) {
@@ -53,7 +42,7 @@ fn pin_parent(path: &Path) -> io::Result<File> {
         match component {
             Component::RootDir => (),
             Component::Normal(name) => {
-                current = directory(&descriptor_path(&current).join(name))?;
+                current = open_recovery_directory(&descriptor_path(&current)?.join(name))?;
             }
             _ => return Err(ErrorKind::InvalidInput.into()),
         }
@@ -91,7 +80,7 @@ fn probe_path(path: &Path, keys: &[Vec<u8>], require_encrypted: bool) -> io::Res
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(ABSENT),
         Err(error) => return Err(error),
     };
-    let pinned_path = descriptor_path(&parent).join(name);
+    let pinned_path = descriptor_path(&parent)?.join(name);
     let initial = match pinned_path.symlink_metadata() {
         Ok(metadata) if metadata.is_file() => metadata,
         Ok(_) => return Ok(UNSAFE),
@@ -105,10 +94,7 @@ fn probe_path(path: &Path, keys: &[Vec<u8>], require_encrypted: bool) -> io::Res
         true
     } else {
         // This read is only needed for callers diagnosing legacy plaintext.
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(&pinned_path)?;
+        let mut file = endoreg_platform::open_nonblocking_read(&pinned_path, false)?;
         if !same_generation(&initial, &file.metadata()?) {
             return Ok(UNSAFE);
         }
@@ -181,6 +167,11 @@ pub(crate) fn probe_media_recovery_files(
     master_keys: Vec<PyBackedBytes>,
     require_encrypted: bool,
 ) -> PyResult<Vec<Probe>> {
+    if !cfg!(target_os = "linux") {
+        return Err(pyo3::exceptions::PyNotImplementedError::new_err(
+            endoreg_platform::UnsupportedPlatformError.to_string(),
+        ));
+    }
     if paths.len() > MAX_BATCH
         || master_keys
             .iter()
@@ -200,7 +191,7 @@ pub(crate) fn probe_media_recovery_files(
     }))
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::encryption::format::{
@@ -213,6 +204,7 @@ mod tests {
     use sha2::{Digest, Sha256};
     use std::fs;
     use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 

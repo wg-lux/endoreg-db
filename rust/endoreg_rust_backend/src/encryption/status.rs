@@ -1,11 +1,9 @@
 use crate::errors::map_io_error;
 use pyo3::prelude::*;
-use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-pub(crate) const LX_ENCRYPTED_MAGIC: &[u8; 8] = b"LXENC01\n";
+pub(crate) use endoreg_crypto::format::LX_ENCRYPTED_MAGIC;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum EncryptionStatus {
@@ -37,10 +35,7 @@ pub(crate) fn has_encryption_magic(
 }
 
 fn encryption_status_impl(path: PathBuf) -> Result<EncryptionStatus, std::io::Error> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)?;
+    let mut file = endoreg_platform::open_nonblocking_read(&path, true)?;
     if !file.metadata()?.is_file() {
         return Err(std::io::Error::new(
             ErrorKind::InvalidInput,

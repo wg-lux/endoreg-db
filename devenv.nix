@@ -189,12 +189,20 @@ in
         nativeDrv = pkgs.rustPlatform.buildRustPackage {
           pname = "rust_endoreg_rust_backend";
           version = "0.1.1";
-          src = ./rust/endoreg_rust_backend;
-          cargoLock.lockFile = ./rust/endoreg_rust_backend/Cargo.lock;
-          cargoBuildFlags = [ "--lib" ];
+          src = ./rust;
+          cargoLock.lockFile = ./rust/Cargo.lock;
+          cargoBuildFlags = [ "-p" "endoreg_rust_backend" "--lib" ];
           doCheck = false;
           nativeBuildInputs = [ python ];
           PYO3_PYTHON = "${python}/bin/python";
+        };
+        hubGateway = pkgs.rustPlatform.buildRustPackage {
+          pname = "endoreg-hub-gateway";
+          version = "0.1.0";
+          src = ./rust;
+          cargoLock.lockFile = ./rust/Cargo.lock;
+          cargoBuildFlags = [ "-p" "endoreg-hub-gateway" ];
+          cargoTestFlags = [ "-p" "endoreg-hub-gateway" "-p" "endoreg-atomic-stage" ];
         };
         nativeLibDrv = lib.getLib nativeDrv;
 
@@ -209,6 +217,7 @@ in
         python = pythonApp;
         native = nativeApp;
         native-raw = nativeDrv;
+        hub-intake-gateway = hubGateway;
         app = pkgs.symlinkJoin {
           name = "endoreg-db-with-native";
           paths = [
@@ -302,6 +311,7 @@ in
       description = "Regenerate Python stubs for the PyO3 Rust backend";
       exec = ''
         cargo run --manifest-path rust/endoreg_rust_backend/Cargo.toml --bin stub_gen
+        .devenv/state/venv/bin/ruff format rust/endoreg_rust_backend/endoreg_rust_backend.pyi
         cp rust/endoreg_rust_backend/endoreg_rust_backend.pyi endoreg_db/endoreg_rust_backend.pyi
         rm rust/endoreg_rust_backend/endoreg_rust_backend.pyi
       '';

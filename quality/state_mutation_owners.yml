@@ -79,6 +79,16 @@ writers:
     fields: [status]
     machine: report_import_attempt
     kind: native_validated
+  - path: endoreg_db/services/media/recovery/runs.py
+    fields: [status]
+    machine: media_recovery
+    kind: native_validated
+    note: Native run transitions check the version and status. Item choices are recorded under the run lock.
+  - path: endoreg_db/services/media/recovery/executor.py
+    fields: [status]
+    machine: media_recovery
+    kind: native_validated
+    note: Records native item transitions after claim and row-lock verification.
 
   # --- Storage lifecycle model methods ------------------------------------------
   - path: endoreg_db/models/hub/storage_placement.py

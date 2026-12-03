@@ -10,6 +10,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.http import Http404
 from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.transfer_validation import (
@@ -61,6 +62,7 @@ from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     hash_identifier,
 )
+from endoreg_db.views.media.hub.gateway_wsgi import GATEWAY_MEDIA_META_KEY, GatewayMedia
 
 if TYPE_CHECKING:
     from endoreg_db.services.hub.transfers import TransferProvenance
@@ -268,10 +270,16 @@ def _assert_transfer_mtls(request: Request) -> None:
     success("Proxy-verified mutual TLS requirement passed")
 
 
-def _enforce_transfer_node_auth(request: Request, source_node_key: str) -> NetworkNode:
+def _enforce_transfer_node_auth(
+    request: Request,
+    source_node_key: str,
+    *,
+    gateway_transport: bool = False,
+) -> NetworkNode:
     step("AUTH-1", "Validate transfer transport")
-    _assert_secure_transfer_transport(request)
-    _assert_transfer_mtls(request)
+    if not gateway_transport:
+        _assert_secure_transfer_transport(request)
+        _assert_transfer_mtls(request)
     step("AUTH-2", "Authenticate source network node")
     provided_node_key = _node_header(request, "X-Network-Node-Key")
     provided_secret = _node_header(request, "X-Network-Node-Secret")
@@ -454,6 +462,7 @@ class HubTransferCreateView(APIView):
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 class HubTransferStatusView(APIView):
     authentication_classes: Sequence[type[BaseAuthentication]] = ()
     permission_classes = [AllowAny]
@@ -484,14 +493,14 @@ class HubTransferStatusView(APIView):
         source_center_id = cast(int | None, getattr(source_center, "id", None))
         _assert_transfer_center_scope(authenticated_node, source_center_id)
 
-        payload = _transfer_status_response_payload(transfer_job)
-        if request.query_params.get("verify_media") == "true":
+        verify_media = request.query_params.get("verify_media") == "true"
+        if verify_media:
             from endoreg_db.services.hub.transfer_cleanup import (
                 verify_received_video_media,
             )
 
             try:
-                verify_received_video_media(transfer_job)
+                transfer_job = verify_received_video_media(transfer_job)
             except (ValueError, OSError, ObjectDoesNotExist):
                 return Response(
                     {
@@ -501,6 +510,8 @@ class HubTransferStatusView(APIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+        payload = _transfer_status_response_payload(transfer_job)
+        if verify_media:
             payload["media_verified"] = True
         decision("RECEIVER TRANSFER-STATUS RESULT")
         kv("Transfer status", transfer_job.transfer_status)
@@ -523,6 +534,11 @@ class HubTransferMediaUploadView(APIView):
         section("RECEIVER: MEDIA UPLOAD", "💾")
         kv("Transfer key", transfer_key)
         _assert_transfer_api_enabled()
+        gateway_media = request.META.get(GATEWAY_MEDIA_META_KEY)
+        if not isinstance(gateway_media, GatewayMedia):
+            if getattr(settings, "ENDOREG_HUB_GATEWAY_REQUIRED", False):
+                raise Http404("Media upload requires the hub intake gateway")
+            gateway_media = None
         transfer_job = (
             TransferJob.objects.select_related(
                 "source_center",
@@ -539,6 +555,7 @@ class HubTransferMediaUploadView(APIView):
         authenticated_node = _enforce_transfer_node_auth(
             request,
             cast(str, getattr(transfer_source_node, "node_key")),
+            gateway_transport=gateway_media is not None,
         )
         source_center = cast(
             Center | None, getattr(transfer_job, "source_center", None)
@@ -625,7 +642,9 @@ class HubTransferMediaUploadView(APIView):
             )
             raise ValidationError(errors)
 
-        ciphertext_stream = request.stream
+        ciphertext_stream = (
+            gateway_media.stream if gateway_media is not None else request.stream
+        )
         if ciphertext_stream is None:
             raise ValidationError({"file": "A raw ciphertext body is required."})
 
@@ -636,6 +655,11 @@ class HubTransferMediaUploadView(APIView):
                 ciphertext_size=ciphertext_size,
                 media_role=media_role,
                 envelope_json=envelope_json,
+                staged_ciphertext_sha256=(
+                    gateway_media.ciphertext_sha256
+                    if gateway_media is not None
+                    else None
+                ),
             )
         except DjangoValidationError as exc:
             error("Media attachment model validation failed")

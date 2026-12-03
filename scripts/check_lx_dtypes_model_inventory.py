@@ -26,6 +26,25 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INVENTORY = PROJECT_ROOT / "quality" / "lx_dtypes_model_inventory.yml"
 DEFAULT_SETTINGS_MODULE = "endoreg_db.config.settings.test"
 
+# Discovery owns these facts. All other fields describe the ownership review.
+_DISCOVERED_FIELDS = {
+    "kind",
+    "python_path",
+    "source_path",
+    "base_classes",
+    "db_table",
+    "abstract",
+    "proxy",
+    "managed",
+    "json_fields",
+    "custom_clean",
+    "custom_save",
+    "boundary_consumers",
+    "dynamic_model_references",
+    "module_lx_dtypes_imports",
+    "module_endoreg_schema_imports",
+}
+
 
 class _ModelMeta(Protocol):
     label: str
@@ -354,7 +373,12 @@ def _boundary_source_files(source_root: Path) -> Iterable[Path]:
         relative_path = path.relative_to(source_root)
         if relative_path.parts[0] in {"migrations", "models"}:
             continue
-        if path.suffix in {".py", ".json", ".yaml", ".yml"}:
+        if path.name != "structure.yml" and path.suffix in {
+            ".py",
+            ".json",
+            ".yaml",
+            ".yml",
+        }:
             yield path
 
 
@@ -431,24 +455,8 @@ def discover_models() -> tuple[ModelInventoryEntry, ...]:
     )
 
 
-def _runtime_shape(entry: ModelInventoryEntry) -> tuple[object, ...]:
-    return (
-        entry.kind,
-        entry.python_path,
-        entry.source_path,
-        tuple(entry.base_classes),
-        entry.db_table,
-        entry.abstract,
-        entry.proxy,
-        entry.managed,
-        tuple(entry.json_fields),
-        entry.custom_clean,
-        entry.custom_save,
-        tuple(entry.boundary_consumers),
-        tuple(entry.dynamic_model_references),
-        tuple(entry.module_lx_dtypes_imports),
-        tuple(entry.module_endoreg_schema_imports),
-    )
+def _runtime_shape(entry: ModelInventoryEntry) -> dict[str, object]:
+    return entry.model_dump(include=_DISCOVERED_FIELDS)
 
 
 def compare_inventory(
@@ -549,30 +557,11 @@ def refresh_runtime_metadata(
             "Cannot refresh runtime metadata while models are new or stale; "
             "review their classifications first"
         )
-    runtime_fields = {
-        "kind",
-        "python_path",
-        "source_path",
-        "base_classes",
-        "db_table",
-        "abstract",
-        "proxy",
-        "managed",
-        "json_fields",
-        "custom_clean",
-        "custom_save",
-        "boundary_consumers",
-        "dynamic_model_references",
-        "module_lx_dtypes_imports",
-        "module_endoreg_schema_imports",
-    }
     refreshed = inventory.model_copy(
         update={
             "models": [
                 entry.model_copy(
-                    update=discovered_by_label[entry.label].model_dump(
-                        include=runtime_fields
-                    )
+                    update=_runtime_shape(discovered_by_label[entry.label])
                 )
                 for entry in inventory.models
             ]

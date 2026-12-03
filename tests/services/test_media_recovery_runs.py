@@ -1,17 +1,20 @@
 # pyright: reportPrivateUsage=false
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from uuid import uuid4
+from threading import Barrier
+from uuid import UUID, uuid4
 from typing import Protocol, cast
 
 import pytest
 from django.contrib.auth.models import Group, User
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
-from endoreg_db.models.media.media_recovery import MediaRecoveryRun
+from endoreg_db.models.media.media_recovery import MediaRecoveryItem, MediaRecoveryRun
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.audit_ledger import AuditLedger
@@ -23,6 +26,7 @@ from lx_dtypes.models.contracts.media_recovery import (
     MediaRecoveryApplyRequest,
     MediaRecoveryDecision,
     MediaRecoveryDecisionsRequest,
+    MediaRecoveryItem as MediaRecoveryItemPayload,
     MediaRecoveryStartRequest,
 )
 
@@ -57,6 +61,14 @@ def missing_processed_video() -> VideoFile:
         raw_video_hash="a" * 64,
         processed_video_hash="b" * 64,
     )
+
+
+@pytest.fixture
+def manual_worker_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    def dispatch(_run_id: UUID) -> None:
+        pass
+
+    monkeypatch.setattr(runs, "_dispatch", dispatch)
 
 
 def _plan(maintainer: User, video: VideoFile) -> MediaRecoveryRun:
@@ -118,6 +130,76 @@ def test_review_apply_is_versioned_and_exact_replay_is_idempotent(
         object_pk=str(item.pk), action="media_recovery_applied"
     )
     assert set(receipt.data) == {"run_id", "item_id", "plan_digest", "action"}
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("manual_worker_dispatch")
+def test_concurrent_apply_deliveries_write_one_receipt(
+    maintainer: User,
+    missing_processed_video: VideoFile,
+) -> None:
+    selected = _choose(maintainer, _plan(maintainer, missing_processed_video))
+    run_id = selected.pk
+    runs.queue_apply(run_id, _apply_request(selected), maintainer)
+    ready = Barrier(2, timeout=10)
+
+    def apply() -> str:
+        try:
+            ready.wait()
+            return runs.run_worker(run_id, uuid4())
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        deliveries = (pool.submit(apply), pool.submit(apply))
+        statuses = {delivery.result(timeout=20) for delivery in deliveries}
+
+    assert statuses in ({"completed"}, {"applying", "completed"})
+    selected.refresh_from_db()
+    assert selected.status == "completed"
+    item = selected.items.get()
+    assert item.status == "applied"
+    assert (
+        AuditLedger.objects.filter(
+            object_pk=str(item.pk), action="media_recovery_applied"
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("manual_worker_dispatch")
+def test_run_detail_holds_the_run_lock_while_reading_items(
+    maintainer: User,
+    missing_processed_video: VideoFile,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _plan(maintainer, missing_processed_video)
+    run_id = run.pk
+    project_item = runs._item_payload
+
+    def concurrent_lock_available() -> bool:
+        try:
+            with transaction.atomic():
+                return (
+                    MediaRecoveryRun.objects.select_for_update(skip_locked=True)
+                    .filter(pk=run_id)
+                    .exists()
+                )
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+
+        def verify_lock(item: MediaRecoveryItem) -> MediaRecoveryItemPayload:
+            assert not pool.submit(concurrent_lock_available).result(timeout=10)
+            return project_item(item)
+
+        monkeypatch.setattr(runs, "_item_payload", verify_lock)
+        detail = runs.run_detail(run_id, maintainer)
+
+    assert detail.state_version == run.state_version
+    assert len(detail.items) == 1
 
 
 @pytest.mark.parametrize(

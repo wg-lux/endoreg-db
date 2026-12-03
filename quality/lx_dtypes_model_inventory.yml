@@ -389,6 +389,7 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.patient_examination_report
   boundary_consumers:
   - api:endoreg_db/views/media/patient_media_timeline.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/reports/frame_selection.py
   - service:endoreg_db/services/reports/materialization.py
   - service:endoreg_db/services/reports/persistence.py
@@ -422,7 +423,8 @@ models:
   - endoreg_db/models/media/pdf/report_file.py:AnonymHistologyReport
   - lx-dtypes:lx_dtypes.models.contracts.patient_examination_report
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
+  boundary_consumers:
+  - service:endoreg_db/services/media/recovery/video_actions.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
@@ -481,6 +483,8 @@ models:
   - endoreg_db/models/media/anonymization_metrics.py:AnonymizationValidationMetric
   - service:endoreg_db/services/privacy/metrics.py
   boundary_consumers:
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/quality_evaluation.py
   dynamic_model_references: []
@@ -551,6 +555,9 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/legacy_exemption.py
   - service:endoreg_db/services/clinical_lifecycle/persistence.py
   - service:endoreg_db/services/hub/video_provenance_recovery.py
+  - service:endoreg_db/services/media/recovery/executor.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/validated_media_identity.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
@@ -615,12 +622,10 @@ models:
   - service:endoreg_db/services/cases/documents.py
   - service:endoreg_db/services/cases/examination_revisions.py
   - service:endoreg_db/services/cases/lifecycle.py
-  - service:endoreg_db/services/cases/structure.yml
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/reports/frame_selection.py
-  - service:endoreg_db/services/structure.yml
   - service:endoreg_db/services/studies/collections.py
   dynamic_model_references:
   - endoreg_db/views/case.py
@@ -694,7 +699,6 @@ models:
   - api:endoreg_db/views/misc/application_settings_network_nodes.py
   - api:endoreg_db/views/misc/center.py
   - api:endoreg_db/views/misc/upload_views.py
-  - api:endoreg_db/views/structure.yml
   - export:endoreg_db/export/frames/export_frames_with_labels.py
   - export:endoreg_db/services/application_settings/ai_dataset_export.py
   - export:endoreg_db/services/datasets/exports.py
@@ -712,30 +716,24 @@ models:
   - import:endoreg_db/services/video_files/_imports.py
   - job:endoreg_db/management/commands/load_legacy_data.py
   - job:endoreg_db/management/commands/profile_segment_updates.py
-  - job:endoreg_db/management/structure.yml
   - job:endoreg_db/services/jobs/report_llm_jobs.py
   - job:endoreg_db/services/media/frame_annotation_export_jobs.py
   - service:endoreg_db/helpers/default_objects.py
   - service:endoreg_db/services/cases/auto_resolution.py
-  - service:endoreg_db/services/cases/structure.yml
   - service:endoreg_db/services/centers/access.py
   - service:endoreg_db/services/centers/defaults.py
   - service:endoreg_db/services/centers/employees.py
-  - service:endoreg_db/services/centers/structure.yml
   - service:endoreg_db/services/hub/ingest.py
   - service:endoreg_db/services/hub/ingest_provenance.py
   - service:endoreg_db/services/hub/network_nodes.py
   - service:endoreg_db/services/hub/preanonymized_metadata.py
-  - service:endoreg_db/services/hub/structure.yml
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/hub/upload_center_resolution.py
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
-  - service:endoreg_db/services/media/structure.yml
   - service:endoreg_db/services/patient_identity/creation.py
   - service:endoreg_db/services/patient_identity/examination_hashes.py
   - service:endoreg_db/services/patient_identity/hash_aliases.py
   - service:endoreg_db/services/patient_identity/sensitive_meta_ingestion.py
-  - service:endoreg_db/services/patient_identity/structure.yml
   - service:endoreg_db/services/patient_identity/update.py
   - service:endoreg_db/services/raw_pdf_files/metadata.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -745,11 +743,9 @@ models:
   - service:endoreg_db/services/runtime/deployment_setup.py
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
-  - service:endoreg_db/services/structure.yml
   - service:endoreg_db/services/studies/presets.py
   - service:endoreg_db/utils/hashs.py
   - service:endoreg_db/utils/set_default_center.py
-  - service:endoreg_db/utils/structure.yml
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   module_lx_dtypes_imports: []
@@ -922,8 +918,8 @@ models:
   - endoreg_db/models/state/clinical_workflow.py:ClinicalWorkflowRecord
   boundary_consumers:
   - service:endoreg_db/services/clinical_lifecycle/persistence.py
-  - service:endoreg_db/services/clinical_lifecycle/structure.yml
   - service:endoreg_db/services/datasets/membership.py
+  - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references:
   - endoreg_db/services/clinical_lifecycle/persistence.py
   module_lx_dtypes_imports: []
@@ -1615,7 +1611,6 @@ models:
   - api:endoreg_db/views/misc/stats.py
   - api:endoreg_db/views/patient_examination/patient_examination.py
   - api:endoreg_db/views/stats/stats_views.py
-  - api:endoreg_db/views/structure.yml
   - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/admin.py
   - service:endoreg_db/data/examination/examinations/data.yaml
@@ -1659,6 +1654,7 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.examination_indication
   boundary_consumers:
   - api:endoreg_db/views/examination/get_indications.py
+  - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/helpers/default_objects.py
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1734,6 +1730,7 @@ models:
   - job:endoreg_db/management/commands/load_examination_indication_data.py
   - lx-dtypes:lx_dtypes.models.ledger.p_indication_classification_descriptor
   boundary_consumers:
+  - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
@@ -1971,7 +1968,6 @@ models:
   - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/frame_selection.py
-  - service:endoreg_db/services/reports/structure.yml
   - service:endoreg_db/services/studies/cohort.py
   - service:endoreg_db/services/studies/presets.py
   - service:endoreg_db/utils/links/model_links.py
@@ -2249,12 +2245,10 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.video_frame
   boundary_consumers:
   - api:endoreg_db/serializers/label_video_segment/label_video_segment.py
-  - api:endoreg_db/serializers/structure.yml
   - api:endoreg_db/views/media/patient_media_timeline.py
   - api:endoreg_db/views/patient_report/patient_examination_report.py
   - api:endoreg_db/views/video/ai/frame_annotations.py
   - api:endoreg_db/views/video/ai/frame_box_annotations.py
-  - api:endoreg_db/views/video/structure.yml
   - export:endoreg_db/export/frames/export_frames_with_labels.py
   - export:endoreg_db/services/reports/frame_export.py
   - import:endoreg_db/import_files/processing/video_processing/video_anonymization.py
@@ -2265,17 +2259,14 @@ models:
   - job:endoreg_db/services/jobs/model_training_jobs.py
   - service:endoreg_db/services/annotations/buckets.py
   - service:endoreg_db/services/annotations/segment_annotations.py
-  - service:endoreg_db/services/annotations/structure.yml
   - service:endoreg_db/services/datasets/active_learning_shortlist.py
   - service:endoreg_db/services/datasets/training_manifests.py
   - service:endoreg_db/services/datasets/training_selection.py
   - service:endoreg_db/services/frames/frame_retention.py
-  - service:endoreg_db/services/frames/structure.yml
   - service:endoreg_db/services/frames/training_images.py
   - service:endoreg_db/services/hub/transfer_cleanup.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/reports/frame_selection.py
-  - service:endoreg_db/services/structure.yml
   - service:endoreg_db/services/video_files/_frames/_bulk_create_frames.py
   - service:endoreg_db/services/video_files/_frames/_create_frame_object.py
   - service:endoreg_db/services/video_files/_frames/_delete_frames.py
@@ -2289,7 +2280,6 @@ models:
   - service:endoreg_db/services/video_files/timestamp_backfill.py
   - service:endoreg_db/services/video_storage/processed_timelines.py
   - service:endoreg_db/services/video_storage/timelines.py
-  - service:endoreg_db/structure.yml
   - service:endoreg_db/utils/ai/model_training/dataset.py
   - service:endoreg_db/utils/ai/model_training/trainer_gastronet_multilabel.py
   - service:endoreg_db/utils/ai/multilabel_dataset_builder.py
@@ -2604,7 +2594,6 @@ models:
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
-  - lx_dtypes.models.contracts.lab_value.LabValueNormalRangeBandPayload
   - lx_dtypes.models.contracts.lab_value.LabValueNormalRangePayload
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_lab_value_normal_range
@@ -2642,7 +2631,6 @@ models:
   - api:endoreg_db/views/video/ai/frame_box_annotations.py
   - api:endoreg_db/views/video/ai/label.py
   - api:endoreg_db/views/video/segments_crud.py
-  - api:endoreg_db/views/video/structure.yml
   - export:endoreg_db/services/datasets/exports.py
   - import:endoreg_db/import_files/processing/video_processing/video_anonymization.py
   - import:endoreg_db/services/datasets/annotation_import.py
@@ -2790,6 +2778,7 @@ models:
   - import:endoreg_db/services/datasets/annotation_import.py
   - job:endoreg_db/management/commands/profile_segment_updates.py
   - job:endoreg_db/services/jobs/model_training_jobs.py
+  - service:endoreg_db/services/annotations/buckets.py
   - service:endoreg_db/services/annotations/comparisons.py
   - service:endoreg_db/services/annotations/label_presentation.py
   - service:endoreg_db/services/annotations/label_video_segment_states.py
@@ -2797,7 +2786,6 @@ models:
   - service:endoreg_db/services/annotations/segment_frame_annotations.py
   - service:endoreg_db/services/annotations/segment_sync.py
   - service:endoreg_db/services/annotations/segments_bulk_mutation.py
-  - service:endoreg_db/services/annotations/structure.yml
   - service:endoreg_db/services/datasets/training_selection.py
   - service:endoreg_db/services/frames/frame_retention.py
   - service:endoreg_db/services/frames/frame_segment_reconciliation.py
@@ -2967,10 +2955,108 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/media/operation_gate.py
+  - service:endoreg_db/services/media/recovery/facts.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_media_operation_lease_metadata
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.MediaRecoveryItem
+  kind: registered
+  python_path: endoreg_db.models.media.media_recovery.MediaRecoveryItem
+  source_path: endoreg_db/models/media/media_recovery.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_mediarecoveryitem
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields:
+  - plan
+  custom_clean: false
+  custom_save: false
+  target: shared_lx_dtypes_contract
+  owner: endoreg_db maintainers
+  rationale: Django owns the execution receipt and relations. The persisted plan uses the shared MediaRecoveryPlannedFinding
+    contract and the Rust reducer owns item transitions.
+  ownership_evidence:
+  - endoreg_db/models/media/media_recovery.py:MediaRecoveryItem
+  - endoreg_db/services/media/recovery/executor.py
+  - lx-dtypes:lx_dtypes.models.contracts.media_recovery.MediaRecoveryPlannedFinding
+  boundary_consumers:
+  - service:endoreg_db/services/media/recovery/executor.py
+  - service:endoreg_db/services/media/recovery/runs.py
+  dynamic_model_references:
+  - endoreg_db/services/media/recovery/executor.py
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.json_types.JsonObject
+  - lx_dtypes.models.contracts.media_recovery.MediaRecoveryCheck
+  - lx_dtypes.models.contracts.media_recovery.MediaRecoveryPlannedFinding
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.MediaRecoveryQuarantineEntry
+  kind: registered
+  python_path: endoreg_db.models.media.media_recovery_quarantine.MediaRecoveryQuarantineEntry
+  source_path: endoreg_db/models/media/media_recovery_quarantine.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_mediarecoveryquarantineentry
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: false
+  custom_save: false
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: The local receipt records filesystem identity and purge authorization in typed relational
+    columns. The quarantine service projects the public response and owns locked filesystem mutations.
+  ownership_evidence:
+  - endoreg_db/models/media/media_recovery_quarantine.py:MediaRecoveryQuarantineEntry
+  - endoreg_db/services/media/recovery/quarantine.py
+  boundary_consumers:
+  - service:endoreg_db/services/media/recovery/executor.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.MediaRecoveryRun
+  kind: registered
+  python_path: endoreg_db.models.media.media_recovery.MediaRecoveryRun
+  source_path: endoreg_db/models/media/media_recovery.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_mediarecoveryrun
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields:
+  - scope
+  custom_clean: false
+  custom_save: false
+  target: local_boundary_schema
+  owner: endoreg_db maintainers
+  rationale: RecoveryRunScope validates the host-specific center and video selection snapshot. Django
+    stores the claim and version, and the Rust reducer owns run transitions.
+  ownership_evidence:
+  - endoreg_db/models/media/media_recovery.py:MediaRecoveryRun
+  - endoreg_db/models/media/media_recovery.py:RecoveryRunScope
+  - endoreg_db/services/media/recovery/runs.py
+  boundary_consumers:
+  - service:endoreg_db/services/media/recovery/runs.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.json_types.JsonObject
+  - lx_dtypes.models.contracts.media_recovery.MediaRecoveryCheck
+  - lx_dtypes.models.contracts.media_recovery.MediaRecoveryPlannedFinding
+  module_endoreg_schema_imports: []
   exception_owner: null
   exception_review_by: null
   exception_exit_criteria: null
@@ -3190,7 +3276,6 @@ models:
   - job:endoreg_db/management/commands/setup_endoreg_db.py
   - service:endoreg_db/helpers/default_objects.py
   - service:endoreg_db/services/ai/model_meta_from_hf.py
-  - service:endoreg_db/services/ai/structure.yml
   - service:endoreg_db/services/datasets/active_learning_shortlist.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/video_files/_ai.py
@@ -3417,6 +3502,7 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/hub/outbound_transfer_state.py
   - service:endoreg_db/services/hub/transfer_cleanup.py
+  - service:endoreg_db/services/media/recovery/facts.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
   dynamic_model_references: []
@@ -3452,14 +3538,11 @@ models:
   - api:endoreg_db/serializers/patient/patient.py
   - api:endoreg_db/serializers/patient/patient_dropdown.py
   - api:endoreg_db/serializers/patient_examination/patient_examination.py
-  - api:endoreg_db/serializers/structure.yml
   - api:endoreg_db/serializers/video_examination.py
   - api:endoreg_db/views/media/patient_media_timeline.py
   - api:endoreg_db/views/media/sensitive_metadata.py
   - api:endoreg_db/views/patient/patient.py
-  - api:endoreg_db/views/patient/structure.yml
   - api:endoreg_db/views/patient_examination/patient_examination.py
-  - api:endoreg_db/views/structure.yml
   - import:endoreg_db/import_files/processing/report_processing/report_anonymization.py
   - service:endoreg_db/admin.py
   - service:endoreg_db/data/case_template/rule/01_patient-set-age.yaml
@@ -3477,15 +3560,14 @@ models:
   - service:endoreg_db/services/hub/preanonymized_metadata.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/interoperability/medical_ledger.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/creation.py
   - service:endoreg_db/services/patient_identity/examination_hashes.py
   - service:endoreg_db/services/patient_identity/hash_aliases.py
   - service:endoreg_db/services/privacy/patient_pseudonyms.py
-  - service:endoreg_db/services/privacy/structure.yml
   - service:endoreg_db/services/secret_rotation/historical_resolution.py
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
-  - service:endoreg_db/urls/structure.yml
   - service:endoreg_db/utils/case_generator/lab_sample_factory.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
@@ -3626,7 +3708,9 @@ models:
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/interoperability/fhir_r4.py
   - service:endoreg_db/services/interoperability/fhir_r4_api.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/examination_hashes.py
+  - service:endoreg_db/services/patient_identity/validated_media_identity.py
   - service:endoreg_db/services/reports/concept_embeddings.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/frame_selection.py
@@ -4687,7 +4771,6 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/audit.py
   - service:endoreg_db/services/clinical_lifecycle/facts.py
   - service:endoreg_db/services/clinical_lifecycle/persistence.py
-  - service:endoreg_db/services/clinical_lifecycle/structure.yml
   - service:endoreg_db/services/clinical_lifecycle/worklist.py
   - service:endoreg_db/services/hub/cleanup.py
   - service:endoreg_db/services/hub/ingest.py
@@ -4696,6 +4779,7 @@ models:
   - service:endoreg_db/services/hub/storage_artifact_resolution.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/imports/checkpoints.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/media/source_deletion.py
   - service:endoreg_db/services/patient_identity/validated_media_identity.py
   - service:endoreg_db/services/privacy/evaluation_manifest.py
@@ -4849,18 +4933,8 @@ models:
   - endoreg_db/models/report/report.py:Report
   - service:endoreg_db/data/lab_value/misc.yaml
   boundary_consumers:
-  - api:endoreg_db/serializers/structure.yml
-  - api:endoreg_db/views/media/structure.yml
-  - api:endoreg_db/views/structure.yml
-  - job:endoreg_db/services/jobs/structure.yml
-  - schema:endoreg_db/schemas/structure.yml
   - service:endoreg_db/data/lab_value/misc.yaml
-  - service:endoreg_db/services/hub/structure.yml
-  - service:endoreg_db/services/raw_pdf_files/structure.yml
-  - service:endoreg_db/services/reports/structure.yml
-  - service:endoreg_db/services/structure.yml
-  dynamic_model_references:
-  - endoreg_db/services/reports/pdf_renderer.py
+  dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
   exception_owner: null
@@ -5078,7 +5152,6 @@ models:
   - job:endoreg_db/management/commands/load_risk_data.py
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  - service:endoreg_db/structure.yml
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
@@ -5188,15 +5261,17 @@ models:
   - service:endoreg_db/services/hub/preanonymized_metadata.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/external_ids.py
   - service:endoreg_db/services/patient_identity/matching/matching_inputs.py
-  - service:endoreg_db/services/patient_identity/structure.yml
   - service:endoreg_db/services/patient_identity/update.py
+  - service:endoreg_db/services/patient_identity/validated_media_identity.py
   - service:endoreg_db/services/patient_identity/verification.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/patient_pseudonyms.py
   - service:endoreg_db/services/privacy/quality_evaluation.py
-  - service:endoreg_db/services/privacy/structure.yml
+  - service:endoreg_db/services/privacy/video_revalidation.py
   - service:endoreg_db/services/raw_pdf_files/metadata.py
   - service:endoreg_db/services/raw_pdf_files/state.py
   - service:endoreg_db/services/secret_rotation/historical_resolution.py
@@ -5205,6 +5280,7 @@ models:
   - service:endoreg_db/services/secret_rotation/migration.py
   - service:endoreg_db/services/video_files/_metadata/text_meta.py
   - service:endoreg_db/services/video_files/clinical_contracts.py
+  - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references:
   - endoreg_db/services/patient_identity/sensitive_meta_ingestion.py
   - endoreg_db/services/patient_identity/validated_media_identity.py
@@ -5363,6 +5439,7 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/raw_pdf_files/io.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/video_files/deletion.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references: []
@@ -5807,6 +5884,7 @@ models:
   - service:endoreg_db/services/hub/storage_reconciliation.py
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
@@ -5866,6 +5944,7 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/media/operation_gate.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
@@ -6006,14 +6085,10 @@ models:
   - endoreg_db/models/other/study.py:Study.clean
   - lx-dtypes:lx_dtypes.models.contracts.study.StudyDefinition
   boundary_consumers:
-  - api:endoreg_db/views/media/structure.yml
   - api:endoreg_db/views/media/studies.py
   - job:endoreg_db/management/commands/collect_study_examination.py
-  - service:endoreg_db/services/centers/structure.yml
-  - service:endoreg_db/services/structure.yml
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
-  - service:endoreg_db/services/studies/structure.yml
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.study.StudyDefinition
@@ -6372,12 +6447,13 @@ models:
   - service:endoreg_db/services/hub/ingest_provenance.py
   - service:endoreg_db/services/hub/media_integrity.py
   - service:endoreg_db/services/hub/quarantine.py
-  - service:endoreg_db/services/hub/structure.yml
   - service:endoreg_db/services/hub/upload_staging_orphans.py
   - service:endoreg_db/services/imports/checkpoints.py
   - service:endoreg_db/services/imports/processing.py
   - service:endoreg_db/services/imports/recovery.py
   - service:endoreg_db/services/media/integrity.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
   - service:endoreg_db/services/media/source_deletion.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/raw_pdf_files/io.py
@@ -6385,7 +6461,6 @@ models:
   - service:endoreg_db/services/runtime/status_writers.py
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
   - service:endoreg_db/services/video_files/deletion.py
-  - service:endoreg_db/services/video_files/structure.yml
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
@@ -6418,7 +6493,11 @@ models:
   - job:endoreg_db/services/hub/upload_job_files.py
   - service:endoreg_db/services/hub/cleanup.py
   - service:endoreg_db/services/hub/upload_staging_orphans.py
+  - service:endoreg_db/services/media/recovery/executor.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
   - service:endoreg_db/services/media/source_deletion.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
@@ -6538,8 +6617,10 @@ models:
   - api:endoreg_db/views/media/finding_suggestions.py
   - api:endoreg_db/views/media/frame_media.py
   - api:endoreg_db/views/media/patient_media_timeline.py
+  - api:endoreg_db/views/media/recovery_notice.py
   - api:endoreg_db/views/media/sensitive_metadata.py
   - api:endoreg_db/views/media/video_media.py
+  - api:endoreg_db/views/media/video_revalidation.py
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
   - api:endoreg_db/views/misc/stats.py
   - api:endoreg_db/views/stats/stats_views.py
@@ -6619,7 +6700,6 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/facts.py
   - service:endoreg_db/services/clinical_lifecycle/legacy_exemption.py
   - service:endoreg_db/services/clinical_lifecycle/persistence.py
-  - service:endoreg_db/services/clinical_lifecycle/structure.yml
   - service:endoreg_db/services/clinical_lifecycle/worklist.py
   - service:endoreg_db/services/datasets/membership.py
   - service:endoreg_db/services/electrical/activation_alignment.py
@@ -6640,13 +6720,18 @@ models:
   - service:endoreg_db/services/imports/checkpoints.py
   - service:endoreg_db/services/media/integrity.py
   - service:endoreg_db/services/media/operation_gate.py
+  - service:endoreg_db/services/media/recovery/executor.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
+  - service:endoreg_db/services/media/recovery/runs.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/media/source_deletion.py
   - service:endoreg_db/services/media/state.py
-  - service:endoreg_db/services/media/structure.yml
   - service:endoreg_db/services/patient_identity/validated_media_identity.py
   - service:endoreg_db/services/privacy/evaluation_manifest.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/quality_evaluation.py
+  - service:endoreg_db/services/privacy/video_revalidation.py
   - service:endoreg_db/services/privacy/workflow.py
   - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/runtime/reconciliation.py
@@ -6799,12 +6884,13 @@ models:
   - job:endoreg_db/services/hub/upload_job_files.py
   - service:endoreg_db/services/hub/cleanup.py
   - service:endoreg_db/services/hub/transfer_cleanup.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/quarantine.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
   - service:endoreg_db/services/secret_rotation/storage.py
   - service:endoreg_db/services/streaming/hls_artifact_state.py
   - service:endoreg_db/services/streaming/hls_media.py
-  - service:endoreg_db/services/streaming/structure.yml
   - service:endoreg_db/services/video_files/deletion.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   - service:endoreg_db/services/video_storage/inventory.py
@@ -6837,6 +6923,7 @@ models:
   - endoreg_db/models/metadata/video_meta.py:VideoImportMeta
   boundary_consumers:
   - api:endoreg_db/serializers/meta/video_meta.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegMetaPayload
@@ -6869,7 +6956,7 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/meta/video_meta.py
   - service:endoreg_db/services/media/integrity.py
-  - service:endoreg_db/services/video_files/_metadata/structure.yml
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/video_files/_metadata/video_meta.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
@@ -6973,6 +7060,8 @@ models:
   - service:endoreg_db/services/hub/transfer_cleanup.py
   - service:endoreg_db/services/hub/video_provenance_recovery.py
   - service:endoreg_db/services/media/operation_gate.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
@@ -7106,8 +7195,11 @@ models:
   - job:endoreg_db/management/commands/check_system_health.py
   - service:endoreg_db/services/clinical_lifecycle/facts.py
   - service:endoreg_db/services/hub/transfers.py
+  - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/media/state.py
   - service:endoreg_db/services/privacy/metrics.py
+  - service:endoreg_db/services/privacy/video_revalidation.py
   - service:endoreg_db/services/runtime/reconciliation.py
   - service:endoreg_db/services/video_files/state.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py

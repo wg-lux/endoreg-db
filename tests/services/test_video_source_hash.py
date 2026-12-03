@@ -106,7 +106,7 @@ def test_different_storage_key_cannot_reuse_hash(
     source = FieldFile(
         VideoFile(), models.FileField(storage=storage), encrypted_source.name
     )
-    with pytest.raises((InvalidTag, RuntimeError, ValueError)):
+    with pytest.raises(InvalidTag):
         hashes.verified_video_source_hash(source)
 
 

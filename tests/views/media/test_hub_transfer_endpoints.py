@@ -5,23 +5,28 @@ from __future__ import annotations
 import logging
 import hashlib
 import base64
+import json
 import os
+import socket
 import tempfile
 from datetime import timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 from endoreg_db.utils.hashs import get_file_hash, get_hub_record_pseudonym
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Protocol, TypedDict, cast
 from unittest.mock import patch
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer
+from wsgiref.types import WSGIApplication
 from endoreg_db.utils.paths import get_runtime_paths
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.test.utils import override_settings
 from django.utils import timezone
 from cryptography.hazmat.primitives import hashes, serialization
@@ -50,9 +55,21 @@ from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.state.processing_history.processing_history import (
     ProcessingHistory,
 )
+from endoreg_db.services.hub.transfer_cleanup import verify_received_video_media
 from endoreg_db.services.hub.transfer_envelope import HubMediaEnvelopeError
-from endoreg_db.utils.file_operations import atomic_move_file
+from endoreg_db.utils.file_operations import atomic_handoff_file, atomic_move_file
+from endoreg_db.views.media.hub.gateway_wsgi import make_application
 from tests.helpers.data_loader import load_gender_data
+from tests.hub.intake_gateway.gateway_harness import (
+    GatewayConfig,
+    GatewayPki,
+    GatewayProcess,
+    client_context,
+    free_port,
+    gateway_binary,
+    send,
+    upload_headers,
+)
 
 _ANNOTATIONS_HASH = hashlib.sha256(b"hash-annotations").hexdigest()
 _OUT_OF_BOUNDS_HASH = hashlib.sha256(b"hash-segment-out-of-bounds").hexdigest()
@@ -63,6 +80,7 @@ _TICKS_PER_FRAME = 40
 class _ResponseLike(Protocol):
     status_code: int
     content: bytes
+    headers: Mapping[str, str]
 
     def json(self) -> dict[str, object]: ...
 
@@ -75,6 +93,19 @@ class _EnvelopedUploadData(TypedDict):
     media_role: str
     envelope: str
     ciphertext: bytes
+
+
+class _UnixReceiverTestServer(WSGIServer):
+    address_family = socket.AF_UNIX
+
+    def server_bind(self) -> None:
+        self.socket.bind(self.server_address)
+        self.server_name, self.server_port = "localhost", 0
+        self.setup_environ()
+
+    def get_request(self) -> tuple[socket.socket, tuple[str, int]]:
+        connection, _ = self.socket.accept()
+        return connection, ("127.0.0.1", 0)
 
 
 @override_settings(ENDOREG_ENABLE_HUB_TRANSFERS=True)
@@ -2385,18 +2416,213 @@ class HubTransferEndpointTests(TestCase):
         assert ProcessingHistory.objects.get(file_hash=raw_hash).success is True
 
         verification_url = f"/api/media/hub/transfers/{payload['transfer_key']}/status/?verify_media=true"
-        verified = self._secure_get(verification_url, headers=self._auth_headers())
+
+        def verify_after_status_update(transfer_job: TransferJob) -> TransferJob:
+            TransferJob.objects.filter(pk=transfer_job.pk).update(
+                status_detail="Updated after the endpoint's first read"
+            )
+            return verify_received_video_media(transfer_job)
+
+        with patch(
+            "endoreg_db.services.hub.transfer_cleanup.verify_received_video_media",
+            side_effect=verify_after_status_update,
+        ):
+            verified = self._secure_get(verification_url, headers=self._auth_headers())
         assert verified.status_code == 200, verified.content
+        assert "no-store" in verified.headers["Cache-Control"]
         assert verified.json()["media_verified"] is True
+        assert (
+            verified.json()["status_detail"]
+            == "Updated after the endpoint's first read"
+        )
         assert verified.json()["envelope_receipt"] == receipt
         video.processed_file.save(
             "changed.mp4", SimpleUploadedFile("changed.mp4", b"changed")
         )
         rejected = self._secure_get(verification_url, headers=self._auth_headers())
         assert rejected.status_code == 409
+        assert "no-store" in rejected.headers["Cache-Control"]
         assert rejected.json()["rejection_code"] == "received_media_verification_failed"
         assert rejected.json()["rejection_phase"] == "verification"
         assert "media_verified" not in rejected.json()
+
+    @override_settings(
+        ENDOREG_DEPLOYMENT_ROLE="central_hub",
+        ENDOREG_HUB_GATEWAY_REQUIRED=True,
+        ENDOREG_HUB_TRANSFER_REQUIRE_MTLS=True,
+        ENDOREG_HUB_TRANSFER_MTLS_META_KEY="HTTP_X_CLIENT_CERT_VERIFIED",
+        ENDOREG_HUB_TRANSFER_MTLS_META_VALUE="SUCCESS",
+    )
+    def test_gateway_handoff_verifies_staged_ciphertext_before_publishing(self) -> None:
+        plaintext = b"processed-video-through-gateway"
+        transfer_key = "site-a__video__gateway-handoff"
+        payload = self._video_transfer_payload(
+            transfer_key=transfer_key,
+            raw_video_hash=self._sha256(b"raw-gateway-handoff"),
+            transfer_mode="metadata_and_processed_media",
+            sender_processing_success=True,
+            processed_video_hash=self._sha256(plaintext),
+        )
+        base = f"/api/media/hub/transfers/{transfer_key}"
+        create = self._secure_post(
+            "/api/media/hub/transfers/",
+            data=payload,
+            content_type="application/json",
+            headers=self._auth_headers(),
+        )
+        assert create.status_code == 201, create.content
+        prepared = self._enveloped_upload_data(
+            transfer_key=transfer_key,
+            plaintext=plaintext,
+            filename="processed.bin",
+        )
+        direct = self._secure_post(
+            f"{base}/media/", data=prepared, headers=self._auth_headers()
+        )
+        assert direct.status_code == 404, direct.content
+
+        with tempfile.TemporaryDirectory() as temporary:
+            stage = Path(temporary)
+            name = "hub-" + "a" * 24
+            ciphertext = prepared["ciphertext"]
+            atomic_handoff_file(
+                destination=stage / name, content=[ciphertext], file_mode=0o600
+            )
+            (stage / ("hub-" + "b" * 24)).symlink_to(stage / name)
+            control: dict[str, object] = {
+                "transfer_key": transfer_key,
+                "source_node_key": self.source_node.node_key,
+                "media_role": prepared["media_role"],
+                "envelope": prepared["envelope"],
+                "staged_name": name,
+                "ciphertext_size": len(ciphertext),
+                "ciphertext_sha256": self._sha256(ciphertext),
+            }
+            private_application = make_application()
+
+            def handoff(
+                overrides: Mapping[str, object], *, secret: str = "site-a-secret"
+            ) -> tuple[int, dict[str, object]]:
+                request = RequestFactory().post(
+                    f"{base}/media/staged/",
+                    data=json.dumps({**control, **overrides}),
+                    content_type="application/json",
+                    headers={
+                        "X-Network-Node-Key": self.source_node.node_key,
+                        "X-Network-Node-Secret": secret,
+                        "X-Hub-Gateway-Client-Identity": self.source_node.node_key,
+                    },
+                )
+                statuses: list[int] = []
+
+                def start_response(
+                    status: str,
+                    _headers: list[tuple[str, str]],
+                    _exc_info: object = None,
+                ):
+                    statuses.append(int(status.split()[0]))
+                    return bytearray().extend
+
+                environ = dict(request.environ)
+                # The WSGI app emits lifecycle signals that differ from Django's
+                # test client. Keep this TestCase's outer transaction connected.
+                with (
+                    patch(
+                        "endoreg_db.views.media.hub.gateway_wsgi.get_runtime_paths"
+                    ) as paths,
+                    patch.object(connection, "close_if_unusable_or_obsolete"),
+                ):
+                    paths.return_value.hub_gateway_staging = stage
+                    response = b"".join(private_application(environ, start_response))
+                return statuses[0], cast(dict[str, object], json.loads(response))
+
+            for overrides, expected in (
+                ({"staged_name": "../" + name}, "gateway_handoff_invalid"),
+                ({"staged_name": "hub-" + "b" * 24}, "gateway_stage_invalid"),
+                ({"ciphertext_size": len(ciphertext) + 1}, "gateway_stage_invalid"),
+                ({"ciphertext_sha256": "0" * 64}, "ciphertext_digest_mismatch"),
+            ):
+                with self.subTest(expected=expected):
+                    code, response = handoff(overrides)
+                    assert code == 400
+                    assert response["rejection_code"] == expected
+
+            code, response = handoff({}, secret="wrong-secret")
+            assert code == 403, response
+            if os.environ.get("RUN_HUB_GATEWAY_TESTS", "").lower() in {
+                "1",
+                "true",
+                "yes",
+            }:
+                code, response = self._send_gateway_upload(
+                    private_application, stage, transfer_key, prepared
+                )
+            else:
+                code, response = handoff({})
+            assert code == 200, response
+            assert response["transfer_status"] == "applied"
+            receipt = cast(dict[str, object], response["envelope_receipt"])
+            assert receipt["ciphertext_sha256"] == control["ciphertext_sha256"]
+
+    def _send_gateway_upload(
+        self,
+        application: WSGIApplication,
+        stage: Path,
+        transfer_key: str,
+        prepared: _EnvelopedUploadData,
+    ) -> tuple[int, dict[str, object]]:
+        assert gateway_binary().is_file(), "The gateway binary must be built first."
+        certificates = stage / "certificates"
+        certificates.mkdir()
+        pki = GatewayPki.create(certificates)
+        site_certificate = pki.hub_ca.issue(self.source_node.node_key, server=False)
+        socket_path = stage / "receiver.sock"
+        # WSGIServer's constructor is typed for TCP. AF_UNIX uses a filesystem address.
+        with _UnixReceiverTestServer(
+            cast(tuple[str, int], str(socket_path)), WSGIRequestHandler
+        ) as receiver:
+            receiver.set_app(application)
+            receiver.timeout = 20
+            config = GatewayConfig(
+                listen_port=free_port(),
+                server=pki.server,
+                client_ca_file=pki.hub_ca.cert_file,
+                staging_dir=stage,
+                handoff_socket=socket_path,
+            )
+            process = GatewayProcess(config, stage)
+            process.start()
+            try:
+                process.wait_until_ready()
+                ciphertext = prepared["ciphertext"]
+                headers = upload_headers(
+                    envelope=prepared["envelope"],
+                    content_length=len(ciphertext),
+                    ciphertext_sha256=self._sha256(ciphertext),
+                    node_key=self.source_node.node_key,
+                )
+                headers["X-Network-Node-Secret"] = self.source_secret
+                with ThreadPoolExecutor(max_workers=1) as network:
+                    pending = network.submit(
+                        send,
+                        port=config.listen_port,
+                        context=client_context(pki, site_certificate),
+                        path=f"/api/media/hub/transfers/{transfer_key}/media/",
+                        headers=headers,
+                        body=ciphertext,
+                    )
+                    with (
+                        patch(
+                            "endoreg_db.views.media.hub.gateway_wsgi.get_runtime_paths"
+                        ) as paths,
+                        patch.object(connection, "close_if_unusable_or_obsolete"),
+                    ):
+                        paths.return_value.hub_gateway_staging = stage
+                        receiver.handle_request()
+                    result = pending.result()
+            finally:
+                process.stop()
+        return result.status, result.body
 
     @override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
     def test_processed_upload_rejects_plaintext_without_envelope(self) -> None:

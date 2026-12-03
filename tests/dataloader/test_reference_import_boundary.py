@@ -7,6 +7,9 @@ from unittest.mock import patch
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from lx_dtypes.models.interface.KnowledgeBaseConfig import KnowledgeBaseConfig
+from lx_dtypes.terminology.terminology_service import TerminologyService
 
 from scripts.check_clinical_reference_inventory import validate_legacy_retirement
 
@@ -30,15 +33,17 @@ def test_import_command_has_no_arbitrary_filesystem_or_model_option(
 
 def test_registry_identity_mismatch_never_reaches_projection() -> None:
     with (
-        patch(
-            "endoreg_db.management.commands.import_reference_catalog.get_terminology_service"
-        ) as service,
+        patch.object(
+            TerminologyService,
+            "load",
+            return_value=KnowledgeBase(
+                config=KnowledgeBaseConfig(name="different_package", version="1.0.0")
+            ),
+        ),
         patch(
             "endoreg_db.management.commands.import_reference_catalog.catalog_snapshot"
         ) as project,
     ):
-        service.return_value.load.return_value.config.name = "different_package"
-        service.return_value.load.return_value.config.version = "1.0.0"
         with pytest.raises(CommandError, match="requested identity"):
             call_command(
                 "import_reference_catalog",

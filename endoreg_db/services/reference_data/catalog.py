@@ -502,16 +502,17 @@ def import_reference_catalog_in_transaction(
                 plan.module, plan.version
             ),
         )
+        referenced_keys = {
+            (kind, identity.name, identity.version)
+            for record in snapshot.payload.records
+            for _, kind, identity in record.references()
+        }
+        # Some terminology families are projected selectively, so look up only
+        # the terms required by application catalogue records.
         for kind, family in TERMINOLOGY_REFERENCE_MODELS.items():
             for record in snapshot.clinical_package.records[family]:
-                # Only actual external catalogue links need host rows. Some KB
-                # families have a more selective host projection (indications).
                 key = (kind, record.name, None)
-                if any(
-                    (target, identity.name, identity.version) == key
-                    for item in snapshot.payload.records
-                    for _, target, identity in item.references()
-                ):
+                if key in referenced_keys:
                     rows[key] = CATALOG_MODELS[kind]._base_manager.get(name=record.name)
     pending: list[tuple[CatalogRecordBase, CatalogChange]] = []
     for record, change in zip(snapshot.payload.records, plan.changes, strict=True):

@@ -23,6 +23,7 @@ from endoreg_db.config.env import (
     celery_audit_ledger_integrity_beat_enabled,
     get_celery_audit_ledger_integrity_interval_seconds,
     get_enable_hub_transfers,
+    env_bool,
     get_endoreg_deployment_role,
     get_ffmpeg_transcode_quality_mode,
     get_hub_transfer_mtls_meta_key,
@@ -76,6 +77,7 @@ RUN_VIDEO_TESTS = run_video_tests_enabled()
 FFMPEG_TRANSCODE_QUALITY_MODE = get_ffmpeg_transcode_quality_mode()
 ENDOREG_DEPLOYMENT_ROLE = get_endoreg_deployment_role()
 ENDOREG_ENABLE_HUB_TRANSFERS = get_enable_hub_transfers()
+ENDOREG_HUB_GATEWAY_REQUIRED = env_bool("ENDOREG_HUB_GATEWAY_REQUIRED", False)
 ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT = (
     get_hub_transfer_require_secure_transport()
 )
@@ -394,6 +396,7 @@ __all__ = [
     "FFMPEG_TRANSCODE_QUALITY_MODE",
     "ENDOREG_DEPLOYMENT_ROLE",
     "ENDOREG_ENABLE_HUB_TRANSFERS",
+    "ENDOREG_HUB_GATEWAY_REQUIRED",
     "ENDOREG_DEPLOYMENT_ROLE_VALUES",
     "ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT",
     "ENDOREG_HUB_TRANSFER_REQUIRE_MTLS",

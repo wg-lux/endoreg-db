@@ -9,6 +9,8 @@ responsibilities:
 boundaries:
 - Do not place secrets, patient information or parallel readiness records in messages.
 files:
+- file: HubIntakeGateway.yml
+  role: Rust mTLS intake gateway for hub media uploads, pyo3-free crate split and Linux/macOS endoreg-db wheels.
 - file: MultiplatformPyPIWheels.yml
   role: Release wheel targets, installed smoke checks and publication criteria across the three Python packages.
 - file: reports/rust_function_audit.yml

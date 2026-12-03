@@ -15,6 +15,8 @@ submodules:
   manifest: reidentification/structure.yml
   summary: Isolated synthetic incremental reidentification and baseline comparison.
 files:
+- file: smoke_native_wheel.py
+  role: Verify installed native exports, SHA-256, LXENC round trip and wrong-key refusal.
 - file: check_clinical_reference_inventory.py
   role: Validate clinical fields, compatibility-command ownership and shared bootstrap delegation against the reviewed YAML inventory.
 - file: check_report_native_runtime.sh
@@ -22,7 +24,7 @@ files:
 - file: inventory_rust_migration.py
   role: Deterministic Python function and call inventory for CodeQuality.yml. Use --scope for a domain or --summary for counts. Review unresolved bindings and workflow rules manually.
 - file: run_rust_tests.sh
-  role: Native crate cargo test (no linker flags; extension-module is maturin-only); shared by CI, the rust-tests pre-commit hook and check_report_native_runtime.sh.
+  role: Native workspace cargo test (no linker flags; extension-module is maturin-only); shared by CI, the rust-tests pre-commit hook and check_report_native_runtime.sh.
 - file: check_state_mutation_owners.py
   role: AST scan of status/state field writes in endoreg_db against quality/state_mutation_owners.yml; state-mutation-owners pre-commit hook.
 - file: evaluate_patient_hmac.py

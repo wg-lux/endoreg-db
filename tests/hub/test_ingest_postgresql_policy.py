@@ -8,7 +8,6 @@ configured pytest-django environment; they require no production shell access.
 from __future__ import annotations
 
 from contextlib import nullcontext
-from typing import cast
 from unittest.mock import Mock, sentinel
 
 import pytest
@@ -33,7 +32,7 @@ def _run_failed_video_import(
     monkeypatch: pytest.MonkeyPatch,
     error: IntegrityError,
 ) -> tuple[bool, object]:
-    job = Mock(status=UploadJob.Status.PROCESSING.value)
+    job = UploadJob(status=UploadJob.Status.PROCESSING.value)
     manager = Mock()
     manager.select_for_update.return_value.get.return_value = job
     execute = Mock(side_effect=error)
@@ -142,7 +141,7 @@ def test_invalid_previous_job_is_still_reconciled_and_retried(
         reason="Previous media is unusable",
         status=UploadJob.Status.LOST.value,
     )
-    new_job = cast(UploadJob, sentinel.new_job)
+    new_job = UploadJob()
     provenance = {"previous_upload_job_id": "previous-job"}
     create_attempt = Mock(side_effect=[invalid, (new_job, True)])
     invalidate = Mock(return_value=provenance)

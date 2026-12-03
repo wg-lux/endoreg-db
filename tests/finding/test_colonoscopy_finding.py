@@ -3,7 +3,7 @@ from logging import getLogger
 
 import logging
 
-from ..helpers.data_loader import load_data
+from ..helpers.data_loader import load_examination_data
 from endoreg_db.models import Examination
 
 
@@ -14,8 +14,11 @@ logger.setLevel(
 
 
 class ColonoscopyFindingTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        load_examination_data()
+
     def setUp(self):
-        load_data()
 
         self.colonoscopy = Examination.objects.get(name="colonoscopy")
 

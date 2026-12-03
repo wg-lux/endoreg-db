@@ -1,0 +1,362 @@
+schema_version: '1.0'
+id: hub_intake_gateway
+name: Rust hub intake gateway and crate split
+description: 'Build a Rust intake gateway that terminates mTLS in-process for hub media uploads, stages
+  ciphertext atomically and hands each upload to the existing Django receiver over a local Unix socket.
+  The receiver keeps contract validation, decryption, domain writes and transfer state. The work splits
+  endoreg_rust_backend into pyo3-free workspace crates, which the gateway links and which enable endoreg-db
+  release wheels for Linux and macOS. Windows is out of scope. Decision of 3 December 2026: build the
+  gateway now; no full receiver rewrite in Go or Rust. The external contract is defined by the black-box
+  tests in tests/hub/intake_gateway/ (see gateway_harness.py); make them pass rather than changing them,
+  unless a contract change is reviewed and recorded here.'
+owners:
+- endoreg_db maintainers
+- lx-annotate maintainers
+production_critical: true
+tracking:
+  state: active
+  history: []
+source_documents:
+- path: docs/hub_intake_gateway.md
+  disposition: reference
+  note: Dedicated listener, staging and handoff, receipt verification, configuration and rollout.
+- path: docs/deployment_note_hub_contract.md
+  disposition: reference
+  note: Deployment roles and the fail-closed mTLS boundary the gateway must preserve.
+- path: docs/wiki/hub_ingest_current_state.md
+  disposition: reference
+  note: Current receiver protocol, replay, ownership and integrity boundary; registration and status routes
+    stay unchanged.
+- path: docs/hub_transfer_typed_contract.md
+  disposition: reference
+  note: Typed transfer and media envelope contract the gateway checks without decrypting.
+- path: docs/hub_transfer_state_machine.md
+  disposition: reference
+  note: Transfer state remains owned by the Rust hub_transfer_event authority inside the Django receiver.
+definition_of_done:
+- id: gateway_scope
+  category: requirements
+  title: Gateway scope, non-goals and trust boundary are specified
+  acceptance:
+  - docs/hub_intake_gateway.md states that the gateway serves only POST /api/media/hub/transfers/<key>/media/.
+    Registration, status and every other route keep their current reverse proxy route.
+  - The guide lists the non-goals. The gateway never holds the master key, the keyring or the hub recipient
+    private key, never decrypts, never parses clinical metadata, never writes domain tables, never changes
+    transfer state and never retries on the sender's behalf.
+  - The guide restates the contract in tests/hub/intake_gateway/gateway_harness.py without contradicting
+    it, including the rejection codes and the staging lifecycle.
+  - docs/structure.yml, rust/structure.yml and tests/structure.yml reference the guide, the new crates
+    and the gateway tests.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare docs/hub_intake_gateway.md with gateway_harness.py, the gateway source and the
+      LuxNix module. Run python scripts/lint_structure.py.
+    timeout_seconds: 600
+  assessment:
+    status: verified
+    evidence:
+    - kind: document
+      reference: docs/hub_intake_gateway.md
+    - kind: code
+      reference: rust/endoreg_hub_gateway/src/intake.rs; endoreg_db/views/media/hub/gateway_wsgi.py; deployment/luxnix/hub-intake-gateway.nix
+    note: Reviewed the dedicated upload listener, private receiver boundary, handoff and deployment guide
+      against both apps and the Rust source. The sender gateway origin changes upload routing only.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:11.861469Z'
+- id: crate_workspace_split
+  category: functionality
+  title: endoreg_rust_backend becomes a thin pyo3 binding over pyo3-free workspace crates
+  acceptance:
+  - rust/Cargo.toml is a Cargo workspace. Encryption format and envelope handling, streaming SHA-256,
+    atomic staging writes and hub transfer state live in crates without a pyo3 dependency.
+  - All libc calls live in one platform crate. Every other new crate declares forbid(unsafe_code).
+  - tests/rust_backend/test_native_api_surface.py passes against the committed native_api_surface.json
+    snapshot (337 functions and 24 classes on 3 December 2026). The snapshot is not regenerated as part
+    of the split.
+  - rust/endoreg_atomic_stage/tests/atomic_stage.rs passes unchanged. It covers temp-file-then-rename
+    publication, streaming SHA-256 checked against sha2, declared-size and sender-digest enforcement,
+    unique safe names, concurrent writers, modes 0600 (root 0700) and 0640 in the root's group (root 02750),
+    rejection of shared root or .incoming modes, symlinked root and .incoming, an exclusive root lock,
+    orphan cleanup that never follows symlinks, and removal of temporary and staged files on failure,
+    drop and panic. Review file synchronization before publication and directory synchronization before
+    handoff in the code.
+  - The existing tests/rust_backend suite passes unchanged.
+  required: true
+  verification:
+    kind: command
+    commands:
+    - command:
+      - cargo
+      - test
+      - --manifest-path
+      - rust/Cargo.toml
+      - --workspace
+    - command:
+      - devenv
+      - shell
+      - --
+      - .devenv/state/venv/bin/pytest
+      - tests/rust_backend
+      - -q
+      - -n
+      - '0'
+    timeout_seconds: 3600
+  assessment:
+    status: verified
+    evidence:
+    - kind: command
+      reference: 'cargo test --manifest-path rust/Cargo.toml --workspace --locked: 165 passed, including
+        20 atomic staging and 4 envelope parity tests.'
+    - kind: test
+      reference: The 505-pass EndoReg lane with RUN_HUB_GATEWAY_TESTS=true included all tests/rust_backend
+        against the freshly built extension and the unchanged native API snapshot.
+    note: Reviewed workspace dependencies, the platform-only libc calls, file synchronization before atomic
+      publication and directory synchronization before handoff. The formatted regenerated stub matches
+      the committed bytes.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:13.279758Z'
+- id: gateway_mtls_intake
+  category: functionality
+  title: The gateway accepts verified ciphertext uploads and hands them to the receiver
+  acceptance:
+  - A binary crate named endoreg-hub-gateway in the workspace serves the media upload route with rustls
+    and requires a client certificate issued by ENDOREG_HUB_GATEWAY_CLIENT_CA_FILE.
+  - The sender can select a dedicated HTTPS upload endpoint. Registration and status use the existing
+    hub endpoint. The sender supplies the SHA-256 of its existing prepared ciphertext in X-Hub-Media-Ciphertext-Sha256.
+    The gateway rejects a missing, invalid or mismatched digest.
+  - The certificate common name, the X-Network-Node-Key header and the envelope's source_node_key must
+    match before the body is read (node_identity_mismatch, envelope_source_node_mismatch).
+  - Headers are checked before staging. The content type must be application/octet-stream, the media role
+    processed, the envelope present, at most 4 KiB and a valid HubMediaEnvelopeMetadata for the transfer
+    key in the path. Content-Length is required and must equal envelope.plaintext_size and stay below
+    ENDOREG_HUB_GATEWAY_MAX_UPLOAD_BYTES.
+  - The body is streamed into <staging>/.incoming, hashed with SHA-256 while streaming, then renamed into
+    the staging root. Standalone staging uses mode 0600. A set-group-ID staging root permits mode 0640
+    so a distinct receiver service user in the dedicated group can read the staged file. The handoff sends
+    ciphertext_size and ciphertext_sha256 to the receiver, which checks both before ingesting through
+    its encrypted storage backend.
+  - The gateway streams with a fixed memory bound per connection. Django reads the published ciphertext
+    stage directly and does not create a second ciphertext copy. Verify with a multi-chunk transfer and
+    concurrent uploads, and record throughput and memory before production rollout.
+  - The receiver's status and body are relayed unchanged. The staged file is deleted after every handoff,
+    whatever the outcome.
+  - Local deletion requires an authenticated status response for the matching applied receipt and fresh
+    verification of the currently published canonical master. Verification responses use the locked transfer
+    snapshot and disallow caching.
+  - tests/hub/intake_gateway/test_gateway_intake.py and test_gateway_mtls.py pass.
+  - The Django receiver gains POST /api/media/hub/transfers/<key>/media/staged/, served only on the Unix
+    socket. It reuses attach_enveloped_transfer_media and the existing node authentication, with receiver
+    tests for wrong secret, staged file outside the staging root, symlinked staged file and size or digest
+    mismatch.
+  required: true
+  verification:
+    kind: command
+    commands:
+    - command:
+      - cargo
+      - build
+      - --manifest-path
+      - rust/Cargo.toml
+      - -p
+      - endoreg-hub-gateway
+    - command:
+      - devenv
+      - shell
+      - --
+      - env
+      - RUN_HUB_GATEWAY_TESTS=true
+      - .devenv/state/venv/bin/pytest
+      - tests/hub/intake_gateway/test_gateway_intake.py
+      - tests/hub/intake_gateway/test_gateway_mtls.py
+      - tests/views/media/test_hub_transfer_endpoints.py::HubTransferEndpointTests::test_gateway_handoff_verifies_staged_ciphertext_before_publishing
+      - -q
+      - -n
+      - '0'
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: 'Final opt-in gateway suite plus real TLS-to-Unix-to-Django integration: 60 passed and
+        4 subtests passed. The wider EndoReg lane: 505 passed with 59 subtests. The sender worker asserts
+        the gateway upload origin and exact ciphertext checksum; sender suites: 80 passed.'
+    - kind: demonstration
+      reference: Local optimized gateway over loopback and an instrumented Unix receiver. Two concurrent
+        4 MiB uploads reached 209.6 MiB/s aggregate; two concurrent 64 MiB uploaded at 427.6 MiB/s aggregate.
+        Gateway peak resident memory was 13.2 MiB in both samples. No production throughput is inferred.
+    note: Reviewed the dedicated sender origin, authenticated staging, digest checking, direct staged-file
+      read, private Django handoff and uncached verification of the committed master. Local verification
+      covers both receiver rejection and successful commit.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:52.297371Z'
+- id: gateway_fail_closed
+  category: security
+  title: The gateway fails closed and isolates media plaintext and storage keys
+  acceptance:
+  - The gateway exits non-zero at startup when a certificate, key or CA file is missing, a directory or
+    an empty setting, when a required setting is absent, or when the staging directory has access beyond
+    its owner and the explicitly configured receiver group. The error names the setting and never echoes
+    PEM content.
+  - The TLS server private key cannot be readable by the group or other users.
+  - The gateway configuration contains no master key, keyring, recipient private key or Django salt. The
+    systemd unit runs it as its own user without read access to those files.
+  - On hosts running the gateway, the media route no longer trusts the reverse proxy's mTLS header.
+  - Uploads interrupted mid-body, rejected by the gateway, or answered with an error or no answer by the
+    receiver leave nothing in the staging root or .incoming (receiver_unavailable on a missing socket).
+  - Each staged upload emits exactly one JSON log line with event hub_gateway.staged, using a hashed transfer
+    key. Logs omit the node secret and PEM content.
+  - tests/hub/intake_gateway/test_gateway_startup.py passes, as do the cleanup and logging tests in test_gateway_intake.py.
+  required: true
+  verification:
+    kind: command
+    commands:
+    - command:
+      - cargo
+      - build
+      - --manifest-path
+      - rust/Cargo.toml
+      - -p
+      - endoreg-hub-gateway
+    - command:
+      - devenv
+      - shell
+      - --
+      - env
+      - RUN_HUB_GATEWAY_TESTS=true
+      - .devenv/state/venv/bin/pytest
+      - tests/hub/intake_gateway
+      - -q
+      - -n
+      - '0'
+    timeout_seconds: 1800
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: Opt-in gateway intake, startup, certificate, staging and handoff tests; Django gateway-only
+        upload and wrong-node-secret rejection.
+    note: The gateway rejects invalid TLS material and public media is gated in Django. Nix module evaluation
+      confirms socket mode 0620, the encrypted mount condition and private staging bind. Runtime key isolation
+      still requires verification on a deployed hub.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:14.673177Z'
+- id: gateway_regression_tests
+  category: testing
+  title: The full gateway contract suite and the sender's hub suites pass with the gateway in the path
+  acceptance:
+  - All tests in tests/hub/intake_gateway pass with RUN_HUB_GATEWAY_TESTS=true. When the flag is set and
+    the binary is missing, the suite fails; it never skips silently.
+  - rust/endoreg_hub_gateway/tests/envelope_parity.rs passes under cargo test --workspace. The library's
+    EnvelopeValidator matches the lx_dtypes verdict for every case in tests/fixtures/envelope_cases.json.
+    The remaining intake logic is private to the binary and tested at process level. tests/hub/intake_gateway/test_gateway_envelope_parity.py
+    sends the same cases through the running gateway. test_gateway_intake.py covers rejection codes, body
+    shape, check order, size limits and ciphertext digest checks; test_gateway_startup.py covers configuration
+    failures that name their setting without echoing file contents.
+  - tests/hub/intake_gateway/test_envelope_parity_fixture.py passes, so envelope_cases.json matches the
+    installed lx_dtypes.
+  - In lx-annotate, tests/hub/test_hub_export_mtls_integration.py, tests/hub/test_hub_export_end_to_end.py
+    and tests/hub/test_hub_export_observed_failures.py pass against a hub that routes media through the
+    gateway, with the sender configured for the dedicated upload endpoint.
+  - CI builds the gateway and runs the suite with the flag set on Linux x86-64.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review the CI job running the gateway suite with RUN_HUB_GATEWAY_TESTS=true, then run
+      the three lx-annotate hub suites against a gateway-fronted test receiver and record the counts.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: 'EndoReg opt-in gateway, endpoint, transfer cleanup, envelope, native and task lanes:
+        505 passed with 59 subtests. LX-Annotate worker, mutual TLS, end-to-end, observed failures, cleanup
+        and environment tests: 80 passed.'
+    note: The local real TLS-to-Unix-to-Django integration and the sender suites pass. Cross-repository
+      gateway-fronted deployment and hosted CI evidence remain outstanding.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:16.129016Z'
+- id: multiplatform_endoreg_wheels
+  category: functionality
+  title: endoreg-db publishes release wheels for Linux and macOS
+  acceptance:
+  - The release workflow builds endoreg-db wheels for Linux x86-64 and ARM64 with audited manylinux tags,
+    and for macOS Intel and Apple Silicon.
+  - Linux-only filesystem behaviour is behind cfg(target_os = "linux") in the platform crate. On macOS,
+    an operation without an equivalent guarantee raises a typed UnsupportedPlatformError and never falls
+    back to weaker behaviour. The platform crate has a Rust test, unsupported_operations_fail_closed,
+    compiled for non-Linux targets.
+  - Each target installs its wheel outside the checkout and passes the publish.yml smoke check, extended
+    from SHA-256 to an LXENC encrypt and decrypt round trip, wrong-key rejection and a native API surface
+    comparison against tests/rust_backend/native_api_surface.json.
+  - Windows is documented as unsupported. Once this criterion is verified, the EndoReg Linux-only line
+    in MultiplatformPyPIWheels.yml is updated to match.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review the publish.yml matrix, the wheel tags and each target's installed smoke result
+      from one build-only run.
+    timeout_seconds: 1800
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: Built the source distribution, rebuilt a Linux x86-64 wheel with maturin --locked, installed
+        it outside the checkout, and passed scripts/smoke_native_wheel.py for SHA-256, native API snapshot,
+        LXENC round trip and wrong-key refusal.
+    note: The four-target matrix is configured. Local Linux x86-64 wheel smoke passed from a locked source
+      distribution. Audited manylinux and macOS runner evidence remains outstanding.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:17.515576Z'
+- id: gateway_rollout
+  category: operations
+  title: LuxNix deploys the gateway per hub with a documented rollback
+  acceptance:
+  - A LuxNix module runs the gateway as a hardened systemd service under its own user. It is disabled
+    by default and enabled per hub host.
+  - Enabling it assigns a dedicated TLS listener to media uploads. Registration and status keep their
+    current reverse-proxy route. Rollback restores the original sender route without data migration.
+  - Deployment follows the deployment source hygiene workflow and records the revision, flake inputs,
+    host and artifact digest.
+  - hub_gateway.* log events (staged, rejected with rejection_code, receiver_unavailable) reach the existing
+    structured log pipeline.
+  required: true
+  verification:
+    kind: manual
+    instructions: Deploy to one hub, upload through the gateway, disable it and confirm the previous route
+      works. Review the recorded deployment provenance.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: nix-instantiate evaluation confirmed private socket mode 0620, configured staging bind,
+        encrypted mount condition and the public media gateway requirement.
+    note: The module is opt-in. The production enablement, upload, structured log delivery, rollback and
+      revision/artifact provenance have not been exercised on a hub.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:18.929137Z'
+- id: gateway_documentation
+  category: documentation
+  title: Operators and sender maintainers can run and troubleshoot the gateway
+  acceptance:
+  - docs/hub_intake_gateway.md covers configuration variables, certificate rotation, every rejection code
+    with its HTTP status, rollback and log fields.
+  - The endoreg-db README lists the wheel targets and states that Windows is unsupported.
+  - The lx-annotate hub export workflow guide documents the upload endpoint, ciphertext checksum and fresh
+    verification required for local cleanup.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare the guide, README and lx-annotate workflow guide with gateway_harness.py and
+      the deployed configuration.
+    timeout_seconds: 600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: document
+      reference: docs/hub_intake_gateway.md; README.md; LX-Annotate docs/guides/hub-export-workflow.md
+    note: Local guide, wheel targets and sender workflow updated. Compare the guide with the selected
+      deployed configuration during rollout.
+    assessed_by: codex-hub-intake-1203-01
+    assessed_at: '2026-12-03T09:31:20.321831Z'

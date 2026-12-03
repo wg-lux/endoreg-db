@@ -108,6 +108,7 @@ class EndoregPathsModel(FilesAndDirsModel):
 
     documents: Path
     transcoding: Path
+    hub_gateway_staging: Path
     sensitive_video: Path
     sensitive_report: Path
     anonym_video: Path
@@ -196,6 +197,7 @@ class EndoregPathsModel(FilesAndDirsModel):
             "report_export": export_dir / REPORT_EXPORT_DIR_NAME,
             "documents": storage / "documents",
             "transcoding": storage / "temp",
+            "hub_gateway_staging": storage / "hub_gateway_staging",
             "sensitive_video": storage / SENSITIVE_VIDEO_DIR_NAME,
             "sensitive_report": storage / SENSITIVE_REPORT_DIR_NAME,
             "anonym_video": storage / ANONYM_VIDEO_DIR_NAME,

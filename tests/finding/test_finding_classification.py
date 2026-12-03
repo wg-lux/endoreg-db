@@ -11,7 +11,11 @@ from endoreg_db.models.medical.finding.finding_classification import (
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
 
-from ..helpers.data_loader import load_data
+from ..helpers.data_loader import (
+    load_center_data,
+    load_examination_data,
+    load_gender_data,
+)
 
 from ..helpers.default_objects import generate_patient
 
@@ -29,8 +33,13 @@ logger.setLevel(
 
 
 class ColonoscopyFindingTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        load_examination_data()
+        load_center_data()
+        load_gender_data()
+
     def setUp(self):
-        load_data()
 
         self.colonoscopy = Examination.objects.get(name="colonoscopy")
 

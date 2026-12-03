@@ -35,7 +35,7 @@ files:
 - file: outbound_transfer_state.py
   role: Only Python writer of outbound local_status/failure_class; locks the row, applies the Rust hub_transfer_event decision and leaves saving to the caller; owns resource-locked generation dispatch admission.
 - file: transfer_cleanup.py
-  role: Fresh receiver master verification and restartable explicit site file reclamation with retained transfer and clinical records.
+  role: Verify receiver master bytes against a locked transfer snapshot and reclaim site files with restartable intent and retained records.
 - file: study_transfer.py
   role: Explicit owner-bound adoption of authenticated study archive receipts within source-center examination scope.
 - file: video_provenance_recovery.py

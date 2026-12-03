@@ -10,7 +10,7 @@ import logging
 
 from endoreg_db.serializers.finding.finding import FindingSerializer
 
-from ..helpers.data_loader import load_data
+from ..helpers.data_loader import load_examination_data
 
 
 from endoreg_db.models import Examination
@@ -33,8 +33,11 @@ class _SerializerData(Protocol):
 
 
 class FindingSerializerTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        load_examination_data()
+
     def setUp(self):
-        load_data()
 
         self.colonoscopy = Examination.objects.get(name="colonoscopy")
 

@@ -61,9 +61,9 @@ py.buildPythonApplication {
   pythonRelaxDeps = true;
   dontCheckRuntimeDeps = true;
 
-  cargoRoot = "rust/endoreg_rust_backend";
+  cargoRoot = "rust";
   cargoDeps = rustPlatform.importCargoLock {
-    lockFile = ./rust/endoreg_rust_backend/Cargo.lock;
+    lockFile = ./rust/Cargo.lock;
   };
 
   nativeBuildInputs = [

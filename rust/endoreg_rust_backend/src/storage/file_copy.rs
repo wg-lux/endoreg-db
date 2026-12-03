@@ -1,3 +1,4 @@
+use super::duplicate_descriptor;
 use crate::errors::map_io_error;
 use crate::errors::validation_error;
 use pyo3::prelude::*;
@@ -5,7 +6,6 @@ use pyo3::types::PyInt;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
-use std::os::fd::{BorrowedFd, FromRawFd, IntoRawFd};
 use std::path::PathBuf;
 
 #[gen_stub_pyfunction]
@@ -23,13 +23,10 @@ pub(crate) fn required_disk_capacity<'py>(
 }
 
 fn copy_file_descriptor_to_path_impl(
-    source_fd: i32,
+    source: File,
     target_path: PathBuf,
     chunk_size: usize,
 ) -> Result<u64, std::io::Error> {
-    let borrowed_fd = unsafe { BorrowedFd::borrow_raw(source_fd) };
-    let owned_fd = borrowed_fd.try_clone_to_owned()?;
-    let source = unsafe { File::from_raw_fd(owned_fd.into_raw_fd()) };
     let target = File::create(target_path)?;
 
     let mut reader = BufReader::with_capacity(chunk_size, source);
@@ -55,6 +52,8 @@ pub(crate) fn copy_file_descriptor_to_path(
         return Err(validation_error("chunk_size must be greater than zero"));
     }
 
-    py.allow_threads(move || copy_file_descriptor_to_path_impl(source_fd, target_path, chunk_size))
+    // Pin the open file before other Python threads can close or reuse its number.
+    let source = duplicate_descriptor(source_fd).map_err(map_io_error)?;
+    py.allow_threads(move || copy_file_descriptor_to_path_impl(source, target_path, chunk_size))
         .map_err(map_io_error)
 }

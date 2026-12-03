@@ -1,3 +1,4 @@
+use endoreg_platform::{path_access, Access};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
@@ -7,7 +8,7 @@ use std::path::Path;
 
 fn directory_issue_details(
     path: &[u8],
-    has_access: impl Fn(&CStr, libc::c_int) -> bool,
+    has_access: impl Fn(&CStr, Access) -> bool,
 ) -> Vec<(&'static str, &'static str)> {
     let missing = ("missing", "Required directory does not exist");
     let Ok(c_path) = CString::new(path) else {
@@ -23,21 +24,21 @@ fn directory_issue_details(
 
     [
         (
-            libc::R_OK,
+            Access::Read,
             (
                 "read_denied",
                 "Missing read permission on required directory",
             ),
         ),
         (
-            libc::W_OK,
+            Access::Write,
             (
                 "write_denied",
                 "Missing write permission on required directory",
             ),
         ),
         (
-            libc::X_OK,
+            Access::Execute,
             (
                 "execute_denied",
                 "Missing execute permission on required directory",
@@ -57,12 +58,7 @@ pub(crate) fn runtime_directory_access_issues(
     path: &Bound<'_, PyBytes>,
 ) -> Vec<(&'static str, &'static str)> {
     let path = path.as_bytes();
-    py.allow_threads(|| {
-        directory_issue_details(path, |path, mode| {
-            // The C string is live for this read-only POSIX access check.
-            unsafe { libc::access(path.as_ptr(), mode) == 0 }
-        })
-    })
+    py.allow_threads(|| directory_issue_details(path, path_access))
 }
 
 /// Report protected-media mount and storage-confinement issues in operator order.

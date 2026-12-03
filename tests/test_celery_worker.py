@@ -9,8 +9,8 @@ from celery.concurrency.prefork import TaskPool
 from celery.exceptions import WorkerShutdown
 from celery.signals import worker_init
 from django.test import override_settings
+from lx_anonymizer import model_loading
 
-from endoreg_db import celery_worker
 from endoreg_db.celery_worker import validate_media_worker
 from endoreg_db.utils.video import executable_discovery
 
@@ -131,11 +131,7 @@ def test_report_model_worker_requires_prefork_without_video_tools(
 
 @pytest.fixture(autouse=True)
 def compatible_model_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        celery_worker,
-        "import_module",
-        Mock(return_value=SimpleNamespace(MODEL_PROCESS_ISOLATION_VERSION=2)),
-    )
+    monkeypatch.setattr(model_loading, "MODEL_PROCESS_ISOLATION_VERSION", 2)
 
 
 @pytest.mark.parametrize("version", [None, 1, 3])
@@ -144,11 +140,7 @@ def test_old_or_unknown_model_launcher_aborts_startup(
     monkeypatch: pytest.MonkeyPatch,
     version: int | None,
 ) -> None:
-    monkeypatch.setattr(
-        celery_worker,
-        "import_module",
-        Mock(return_value=SimpleNamespace(MODEL_PROCESS_ISOLATION_VERSION=version)),
-    )
+    monkeypatch.setattr(model_loading, "MODEL_PROCESS_ISOLATION_VERSION", version)
     preflight = Mock()
     monkeypatch.setattr(executable_discovery, "assert_media_tools_available", preflight)
     with pytest.raises(WorkerShutdown):

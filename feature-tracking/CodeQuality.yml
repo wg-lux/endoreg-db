@@ -2054,7 +2054,16 @@ definition_of_done:
     - kind: test
       reference: '2026-12-02: pytest tests/services/test_hub_transfer_unit_decisions.py tests/services/test_hub_transfer_envelope.py
         tests/test_tasks.py: bestanden. Pyright auf diesen Dateien: 0 Fehler, 0 Warnungen.'
+    - kind: test
+      reference: '2026-12-02: Gefälschte Rückgabeobjekte in 25 Testdateien ersetzt: echte Zeilen statt ORM-Ketten
+        in DB-Tests, echte typisierte Rückgaben (ReportLlmDispatchResult, TemporalInferenceDispatchResult,
+        AsyncResult, KnowledgeBase, HlsMaterializationResult, MediaIntegrityResult, VideoState, lx_ai_core.InferenceResult,
+        ungespeicherte Modelle) in no_db-Tests, reine Funktionen statt Plumbing. Gemeinsamer Lauf: 398 bestanden,
+        6 bestehende AES-GCM-Fehler in test_central_hub_training_access unverändert. Pyright 0 Fehler, Ruff
+        bestanden.'
     note: Laufzeit-Audit vom 2026-12-02 fand fünf wirkungslose Staging-Guards in den Hub-Transfer-Tests
-      und einen toten Patch der Dispatch-Verzögerung in tests/test_tasks.py.
+      und einen toten Patch der Dispatch-Verzögerung in tests/test_tasks.py. Offen sind bewusst behaltene
+      ORM-Ketten in no_db-Modulen mit echten Modellrückgaben sowie der Cleanup-Receipt-Fake in test_video_timestamp_backfill.py,
+      für den keine kleine reale Fixture existiert.
     assessed_by: claude-review-endoreg
     assessed_at: '2026-12-02T15:50:00Z'

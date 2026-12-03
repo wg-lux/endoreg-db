@@ -1,4 +1,5 @@
 use crate::errors::validation_error;
+use endoreg_crypto::{sha256_hex as core_sha256_hex, StreamingSha256 as CoreSha256};
 use hmac::{Hmac, Mac};
 use pyo3::exceptions::{PyBufferError, PyTypeError};
 use pyo3::ffi;
@@ -10,7 +11,7 @@ use pyo3_stub_gen::{
     type_info::{ArgInfo, PyFunctionInfo},
     PyStubType, TypeInfo,
 };
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 
 const LARGE_DIGEST_PAYLOAD_BYTES: usize = 2048;
 
@@ -18,7 +19,7 @@ const LARGE_DIGEST_PAYLOAD_BYTES: usize = 2048;
 #[gen_stub_pyclass]
 #[pyclass]
 pub(crate) struct StreamingSha256 {
-    digest: Sha256,
+    digest: CoreSha256,
 }
 
 #[gen_stub_pymethods]
@@ -27,7 +28,7 @@ impl StreamingSha256 {
     #[new]
     fn new() -> Self {
         Self {
-            digest: Sha256::new(),
+            digest: CoreSha256::new(),
         }
     }
 
@@ -45,7 +46,7 @@ impl StreamingSha256 {
 
     /// Return the current digest; later updates can extend the same stream.
     fn hexdigest(&self) -> String {
-        format!("{:x}", self.digest.clone().finalize())
+        self.digest.hexdigest()
     }
 }
 
@@ -162,7 +163,7 @@ fn with_contiguous_payload<T>(
 
 fn sha256_hex(py: Python<'_>, data: &[u8]) -> String {
     // Match hashlib's large-input GIL release threshold.
-    let digest = || format!("{:x}", Sha256::digest(data));
+    let digest = || core_sha256_hex(data);
     if data.len() >= LARGE_DIGEST_PAYLOAD_BYTES {
         py.allow_threads(digest)
     } else {

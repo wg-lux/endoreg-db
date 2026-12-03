@@ -6,7 +6,9 @@ import threading
 import uuid
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
+
+from celery.result import AsyncResult
 from typing import Any, cast
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -320,7 +322,7 @@ class IngestIdempotencyQuarantineTests(TransactionTestCase):
 
         with patch(
             "endoreg_db.tasks.process_upload_job.apply_async",
-            return_value=Mock(id="watcher-upload-task"),
+            return_value=AsyncResult("watcher-upload-task"),
         ):
             upload_job = process_watcher_file(
                 file_path=temp_file_path,
@@ -550,7 +552,7 @@ class IngestIdempotencyQuarantineTests(TransactionTestCase):
             ),
             patch(
                 "endoreg_db.tasks.process_upload_job.apply_async",
-                return_value=Mock(id="stale-watcher-task"),
+                return_value=AsyncResult("stale-watcher-task"),
             ),
         ):
             new_job = process_watcher_file(

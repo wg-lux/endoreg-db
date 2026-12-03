@@ -59,7 +59,10 @@ fn endoreg_rust_backend(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResul
         recovery::inventory::classify_inventory_reference,
         module
     )?)?;
-    module.add_function(wrap_pyfunction!(recovery::planner::plan_media_recovery, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        recovery::planner::plan_media_recovery,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(
         recovery::planner::media_recovery_apply_admission,
         module

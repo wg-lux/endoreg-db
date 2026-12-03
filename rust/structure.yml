@@ -13,10 +13,33 @@ boundaries:
 - Domain folders under endoreg_rust_backend/src mirror the consuming endoreg_db domain. New native code joins its domain folder, and the crate root holds lib.rs, capabilities, errors, state_token and stubs.
 - Production code raises through crate::errors and never panics; lib.rs denies unwrap, expect, panic and unreachable outside tests. Messages copied from CPython built-ins keep their built-in class.
 entrypoints:
+- name: Hub media intake gateway
+  file: endoreg_hub_gateway/src/main.rs
+  purpose: Require client TLS identity and relay verified, staged ciphertext to the private Django receiver.
 - name: native_state_vocabularies
   file: endoreg_rust_backend/src/runtime/state_vocabulary.rs
   purpose: Export every native vocabulary for fail-closed Python mirror verification.
 files:
+- file: Cargo.toml
+  role: Workspace for the Python extension, platform, encryption, state, atomic staging and gateway crates.
+- file: Cargo.lock
+  role: Shared locked Rust dependency graph used by packaging and verification.
+- file: endoreg_atomic_stage/src/lib.rs
+  role: Bounded streaming checksum, private atomic publication and attempt cleanup.
+- file: endoreg_hub_gateway/src/intake.rs
+  role: Upload framing and certificate identity binding, staged Unix handoff and bounded receiver response relay.
+- file: endoreg_hub_gateway/src/envelope.rs
+  role: Validate the generated media envelope schema and its canonical base64 fields.
+- file: endoreg_hub_gateway/envelope.schema.json
+  role: JSON Schema generated from the lx_dtypes HubMediaEnvelopeMetadata contract.
+- file: endoreg_crypto/src/format.rs
+  role: Python-independent LXENC format, key wrapping and authenticated record primitives.
+- file: endoreg_state/src/transfer.rs
+  role: Authoritative pure outbound hub transfer vocabulary and reducer.
+- file: endoreg_state/src/state_token.rs
+  role: Shared single-source state token macro consumed by native states.
+- file: endoreg_platform/src/lib.rs
+  role: Descriptor-bound POSIX wrappers and fail-closed platform checks for Linux recovery.
 - file: endoreg_rust_backend/src/authz/mod.rs
   role: Register the native authorization domain used by request policy adapters.
 - file: endoreg_rust_backend/src/authz/policy.rs
@@ -62,7 +85,7 @@ files:
 - file: endoreg_rust_backend/src/lib.rs
   role: Python extension registration
 - file: endoreg_rust_backend/src/state_token.rs
-  role: state_tokens macro declaring each enum variant, wire token, parser and vocabulary once.
+  role: Re-export the shared Rust state token macro and vocabulary interface.
 - file: endoreg_rust_backend/src/stubs.rs
   role: Stub gatherer and manual declarations where pyo3-stub-gen 0.6 would publish weaker or invalid signatures. Other bindings use gen_stub_pyfunction.
 - file: endoreg_rust_backend/src/annotations/annotation_status.rs
@@ -88,7 +111,7 @@ files:
 - file: endoreg_rust_backend/src/electrical/import_validation.rs
   role: Validate bounded activation workbooks and cell coordinates, and preserve exact measurement clock and tick admission.
 - file: endoreg_rust_backend/src/encryption/format.rs
-  role: Canonical LXENC headers, configured and rotation key selection, data-key wrapping and authenticated record I/O.
+  role: Python contract adapters for the shared LXENC crate.
 - file: endoreg_rust_backend/src/encryption/keyring_file.rs
   role: Read keyring and hub recipient files through verified descriptors and validate keyring inputs.
 - file: endoreg_rust_backend/src/encryption/range.rs
@@ -98,7 +121,7 @@ files:
 - file: endoreg_rust_backend/src/encryption/stream_records.rs
   role: Advance bounded sequential LXENC records, validate lengths and mark terminal authentication before encryption or decryption.
 - file: endoreg_rust_backend/src/hub/transfer_state.rs
-  role: Authoritative hub status, failure and transfer-event tokens; exhaustive transition table where duplicate, late or superseded events are explicit no-ops, completion is absorbing and non-retryable failures are kept; retry classification. Callers hold database row locks.
+  role: Python binding over the shared Rust hub transfer decision and retry vocabulary.
 - file: endoreg_rust_backend/src/hub/storage_placement.rs
   role: Exact storage placement ranking, capacity admission, pressure evaluation and rotation relief accounting.
 - file: endoreg_rust_backend/src/hub/storage_reconciliation.rs
@@ -224,7 +247,9 @@ files:
 - file: endoreg_rust_backend/src/runtime/status_transition.rs
   role: Native lifecycle status tables and bounded dispatch retry decisions for upload and model training.
 - file: endoreg_rust_backend/src/storage/file_copy.rs
-  role: Copy from a borrowed file descriptor to a target path and calculate shared capacity headroom.
+  role: Copy from a validated, owned descriptor duplicate to a caller-owned target and calculate capacity headroom.
+- file: endoreg_rust_backend/src/storage/mod.rs
+  role: Own checked close-on-exec duplication of caller file descriptors before native workers release the Python lock.
 - file: endoreg_rust_backend/src/storage/binary_digest.rs
   role: Hash contiguous and streamed buffers with SHA-256 and HMAC-SHA-256, and project UUIDv8 bits from digest bytes.
 - file: endoreg_rust_backend/src/storage/identity_encoding.rs
@@ -294,6 +319,8 @@ files:
 - file: endoreg_rust_backend/src/video_storage/timeline_validation.rs
   role: Validate temporal equivalence, duration limits and explicit annotation resampling outcomes.
 contracts:
+- name: Hub intake gateway
+  doc: docs/hub_intake_gateway.md
 - name: Agent workflow
   doc: AGENTS.md
 - name: Native vocabulary single source
