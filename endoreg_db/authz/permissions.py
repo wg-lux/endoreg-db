@@ -35,7 +35,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
 from endoreg_db.utils.permissions import is_debug_mode
-from endoreg_db.authz.policy import satisfies, get_needed_role
+from endoreg_db.authz.policy import get_needed_role, requires_explicit_role, satisfies
 import logging
 
 if TYPE_CHECKING:
@@ -85,9 +85,10 @@ class PolicyPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         route = _normalized_route_name(request, view)
         method = (request.method or "").upper()
+        explicit_role = requires_explicit_role(route)
 
         # 1) DEBUG bypass
-        if is_debug_mode():
+        if not explicit_role and is_debug_mode():
             logger.info(
                 "RBAC BYPASS (DEBUG): route=%s method=%s user=%s",
                 route,
@@ -115,7 +116,11 @@ class PolicyPermission(BasePermission):
 
         # 4) Collect roles and decide
         user_roles: set[str] = set(user.groups.values_list("name", flat=True))
-        allowed = satisfies(user_roles, needed)
+        allowed = (
+            satisfies(user_roles, needed, allow_generic=False)
+            if explicit_role
+            else satisfies(user_roles, needed)
+        )
 
         logger.info(
             "RBAC DECISION: route=%s method=%s need=%s user=%s roles=%s => %s",

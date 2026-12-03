@@ -8,25 +8,29 @@ inventory::submit! {
         args: &[],
         r#return: || TypeInfo::builtin("bool"),
         doc: "Apply the configured role entitlement and compatibility rules.",
-        signature: Some("user_roles: set[str], needed: str"),
+        signature: Some("user_roles: set[str], needed: str, *, allow_generic: bool = True"),
         module: None,
     }
 }
 
 /// Apply role entitlement rules to the caller's role collection.
 #[pyfunction]
+#[pyo3(signature = (user_roles, needed, *, allow_generic=true))]
 pub(crate) fn authz_role_satisfies(
     user_roles: &Bound<'_, PyAny>,
     needed: &Bound<'_, PyAny>,
+    allow_generic: bool,
 ) -> PyResult<bool> {
     if !needed.is_truthy()? {
         return Ok(false);
     }
-    if user_roles.contains("endoregdb_user")? || user_roles.contains(needed)? {
+    if user_roles.contains(needed)? || (allow_generic && user_roles.contains("endoregdb_user")?) {
         return Ok(true);
     }
     if needed.call_method1("endswith", (":read",))?.is_truthy()? {
-        if user_roles.contains("data:read")? || user_roles.contains("data:write")? {
+        if allow_generic
+            && (user_roles.contains("data:read")? || user_roles.contains("data:write")?)
+        {
             return Ok(true);
         }
         let base = needed.call_method1("rsplit", (":", 1))?.get_item(0)?;
@@ -34,7 +38,8 @@ pub(crate) fn authz_role_satisfies(
             PyString::new_bound(needed.py(), "{}:write").call_method1("format", (base,))?;
         return user_roles.contains(write_role);
     }
-    Ok(needed.call_method1("endswith", (":write",))?.is_truthy()?
+    Ok(allow_generic
+        && needed.call_method1("endswith", (":write",))?.is_truthy()?
         && user_roles.contains("data:write")?)
 }
 

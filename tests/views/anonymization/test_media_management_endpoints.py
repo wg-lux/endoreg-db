@@ -3,11 +3,13 @@ from __future__ import annotations
 from tests.helpers.media_states import create_media_state
 
 
+from datetime import timedelta
 from uuid import uuid4
 from pathlib import Path
 
 import pytest
 from django.test import Client, TestCase
+from django.utils import timezone
 from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from django.core.files.base import ContentFile
@@ -46,6 +48,61 @@ class MediaManagementEndpointTests(TestCase):
         payload = response.json()
         assert "summary" in payload
         assert payload["summary"]["dry_run"] is True
+
+    def test_scoped_cleanup_previews_then_removes_only_the_selected_video(self):
+        other_video = VideoFile.objects.create(
+            center=self.center, raw_video_hash=f"mm-video-{uuid4().hex}"
+        )
+        video_id = self.video.pk
+        pdf = RawPdfFile.objects.create(
+            pk=video_id, center=self.center, pdf_hash=uuid4().hex
+        )
+        endpoint = f"/api/media-management/cleanup/?type=all&file_type=video&file_id={video_id}"
+
+        for force in (False, True):
+            response = self.client.delete(f"{endpoint}&force={str(force).lower()}")
+            assert response.status_code == 200, response.content
+            payload = response.json()
+            assert [
+                (item["type"], item["id"]) for item in payload["removed_items"]
+            ] == [("video", video_id)]
+            assert payload["summary"]["dry_run"] is not force
+            assert payload["summary"]["total_removed"] == 1
+            assert VideoFile.objects.filter(pk=video_id).exists() is not force
+            assert VideoFile.objects.filter(pk=other_video.pk).exists()
+            assert RawPdfFile.objects.filter(pk=pdf.pk).exists()
+
+    def test_invalid_scoped_cleanup_does_not_fall_through_to_bulk_deletion(self):
+        endpoint = "/api/media-management/cleanup/?force=true&type=all"
+        for scope in (
+            f"file_id={self.video.pk}",
+            "file_type=video&file_id=",
+            "file_type=video&file_id=0",
+            "file_type=pdf",
+        ):
+            response = self.client.delete(f"{endpoint}&{scope}")
+            assert response.status_code == 400, response.content
+            assert VideoFile.objects.filter(pk=self.video.pk).exists()
+
+    def test_stale_cleanup_preserves_busy_video_and_commits_prior_removal(self):
+        busy_video = VideoFile.objects.create(
+            center=self.center, raw_video_hash=f"mm-video-{uuid4().hex}"
+        )
+        stale_at = timezone.now() - timedelta(hours=3)
+        for video in (self.video, busy_video):
+            video.state = create_media_state(VideoState, frames_extracted=True)
+            video.uploaded_at = stale_at
+            video.save(update_fields=["state", "uploaded_at"])
+        assert create_video_stream_lease(busy_video, file_type="processed") is not None
+        removable_id = self.video.pk
+
+        response = self.client.delete(
+            "/api/media-management/cleanup/?type=stale&force=true"
+        )
+
+        assert response.status_code == 409, response.content
+        assert not VideoFile.objects.filter(pk=removable_id).exists()
+        assert VideoFile.objects.filter(pk=busy_video.pk).exists()
 
     def test_media_management_force_remove_missing_file(self):
         response = self.client.delete(

@@ -39,6 +39,9 @@ from endoreg_db.services.hub.import_monitoring import (
     can_dismiss_upload_job,
     dismissed_upload_job_filter,
 )
+from endoreg_db.services.media.recovery.video_actions import (
+    visible_hub_reimport_notices,
+)
 from endoreg_db.services.video_files.queries import get_video_by_pk
 from endoreg_db.views.access_control import (
     filter_video_read_queryset,
@@ -207,6 +210,22 @@ class AnonymizationOverviewView(APIView):
                 "No center membership is assigned. Contact an administrator."
             )
         items = self.get_queryset(request_user=request.user)
+        notice_video_ids: set[int] = (
+            visible_hub_reimport_notices(
+                (
+                    item.pk
+                    for item in items
+                    if isinstance(item, VideoFile)
+                    and (
+                        allowed_center_ids is None
+                        or item.center_id in allowed_center_ids
+                    )
+                ),
+                cast(User, request.user),
+            )
+            if request.user.is_authenticated
+            else set()
+        )
         serializer_data = [
             cast(
                 dict[str, object],
@@ -220,7 +239,11 @@ class AnonymizationOverviewView(APIView):
                     )
                     else FileOverviewSerializer(
                         cast(Any, item),
-                        context={"request": request},
+                        context={
+                            "request": request,
+                            "hub_reimport_notice": isinstance(item, VideoFile)
+                            and item.pk in notice_video_ids,
+                        },
                     ),
                 ).data,
             )
@@ -548,7 +571,10 @@ class UploadJobRetryView(APIView):
                 return Response({"detail": "Expected prioritize=true."}, status=400)
             if not priority_request.prioritize or not prioritize_checkpoint(upload_job):
                 return Response(
-                    {"detail": "This import cannot currently be prioritized."},
+                    {
+                        "code": "prioritization_refused",
+                        "detail": "This import cannot currently be prioritized.",
+                    },
                     status=409,
                 )
             return Response(
@@ -571,25 +597,19 @@ class UploadJobRetryView(APIView):
                 "Operator requested recovery from a completed import checkpoint.",
                 delay_seconds=1,
             ):
-                return Response(
-                    {"detail": "The retry limit has been exhausted."},
-                    status=status.HTTP_409_CONFLICT,
-                )
+                return self._retry_refusal(exhausted=True)
         elif is_retryable_storage_failure(upload_job):
             if not schedule_storage_retry(
                 upload_job,
                 technical_detail=upload_job.error_detail,
             ):
-                return Response(
-                    {"detail": "The retry limit has been exhausted."},
-                    status=status.HTTP_409_CONFLICT,
-                )
+                return self._retry_refusal(exhausted=True)
             upload_job.next_retry_at = timezone.now()
             upload_job.save(update_fields=["next_retry_at", "updated_at"])
         else:
-            return Response(
-                {"detail": "This upload job is not safely retryable."},
-                status=status.HTTP_409_CONFLICT,
+            return self._retry_refusal(
+                exhausted=upload_job.status == UploadJob.Status.ERROR.value
+                and upload_job.retry_count >= upload_job.max_retries
             )
 
         return Response(
@@ -598,6 +618,17 @@ class UploadJobRetryView(APIView):
                 "upload_job": overview_upload_job_summary(cast(Any, upload_job)),
             },
             status=status.HTTP_202_ACCEPTED,
+        )
+
+    @staticmethod
+    def _retry_refusal(*, exhausted: bool) -> Response:
+        code, detail = (
+            ("retry_exhausted", "The retry limit has been exhausted.")
+            if exhausted
+            else ("retry_unsafe", "This upload job is not safely retryable.")
+        )
+        return Response(
+            {"code": code, "detail": detail}, status=status.HTTP_409_CONFLICT
         )
 
 

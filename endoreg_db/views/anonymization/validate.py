@@ -9,6 +9,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import models, transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts import DocumentType as DocumentTypeContract
+from lx_dtypes.models.contracts.media_recovery import VideoRevalidationConflict
 from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
 from lx_dtypes.models.contracts.video_text_metadata import VideoTextMetaPayload
 from rest_framework import status
@@ -46,6 +47,7 @@ from endoreg_db.services.privacy.metrics import (
     capture_sensitive_meta_metric_values,
     record_validation_metrics,
 )
+from endoreg_db.services.privacy.video_revalidation import has_erased_video_identity
 from endoreg_db.services.raw_pdf_files import (
     ProcessedReportIntegrityError,
     validate_report_metadata_annotation,
@@ -56,6 +58,7 @@ from endoreg_db.services.reports.materialization import (
     ensure_document_types,
     upsert_anonym_examination_report_from_pdf,
 )
+from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.utils.operation_log import (
     ACTION_ANONYMIZATION_VALIDATED,
@@ -554,7 +557,7 @@ def _run_video_metadata_validation(
     prepared_payload = _prepare_video_validation_payload(payload, video_obj)
     try:
         ok = video_obj.validate_metadata_annotation(prepared_payload)
-    except Exception:  # pragma: no cover - defensive safety net
+    except (RuntimeError, ValueError):
         transaction.set_rollback(True)
         logger.exception("Video validation crashed for id=%s", file_id)
         return Response(
@@ -658,7 +661,6 @@ def _validate_video(
     payload: PdfFileMetaJsonObject,
     operation_meta: ValidationOperationMetaPayload,
 ) -> Response:
-    assert_center_scope_allowed(request=request, obj=video)
     video_obj = cast(_VideoValidationLike, video)
     integrity_error = _video_integrity_error(
         video_obj=video_obj,
@@ -971,11 +973,11 @@ def _dispatch_validation(
     *,
     request: Request,
     file_id: int,
+    video: VideoFile | None,
     payload: PdfFileMetaJsonObject,
     operation_meta: ValidationOperationMetaPayload,
 ) -> Response:
     file_type = payload.get("file_type")
-    video = _video_by_id(file_id) if file_type != "pdf" else None
     if video is not None:
         return _validate_video(
             request=request,
@@ -1034,9 +1036,27 @@ class AnonymizationValidateView(APIView):
 
     permission_classes = [EnvironmentAwarePermission, PolicyPermission]
 
-    @transaction.atomic
+    @identity_rotation_transaction
     def post(self, request: Request, file_id: int) -> Response:
-        serializer = SensitiveMetaValidateSerializer(data=request.data or {})
+        data = cast(object, request.data)
+        file_type = (
+            cast(Mapping[str, object], data).get("file_type")
+            if isinstance(data, Mapping)
+            else None
+        )
+        video = _video_by_id(file_id) if file_type in (None, "video") else None
+        if video is not None:
+            assert_center_scope_allowed(request=request, obj=video)
+            if video.sensitive_meta_id is not None:
+                video.sensitive_meta = SensitiveMeta.objects.select_for_update().get(
+                    pk=video.sensitive_meta_id
+                )
+            if has_erased_video_identity(video):
+                return Response(
+                    VideoRevalidationConflict().model_dump(mode="json"),
+                    status=status.HTTP_409_CONFLICT,
+                )
+        serializer = SensitiveMetaValidateSerializer(data=data or {})
         serializer.is_valid(raise_exception=True)
         payload: PdfFileMetaJsonObject = dict(serializer.validated_data)
         payload.setdefault("is_verified", True)
@@ -1046,6 +1066,7 @@ class AnonymizationValidateView(APIView):
             return _dispatch_validation(
                 request=request,
                 file_id=file_id,
+                video=video,
                 payload=payload,
                 operation_meta=operation_meta,
             )

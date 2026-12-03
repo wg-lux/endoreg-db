@@ -10,12 +10,14 @@ anonymization validation and reused by every export.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
+from pydantic import ValidationError
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
@@ -23,6 +25,7 @@ from endoreg_db.schemas.video_storage import (
     VideoExportFileName,
     VideoRecordingTimeEvidence,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
@@ -32,6 +35,15 @@ logger = logging.getLogger(__name__)
 
 EXPORT_VIDEO_SUFFIX = ".mp4"
 RECORDING_TIME_FILE_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
+
+
+@dataclass(frozen=True, slots=True)
+class VideoDisplayExportFileName:
+    filename: str
+    renamed_for_privacy: bool
+    recording_started_at: datetime | None
+    filename_approved_for_automatic_cleanup: bool
+    approved_local_original_basename: str | None
 
 
 def file_name_contains_patient_name(
@@ -108,10 +120,11 @@ def decide_export_file_name(
     )
 
 
-def _decide_for_video(video: "VideoFile") -> VideoExportFileName:
+def _decide_for_video(
+    video: "VideoFile", payload: VideoFileMetaPayload
+) -> VideoExportFileName:
     if not video.raw_video_hash:
         raise ValueError(f"Video {video.pk} has no recording identity for export")
-    payload = VideoFileMetaPayload.model_validate(video.meta or {})
     sensitive_meta = video.sensitive_meta
     return decide_export_file_name(
         recording_hash=video.raw_video_hash,
@@ -146,9 +159,20 @@ def persist_validated_export_file_name(
                 video_id=video.pk,
             )
             return None
-        decision = _decide_for_video(current)
+        payload = VideoFileMetaPayload.model_validate(current.meta or {})
+        decision = _decide_for_video(current, payload)
+        original = current.original_file_name
+        if decision.source == "original_file_name" and original:
+            decision = VideoExportFileName(
+                file_name=decision.file_name,
+                source=decision.source,
+                recording_hash=decision.recording_hash,
+                original_file_name_sha256=get_bytes_hash(
+                    original.encode("utf-8", errors="surrogatepass")
+                ),
+            )
         meta: VideoFileMetaJsonObject = dict(current.meta or {})
-        meta["export_file_name"] = decision.model_dump(mode="json")
+        meta["export_file_name"] = decision.model_dump(mode="json", exclude_none=True)
         current.meta = meta
         current.save(update_fields=["meta", "date_modified"])
         video.meta = meta
@@ -161,19 +185,104 @@ def persist_validated_export_file_name(
     return decision
 
 
-def resolve_export_file_name(video: "VideoFile") -> VideoExportFileName:
-    """Return the persisted decision for this recording, or derive it identically
-    for videos validated before decisions were persisted."""
-    payload = VideoFileMetaPayload.model_validate(video.meta or {})
+def _resolve_export_file_name(
+    video: "VideoFile", payload: VideoFileMetaPayload
+) -> VideoExportFileName:
     persisted = payload.export_file_name
     if persisted is not None and persisted.recording_hash == video.raw_video_hash:
         return persisted
-    return _decide_for_video(video)
+    return _decide_for_video(video, payload)
+
+
+def resolve_export_file_name(video: "VideoFile") -> VideoExportFileName:
+    """Return this recording's persisted decision or derive a legacy decision."""
+    payload = VideoFileMetaPayload.model_validate(video.meta or {})
+    return _resolve_export_file_name(video, payload)
+
+
+def _approved_original_basename(
+    video: "VideoFile", decision: VideoExportFileName | None
+) -> str | None:
+    original = video.original_file_name
+    if (
+        not original
+        or decision is None
+        or decision.source != "original_file_name"
+        or decision.recording_hash != video.raw_video_hash
+        or decision.original_file_name_sha256 is None
+    ):
+        return None
+    basename = original.replace("\\", "/").rsplit("/", 1)[-1]
+    if (
+        not basename
+        or basename in {".", ".."}
+        or basename != basename.strip()
+        or not basename.isprintable()
+        or PureWindowsPath(basename).drive
+        or decision.original_file_name_sha256
+        != get_bytes_hash(original.encode("utf-8", errors="surrogatepass"))
+    ):
+        return None
+    return basename
+
+
+def persisted_original_export_file_name_is_approved(video: "VideoFile") -> bool:
+    """Check that the exact current original name was approved for this recording."""
+    try:
+        payload = VideoFileMetaPayload.model_validate(video.meta or {})
+    except ValidationError:
+        return False
+    return _approved_original_basename(video, payload.export_file_name) is not None
+
+
+def resolve_display_export_file_name(video: "VideoFile") -> VideoDisplayExportFileName:
+    """Project the attachment label without disclosing the raw recording hash."""
+    fallback = f"video_{video.pk}_anonymisiert.mp4"
+    fallback_label = VideoDisplayExportFileName(
+        filename=fallback,
+        renamed_for_privacy=bool(video.original_file_name),
+        recording_started_at=None,
+        filename_approved_for_automatic_cleanup=False,
+        approved_local_original_basename=None,
+    )
+    if not video.raw_video_hash:
+        return fallback_label
+    try:
+        payload = VideoFileMetaPayload.model_validate(video.meta or {})
+    except ValidationError:
+        return fallback_label
+    decision = _resolve_export_file_name(video, payload)
+    evidence = payload.recording_time
+    started_at = (
+        evidence.recording.recording_started_at
+        if evidence is not None and evidence.recording_hash == video.raw_video_hash
+        else None
+    )
+    original_basename = _approved_original_basename(video, payload.export_file_name)
+    return VideoDisplayExportFileName(
+        filename=(
+            fallback if decision.source == "raw_video_hash" else decision.file_name
+        ),
+        renamed_for_privacy=bool(video.original_file_name)
+        and (
+            decision.source != "original_file_name"
+            or (
+                decision.original_file_name_sha256 is not None
+                and original_basename is None
+            )
+        ),
+        recording_started_at=datetime.fromisoformat(started_at) if started_at else None,
+        filename_approved_for_automatic_cleanup=original_basename is not None,
+        approved_local_original_basename=original_basename,
+    )
 
 
 __all__ = [
+    "VideoDisplayExportFileName",
     "decide_export_file_name",
     "file_name_contains_patient_name",
     "persist_validated_export_file_name",
+    "persisted_original_export_file_name_is_approved",
+    "resolve_display_export_file_name",
     "resolve_export_file_name",
 ]

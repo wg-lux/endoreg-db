@@ -19,6 +19,81 @@ source_documents:
   disposition: reference
   note: Lokale Identitätspolicy und aktuelle HMAC-Einordnung; datierte historische Befunde zu Legacy-Kollisionen.
 definition_of_done:
+- id: validation_errors_typed
+  category: functionality
+  title: Standard approval returns a typed erased identity conflict
+  acceptance:
+  - Approval via the normal form fails with a stable conflict code without rewriting erased metadata.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the anonymization validation view regression.
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: erased_identity_reset_refused
+  category: functionality
+  title: Backfill reset preserves approval for erased identities
+  acceptance:
+  - Preview and apply both report erased_identity and retain existing approval, artifacts and audit state.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the lx-annotate backfill reset API and repair panel tests.
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: identity_preserving_revalidation
+  category: functionality
+  title: Reviewers can revalidate a verified committed erased identity
+  acceptance:
+  - Revalidation requires committed identity and current artifact evidence, rejects direct identifier
+    input and preserves the erasure receipt.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run lifecycle reducer and dedicated API tests including legacy-exempt and unverified
+      rejection.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: '2026-12-02: compiled PostgreSQL role, center, erasure, artifact identity, replay and
+        lifecycle suite passed 236 tests.'
+    note: Local API and lifecycle evidence; release integration remains open.
+    assessed_by: codex-gc10-anon-72d9
+    assessed_at: '2026-12-02T09:28:53.263130Z'
+- id: erased_record_full_deletion
+  category: functionality
+  title: Explicit recovery deletes a record through its guarded lifecycle
+  acceptance:
+  - Record-owned media and metadata follow guarded deletion; shared pseudonyms remain while independent
+    records reference them.
+  required: true
+  verification:
+    kind: manual
+    instructions: Check ownership locks, receipts, and shared pseudonym preservation in PostgreSQL.
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: hub_reimport_recovery_notice
+  category: functionality
+  title: Recovery reimport preserves patient matching and surfaces prior hub publication
+  acceptance:
+  - Normal source matching is used and the overview notice is emitted only for previously validated records
+    with completed hub transfer.
+  required: true
+  verification:
+    kind: manual
+    instructions: Test fenced reprocessing, patient link preservation and German notice behavior.
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
 - id: incremental_reidentification_experiment
   category: security
   title: Isolated synthetic measurement of incremental identity disclosure after key compromise
@@ -420,6 +495,8 @@ definition_of_done:
   - Equal numeric IDs never select the other media type, including when the requested type is missing.
   - Existing model storage cleanup and upload-job provenance retention remain authoritative.
   - Missing or multiple upload jobs do not cause a post-deletion lookup failure.
+  - Scoped cleanup previews never delete and forced cleanup affects only the requested type and ID. Stale
+    video cleanup uses the same ownership and media-operation gates as individual deletion.
   required: true
   verification:
     kind: manual

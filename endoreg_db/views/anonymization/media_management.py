@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 from collections.abc import Iterable
 from typing import Protocol, cast
 
-from django.db import transaction
 from django.http import HttpRequest
 from django.utils import timezone
+from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.decorators import permission_classes
 from endoreg_db.openapi import api_view
@@ -37,6 +37,9 @@ from lx_dtypes.models.contracts.media_management import (
 )
 
 logger = logging.getLogger(__name__)
+DELETION_BLOCKED_DETAIL = (
+    "Media deletion is blocked by active processing or unresolved storage ownership"
+)
 
 
 class _VideoRecord(Protocol):
@@ -62,18 +65,46 @@ class MediaManagementView(APIView):
             )
 
     def delete(self, request: Request) -> Response:
-        query = MediaManagementCleanupQueryPayload.model_validate(
-            {
-                "cleanup_type": request.query_params.get("type", "unfinished"),
-                "force": str(request.query_params.get("force", "false")).lower()
-                == "true",
-                "media_type": request.query_params.get("file_type", "all"),
-                "file_id": request.query_params.get("file_id"),
-            }
-        )
+        try:
+            query = MediaManagementCleanupQueryPayload.model_validate(
+                {
+                    "cleanup_type": request.query_params.get("type", "unfinished"),
+                    "force": str(request.query_params.get("force", "false")).lower()
+                    == "true",
+                    "media_type": request.query_params.get("file_type", "all"),
+                    "file_id": request.query_params.get("file_id"),
+                }
+            )
+        except ValidationError:
+            return Response(
+                {"detail": "Invalid media cleanup parameters"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if "file_id" in request.query_params and (
+            query.file_id is None or query.file_id < 1 or query.media_type == "all"
+        ):
+            return Response(
+                {"detail": "A positive file ID and explicit media type are required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if query.media_type == "pdf" and query.file_id is None:
+            return Response(
+                {"detail": "PDF cleanup requires a file ID"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             result = self._perform_cleanup(query)
             return Response(result.model_dump(mode="python"))
+        except (VideoFile.DoesNotExist, RawPdfFile.DoesNotExist):
+            return Response(
+                {"detail": "File not found"}, status=status.HTTP_404_NOT_FOUND
+            )
+        except (ValueError, MediaOperationDeferred):
+            return Response(
+                {"detail": DELETION_BLOCKED_DETAIL},
+                status=status.HTTP_409_CONFLICT,
+            )
         except Exception as exc:  # pragma: no cover - defensive boundary
             logger.exception("Error during media cleanup: %s", exc)
             return Response(
@@ -147,61 +178,79 @@ class MediaManagementView(APIView):
     def _perform_cleanup(
         self, query: MediaManagementCleanupQueryPayload
     ) -> MediaManagementCleanupResultPayload:
-        video_file_obj = None
-        pdf_file_obj = None
-        if query.media_type == "video":
-            video_file_obj = (
-                get_video_by_pk(pk=query.file_id) if query.file_id else None
-            )
-        elif query.media_type == "pdf":
-            pdf_file_obj = (
-                get_raw_pdf_by_pk(pk=query.file_id) if query.file_id else None
-            )
+        if query.file_id is not None:
+            return self._cleanup_single_media(query, query.file_id)
+        if query.cleanup_type == "unfinished":
+            return self._cleanup_unfinished_media(query.force)
+        if query.cleanup_type == "failed":
+            return self._cleanup_failed_media(query.force)
+        if query.cleanup_type == "stale":
+            return self._cleanup_stale_processing(query.force)
 
-        with transaction.atomic():
-            if video_file_obj:
-                video_file_obj.delete()
-            if pdf_file_obj:
-                pdf_file_obj.delete()
+        # Each guarded deletion commits independently of subsequent files.
+        unfinished = self._cleanup_unfinished_media(query.force)
+        failed = self._cleanup_failed_media(query.force)
+        stale = self._cleanup_stale_processing(query.force)
+        return MediaManagementCleanupResultPayload(
+            cleanup_type=query.cleanup_type,
+            force=query.force,
+            removed_items=unfinished.removed_items
+            + failed.removed_items
+            + stale.removed_items,
+            summary=MediaManagementSummaryPayload(
+                videos_removed=unfinished.summary.videos_removed
+                + failed.summary.videos_removed,
+                pdfs_removed=unfinished.summary.pdfs_removed
+                + failed.summary.pdfs_removed,
+                total_removed=unfinished.summary.total_removed
+                + failed.summary.total_removed
+                + stale.summary.total_removed,
+                stale_videos_removed=stale.summary.stale_videos_removed,
+                dry_run=not query.force,
+            ),
+        )
 
-            if query.cleanup_type == "unfinished":
-                return self._cleanup_unfinished_media(query.force)
-            if query.cleanup_type == "failed":
-                return self._cleanup_failed_media(query.force)
-            if query.cleanup_type == "stale":
-                return self._cleanup_stale_processing(query.force)
-
-            unfinished = self._cleanup_unfinished_media(query.force)
-            failed = self._cleanup_failed_media(query.force)
-            stale = self._cleanup_stale_processing(query.force)
-            merged_items = (
-                unfinished.removed_items + failed.removed_items + stale.removed_items
-            )
-            return MediaManagementCleanupResultPayload(
-                cleanup_type=query.cleanup_type,
-                force=query.force,
-                removed_items=merged_items,
-                summary=MediaManagementSummaryPayload(
-                    videos_removed=unfinished.summary.videos_removed
-                    + failed.summary.videos_removed,
-                    pdfs_removed=unfinished.summary.pdfs_removed
-                    + failed.summary.pdfs_removed,
-                    total_removed=(
-                        unfinished.summary.total_removed
-                        + failed.summary.total_removed
-                        + stale.summary.total_removed
-                    ),
-                    stale_videos_removed=stale.summary.stale_videos_removed,
-                    dry_run=not query.force,
-                ),
-            )
+    @staticmethod
+    def _cleanup_single_media(
+        query: MediaManagementCleanupQueryPayload, file_id: int
+    ) -> MediaManagementCleanupResultPayload:
+        kind = CaseDocumentMediaType(query.media_type)
+        media: VideoFile | RawPdfFile
+        match kind:
+            case CaseDocumentMediaType.VIDEO:
+                media = get_video_by_pk(pk=file_id)
+                uploaded_at = media.uploaded_at
+            case CaseDocumentMediaType.PDF:
+                media = get_raw_pdf_by_pk(pk=file_id)
+                uploaded_at = media.date_created
+        item = MediaManagementItemPayload(
+            id=file_id,
+            type=kind.value,
+            status=media.state.anonymization_status.value
+            if media.state
+            else "no_state",
+            uploaded_at=uploaded_at.isoformat(),
+        )
+        if query.force:
+            media.delete()
+        return MediaManagementCleanupResultPayload(
+            cleanup_type=query.cleanup_type,
+            force=query.force,
+            removed_items=[item],
+            summary=MediaManagementSummaryPayload(
+                videos_removed=int(kind is CaseDocumentMediaType.VIDEO),
+                pdfs_removed=int(kind is CaseDocumentMediaType.PDF),
+                total_removed=1,
+                dry_run=not query.force,
+            ),
+        )
 
     def _cleanup_unfinished_media(
         self, force: bool
     ) -> MediaManagementCleanupResultPayload:
         removed_items: list[MediaManagementItemPayload] = []
-        unfinished_videos = VideoFile.objects.select_related("state").all()
-        for video in unfinished_videos:
+        unfinished_videos = VideoFile.objects.select_related("state").order_by("pk")
+        for video in unfinished_videos.iterator():
             if not video.state:
                 if force:
                     video_record = cast(_VideoRecord, video)
@@ -250,8 +299,8 @@ class MediaManagementView(APIView):
 
     def _cleanup_failed_media(self, force: bool) -> MediaManagementCleanupResultPayload:
         removed_items: list[MediaManagementItemPayload] = []
-        failed_videos = VideoFile.objects.select_related("state").all()
-        for video in failed_videos:
+        failed_videos = VideoFile.objects.select_related("state").order_by("pk")
+        for video in failed_videos.iterator():
             if video.state and video.state.anonymization_status.value == "failed":
                 video_record = cast(_VideoRecord, video)
                 removed_items.append(
@@ -283,12 +332,16 @@ class MediaManagementView(APIView):
     ) -> MediaManagementCleanupResultPayload:
         stale_threshold = timezone.now() - timedelta(hours=2)
         removed_items: list[MediaManagementItemPayload] = []
-        stale_videos = VideoFile.objects.filter(
-            uploaded_at__lt=stale_threshold,
-            state__frames_extracted=True,
-            state__sensitive_meta_processed=False,
-        ).select_related("state")
-        for video in stale_videos:
+        stale_videos = (
+            VideoFile.objects.filter(
+                uploaded_at__lt=stale_threshold,
+                state__frames_extracted=True,
+                state__sensitive_meta_processed=False,
+            )
+            .select_related("state")
+            .order_by("pk")
+        )
+        for video in stale_videos.iterator():
             video_record = cast(_VideoRecord, video)
             video_status = video.state.anonymization_status if video.state else None
             status_value = (
@@ -309,7 +362,9 @@ class MediaManagementView(APIView):
                     / 3600,
                 )
             )
-        deleted_count = stale_videos.delete()[0] if force else len(removed_items)
+            if force:
+                video_record.delete()
+        deleted_count = len(removed_items)
         return MediaManagementCleanupResultPayload(
             cleanup_type="stale",
             force=force,
@@ -362,9 +417,7 @@ def force_remove_media(
         )
     except (ValueError, MediaOperationDeferred):
         return Response(
-            {
-                "detail": "Media deletion is blocked by active processing or unresolved storage ownership"
-            },
+            {"detail": DELETION_BLOCKED_DETAIL},
             status=status.HTTP_409_CONFLICT,
         )
     except Exception as exc:  # pragma: no cover - defensive boundary

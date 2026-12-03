@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
@@ -16,8 +17,11 @@ from endoreg_db.services.media.export_file_names import (
     decide_export_file_name,
     file_name_contains_patient_name,
     persist_validated_export_file_name,
+    persisted_original_export_file_name_is_approved,
+    resolve_display_export_file_name,
     resolve_export_file_name,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 
 RECORDING_HASH = "recording-hash"
 
@@ -246,6 +250,75 @@ def test_validation_persists_identifier_free_export_name() -> None:
     )
     video.refresh_from_db()
     assert resolve_export_file_name(video) == persisted
+    display = resolve_display_export_file_name(video)
+    assert display.filename == "2024-02-15_09-30-05.mp4"
+    assert display.renamed_for_privacy
+    assert display.recording_started_at == datetime.fromisoformat(
+        "2024-02-15T09:30:05+00:00"
+    )
+    assert not display.filename_approved_for_automatic_cleanup
+    assert display.approved_local_original_basename is None
+    assert not persisted_original_export_file_name_is_approved(video)
+
+
+@pytest.mark.django_db
+def test_original_name_approval_requires_persisted_exact_source() -> None:
+    center = Center.objects.create(name=f"export-name-{uuid4().hex[:8]}")
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash=f"export-name-{uuid4().hex}",
+        original_file_name="source/Recording.mov",
+        sensitive_meta=SensitiveMeta.objects.create(
+            center=center, patient_first_name="Max", patient_last_name="Mustermann"
+        ),
+    )
+    assert not persisted_original_export_file_name_is_approved(video)
+
+    persist_validated_export_file_name(video)
+    SensitiveMeta.objects.filter(pk=video.sensitive_meta_id).update(
+        patient_first_name=None, patient_last_name=None
+    )
+    video.refresh_from_db()
+    assert persisted_original_export_file_name_is_approved(video)
+    display = resolve_display_export_file_name(video)
+    assert display.filename == "Recording.mp4"
+    assert not display.renamed_for_privacy
+    assert display.filename_approved_for_automatic_cleanup
+    assert display.approved_local_original_basename == "Recording.mov"
+
+    video.original_file_name = "different/Recording.mov"
+    assert not persisted_original_export_file_name_is_approved(video)
+    display = resolve_display_export_file_name(video)
+    assert not display.filename_approved_for_automatic_cleanup
+    assert display.approved_local_original_basename is None
+    assert display.filename == "Recording.mp4"
+    assert display.renamed_for_privacy
+
+    video.meta = {"export_file_name": {"file_name": "invalid-recording.mp4"}}
+    assert not persisted_original_export_file_name_is_approved(video)
+    assert resolve_display_export_file_name(video).filename == (
+        f"video_{video.pk}_anonymisiert.mp4"
+    )
+
+
+def test_unprintable_local_name_cannot_authorize_automatic_cleanup() -> None:
+    original = "Recording\t.mov"
+    decision = VideoExportFileName(
+        file_name="Recording_.mp4",
+        source="original_file_name",
+        recording_hash=RECORDING_HASH,
+        original_file_name_sha256=get_bytes_hash(original.encode("utf-8")),
+    )
+    video = VideoFile(
+        raw_video_hash=RECORDING_HASH,
+        original_file_name=original,
+        meta={"export_file_name": decision.model_dump(mode="json")},
+    )
+    display = resolve_display_export_file_name(video)
+    assert display.filename == "Recording_.mp4"
+    assert display.renamed_for_privacy
+    assert display.approved_local_original_basename is None
+    assert not persisted_original_export_file_name_is_approved(video)
 
 
 @pytest.mark.django_db

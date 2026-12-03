@@ -59,6 +59,10 @@ RESOURCE_ROLES: ResourceRoles = {
         "read": "anonymization:read",
         "write": "anonymization:write",
     },
+    "maintenance": {
+        "read": "maintenance:read",
+        "write": "maintenance:write",
+    },
     # Add more resources as needed:
     # "report": {"read": "report:read", "write": "report:write"},
 }
@@ -154,10 +158,21 @@ ROUTE_RESOURCE: RouteResourceMap = {
     "video-segments-validation-status": "video",
     "video-annotated-export": "video",
     "video-download": "video",
+    "video-download-name": "video",
     "video-annotations-download": "video",
     "video-timestamps-download": "video",
     "video-mark-ready-for-export": "video",
     "video-clinical-workflow": "video",
+    "video-identity-revalidation": "anonymization",
+    "media-recovery-run-list": "maintenance",
+    "media-recovery-run-detail": "maintenance",
+    "media-recovery-run-decisions": "maintenance",
+    "media-recovery-run-apply": "maintenance",
+    "media-recovery-run-cancel": "maintenance",
+    "media-recovery-quarantine-list": "maintenance",
+    "media-recovery-quarantine-purge": "maintenance",
+    "media-recovery-dismiss-notice": "maintenance",
+    "media-recovery-display-label": "maintenance",
     # Aggregate counts over videos and reports, like the anonymization overview.
     "media-workflow-stages": "video",
     "video_upload": "patient",
@@ -202,6 +217,10 @@ ROUTE_RESOURCE: RouteResourceMap = {
 #   1) ROUTE_RESOURCE + RESOURCE_ROLES
 #   2) DEFAULT_ROLE_BY_METHOD
 REQUIRED_ROLES: RouteRoles = {
+    "media-recovery-display-label": {
+        "GET": "maintenance:write",
+        "HEAD": "maintenance:write",
+    },
     "anonymization_items_overview": {
         "GET": "video:read",
     },
@@ -242,7 +261,14 @@ DEFAULT_ROLE_BY_METHOD: MethodRoles = {
 # ------------------------------------------------------------
 
 
-def satisfies(user_roles: set[str], needed: str) -> bool:
+def requires_explicit_role(route_name: str) -> bool:
+    return (
+        ROUTE_RESOURCE.get(route_name) == "maintenance"
+        or route_name == "video-identity-revalidation"
+    )
+
+
+def satisfies(user_roles: set[str], needed: str, *, allow_generic: bool = True) -> bool:
     """
     Return True if user_roles satisfy the needed role.
 
@@ -260,7 +286,9 @@ def satisfies(user_roles: set[str], needed: str) -> bool:
         satisfies(..., "patient:write") → True
         satisfies(..., "patient:read")  → True (write ⇒ read)
     """
-    return native.authz_role_satisfies(user_roles, needed)
+    if allow_generic:
+        return native.authz_role_satisfies(user_roles, needed)
+    return native.authz_role_satisfies(user_roles, needed, allow_generic=False)
 
 
 # ------------------------------------------------------------

@@ -40,6 +40,10 @@ fn stub_type_identifier_clear_values() -> TypeInfo {
     TypeInfo::builtin("list[tuple[str, str | None]]")
 }
 
+fn stub_type_clinical_workflow_state() -> TypeInfo {
+    TypeInfo::builtin("tuple[str, str, str]")
+}
+
 fn stub_type_int() -> TypeInfo {
     TypeInfo::builtin("int")
 }
@@ -108,10 +112,29 @@ inventory::submit! {
             ArgInfo { name: "event", r#type: stub_type_str },
             ArgInfo { name: "identity_verified", r#type: stub_type_bool },
             ArgInfo { name: "report", r#type: stub_type_bool },
+            ArgInfo { name: "identifiers_erased", r#type: stub_type_bool },
+            ArgInfo { name: "legacy_exemption", r#type: stub_type_bool },
         ],
         r#return: stub_type_optional_str,
         doc: "Return the rejection token for missing event evidence.",
-        signature: Some("event: str, identity_verified: bool, report: bool = False"),
+        signature: Some("event: str, identity_verified: bool, report: bool = False, *, identifiers_erased: bool = False, legacy_exemption: bool = False"),
+        module: None,
+    }
+}
+
+inventory::submit! {
+    PyFunctionInfo {
+        name: "reduce_clinical_workflow",
+        args: &[
+            ArgInfo { name: "privacy", r#type: stub_type_str },
+            ArgInfo { name: "annotation", r#type: stub_type_str },
+            ArgInfo { name: "release", r#type: stub_type_str },
+            ArgInfo { name: "event", r#type: stub_type_str },
+            ArgInfo { name: "raw_source_present", r#type: stub_type_bool },
+        ],
+        r#return: stub_type_clinical_workflow_state,
+        doc: "",
+        signature: Some("privacy: str, annotation: str, release: str, event: str, *, raw_source_present: bool = True"),
         module: None,
     }
 }
@@ -247,10 +270,11 @@ inventory::submit! {
             ArgInfo { name: "path", r#type: stub_type_path },
             ArgInfo { name: "chunk_size", r#type: stub_type_int },
             ArgInfo { name: "master_keys", r#type: stub_type_list_bytes },
+            ArgInfo { name: "require_encrypted", r#type: stub_type_bool },
         ],
         r#return: stub_type_file_identity,
         doc: "",
-        signature: Some("path: pathlib.Path, chunk_size: int = ..., master_keys: list[bytes] = ..."),
+        signature: Some("path: pathlib.Path, chunk_size: int = ..., master_keys: list[bytes] = ..., *, require_encrypted: bool = False"),
         module: None,
     }
 }

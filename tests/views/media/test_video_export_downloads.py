@@ -27,6 +27,7 @@ from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimelineHistoryEntry,
     VideoArtifactProbe,
+    VideoExportFileName,
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
@@ -159,6 +160,51 @@ class VideoExportDownloadTests(TestCase):
         response = self.client.get(self.url(), HTTP_RANGE="bytes=100-200")
         assert response.status_code == 416
 
+    def test_download_uses_validated_original_name_for_full_and_partial_responses(
+        self,
+    ) -> None:
+        original = "Aufnahme Süd.mp4"
+        decision = VideoExportFileName(
+            file_name=original,
+            source="original_file_name",
+            recording_hash=self.video.raw_video_hash,
+        )
+        self.video.original_file_name = original
+        self.video.meta = {
+            **(self.video.meta or {}),
+            "export_file_name": decision.model_dump(mode="json"),
+        }
+        self.video.save(update_fields=["original_file_name", "meta"])
+        preview = self.client.get(self.url("download-name/"))
+        assert preview.status_code == 200
+        assert preview.json() == {"filename": original, "renamed_for_privacy": False}
+        for headers, status, body in (
+            (None, 200, b"processed-video"),
+            ({"Range": "bytes=0-2"}, 206, b"pro"),
+        ):
+            response = self.client.get(self.url(), headers=headers)
+            assert response.status_code == status
+            assert response["Content-Disposition"] == (
+                "attachment; filename*=utf-8''Aufnahme%20S%C3%BCd.mp4"
+            )
+            assert download_body(response) == body
+
+    def test_download_name_preview_shows_only_effective_name(self) -> None:
+        self.video.original_file_name = "Mustermann_Max.mp4"
+        self.video.save(update_fields=["original_file_name"])
+        with patch(
+            "endoreg_db.views.media.export_downloads.create_video_stream_lease"
+        ) as create_lease:
+            response = self.client.get(self.url("download-name/"))
+        assert response.status_code == 200
+        assert response["Cache-Control"] == "private, no-store"
+        filename = f"video_{self.video.pk}_anonymisiert.mp4"
+        assert response.json() == {"filename": filename, "renamed_for_privacy": True}
+        create_lease.assert_not_called()
+        download = self.client.get(self.url(), HTTP_RANGE="bytes=0-2")
+        assert download["Content-Disposition"] == f'attachment; filename="{filename}"'
+        assert download_body(download) == b"pro"
+
     def test_resume_from_another_generation_restarts_the_complete_download(
         self,
     ) -> None:
@@ -192,6 +238,9 @@ class VideoExportDownloadTests(TestCase):
     def test_unvalidated_failed_and_missing_processed_media_are_blocked(self) -> None:
         update_media_state(self.state, changes={"anonymization_validated": False})
         assert self.client.get(self.url()).status_code == 409
+        preview = self.client.get(self.url("download-name/"))
+        assert preview.status_code == 409
+        assert "filename" not in preview.json()
         update_media_state(
             self.state,
             changes={"anonymization_validated": True, "processing_error": True},
@@ -260,7 +309,7 @@ class VideoExportDownloadTests(TestCase):
 
     def test_anonymous_download_is_blocked_even_in_debug(self) -> None:
         self.client.logout()
-        for path in ("download/", "annotations.csv"):
+        for path in ("download/", "download-name/", "annotations.csv"):
             assert self.client.get(self.url(path)).status_code in {401, 403}
 
     @override_settings(DEBUG=False)
@@ -269,10 +318,12 @@ class VideoExportDownloadTests(TestCase):
             "endoreg_db.views.access_control._allowed_center_ids",
             return_value=frozenset(),
         ):
-            assert self.client.get(self.url()).status_code == 404
+            for path in ("download/", "download-name/"):
+                assert self.client.get(self.url(path)).status_code == 404
         self.user.groups.clear()  # pyright: ignore[reportUnknownMemberType]
         with patch("endoreg_db.authz.permissions.is_debug_mode", return_value=False):
-            assert self.client.get(self.url()).status_code == 403
+            for path in ("download/", "download-name/"):
+                assert self.client.get(self.url(path)).status_code == 403
 
     def test_writer_blocks_download(self) -> None:
         with video_artifact_mutation(video_id=int(self.video.pk)):

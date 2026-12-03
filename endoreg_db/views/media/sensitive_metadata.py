@@ -19,6 +19,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from pydantic import ValidationError as PydanticValidationError
 from lx_dtypes.models.contracts.json_types import JsonValue
+from lx_dtypes.models.contracts.media_recovery import (
+    VideoIdentityState,
+    VideoRevalidationConflict,
+)
 from lx_dtypes.models.contracts import (
     CaseResolutionRequest,
     CaseResolutionNewPatient,
@@ -47,6 +51,10 @@ from endoreg_db.schemas.sensitive_meta_verification import (
 )
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
+)
+from endoreg_db.services.privacy.video_revalidation import (
+    has_erased_video_identity,
+    video_revalidation_identity_state,
 )
 from endoreg_db.services.patient_identity.update import (
     SensitiveMetaUpdateCenterNotFoundError,
@@ -695,10 +703,25 @@ def video_sensitive_metadata(request: Request, pk: int) -> Response:
         )
 
     if request.method == "GET":
+        identity_state = video_revalidation_identity_state(video)
+        if identity_state is VideoIdentityState.ERASED_UNAVAILABLE:
+            return Response(
+                {"id": sensitive_meta.pk, "identity_state": identity_state.value},
+                status=status.HTTP_200_OK,
+            )
         serializer = SensitiveMetaDetailSerializer(sensitive_meta)
-        return Response(_serialize_response_data(serializer), status=status.HTTP_200_OK)
+        data = cast(Mapping[str, JsonValue], _serialize_response_data(serializer))
+        return Response(
+            {**data, "identity_state": identity_state.value},
+            status=status.HTTP_200_OK,
+        )
 
     elif request.method == "PATCH":
+        if has_erased_video_identity(video):
+            return Response(
+                VideoRevalidationConflict().model_dump(mode="json"),
+                status=status.HTTP_409_CONFLICT,
+            )
         video_pk = _get_int_field(video, "pk")
         if video_pk is None:
             return Response(
@@ -782,6 +805,11 @@ def video_sensitive_metadata_verify(request: Request, pk: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    if has_erased_video_identity(video):
+        return Response(
+            VideoRevalidationConflict().model_dump(mode="json"),
+            status=status.HTTP_409_CONFLICT,
+        )
     return _verify_sensitive_metadata(
         request=request,
         sensitive_meta=sensitive_meta,

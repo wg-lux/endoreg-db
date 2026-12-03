@@ -7,8 +7,8 @@ from typing import cast
 from cryptography.exceptions import InvalidTag
 from django.db import transaction
 from django.http import StreamingHttpResponse
-from endoreg_db.services.privacy.response_boundary import HeaderValidatedCsvResponse
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,17 +23,64 @@ from endoreg_db.services.media.export_downloads import (
     timestamp_csv,
     validate_video_download,
 )
+from endoreg_db.services.media.export_file_names import (
+    VideoDisplayExportFileName,
+    resolve_display_export_file_name,
+)
 from endoreg_db.services.media.operation_gate import (
     create_video_stream_lease,
 )
+from endoreg_db.services.privacy.response_boundary import HeaderValidatedCsvResponse
 from endoreg_db.utils.storage_streaming import (
     build_partial_content_response,
     field_file_size,
 )
-from endoreg_db.views.access_control import assert_center_scope_allowed
 from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.views.access_control import assert_center_scope_allowed
 
 logger = logging.getLogger(__name__)
+
+DOWNLOAD_UNAVAILABLE = (
+    "Export nicht verfügbar: Validierung, Datei, Integrität oder vollständige "
+    "Präsentationszeitstempel fehlen."
+)
+
+
+class VideoDownloadNameSerializer(serializers.Serializer[dict[str, object]]):
+    filename = serializers.CharField()
+    renamed_for_privacy = serializers.BooleanField()
+
+
+def _download_filename(video: VideoFile) -> VideoDisplayExportFileName:
+    if not video.raw_video_hash:
+        raise ValueError(f"Video {video.pk} has no recording identity for export")
+    return resolve_display_export_file_name(video)
+
+
+class VideoExportDownloadNameView(OpenApiAPIView):
+    """Preview the safe download name using already recorded export evidence."""
+
+    permission_classes = [IsAuthenticated, PolicyPermission]
+    serializer_class = VideoDownloadNameSerializer
+
+    def get(self, request: Request, pk: int) -> Response:
+        video = get_object_or_404(VideoFile, pk=pk)
+        assert_center_scope_allowed(request=request, obj=video)
+        self.check_object_permissions(request, video)
+        try:
+            validate_video_download(video, verify_content=False)
+            name = _download_filename(video)
+        except ValueError:
+            response = Response({"error": DOWNLOAD_UNAVAILABLE}, status=409)
+        else:
+            response = Response(
+                {
+                    "filename": name.filename,
+                    "renamed_for_privacy": name.renamed_for_privacy,
+                }
+            )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class VideoExportDownloadView(OpenApiAPIView):
@@ -77,6 +124,7 @@ class VideoExportDownloadView(OpenApiAPIView):
                 create_video_stream_lease(video, file_type="processed")
                 validate_video_download(video)
                 if kind == "video":
+                    filename = _download_filename(video).filename
                     size = field_file_size(video.processed_file)
                     etag = f'"{video.processed_video_hash}"'
                     range_header = request.headers.get("Range")
@@ -89,7 +137,7 @@ class VideoExportDownloadView(OpenApiAPIView):
                             file_size=size,
                             range_header=range_header,
                             disposition="attachment",
-                            filename=f"video_{pk}_anonymisiert.mp4",
+                            filename=filename,
                         )
                     except ValueError:
                         error = Response(
@@ -131,9 +179,7 @@ class VideoExportDownloadView(OpenApiAPIView):
                 reason=type(exc).__name__,
             )
             return Response(
-                {
-                    "error": "Export nicht verfügbar: Validierung, Datei, Integrität oder vollständige Präsentationszeitstempel fehlen."
-                },
+                {"error": DOWNLOAD_UNAVAILABLE},
                 status=409,
             )
         response["Cache-Control"] = "private, no-store"
