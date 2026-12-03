@@ -125,8 +125,32 @@ files:
   role: Flatten selected study revision JSON leaves and verify lossless workbook text representability.
 - file: endoreg_rust_backend/src/imports/tabular.rs
   role: Rank templates, normalize typed row values and project preanonymized import payloads in contract order.
-- file: endoreg_rust_backend/src/imports/study_table.rs
-  role: Normalize spreadsheet cells, validate streamed layouts and accumulate bounded inspection values.
+- file: endoreg_rust_backend/src/imports/table_blocks/mod.rs
+  role: Expose bounded table documents, private source row streams, and validated layout JSON through PyO3.
+- file: endoreg_rust_backend/src/imports/table_blocks/cell.rs
+  role: Normalize typed cell values using historical Python text semantics.
+- file: endoreg_rust_backend/src/imports/table_blocks/grid.rs
+  role: Represent bounded sheets with absolute coordinates, A1 ranges and merged regions.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/mod.rs
+  role: Dispatch bounded, format-specific readers through the shared GridSource trait.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/delimited.rs
+  role: Decode CSV and TSV using strict quoting and explicit encoding rules.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/workbook.rs
+  role: Decode bounded Excel and OpenDocument sheets and reject formula and error cells.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/document.rs
+  role: Build bounded synthetic sheets from document table cells and spans.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/html.rs
+  role: Read HTML table geometry and text without rendering or fetching resources.
+- file: endoreg_rust_backend/src/imports/table_blocks/source/docx.rs
+  role: Read bounded Word table geometry and text from DOCX XML.
+- file: endoreg_rust_backend/src/imports/table_blocks/detect.rs
+  role: Propose table, key-value, title and note blocks with geometry and detection reasons.
+- file: endoreg_rust_backend/src/imports/table_blocks/column.rs
+  role: Build distinct mapping column keys, typed profiles and bounded requested values.
+- file: endoreg_rust_backend/src/imports/table_blocks/layout.rs
+  role: Serialize the privacy-bounded inspection layout and return private prefill samples.
+- file: endoreg_rust_backend/src/imports/table_blocks/assign.rs
+  role: Resolve anchor-based table and context selections and stream grouped records with absolute coordinates.
 - file: endoreg_rust_backend/src/interoperability/fhir_query.rs
   role: Validate FHIR search parameters, pagination and patient filters with stable diagnostic ordering.
 - file: endoreg_rust_backend/src/interoperability/fhir_projection.rs
@@ -209,6 +233,18 @@ files:
   role: Stable plaintext file identity hashing, single and batched, with one-pass hashing and copying between caller-owned snapshot descriptors.
 - file: endoreg_rust_backend/src/storage/path_policy.rs
   role: Classify and normalize relative paths and sanitize runtime manifest tokens without filesystem I/O.
+- file: endoreg_rust_backend/src/recovery/mod.rs
+  role: Group native recovery policy and file evidence collection without unsafe code.
+- file: endoreg_rust_backend/src/recovery/inventory.rs
+  role: Classify upload inventory references for guarded deletion and recovery with the same native rules.
+- file: endoreg_rust_backend/src/recovery/facts.rs
+  role: Decode bounded typed recovery facts while preserving path bytes and private evidence.
+- file: endoreg_rust_backend/src/recovery/file_probe.rs
+  role: Verify file type, path ownership and authenticated byte identity through bounded native reads.
+- file: endoreg_rust_backend/src/recovery/planner.rs
+  role: Produce eligible recovery actions, consequences and a digest over the evaluated evidence.
+- file: endoreg_rust_backend/src/recovery/run_state.rs
+  role: Admit deterministic recovery run and item transitions.
 - file: endoreg_rust_backend/src/storage/salt_validation.rs
   role: Validate identity salt entropy and share Unicode line checks and Base64 alphabet translation with the keyring.
 - file: endoreg_rust_backend/src/streaming/hls_state.rs
