@@ -15,6 +15,7 @@ from typing import NamedTuple, Protocol, TypeGuard, cast
 
 from asgiref.sync import sync_to_async
 from django.http import HttpResponse, StreamingHttpResponse
+from django.utils.http import content_disposition_header
 
 from lx_dtypes.models.contracts.media_streaming import (
     ByteRange,
@@ -347,7 +348,9 @@ def build_planned_content_response(
         response["Content-Range"] = plan.content_range
     response["Content-Length"] = str(plan.length)
     response["Accept-Ranges"] = "bytes"
-    response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+    response["Content-Disposition"] = (
+        content_disposition_header(disposition == "attachment", filename) or disposition
+    )
     return response
 
 

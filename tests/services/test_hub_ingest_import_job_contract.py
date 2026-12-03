@@ -3,6 +3,7 @@ from __future__ import annotations
 # pyright: reportPrivateUsage=false
 
 import uuid
+from dataclasses import replace
 from contextlib import nullcontext
 from datetime import timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from django.utils import timezone
 
 from endoreg_db import tasks
 from endoreg_db.services.imports.execution import ImportExecutionFence
-from endoreg_db.models import Center, UploadJob
+from endoreg_db.models import AiModel, Center, LabelSet, ModelMeta, UploadJob
 from endoreg_db.schemas.report_llm import ReportLlmDispatchResult
 from endoreg_db.services.hub.ingest import (
     _VideoUploadImportAttempt,
@@ -34,6 +35,10 @@ from endoreg_db.services.hub.media_integrity import (
     MediaIntegrityStatus,
 )
 from endoreg_db.utils.file_operations import atomic_write_file
+from lx_dtypes.models.contracts.video_temporal_inference import (
+    TemporalInferenceDispatchResult,
+)
+from tests.helpers.model_weights import ensure_managed_stub_weights
 
 
 @pytest.fixture
@@ -800,15 +805,28 @@ class TestCeleryImportTaskAdapters:
 @pytest.mark.django_db
 @pytest.mark.parametrize("first_status", ["failed", "busy", "completed"])
 def test_required_prediction_pins_model_before_handoff_and_replays(
-    ingest_center: Center, first_status: str
+    ingest_center: Center,
+    unique_ai_model: AiModel,
+    base_labelset: LabelSet,
+    first_status: str,
 ) -> None:
     from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.services.hub.ingest import _dispatch_video_upload_prediction
 
+    pinned = ModelMeta.objects.create(
+        name="prediction-pin-contract",
+        version="1",
+        model=unique_ai_model,
+        labelset=base_labelset,
+        description="Pinned model version for the handoff contract",
+    )
+    ensure_managed_stub_weights(pinned, suffix="prediction_pin_contract.safetensors")
+    unique_ai_model.active_meta = pinned
+    unique_ai_model.save(update_fields=["active_meta"])
     job = _create_upload_job(
         center=ingest_center, content_type="video/mp4", filename="prediction.mp4"
     )
-    job.processing_provenance = {"prediction_model_name": "configured-model"}
+    job.processing_provenance = {"prediction_model_name": unique_ai_model.name}
     job.save(update_fields=["processing_provenance"])
     video = VideoFile.objects.create(
         center=ingest_center, raw_video_hash="d" * 64, processed_video_hash="e" * 64
@@ -816,50 +834,45 @@ def test_required_prediction_pins_model_before_handoff_and_replays(
     lease = acquire_upload_job_import_lease(
         upload_job_id=str(job.pk), owner="prediction-contract-owner"
     )
-    model = Mock()
-    model.get_latest_version.return_value.pk = 73
-    dispatch = Mock(
-        return_value=Mock(
-            status=first_status,
-            task_id="prediction-task",
-            history_id=None,
-            queue="inference",
-        )
+    first_result = TemporalInferenceDispatchResult(
+        task_id="prediction-task",
+        mode="celery",
+        status=first_status,
+        video_id=video.pk,
+        model_meta_id=pinned.pk,
+        queue="inference",
     )
-    with (
-        patch(
-            "endoreg_db.services.hub.ingest.AiModel.objects.get", return_value=model
-        ) as lookup,
-        patch(
-            "endoreg_db.services.video_files.temporal_inference.dispatch_video_temporal_inference",
-            dispatch,
-        ),
+    dispatch = Mock(return_value=first_result)
+
+    def replay() -> None:
+        _dispatch_video_upload_prediction(
+            job_id=str(job.pk),
+            video=video,
+            provenance={"prediction_model_name": unique_ai_model.name},
+            lease=lease,
+        )
+
+    with patch(
+        "endoreg_db.services.video_files.temporal_inference.dispatch_video_temporal_inference",
+        dispatch,
     ):
-
-        def replay() -> None:
-            _dispatch_video_upload_prediction(
-                job_id=str(job.pk),
-                video=video,
-                provenance={"prediction_model_name": "configured-model"},
-                lease=lease,
-            )
-
         if first_status in {"failed", "busy"}:
             with pytest.raises(RuntimeError, match="handoff failed"):
                 replay()
         else:
             replay()
         job.refresh_from_db()
-        assert job.processing_provenance["prediction_model_meta_id"] == 73
-        model.get_latest_version.side_effect = AssertionError(
-            "must retain pinned model"
-        )
-        dispatch.return_value.status = "completed"
-        replay()
-        assert lookup.call_count == 1
-        assert dispatch.call_count == 2
-        assert dispatch.call_args.kwargs["model_meta_id"] == 73
-        assert dispatch.call_args.kwargs["upload_job_id"] == str(job.pk)
+        assert job.processing_provenance["prediction_model_meta_id"] == pinned.pk
+        dispatch.return_value = replace(first_result, status="completed")
+        with patch.object(
+            AiModel.objects,
+            "get",
+            side_effect=AssertionError("must retain pinned model"),
+        ):
+            replay()
+    assert dispatch.call_count == 2
+    assert dispatch.call_args.kwargs["model_meta_id"] == pinned.pk
+    assert dispatch.call_args.kwargs["upload_job_id"] == str(job.pk)
 
 
 @pytest.mark.django_db

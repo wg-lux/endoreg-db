@@ -19,6 +19,26 @@ source_documents:
   disposition: reference
   note: Definiert fail-closed Cleanup, Mediengenerationen, Integritätsprüfung und Lease-Schutz.
 definition_of_done:
+- id: removed_inventory_rows_do_not_block
+  category: functionality
+  title: Retired working inventory does not block deletion
+  acceptance:
+  - A removed registered working path that is confirmed absent and confined is ignored; present files, symbolic links and unverified missing paths remain blocked.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the native inventory classifier and guarded video-deletion regressions.
+    timeout_seconds: 900
+- id: canonical_root_orphan_classification
+  category: functionality
+  title: Canonical-root working files are classified from evidence
+  acceptance:
+  - Recovery distinguishes transient orphan files, authenticated prior generations and unsafe artifacts without widening deletion roots.
+  required: true
+  verification:
+    kind: manual
+    instructions: Test ambiguous, referenced, tampered, and temporary files across the Rust planner and Django recovery facts.
+    timeout_seconds: 900
 - id: additional_source_locations
   category: functionality
   title: Automatische Bereinigung erfasst belegte zusätzliche Quellkopien

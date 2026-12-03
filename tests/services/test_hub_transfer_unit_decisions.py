@@ -419,7 +419,9 @@ def test_media_upload_rejects_terminal_transfer_before_staging(
     )
 
     with (
-        patch("endoreg_db.utils.file_operations.atomic_handoff_file") as stage_upload,
+        patch(
+            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
+        ) as stage_upload,
         pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
     ):
         transfers.attach_transfer_media(
@@ -433,7 +435,9 @@ def test_media_upload_rejects_terminal_transfer_before_staging(
 
 def test_media_upload_rejects_raw_role_before_staging() -> None:
     with (
-        patch("endoreg_db.utils.file_operations.atomic_handoff_file") as stage_upload,
+        patch(
+            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
+        ) as stage_upload,
         pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
     ):
         transfers.attach_transfer_media(
@@ -451,7 +455,9 @@ def test_media_upload_rejects_raw_role_before_staging() -> None:
 
 def test_media_upload_rejects_metadata_only_mode_before_staging() -> None:
     with (
-        patch("endoreg_db.utils.file_operations.atomic_handoff_file") as stage_upload,
+        patch(
+            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
+        ) as stage_upload,
         pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
     ):
         transfers.attach_transfer_media(
@@ -471,7 +477,9 @@ def test_plaintext_media_upload_rejects_unsupported_kind_before_staging() -> Non
     uploaded_file = SimpleUploadedFile("processed.bin", b"processed")
 
     with (
-        patch("endoreg_db.utils.file_operations.atomic_handoff_file") as stage_upload,
+        patch(
+            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
+        ) as stage_upload,
         pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
     ):
         transfers.attach_transfer_media(

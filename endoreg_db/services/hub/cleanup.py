@@ -3,6 +3,7 @@ from __future__ import annotations
 from endoreg_db.utils.hashs import get_bytes_hash
 
 import logging
+import os
 import stat
 import uuid
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from django.db.models.fields.files import FieldFile
 from django.db.models.functions import Now
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.models.media.operation_lease import MediaOperationLease
@@ -209,6 +211,64 @@ def _path_has_symlink(path: Path, root: Path) -> bool:
         except FileNotFoundError:
             return False
     return False
+
+
+class RecoveryInventoryObservation(StrEnum):
+    UNKNOWN = "unknown"
+    ABSENT = "absent"
+    REGULAR = "regular"
+    SYMLINK = "symlink"
+    NON_REGULAR = "non_regular"
+
+
+class RecoveryCanonicalEvidence(StrEnum):
+    UNVERIFIED = "unverified"
+    UNREFERENCED_DISTINCT = "unreferenced_distinct"
+    AUTHENTICATED_UNREFERENCED_DISTINCT = "authenticated_unreferenced_distinct"
+
+
+class RecoveryInventoryDisposition(StrEnum):
+    IGNORE = "ignore"
+    REMOVED_ABSENT = "removed_absent"
+    MISSING = "missing"
+    PRIMARY_SOURCE = "primary_source"
+    EXISTING_REGISTERED = "existing_registered"
+    EXISTING_LEGACY = "existing_legacy"
+    UNSAFE = "unsafe"
+    SYMLINK = "symlink"
+    NON_REGULAR = "non_regular"
+    ORPHAN_TRANSIENT = "orphan_transient"
+    UNREFERENCED_GENERATION = "unreferenced_generation"
+
+
+def observe_recovery_inventory_path(
+    path: Path, root: Path
+) -> RecoveryInventoryObservation:
+    """Fetch lstat facts without examining a path outside the runtime tree."""
+    if not path.is_relative_to(root):
+        return RecoveryInventoryObservation.UNKNOWN
+    try:
+        if _path_has_symlink(path, root):
+            return RecoveryInventoryObservation.SYMLINK
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return RecoveryInventoryObservation.ABSENT
+    except OSError:
+        return RecoveryInventoryObservation.UNKNOWN
+    if stat.S_ISLNK(mode):
+        return RecoveryInventoryObservation.SYMLINK
+    return (
+        RecoveryInventoryObservation.REGULAR
+        if stat.S_ISREG(mode)
+        else RecoveryInventoryObservation.NON_REGULAR
+    )
+
+
+def recovery_inventory_root_is_verified(root: Path) -> bool:
+    try:
+        return root.resolve(strict=True) == root
+    except (OSError, RuntimeError):
+        return False
 
 
 def _expected_suffixes(media_type: UploadSourceMediaType) -> frozenset[str]:
@@ -474,26 +534,58 @@ def additional_source_paths(
         paths.sensitive_video,
         paths.sensitive_report,
     )
+    runtime_root = os.fsencode(paths.runtime_root)
+    root_verified = recovery_inventory_root_is_verified(paths.runtime_root)
+    canonical_roots = [
+        os.fsencode(paths.managed_anonymized_videos),
+        os.fsencode(paths.managed_anonymized_reports),
+    ]
+    legacy_roots = [os.fsencode(root) for root in roots]
+    verified_roots = [os.fsencode(root) for root in registered_roots]
+    primary_source = Path(upload_job.file.path) if upload_job.file.name else None
     for reference in inventory:
-        if reference.role not in DISPOSABLE_ROLES:
-            continue
+        # Retained and quarantined artifacts need no filesystem evidence for
+        # source removal. Their disposition is still decided by Rust.
         path = reference.path
-        allowed_roots = registered_roots if reference.registered else roots
-        if not any(path.is_relative_to(root) for root in allowed_roots):
-            return (), UploadSourceCleanupBlocker.SOURCE_PATH_UNSAFE
-        if _path_has_symlink(path, paths.runtime_root):
+        if reference.role not in DISPOSABLE_ROLES:
+            observation = RecoveryInventoryObservation.UNKNOWN
+        else:
+            observation = observe_recovery_inventory_path(path, paths.runtime_root)
+        disposition = RecoveryInventoryDisposition(
+            native.classify_inventory_reference(
+                os.fsencode(path),
+                runtime_root,
+                verified_roots if reference.registered else legacy_roots,
+                canonical_roots,
+                reference.role,
+                observation,
+                RecoveryCanonicalEvidence.UNVERIFIED,
+                (
+                    reference.registered,
+                    reference.removed_at is not None,
+                    root_verified,
+                    path == primary_source,
+                ),
+            )
+        )
+        if disposition in {
+            RecoveryInventoryDisposition.IGNORE,
+            RecoveryInventoryDisposition.REMOVED_ABSENT,
+            RecoveryInventoryDisposition.MISSING,
+            RecoveryInventoryDisposition.PRIMARY_SOURCE,
+        }:
+            continue
+        if disposition is RecoveryInventoryDisposition.SYMLINK:
             return (), UploadSourceCleanupBlocker.SOURCE_SYMLINK
-        if upload_job.file.name and path == Path(upload_job.file.path):
-            continue
-        if not path.exists():
-            continue
-        if not path.is_file():
+        if disposition is RecoveryInventoryDisposition.NON_REGULAR:
             return (), UploadSourceCleanupBlocker.SOURCE_NOT_REGULAR
-        if reference.registered:
+        if disposition is RecoveryInventoryDisposition.EXISTING_REGISTERED:
             if has_other_file_owner(upload_job, path):
                 return (), UploadSourceCleanupBlocker.SOURCE_STILL_REFERENCED
             copies.add(path)
             continue
+        if disposition is not RecoveryInventoryDisposition.EXISTING_LEGACY:
+            return (), UploadSourceCleanupBlocker.SOURCE_PATH_UNSAFE
         relative_name = (
             path.relative_to(paths.storage).as_posix()
             if path.is_relative_to(paths.storage)

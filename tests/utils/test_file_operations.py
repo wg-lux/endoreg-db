@@ -173,15 +173,49 @@ def test_get_file_hash_streams_plaintext_without_local_path(payload: bytes) -> N
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("payload", [b"", b"stored encrypted artifact" * 100_000])
 def test_get_file_hash_reads_encrypted_storage_plaintext(
-    tmp_path: Path, master_key_env: bytes
+    tmp_path: Path, master_key_env: bytes, monkeypatch: MonkeyPatch, payload: bytes
 ) -> None:
-    storage = EncryptedStorage(location=tmp_path, master_key=master_key_env)
-    payload = b"stored encrypted artifact"
+    storage = EncryptedStorage(
+        location=tmp_path, master_key=master_key_env, chunk_size=64 * 1024
+    )
     name = storage.save("source.mp4", ContentFile(payload))
     source = FieldFile(VideoFile(), FileField(storage=storage), name)
 
+    def reject_range_read(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("native hashing must read sequentially")
+
+    monkeypatch.setattr(storage, "iter_decrypted_range", reject_range_read)
+
     assert get_file_hash(source) == hashlib.sha256(payload).hexdigest()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("damage", ["plaintext", "wrong_key", "tampered", "truncated"])
+def test_get_file_hash_rejects_unverified_encrypted_storage(
+    tmp_path: Path, master_key_env: bytes, damage: str
+) -> None:
+    storage = EncryptedStorage(
+        location=tmp_path, master_key=master_key_env, chunk_size=64
+    )
+    payload = b"encrypted artifact" * 20
+    name = storage.save("source.mp4", ContentFile(payload))
+    path = Path(storage.path(name))
+    if damage == "wrong_key":
+        storage = EncryptedStorage(location=tmp_path, master_key=os.urandom(32))
+    elif damage == "plaintext":
+        path.write_bytes(payload)
+    else:
+        contents = path.read_bytes()
+        if damage == "tampered":
+            path.write_bytes(contents[:-1] + bytes([contents[-1] ^ 1]))
+        else:
+            path.write_bytes(contents[:-1])
+    source = FieldFile(VideoFile(), FileField(storage=storage), name)
+
+    with pytest.raises(OSError):
+        get_file_hash(source)
 
 
 @pytest.mark.unit

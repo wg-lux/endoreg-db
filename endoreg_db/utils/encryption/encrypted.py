@@ -15,6 +15,8 @@ from django.core.files.base import File
 from django.core.files.storage import FileSystemStorage, Storage
 from django.core.files.utils import validate_file_name
 from django.utils.deconstruct import deconstructible
+from django.views.decorators.debug import sensitive_variables
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.encryption.rotation import storage_write_lock
 
 from endoreg_db.utils.file_operations import (
@@ -35,6 +37,7 @@ from .encryption import (
     inspect_encrypted_file_layout,
     iter_decrypted_byte_range,
     load_master_key,
+    load_master_read_keys,
     read_header,
     select_file_master_key,
     unwrap_file_dek,
@@ -187,6 +190,18 @@ class EncryptedStorage(FileSystemStorage):
         else:
             unwrap_file_dek(layout.header, self._explicit_master_key)
         return layout.plaintext_size
+
+    @sensitive_variables()
+    def plaintext_sha256(self, name: str, *, chunk_size: int) -> str:
+        """Hash one authenticated file generation through the storage boundary."""
+        keys = (
+            load_master_read_keys()
+            if self._explicit_master_key is None
+            else (self._explicit_master_key,)
+        )
+        return native.stable_file_identity(
+            Path(self.path(name)), chunk_size, list(keys), require_encrypted=True
+        )[2]
 
     def iter_decrypted_range(
         self,
@@ -416,6 +431,9 @@ class LazyEncryptedStorage(Storage):
 
     def get_plaintext_size(self, name: str) -> int:
         return self.wrapped.get_plaintext_size(name)
+
+    def plaintext_sha256(self, name: str, *, chunk_size: int) -> str:
+        return self.wrapped.plaintext_sha256(name, chunk_size=chunk_size)
 
     def iter_decrypted_range(
         self,

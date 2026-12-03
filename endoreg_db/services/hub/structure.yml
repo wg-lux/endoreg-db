@@ -46,7 +46,7 @@ files:
   role: Exports emit_hub_audit_event.
 - file: cleanup.py
   role: Exports additional_source_paths, inspect_upload_job_source, apply_upload_job_source_cleanup and the shared
-    stored_media_name_referenced query; excluding one retiring raw-report reference preserves all processed and other owners.
+    stored_media_name_referenced query; Rust classifies confined working-file observations before ownership and deletion gates.
 - file: deployment.py
   role: Exports get_deployment_role, hub_mode_enabled, local_study_server_mode_enabled.
 - file: import_monitoring.py
@@ -146,6 +146,7 @@ dependencies:
   - endoreg_db/services/video_files
   - endoreg_db/services/video_storage
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/recovery/inventory.rs
   external:
   - cryptography
   - django

@@ -4,6 +4,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -53,6 +54,7 @@ class UploadFileReference:
     role: UploadJobFile.Role
     sha256: str
     registered: bool = False
+    removed_at: datetime | None = None
 
 
 def inventory_path(path: Path | str) -> Path:
@@ -205,7 +207,11 @@ def upload_job_file_inventory(job: UploadJob) -> tuple[UploadFileReference, ...]
                     )
             continue
         files[path] = UploadFileReference(
-            path, UploadJobFile.Role(entry.role), "", registered=True
+            path,
+            UploadJobFile.Role(entry.role),
+            "",
+            registered=True,
+            removed_at=entry.removed_at,
         )
     return tuple(files.values())
 

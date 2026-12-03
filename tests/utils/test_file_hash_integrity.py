@@ -2,6 +2,8 @@ from unittest.mock import patch
 from collections.abc import Callable
 
 import pytest
+from django.core.files.storage import FileSystemStorage
+from django.db.models import FileField
 from django.db.models.fields.files import FieldFile
 
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -17,7 +19,9 @@ def hash_file() -> Callable[[FieldFile], str]:
 
 @pytest.fixture
 def stored_file() -> FieldFile:
-    return RawPdfFile(file="integrity.pdf").file
+    return FieldFile(
+        RawPdfFile(), FileField(storage=FileSystemStorage()), "integrity.pdf"
+    )
 
 
 @pytest.mark.parametrize(

@@ -201,7 +201,7 @@ class HubTransferEnvelopeTests(SimpleTestCase):
     def test_legacy_plaintext_service_entrypoint_rejects_before_staging(self) -> None:
         with (
             patch(
-                "endoreg_db.utils.file_operations.atomic_handoff_file"
+                "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
             ) as stage_upload,
             self.assertRaisesRegex(ValueError, "Plaintext.*prohibited"),
         ):

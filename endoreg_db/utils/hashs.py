@@ -276,11 +276,22 @@ def get_file_hash(
             chunk_size,
             list(ring.readers) if ring is not None else [],
         )
-    if getattr(file, "storage", None) is not None:
+    storage = getattr(file, "storage", None)
+    if storage is not None:
+        from endoreg_db.utils.encryption.encrypted import (
+            EncryptedStorage,
+            LazyEncryptedStorage,
+        )
         from endoreg_db.utils.storage_streaming import (
             field_file_size,
             iter_field_file_bytes,
         )
+
+        if isinstance(storage, (EncryptedStorage, LazyEncryptedStorage)):
+            name = getattr(file, "name", None)
+            if not isinstance(name, str) or not name:
+                raise ValueError("field_file.name must be a non-empty string")
+            return storage.plaintext_sha256(name, chunk_size=chunk_size)
 
         digest = new_streaming_file_digest()
         size = field_file_size(file)
