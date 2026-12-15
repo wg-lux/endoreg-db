@@ -1448,7 +1448,7 @@ def _extract_requested_frames(
 
                 return moved_frame_pks
 
-            except Exception:
+            except (OSError, RuntimeError, ValueError):
                 logger.warning(
                     "Streamed selected extraction failed for video %s; "
                     "falling back to prototype local extraction.",

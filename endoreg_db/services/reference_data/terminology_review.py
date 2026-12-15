@@ -52,7 +52,6 @@ _FAMILIES = {
     "classification": "Classification",
     "classification_choice": "ClassificationChoice",
 }
-type Key = tuple[str, str]
 
 
 def _snapshot(module: str, version: str) -> PackageSnapshot:
@@ -84,8 +83,8 @@ def _choice(row: KB_MODELS) -> dict[str, str]:
 
 def _changed(
     old: PackageSnapshot, new: PackageSnapshot
-) -> dict[Key, tuple[KB_MODELS, str]]:
-    changed: dict[Key, tuple[KB_MODELS, str]] = {}
+) -> dict[tuple[str, str], tuple[KB_MODELS, str]]:
+    changed: dict[tuple[str, str], tuple[KB_MODELS, str]] = {}
     transient = {"uuid", "created_at", "source_file"}
     for group, family in _FAMILIES.items():
         incoming = {item.name: item for item in new.records[family]}
@@ -100,8 +99,8 @@ def _changed(
     return changed
 
 
-def _terms(record: DtypesRecordPersistencePayload) -> set[Key]:
-    terms: set[Key] = {("examination", record.examination)}
+def _terms(record: DtypesRecordPersistencePayload) -> set[tuple[str, str]]:
+    terms: set[tuple[str, str]] = {("examination", record.examination)}
     for finding in record.patient_findings:
         terms.add(("finding", finding.finding))
         for group in finding.patient_finding_classifications:
@@ -113,7 +112,7 @@ def _terms(record: DtypesRecordPersistencePayload) -> set[Key]:
 
 def _retarget(
     record: DtypesRecordPersistencePayload,
-    changes: dict[Key, str],
+    changes: dict[tuple[str, str], str],
     package: PackageSnapshot,
 ) -> DtypesRecordPersistencePayload:
     if not changes.keys() <= _terms(record):
@@ -200,9 +199,9 @@ class _Hit:
 
 
 def _hits(
-    source: PackageSnapshot, keys: set[Key], *, lock: bool
-) -> dict[Key, list[_Hit]]:
-    result: dict[Key, list[_Hit]] = defaultdict(list)
+    source: PackageSnapshot, keys: set[tuple[str, str]], *, lock: bool
+) -> dict[tuple[str, str], list[_Hit]]:
+    result: dict[tuple[str, str], list[_Hit]] = defaultdict(list)
     module, version = (
         source.identity.knowledge_base_module,
         source.identity.knowledge_base_version,
@@ -297,8 +296,12 @@ def _for_release(resolution: StudyVocabularyResolution, digest: str) -> bool:
 
 
 def _pending_hits(
-    source: PackageSnapshot, destination: PackageSnapshot, keys: set[Key], *, lock: bool
-) -> dict[Key, list[_Hit]]:
+    source: PackageSnapshot,
+    destination: PackageSnapshot,
+    keys: set[tuple[str, str]],
+    *,
+    lock: bool,
+) -> dict[tuple[str, str], list[_Hit]]:
     """An earlier review cannot authorize an observation added after its decision."""
     hits = _hits(source, keys, lock=lock)
     previous = Review.objects.filter(
@@ -306,7 +309,7 @@ def _pending_hits(
         review_of=None,
     ).select_related("resolution", "correction")
     digest = review_digest([source.snapshot_id, destination.snapshot_id])
-    reviewed: set[tuple[Key, int, int, int | None, bool]] = set()
+    reviewed: set[tuple[tuple[str, str], int, int, int | None, bool]] = set()
     for row in previous:
         if not _for_release(row.resolution, digest):
             continue
@@ -325,7 +328,7 @@ def _pending_hits(
                 row.ledger,
             )
         )
-    remaining: dict[Key, list[_Hit]] = defaultdict(list)
+    remaining: dict[tuple[str, str], list[_Hit]] = defaultdict(list)
     for key, rows in hits.items():
         for hit in rows:
             if (key, hit.exam, hit.pk, hit.entry, hit.ledger) not in reviewed:
@@ -412,7 +415,9 @@ def affected_terminology_studies(resolution: StudyVocabularyResolution) -> set[i
     }
 
 
-def potential_terminology_impact(keys: set[Key]) -> tuple[set[int], set[int]]:
+def potential_terminology_impact(
+    keys: set[tuple[str, str]],
+) -> tuple[set[int], set[int]]:
     keys = {key for key in keys if key[0] in _FAMILIES}
     if not keys:
         return set(), set()

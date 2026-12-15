@@ -48,8 +48,6 @@ from endoreg_db.services.studies.vocabulary import (
     selectable_genders,
 )
 
-type Key = tuple[str, str]
-
 
 def examination_memberships() -> dict[int, set[int]]:
     memberships: dict[int, set[int]] = defaultdict(set)
@@ -69,7 +67,7 @@ class _Record:
     kind: str
     object_id: int
     center_id: int | None
-    key: Key
+    key: tuple[str, str]
     exams: tuple[int, ...]
     cohorts: tuple[int, ...]
     standalone_studies: tuple[int, ...]
@@ -88,7 +86,7 @@ class _Record:
 
 def _records(
     cohort: StudyCohort | None,
-    keys: set[Key],
+    keys: set[tuple[str, str]],
     *,
     lock: bool,
     review: Change | None = None,
@@ -315,9 +313,9 @@ def _allowed(actor: User, cohort: StudyCohort | None, records: list[_Record]) ->
 
 
 def patient_impacts(
-    cohort: StudyCohort | None, actor: User, keys: set[Key], *, lock: bool
-) -> dict[Key, VocabularyImpact]:
-    by_key: dict[Key, list[_Record]] = defaultdict(list)
+    cohort: StudyCohort | None, actor: User, keys: set[tuple[str, str]], *, lock: bool
+) -> dict[tuple[str, str], VocabularyImpact]:
+    by_key: dict[tuple[str, str], list[_Record]] = defaultdict(list)
     for record in _records(cohort, keys, lock=lock):
         by_key[record.key].append(record)
     return {
@@ -446,7 +444,7 @@ def apply_patient_decisions(
             _write(row, decision.target)
 
 
-def potential_examination_ids(keys: set[Key]) -> set[int]:
+def potential_examination_ids(keys: set[tuple[str, str]]) -> set[int]:
     return {i for row in _records(None, keys, lock=False) for i in row.exams}
 
 
@@ -500,7 +498,7 @@ def clinical_reedits(cohort_id: int | None, actor: User) -> list[dict[str, objec
         _pending(cohort_id, actor).select_related("resolution", "cohort").order_by("pk")
     )
     targets: dict[tuple[int, str], dict[str, str]] = {}
-    keys: dict[StudyCohort | None, set[Key]] = defaultdict(set)
+    keys: dict[StudyCohort | None, set[tuple[str, str]]] = defaultdict(set)
     for c in changes:
         keys[c.cohort].add((c.group, c.value))
     records = {

@@ -17,7 +17,6 @@ from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.jobs.error_handling import database_recovery_reason
 
 _Model = TypeVar("_Model", bound=Model)
-type Owner = str | UUID | None
 
 
 class LeaseVerdict(StrEnum):
@@ -45,7 +44,7 @@ def lease_phase(expires_at: datetime | None, now: datetime) -> LeaseVerdict:
 
 
 def claim_lease(
-    owner: Owner,
+    owner: str | UUID | None,
     token: int,
     expires_at: datetime | None,
     now: datetime,
@@ -65,8 +64,8 @@ def claim_lease(
 def fence_matches(
     current_token: int,
     expected_token: int,
-    current_owner: Owner = None,
-    expected_owner: Owner = None,
+    current_owner: str | UUID | None = None,
+    expected_owner: str | UUID | None = None,
 ) -> bool:
     return (
         native.decide_lease(
@@ -102,8 +101,8 @@ def database_now(subject: QuerySet[_Model]) -> datetime:
 
 def owns_live_lease(
     *,
-    current_owner: Owner,
-    expected_owner: Owner,
+    current_owner: str | UUID | None,
+    expected_owner: str | UUID | None,
     current_token: int | None,
     expected_token: int | None,
     expires_at: datetime | None,

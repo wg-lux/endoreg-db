@@ -66,10 +66,9 @@ def _visible(actor: User) -> QuerySet[Projection]:
     return rows.order_by("pk")
 
 
-type _Choices = dict[tuple[int | None, str], list[dict[str, str]]]
-
-
-def _item(row: Projection, choices: _Choices) -> dict[str, object]:
+def _item(
+    row: Projection, choices: dict[tuple[int | None, str], list[dict[str, str]]]
+) -> dict[str, object]:
     cohort = row.scope
     if row.entry:
         identity = row.entry.uuid
@@ -114,7 +113,7 @@ class StudyVocabularyEntriesView(OpenApiAPIView):
             rows = rows.filter(Q(entry__cohort_id=cohort_id) | Q(cohort_id=cohort_id))
         else:
             rows = rows.filter(target__isnull=True, review__isnull=True)
-        choices: _Choices = {}
+        choices: dict[tuple[int | None, str], list[dict[str, str]]] = {}
         return Response({"entries": [_item(row, choices) for row in rows]})
 
     def post(self, request: Request) -> Response:

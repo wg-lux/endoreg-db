@@ -66,10 +66,7 @@ def materialize_frames_for_annotation_ids(
 
         for ann in annotations.iterator(chunk_size=2000):
             frame = ann.frame
-            if frame is None or frame.video_id is None:
-                continue
-
-            video_id = int(frame.video_id)
+            video_id = int(frame.video.pk)
 
             if per_video_count[video_id] >= max_frames_per_video:
                 continue
@@ -140,10 +137,6 @@ def materialize_frames_for_annotation_ids(
 
     for annotation in annotations.iterator(chunk_size=2000):
         frame = annotation.frame
-
-        if frame is None or frame.video is None:
-            continue
-        video = frame.video
 
         expected_path = (
             output_root / f"video_{frame.video.pk}" / _frame_pk_filename(frame.pk, ext)

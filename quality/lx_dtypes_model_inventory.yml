@@ -7075,6 +7075,7 @@ models:
   - service:endoreg_db/services/electrical/activation_storage.py
   - service:endoreg_db/services/electrical/video_alignment.py
   - service:endoreg_db/services/frames/frame_retention.py
+  - service:endoreg_db/services/frames/materialize_training_frames.py
   - service:endoreg_db/services/hub/cleanup.py
   - service:endoreg_db/services/hub/ingest.py
   - service:endoreg_db/services/hub/media_integrity.py

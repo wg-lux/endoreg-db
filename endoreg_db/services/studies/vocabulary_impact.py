@@ -46,9 +46,6 @@ from endoreg_db.schemas.study_vocabulary_publication import (
     review_digest,
 )
 
-type Key = tuple[str, str]
-type _Subject = StudyCollectionEntry | StudyCohort
-type _Snapshot = StudyCollectionRecord | CohortDefinitionFields
 
 # Only typed vocabulary fields, never strings in report text, predicates' string
 # values, KB identifiers, configuration overrides, or the pinned assessment.
@@ -75,10 +72,9 @@ _FIELDS: dict[type[BaseModel], dict[str, str]] = {
 _GROUPS = {group for fields in _FIELDS.values() for group in fields.values()}
 
 
-type _Path = tuple[str | int, ...]
-
-
-def _fields(node: object, path: _Path) -> Iterator[tuple[_Path, Key]]:
+def _fields(
+    node: object, path: tuple[str | int, ...]
+) -> Iterator[tuple[tuple[str | int, ...], tuple[str, str]]]:
     if isinstance(node, list):
         for index, item in enumerate(cast(list[object], node)):
             yield from _fields(item, (*path, index))
@@ -95,7 +91,9 @@ def _fields(node: object, path: _Path) -> Iterator[tuple[_Path, Key]]:
                 yield from _fields(value, (*path, name))
 
 
-def _uses(record: _Snapshot) -> Iterator[tuple[_Path, Key]]:
+def _uses(
+    record: StudyCollectionRecord | CohortDefinitionFields,
+) -> Iterator[tuple[tuple[str | int, ...], tuple[str, str]]]:
     if isinstance(record, StudyCollectionRecord):
         yield from _fields(record.report_source, ("report_source",))
         yield from _fields(record.cohort_definition, ("cohort_definition",))
@@ -103,10 +101,12 @@ def _uses(record: _Snapshot) -> Iterator[tuple[_Path, Key]]:
         yield from _fields(record, ())
 
 
-def _mapped[T: _Snapshot](record: T, changes: dict[Key, str]) -> T:
+def _mapped[T: StudyCollectionRecord | CohortDefinitionFields](
+    record: T, changes: dict[tuple[str, str], str]
+) -> T:
     # Apply each resolution simultaneously (A -> B, B -> C is not A -> C).
     projected = record.model_dump(mode="json")
-    matched: set[Key] = set()
+    matched: set[tuple[str, str]] = set()
     for path, key in _uses(record):
         if key in changes:
             matched.add(key)
@@ -131,7 +131,7 @@ def projection_target(row: Projection) -> str | None:
     return review.target if review else row.target
 
 
-def _history(entry: _Subject) -> list[Projection]:
+def _history(entry: StudyCollectionEntry | StudyCohort) -> list[Projection]:
     loaded: list[Projection] | None = getattr(entry, "_projections", None)
     if loaded is not None:
         return loaded
@@ -143,7 +143,9 @@ def _history(entry: _Subject) -> list[Projection]:
     return list(rows.select_related("review").order_by("resolution_id", "pk"))
 
 
-def _project[T: _Snapshot](entry: _Subject, record: T) -> T:
+def _project[T: StudyCollectionRecord | CohortDefinitionFields](
+    entry: StudyCollectionEntry | StudyCohort, record: T
+) -> T:
     for _, rows in groupby(_history(entry), key=lambda row: row.resolution_id):
         changes = {
             (row.group, row.value): target
@@ -186,8 +188,14 @@ def project_live_definition(
 
 
 def _entries(
-    cohort: StudyCohort | None, actor: User, keys: set[Key], *, lock: bool
-) -> Iterator[tuple[_Subject, _Snapshot, set[Key]]]:
+    cohort: StudyCohort | None, actor: User, keys: set[tuple[str, str]], *, lock: bool
+) -> Iterator[
+    tuple[
+        StudyCollectionEntry | StudyCohort,
+        StudyCollectionRecord | CohortDefinitionFields,
+        set[tuple[str, str]],
+    ]
+]:
     if not actor.is_active or not (
         getattr(actor, "is_superuser", False)
         or (cohort is not None and cohort.created_by_id == actor.pk)
@@ -236,10 +244,12 @@ def _entries(
 
 
 def study_impacts(
-    cohort: StudyCohort | None, actor: User, keys: set[Key], *, lock: bool
-) -> dict[Key, VocabularyImpact]:
-    hits: dict[Key, list[tuple[str, int | None, str]]] = {key: [] for key in keys}
-    blocked: set[Key] = set()
+    cohort: StudyCohort | None, actor: User, keys: set[tuple[str, str]], *, lock: bool
+) -> dict[tuple[str, str], VocabularyImpact]:
+    hits: dict[tuple[str, str], list[tuple[str, int | None, str]]] = {
+        key: [] for key in keys
+    }
+    blocked: set[tuple[str, str]] = set()
     for entry, record, matches in _entries(cohort, actor, keys, lock=lock):
         digest = review_digest(record.model_dump(mode="json"))
         identity = (
@@ -305,7 +315,7 @@ def apply_study_decisions(
             )
 
 
-def potential_study_ids(actor: User, keys: set[Key]) -> set[int]:
+def potential_study_ids(actor: User, keys: set[tuple[str, str]]) -> set[int]:
     result: set[int] = set()
     for subject, _, _ in _entries(None, actor, keys, lock=False):
         study = subject.study

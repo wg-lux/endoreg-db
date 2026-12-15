@@ -27,11 +27,12 @@ from endoreg_db.services.studies.vocabulary import (
 )
 
 type _DatabaseId = Annotated[int, Field(gt=0, lt=2**63)]
-type _Transport = tuple[tuple[str, str], str, str]
 type _Status = Literal[
     "applied", "pending", "failed", "unreachable", "review", "rejected"
 ]
-_CREDENTIALS: TypeAdapter[_Transport] = TypeAdapter(_Transport)
+_CREDENTIALS: TypeAdapter[tuple[tuple[str, str], str, str]] = TypeAdapter(
+    tuple[tuple[str, str], str, str]
+)
 _PEER_ROLES = (NetworkNode.Role.SITE_NODE, NetworkNode.Role.CENTRAL_HUB)
 
 
@@ -119,7 +120,7 @@ def publication_peers(
     return source, peers
 
 
-def _transport(source: str) -> _Transport:
+def _transport(source: str) -> tuple[tuple[str, str], str, str]:
     resolver = getattr(settings, "LX_DTYPES_STUDY_PUBLICATION_TRANSPORT", "")
     try:
         cert, ca, secret = _CREDENTIALS.validate_python(
@@ -139,7 +140,7 @@ def _deliver(
     publication: StudyVocabularyPublication,
     body: bytes,
     digest: str,
-    transport: _Transport,
+    transport: tuple[tuple[str, str], str, str],
 ) -> _Status:
     cert, ca, secret = transport
     try:

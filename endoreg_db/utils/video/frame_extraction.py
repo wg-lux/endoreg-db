@@ -603,22 +603,25 @@ def extract_selected_frames_streamed(
     if not stream_info or "streams" not in stream_info:
         raise RuntimeError(f"Could not read video stream info for {video_path}")
 
+    streams = stream_info["streams"]
     video_stream = next(
         (
             stream
-            for stream in stream_info["streams"]
-            if stream.get("codec_type") == "video"
+            for stream in (streams if isinstance(streams, list) else [])
+            if isinstance(stream, dict) and stream.get("codec_type") == "video"
         ),
         None,
     )
-    if not video_stream:
+    if video_stream is None:
         raise RuntimeError(f"No video stream found in {video_path}")
 
-    width = int(video_stream["width"])
-    height = int(video_stream["height"])
+    width = video_stream.get("width")
+    height = video_stream.get("height")
+    if not isinstance(width, int) or not isinstance(height, int):
+        raise RuntimeError(f"Video stream has no frame dimensions: {video_path}")
     frame_size = width * height * 3
 
-    filters = []
+    filters: list[str] = []
     if fps is not None:
         filters.append(f"fps={fps}")
     filters.append("format=rgb24")
@@ -682,7 +685,7 @@ def extract_selected_frames_streamed(
 
                 output_path = output_dir / f"selected_{sampled_index:07d}.{ext}"
 
-                save_kwargs = {}
+                save_kwargs: dict[str, int] = {}
 
                 if ext.lower() in {"jpg", "jpeg"}:
                     save_kwargs["quality"] = max(
@@ -690,7 +693,7 @@ def extract_selected_frames_streamed(
                     )
                     save_kwargs["subsampling"] = 0
 
-                image.save(output_path, **save_kwargs)
+                image.save(output_path, format=None, **save_kwargs)
                 extracted[sampled_index] = output_path
 
                 if len(extracted) == len(requested_set):
