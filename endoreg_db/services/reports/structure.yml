@@ -1,0 +1,108 @@
+version: 1
+tier: service
+path: endoreg_db/services/reports
+parent: ../structure.yml
+summary: Report persistence, fenced import lifecycle, clinical context and PDF rendering.
+responsibilities:
+- Expose canonical report import and fenced lifecycle helpers.
+- Persist structured report submissions and render selected processed frames into PDFs.
+- Extract reviewable finding evidence and maintain clinical report context.
+boundaries:
+- Keep workflow ownership in services; preserve existing model compatibility wrappers.
+- Canonical report import remains in endoreg_db/import_files/report_import_service.py.
+entrypoints:
+- name: save_report_submission
+  file: persistence.py
+  purpose: Persist an edited report and its clinical snapshot in one transaction.
+files:
+- file: finding_recommendations.py
+  role: Resolve pinned suggestions from saved notes and eligible imported reports, and record explicit feedback.
+- file: finding_ner.py
+  role: Generate source-validated, partial finding NER examples and separate review candidates.
+- file: concept_embeddings.py
+  role: Validated anonymized span capture, deployment-provisioned German model inference and scoped similarity export.
+- file: completion.py
+  role: Load canonical attempt and validated receipt facts for native read-only completion projection and admission.
+- file: __init__.py
+  role: Berichtimport, klinischer Kontext, Persistenz und PDF-Ausgabe.
+- file: finding_extraction.py
+  role: YAML- and study-configured spaCy matching, native span selection and same-sentence classification, and typed report evidence.
+- file: text_finding_approval.py
+  role: Persist an approved report-text finding with server-derived provenance and refresh the ledger.
+- file: finding_review.py
+  role: Resolve reviewable evidence with native modality matching and presence aggregation.
+- file: finding_sync.py
+  role: Exports parse_report_date, sync_report_findings.
+- file: frame_export.py
+  role: Materialize only a centrally verified canonical processed-frame identity for the duration of PDF rendering.
+- file: frame_selection.py
+  role: Canonical report frame queries, native linked-finding resolution, locked selection persistence and pinned German finding names.
+- file: history.py
+  role: Load scoped clinical history facts and group and project ordered history with Rust.
+- file: import_fencing.py
+  role: Report-content claims, renewal and finalization under native ownership checks and the shared heartbeat.
+- file: import_lifecycle.py
+  role: Read-only admission checks and job mutations owned by the report content fence.
+- file: import_state_machine.py
+  role: Thin native report-status and expired-lease claim adapters; callers own fencing and persistence.
+- file: materialization.py
+  role: Resolve and persist report context with native text precedence and lazy access to sensitive metadata.
+- file: patient_context.py
+  role: Exports update_report_patient_context.
+- file: pdf_renderer.py
+  role: Build the ordered report payload with native document policy and publish the renderer's PDF through audited wrappers.
+- file: persistence.py
+  role: Persist complete rendered report artifacts without lossy fallback, transactional submissions and draft deletion.
+- file: runtime_validation.py
+  role: Validate the typed report ledger and call published terminology validators with native identity, result admission and localized failure policy.
+- file: structured_records.py
+  role: Validate lx-dtypes ledger records, delegate host ownership checks to Rust and persist snapshots atomically.
+dependencies:
+  internal:
+  - endoreg_db/config
+  - endoreg_db/helpers
+  - endoreg_db/import_files
+  - endoreg_db/integrations
+  - endoreg_db/models
+  - endoreg_db/schemas
+  - endoreg_db/services/imports
+  - endoreg_db/services/runtime
+  - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/reports/finding_extraction.rs
+  - rust/endoreg_rust_backend/src/reports/document_policy.rs
+  - rust/endoreg_rust_backend/src/reports/completion_policy.rs
+  - rust/endoreg_rust_backend/src/reports/ledger_validation.rs
+  - rust/endoreg_rust_backend/src/reports/history_projection.rs
+  - rust/endoreg_rust_backend/src/reports/materialization.rs
+  - rust/endoreg_rust_backend/src/reports/runtime_validation.rs
+  external:
+  - django
+  - lx_anonymizer
+  - lx_dtypes
+  - pydantic
+  - rest_framework
+  - spacy
+submodules: []
+contracts:
+- name: Service ownership and compatibility
+  doc: feature-tracking/CodeQuality.yml
+- name: Concurrent report import
+  doc: docs/report_import_concurrency_implementation.md
+- name: Finding evidence and review
+  doc: docs/report_finding_extraction.md
+tests:
+  directory: tests
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_report_llm_jobs.py tests/services/test_report_persistence_service.py
+    tests/services/test_report_completion.py tests/services/test_finding_extraction.py tests/services/test_frame_file_permissions.py
+    tests/api/test_dtypes_record_persistence.py tests/services/test_report_history.py tests/services/test_report_materialization_contracts.py
+    tests/services/test_report_runtime_validation.py
+  files:
+  - tests/services/test_report_llm_jobs.py
+  - tests/services/test_report_persistence_service.py
+  - tests/services/test_report_completion.py
+  - tests/services/test_finding_extraction.py
+  - tests/services/test_frame_file_permissions.py
+  - tests/api/test_dtypes_record_persistence.py
+  - tests/services/test_report_history.py
+  - tests/services/test_report_materialization_contracts.py
+  - tests/services/test_report_runtime_validation.py

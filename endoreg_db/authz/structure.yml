@@ -1,0 +1,35 @@
+version: 1
+tier: module
+path: endoreg_db/authz
+summary: Authentication, authorization policy and identity middleware.
+responsibilities:
+- Validate identity tokens and enforce route policies and user roles.
+boundaries:
+- Authentication does not authorize raw media export or bypass center scope.
+files:
+- file: auth.py
+  role: Keycloak JSON Web Token authentication.
+- file: policy.py
+  role: Route-role tables and shared lookup normalization passed to native validation and precedence rules.
+- file: permissions.py
+  role: DRF permission adapters.
+- file: middleware.py
+  role: Identity middleware.
+- file: views_auth.py
+  role: Authentication bootstrap endpoints.
+dependencies:
+  internal:
+  - endoreg_db/models/administration
+  - endoreg_db/config
+  - rust/endoreg_rust_backend/src/authz/policy.rs
+  external:
+  - django
+  - rest_framework
+  - jwt
+  - requests
+  - lx_dtypes
+tests:
+  directory: tests/authz
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/authz
+parent: ../structure.yml
+submodules: []

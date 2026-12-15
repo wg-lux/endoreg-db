@@ -1,0 +1,25 @@
+# Default prefill rules for the study table mapping assistant.
+# Header names are compared case-insensitively after collapsing spaces, "_" and
+# "-"; a dotted header such as "Patient.Vorname" also matches its last part.
+# Suggestions only prefill the editor; the saved mapping is validated as usual.
+schema_version: '1.0'
+fields:
+  row_id: [record_id, id, row_id, fallnummer, fall nr, fallnr, fall, casenumber, case number, case id, untersuchungsnummer, untersuchungs id, befundnummer]
+  first_name: [vorname, first name, firstname, given name, rufname]
+  last_name: [nachname, familienname, last name, lastname, surname, name]
+  dob: [geburtsdatum, geb datum, geb, geboren, dob, birthdate, birth date, date of birth]
+  gender: [geschlecht, sex, gender]
+  examination_date: [untersuchungsdatum, u datum, datum, date, examination date, exam date, untersuchungstag]
+  examination: [untersuchung, untersuchungsart, examination, exam]
+  finding: [befund, befunde, diagnose, finding, findings]
+# Gender spellings and date formats come from the effective lx_dtypes study vocabulary.
+# A free-text column such as "Mustermann, Erika, geb. 01.02.1980" is detected
+# with the spacy_patient extractor when no name columns were found by header.
+patient_line:
+  extractor: spacy_patient
+  sample_cells: 5
+  min_recognized: 2
+  min_cell_chars: 8
+  max_columns: 10
+  # Guessed from the first name by lx-anonymizer, so never prefilled.
+  outputs: [first_name, last_name, dob]

@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "31 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: devenv
+
+      - name: Install devenv
+        run: |
+          devenv_revision=$(jq -er '.nodes.devenv.locked.rev' devenv.lock)
+          nix profile add "github:cachix/devenv/$devenv_revision"
+
+      - name: Sync locked dependencies
+        run: devenv tasks run ci:sync
+
+      - name: Check types, formatting, quality, contracts and migration drift
+        run: devenv tasks run ci:checks
+
+      - name: Run native backend tests
+        shell: devenv shell bash -- -euo pipefail {0}
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+          cargo clippy --manifest-path rust/Cargo.toml --locked -p endoreg-state --all-targets -- -D warnings
+          scripts/run_rust_tests.sh --all-targets --locked
+
+      - name: Run state properties in the isolated Nix build
+        run: nix build .#checks.x86_64-linux.rust-state-properties --no-link --print-build-logs
+
+      - name: Exercise real PostgreSQL locking and native binding safety
+        shell: devenv shell bash -- -euo pipefail {0}
+        run: |
+          RUN_VIDEO_TESTS=true .devenv/state/venv/bin/pytest -n 0 \
+            tests/services/test_training_concurrency.py \
+            tests/services/test_upload_job_import_lease_postgresql.py \
+            tests/services/test_import_lease.py tests/services/test_model_training_jobs.py \
+            tests/rust_backend/test_lease_safety.py tests/scripts/test_state_mutation_owners.py
+
+      - name: Verify the hub intake over mutual TLS
+        shell: devenv shell bash -- -euo pipefail {0}
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked -p endoreg-hub-gateway
+          RUN_HUB_GATEWAY_TESTS=true .devenv/state/venv/bin/pytest -q -n0 \
+            tests/hub/intake_gateway \
+            tests/views/media/test_hub_transfer_endpoints.py::HubTransferEndpointTests::test_gateway_handoff_verifies_staged_ciphertext_before_publishing
+
+      - name: Run test suite including authentication and deployment security contracts
+        run: devenv tasks run ci:tests
+
+      - name: Preserve test results
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results
+          path: test-results/*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  state-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Inspect locked dependencies and native synchronization
+        shell: nix develop .#state-nightly --command bash -u {0}
+        run: |
+          cd rust || exit 1
+          failed=0
+          cargo audit || failed=1
+          cargo deny check || failed=1
+          for manifest in endoreg_*/Cargo.toml; do
+            CARGO_TARGET_DIR="$RUNNER_TEMP/geiger" cargo geiger --locked --all-features --manifest-path "$PWD/$manifest" || failed=1
+          done
+          cargo miri setup && cargo miri test --locked -p endoreg-state || failed=1
+          for sanitizer in address thread; do
+            RUSTFLAGS="-Zsanitizer=$sanitizer" RUSTDOCFLAGS="-Zsanitizer=$sanitizer" cargo test --locked -Zbuild-std \
+              --target x86_64-unknown-linux-gnu -p endoreg-state || failed=1
+          done
+          exit "$failed"
+      - name: Strict workspace Clippy
+        if: always()
+        run: |
+          nix develop .#state-nightly --command cargo clippy --manifest-path rust/Cargo.toml \
+            --workspace --locked --all-targets -- -D warnings

@@ -1,0 +1,102 @@
+version: 1
+tier: service
+path: endoreg_db/services/studies
+parent: ../structure.yml
+summary: Study presets, cohort queries, examination exports and mapped table imports.
+responsibilities:
+- Project selected study presets and query center-scoped cohorts.
+- Parse mapped clinical tables and export explicitly selected examination revisions.
+boundaries:
+- Keep workflow ownership in services; preserve existing model compatibility wrappers.
+entrypoints:
+- name: import_study_preset
+  file: presets.py
+  purpose: Keep row identities and fail atomically on missing clinical dependencies.
+- name: import_table
+  file: table_import.py
+  purpose: Validate a complete table or commit it atomically, returning the exact created and replayed row receipt IDs.
+- name: query_study_cohort_examinations
+  file: cohort.py
+  purpose: Reuse canonical cohort eligibility and filters without a preview limit for dataset analysis.
+files:
+- file: vocabulary_datasets.py
+  role: Verify membership snapshots and implement per-study copies, in-place changes and complete dataset replacement.
+- file: vocabulary_impact.py
+  role: Assess live cohorts and immutable study snapshots and apply local vocabulary projections while preserving exchange provenance.
+- file: vocabulary_clinical.py
+  role: Assess and migrate eligible clinical records and track re-edit decisions.
+- file: vocabulary_review.py
+  role: Validate conflict decisions and coordinate atomic vocabulary migration.
+- file: vocabulary_sender.py
+  role: Send only the owned vocabulary revision to deployment-pinned HTTPS peers and verify bounded, authenticated acknowledgments.
+- file: vocabulary_publication.py
+  role: Validate received study vocabulary publications, enforce source and revision identity, and compare effective vocabulary digests.
+- file: vocabulary.py
+  role: Resolve shared or owned cohort choice data and restrict patient and mapping selections to unique local gender references.
+- file: exchange.py
+  role: Explicit idempotent ledger capture, authorized study evidence export and transactional owner-bound import with Excel-only terminology upgrade admission.
+- file: exchange_migration.py
+  role: Compare terminology with the shared migration planner and use native release projection to rewrite references and preserve replay identities.
+- file: collections.py
+  role: Select the structured study observation from the examination or a finalized authored report for capture, membership filters and statistics; preserve portable report and document provenance.
+- file: __init__.py
+  role: Studienvorgaben und Kohortenabfragen.
+- file: cohort.py
+  role: Resolve scoped cohort records and adapt native filter admission and patient-grouped preview projection to the HTTP contract.
+- file: presets.py
+  role: Atomically project selected terminology presets after native duplicate identity preflight.
+- file: revision_export.py
+  role: Research export contract 2.0 using local patient identifiers, with native lossless workbook leaf formatting and text checks.
+- file: table_import.py
+  role: Atomic table import using canonical identity, clinical and media services.
+- file: table_mappings.py
+  role: Own immutable mapping documents and build exact cohort terminology with native term order, display labels and curated alias selection.
+- file: table_prefill.py
+  role: Normalize header keys for native synonym ranking and combine column suggestions with date formats and spaCy patient-line detection.
+- file: table_parser.py
+  role: Adapt bounded native table documents, selection, grouped members and inspection to LX records and mapping authoring.
+dependencies:
+  internal:
+  - endoreg_db/authz
+  - endoreg_db/helpers
+  - endoreg_db/models
+  - endoreg_db/schemas
+  - endoreg_db/services/cases
+  - endoreg_db/services/centers
+  - endoreg_db/services/reference_data
+  - endoreg_db/services/reports
+  - endoreg_db/services/privacy
+  - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/imports/study_cohort.rs
+  - rust/endoreg_rust_backend/src/imports/study_exchange_migration.rs
+  - rust/endoreg_rust_backend/src/imports/study_prefill.rs
+  - rust/endoreg_rust_backend/src/imports/study_reference.rs
+  - rust/endoreg_rust_backend/src/imports/study_revision_export.rs
+  - rust/endoreg_rust_backend/src/imports/study_projection.rs
+  - rust/endoreg_rust_backend/src/imports/table_blocks
+  external:
+  - rest_framework
+  - requests
+  - django
+  - lx_anonymizer
+  - lx_dtypes
+  - packaging
+  - pydantic
+  - yaml
+submodules: []
+contracts:
+- name: Service ownership and compatibility
+  doc: feature-tracking/CodeQuality.yml
+tests:
+  directory: tests
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_study_table_import.py tests/services/test_examination_revisions.py
+    tests/services/test_study_cohort_identity.py tests/services/test_study_table_mapping_inspection.py tests/services/test_study_table_prefill.py
+    tests/views/media/test_study_cohort.py
+  files:
+  - tests/services/test_study_exchange.py
+  - tests/services/test_study_table_import.py
+  - tests/services/test_study_table_mapping_inspection.py
+  - tests/services/test_study_table_prefill.py
+  - tests/services/test_examination_revisions.py
+  - tests/services/test_study_cohort_identity.py
+  - tests/views/media/test_study_cohort.py

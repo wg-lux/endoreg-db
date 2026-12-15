@@ -1,0 +1,76 @@
+version: 1
+tier: service
+path: endoreg_db/services/privacy
+parent: ../structure.yml
+summary: Anonymization workflows, patient pseudonyms and release-quality evaluation.
+responsibilities:
+- Coordinate anonymization and patient pseudonym generation.
+- Evaluate release privacy, anonymization metrics and quality evidence.
+boundaries:
+- Keep workflow ownership in services; preserve existing model compatibility wrappers.
+entrypoints:
+- name: AnonymizationService
+  file: workflow.py
+  purpose: Coordinate video and report anonymization workflows behind the HTTP view boundary.
+- name: generate_patient_pseudonym
+  file: patient_pseudonyms.py
+  purpose: Generate a pseudonym hash for an existing Patient using SensitiveMeta sensitive_meta_logic.
+files:
+- file: response_boundary.py
+  role: Apply native identity-field, bounded payload traversal, and buffered markup checks while retaining HTTP response and stream ownership.
+- file: __init__.py
+  role: Anonymisierung, Pseudonymisierung und Qualitätsmessung.
+- file: evaluation_manifest.py
+  role: Write sanitized evaluation manifests with native label admission, numeric conversion and unsafe-string traversal.
+- file: k_pseudonymity.py
+  role: Build the release manifest, calling native row admission, repair scoring and search with the application release audit.
+- file: k_pseudonymity_predicate.py
+  role: Adapt canonical release rows, numeric samples and audit schemas to native grouping, projection counts, distances and release bounds.
+- file: metrics.py
+  role: Builds scoped anonymization metrics and delegates one-to-one protected health information region matching to Rust.
+- file: patient_pseudonyms.py
+  role: Service for generating patient pseudonyms using SensitiveMeta sensitive_meta_logic.
+- file: quality_evaluation.py
+  role: Anonymization quality audit with native residual identifier matching and shared locked identifier erasure.
+- file: video_revalidation.py
+  role: Revalidate a stable encrypted video generation under its committed erased identity and record the native workflow transition.
+- file: workflow.py
+  role: Exports AnonymizationService.
+dependencies:
+  internal:
+  - endoreg_db/config
+  - endoreg_db/import_files/file_storage
+  - endoreg_db/models
+  - endoreg_db/schemas
+  - endoreg_db/services/hub
+  - endoreg_db/services/clinical_lifecycle
+  - endoreg_db/services/patient_identity
+  - endoreg_db/services/raw_pdf_files
+  - endoreg_db/services/reports
+  - endoreg_db/services/video_files
+  - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/media/privacy_metrics.rs
+  - rust/endoreg_rust_backend/src/media/privacy_search.rs
+  - rust/endoreg_rust_backend/src/media/evaluation_manifest.rs
+  - rust/endoreg_rust_backend/src/media/identity_boundary.rs
+  - rust/endoreg_rust_backend/src/media/phi_regions.rs
+  external:
+  - django
+  - lx_dtypes
+submodules: []
+contracts:
+- name: Service ownership and compatibility
+  doc: feature-tracking/CodeQuality.yml
+- name: Anonymization and release
+  doc: docs/anonymization_contract.md
+tests:
+  directory: tests
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_identity_response_boundary.py tests/services/test_k_pseudonymity.py tests/services/test_k_pseudonymity_predicate.py tests/services/test_evaluation_manifest.py
+    tests/services/test_anonymization_quality_evaluation.py tests/views/media/test_anonymization_metrics.py
+  files:
+  - tests/services/test_identity_response_boundary.py
+  - tests/services/test_k_pseudonymity.py
+  - tests/services/test_k_pseudonymity_predicate.py
+  - tests/services/test_evaluation_manifest.py
+  - tests/services/test_anonymization_quality_evaluation.py
+  - tests/views/media/test_anonymization_metrics.py

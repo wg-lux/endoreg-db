@@ -1,0 +1,61 @@
+version: 1
+tier: module
+path: endoreg_db/import_files
+summary: Concurrent video and report import orchestration.
+responsibilities:
+- Import and reimport source documents through shared context, storage and processing phases.
+boundaries:
+- Preserve content-hash deduplication, encrypted storage, fenced publication and failure propagation.
+files:
+- file: processing/video_processing/video_anonymization.py
+  role: Attempt-owned staging, model execution and coverage checks before fenced metadata persistence with bounded frame lookups.
+- file: context/import_context.py
+  role: Typed import context with one derived media reference, stable center identity and distinct forced reprocessing/recovery intent.
+- file: context/file_lock.py
+  role: File and content-hash locking; optional bounded wait lets cleanup probe import liveness without waiting.
+- file: file_storage/create_video_file.py
+  role: Content-identity reuse and canonical processor binding before video processing.
+- file: file_storage/state_management.py
+  role: Fenced import finalization and source-matched derivative readiness; cleanup delegates only explicit staging paths.
+- file: file_storage/cleanup.py
+  role: Owned staging cleanup.
+- file: processing/report_processing/report_anonymization.py
+  role: Apply configured report metadata order, validate extraction evidence and persist owner-bound staging receipts.
+entrypoints:
+- name: VideoImportService
+  file: video_import_service.py
+  purpose: Canonical video import and reanonymization share Rust-tracked encrypted preparation, retry and reuse decisions, and fenced publication.
+- name: ReportImportService
+  file: report_import_service.py
+  purpose: Document import coordinator with native suffix admission, retry policy and TXT preparation, MuPDF rendering and caller-owned cleanup.
+dependencies:
+  internal:
+  - endoreg_db/models
+  - endoreg_db/schemas
+  - endoreg_db/services/imports
+  - endoreg_db/services/media
+  - endoreg_db/services/secret_rotation
+  - endoreg_db/services/hub
+  - endoreg_db/services/video_files
+  - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/reports/text_import.rs
+  - rust/endoreg_rust_backend/src/imports/attempt_policy.rs
+  - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
+  external:
+  - lx-anonymizer
+  - lx-dtypes
+  - django
+  - pydantic
+  - pymupdf
+contracts:
+- name: Canonical video storage and timeline runbook
+  doc: docs/video_storage_normalization.md
+- name: Video readiness authority
+  doc: feature-tracking/VideoStorageNormalization.yml
+- name: Import robustness authority
+  doc: feature-tracking/ImportPipelineRobustness.yml
+tests:
+  directory: tests/import_files
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/import_files
+parent: ../structure.yml
+submodules: []

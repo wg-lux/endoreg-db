@@ -1,0 +1,4 @@
+# pyo3-stub-gen stages the unqualified stub here for comparison before publication.
+# Build and wheel settings belong in the repository root pyproject.toml.
+[project]
+name = "endoreg_rust_backend"

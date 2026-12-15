@@ -1,0 +1,76 @@
+version: 1
+tier: module
+path: endoreg_db/views/media
+summary: Unified media, upload, hub and study HTTP endpoints.
+responsibilities:
+- Adapt media requests and enforce center and operation permissions.
+boundaries:
+- Routes live under media; heavy streaming may be delegated to the configured proxy.
+files:
+- file: studies.py
+  role: Owner-scoped study CRUD, authenticated bilingual vocabulary and administrator publication to trusted peers.
+- file: study_vocabulary_entries.py
+  role: Owner and administrator review of live cohorts and immutable collection projections, with shared correction and cohort query validation.
+- file: study_vocabulary_clinical.py
+  role: Restricted clinical vocabulary re-edit queue.
+- file: terminology_review.py
+  role: Review terminology conflicts and resolve individual re-edit flags.
+- file: study_vocabulary_publication.py
+  role: Node-authenticated receive endpoint for vocabulary publications over mandatory mutual TLS.
+- file: hub/gateway_wsgi.py
+  role: Dedicated Unix-socket receiver validates staged records and opens private ciphertext for the shared upload endpoint.
+- file: recovery.py
+  role: Center-scoped recovery run planning, decisions, application and cancellation.
+- file: hub/transfers.py
+  role: Authenticated transfer endpoints with fixed rejection codes and uncached status from the verified transfer snapshot.
+- file: frame_annotation_export_jobs.py
+  role: Dataset export job list, start, validate and detail endpoints (media/videos/export-annotated/jobs/) with explicit response serializers.
+- file: frame_annotation_export_downloads.py
+  role: File listing, single-file and ZIP download of completed dataset export jobs (media/videos/export-annotated/jobs/<id>/files/ and archive.zip) for saving to a user-chosen folder.
+- file: export_downloads.py
+  role: Center-scoped anonymized attachment downloads and their privacy-safe filename preview.
+- file: annotation_comparisons.py
+  role: Authenticated paginated personal annotation comparisons with explicit response serializers.
+- file: video_media.py
+  role: Video list and detail API.
+- file: clinical_workflow.py
+  role: Read-only workflow item (media/videos|pdfs/<pk>/workflow/) and stage-count (media/workflow/stages/) endpoints per lx-annotate docs/guides/media-workflow-frontend-contract.md.
+- file: pdf_media.py
+  role: Report media API.
+- file: frame_media.py
+  role: Decoded frame streaming API.
+- file: sensitive_metadata.py
+  role: Sensitive metadata and case-resolution API.
+- file: video_revalidation.py
+  role: Center-scoped video revalidation accepting reviewer evidence and preserving the committed erased identity.
+- file: recovery_quarantine.py
+  role: Center-scoped recovery quarantine inventory and manual receipt-verified purge API.
+- file: recovery_notice.py
+  role: Center-scoped audited dismissal of raw and hub reimport notices and authorized local filename labels.
+- file: table_mappings.py
+  role: Study-table mapping options scoped to the selected cohort package, inspection and prefill.
+- file: hub/__init__.py
+  role: Hub transfer and quarantine API.
+dependencies:
+  internal:
+  - endoreg_db/views/video
+  - endoreg_db/services/media
+  - endoreg_db/services/privacy
+  - endoreg_db/services/annotations
+  - endoreg_db/authz
+  - endoreg_db/serializers
+  external:
+  - django
+  - rest_framework
+contracts:
+- name: Canonical video storage and timeline runbook
+  doc: docs/video_storage_normalization.md
+- name: Video readiness authority
+  doc: feature-tracking/VideoStorageNormalization.yml
+tests:
+  directory: tests/views/media
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/views/media
+  files:
+  - tests/views/media/test_hub_transfer_endpoints.py
+parent: ../structure.yml
+submodules: []

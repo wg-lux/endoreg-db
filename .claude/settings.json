@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.devenv/state/venv/bin/python \"$CLAUDE_PROJECT_DIR\"/feature-tracking/tracker.py message alarm --runtime claude_code",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.devenv/state/venv/bin/python \"$CLAUDE_PROJECT_DIR\"/feature-tracking/tracker.py message alarm --runtime claude_code",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

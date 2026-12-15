@@ -1,0 +1,81 @@
+use pyo3::prelude::*;
+use pyo3_stub_gen::derive::gen_stub_pyfunction;
+
+const BACKEND_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn native_capabilities() -> Vec<(String, String, String)> {
+    vec![
+        (
+            "workflow_ownership".to_owned(),
+            "workflow_ownership_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "media_decisions".to_owned(),
+            "media_decisions_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "clinical_workflow".to_owned(),
+            "clinical_workflow_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "hub_transfer_state_machine".to_owned(),
+            "hub_transfer_state_v2".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "import_processing_stack".to_owned(),
+            "import_processing_stack_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "report_source_snapshot".to_owned(),
+            "report_source_snapshot_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "batch_file_identity".to_owned(),
+            "batch_file_identity_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "hls_state_machine".to_owned(),
+            "hls_state_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "hls_artifact_transition".to_owned(),
+            "hls_artifact_transition_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "status_transition".to_owned(),
+            "status_transition_v2".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "upload_job_retry".to_owned(),
+            "upload_job_retry_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "job_retry_policy".to_owned(),
+            "job_retry_policy_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "lifecycle_state_machine".to_owned(),
+            "lifecycle_state_v3".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
+            "state_vocabulary".to_owned(),
+            "state_vocabulary_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+    ]
+}

@@ -1,0 +1,225 @@
+schema_version: '1.0'
+id: table_block_parser
+name: Format-neutral table block parser for mapped study imports
+description: 'Generalize mapped study table imports from "one sheet, one header row, one examination
+  per row" to a format-neutral pipeline: Document, Sheet, Grid, Block (table, key-value, title, notes),
+  Column and Row. Rust reads every supported format into one bounded grid, proposes typed blocks, and
+  streams the rows of the block a researcher confirmed into the existing StudyRowProjection; Python keeps
+  mapping validation, knowledge-base resolution, extractors, LX record construction and persistence
+  unchanged. The researcher_table_import criterion of DtypesStudyDefinitions.yml keeps ownership of
+  the import workflow, receipts, cohorts and access; this feature owns reading and block selection only.
+  The native implementation lives in rust/endoreg_rust_backend/src/imports/table_blocks.
+  The table_blocks contract in the lx-data-models models/contracts folder defines TableLayout and the
+  anchor selectors used by TableMapping 1.1. The lx-annotate StudyTableMappingAssistant and study table
+  import view expose the document workflow. The legacy 1.0 projection and existing receipts retain their
+  identities; duplicate nonempty headers follow the legacy projection rule or explicit 1.1 selection.'
+owners:
+- endoreg_db maintainers
+- lx_dtypes maintainers
+- lx-annotate maintainers
+production_critical: true
+tracking:
+  state: active
+  history: []
+source_documents:
+- path: docs/study_table_import.md
+  disposition: reference
+  note: Current mapping, import, API and identity guide; gains block selection and context sections in
+    phase 2.
+definition_of_done:
+- id: block_contract
+  category: requirements
+  title: Shared layout and block-selection contract is typed, privacy-bounded and backward compatible
+  acceptance:
+  - lx_dtypes defines TableLayout, TableLayoutBlock, TableLayoutColumn, TableLayoutValues, TableBlockSelector,
+    TableContextBlock and TableRecordShape as strict frozen Pydantic models; Rust serializes the layout and
+    Python validates it with TableLayout.model_validate_json, so there is one typed boundary.
+  - TableMapping accepts schema_version 1.1 with TableSource.block, TableSource.context and TableSource.record_shape;
+    schema 1.0 mappings validate and import exactly as before, including header_row semantics. Duplicate nonempty headers use last occurrence
+    in 1.0 mappings. In 1.1 the assistant displays the physical positions and persists the user-selected
+    occurrence by its unique column key.
+  - Mappings store anchor-based selectors, never detected ranges or block ids, so an export with more rows
+    resolves to the same block.
+  - Column keys are defined once (single header text unchanged, multi-row parts joined with " / ", empty
+    headers as col:<letter>, duplicates suffixed with a space, a hash sign and their 1-based occurrence number, key-value context as kv:<key>) and documented
+    in both repositories.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run lx-data-models Pyright and the table blocks contract unit tests; review that schema
+      1.0 fixtures in tests/services/test_study_table_import.py validate unchanged.
+    timeout_seconds: 600
+- id: grid_sources
+  category: functionality
+  title: 'Phase 0: one Rust grid reader replaces the Python CSV, openpyxl and xlrd readers with identical
+    output'
+  acceptance:
+  - table_blocks/source reads csv, tsv, xlsx, xlsm, xlsb, xls and ods into an absolute-coordinate Grid
+    through one GridSource trait; calamine reads workbooks, a strict RFC 4180 reader handles delimited
+    text, and encoding_rs decodes cp1252 with the five bytes CPython leaves undefined rejected.
+  - Every existing table fixture yields byte-identical normalized rows through the old and new readers,
+    including CPython whitespace (U+001C..U+001F), float repr, midnight dates, microseconds, integral
+    floats, -0.0, both workbook date systems and code-point length limits.
+  - Size, zip expansion, row, column and cell limits, formula and error rejection, sheet selection errors
+    and "Malformed table document" behave as today; formulas are rejected anywhere in the sheet.
+  - Table parsing, inspect_table and table_sheet_names call native.TableDocument. Existing 1.0 mapping
+    validation, extractors, _lx_record and import_table preserve their established input and replay semantics.
+  required: true
+  verification:
+    kind: manual
+    instructions: cargo test in rust/endoreg_rust_backend; .devenv/state/venv/bin/pyright; .devenv/state/venv/bin/pytest
+      tests/services/test_study_table_import.py tests/services/test_study_table_mapping_inspection.py tests/services/test_study_table_prefill.py
+      plus a parity test that runs every fixture through both readers before the Python readers are deleted.
+    timeout_seconds: 900
+- id: block_layout_inspection
+  category: functionality
+  title: 'Phase 1: detected blocks and column profiles reach the mapping assistant'
+  acceptance:
+  - detect.rs proposes Table, KeyValue, Title and Notes blocks deterministically (XY-cut, continuation
+    merge, ordered rules) and records a detection code for every proposal; multi-row merged headers and
+    transposed tables are recognized as hints.
+  - POST media/studies/table-mappings/inspect/ returns the validated TableLayout as an additive layout
+    field; existing columns, values and prefill fields remain until lx-annotate no longer reads them.
+  - Prefill suggestions are ranked per table block; requested distinct values are keyed by block id and
+    column key within the existing limits.
+  - lx-annotate regenerates its OpenAPI types and lets the researcher pick a block and context blocks
+    before assigning columns; with a single detected table the current flow is unchanged.
+  required: true
+  verification:
+    kind: manual
+    instructions: Rust detection unit tests for title plus table plus notes, two tables on one sheet, key-value
+      header, merged two-row header, blank-row continuation and transposed layout; endoreg inspection API
+      tests; lx-annotate StudyTableMappingAssistant tests.
+    timeout_seconds: 900
+- id: block_selection_import
+  category: functionality
+  title: 'Phase 2: schema 1.1 mappings import a selected block with key-value context'
+  acceptance:
+  - assign.rs resolves the stored anchor, header rows, last_row and orientation; a missing anchor, a
+    changed header or a referenced key outside the block fails with source_column_missing at the anchor
+    row without cell values.
+  - Context key-value values are appended as kv:<key> columns to every record, so patient identity written
+    once above a table satisfies the complete-identity rule without changing _lx_record.
+  - Error row numbers are absolute sheet rows (source column letters for transposed blocks); replay and
+    receipt identities of 1.0 mappings are unchanged, and 1.1 mappings derive source ids from row_id as
+    before.
+  required: true
+  verification:
+    kind: manual
+    instructions: Persistence tests for a 1.1 mapping with context, replay, conflicting replay and rollback,
+      next to the unchanged 1.0 suite in tests/services/test_study_table_import.py.
+    timeout_seconds: 900
+- id: grouped_records_and_clinical_scope
+  category: functionality
+  title: 'Phase 3: long-format sources and the remaining examination payload fields'
+  acceptance:
+  - The grouped record shape builds one record from contiguous rows sharing the key columns; a key reappearing
+    after another key fails with group_not_contiguous instead of merging rows.
+  - TableMapping maps finding interventions, examination indications with classifications and descriptors,
+    and examiners into the existing DtypesRecordPersistencePayload fields, and the importer persists them
+    through the existing ledger services.
+  - Classification choice descriptors imported from tables reach the relational numerical descriptors
+    as well as dtypes_record, or the guide states that dtypes_record is their only store.
+  required: true
+  verification:
+    kind: manual
+    instructions: Parser and persistence tests for one finding per row, interventions, indications and examiners,
+      including replay identity.
+    timeout_seconds: 900
+- id: document_table_sources
+  category: interoperability
+  title: 'Phase 4: further sources read through the same grid'
+  acceptance:
+  - The SAP ISH tab-separated import in services/interoperability reads through the delimited grid source
+    and keeps its template ranking and preanonymized projection in imports/tabular.rs.
+  - HTML and DOCX tables use GridSource adapters. Detection, layout and mapping import reuse the same
+    pipeline. Future extracted PDF regions also enter through a GridSource adapter.
+  required: false
+  verification:
+    kind: manual
+    instructions: Existing SAP ISH import tests unchanged; one adapter fixture per added document format.
+    timeout_seconds: 600
+- id: parity_and_detection_tests
+  category: testing
+  title: Parity, detection and fuzz tests guard each phase
+  acceptance:
+  - The phase 0 parity suite compares old and new readers on every fixture and on generated workbooks
+    covering each cell type, then is reduced to Rust unit tests in cell.rs when the Python readers are deleted.
+  - Detection fixtures are synthetic, deterministic and free of patient data; each asserts block ranges,
+    kinds, keys and detection codes.
+  - The delimited reader and A1 parser are fuzzed for panics and limit bypass.
+  required: true
+  verification:
+    kind: manual
+    instructions: cargo test and the focused pytest paths named in the functionality criteria.
+    timeout_seconds: 900
+- id: bounded_untrusted_input
+  category: security
+  title: Untrusted documents stay bounded and the layout reveals no patient data
+  acceptance:
+  - All limits are enforced while decoding, before detection; zip expansion is checked before calamine
+    parses a container; a suffix that disagrees with the container magic bytes is rejected.
+  - TableLayout contains geometry, header texts, key-value keys, value kinds and counts only; title, notes,
+    key-value values and data cells never leave the server except explicitly requested distinct values.
+  - Production Rust in table_blocks raises through crate::errors; no unwrap, expect, panic or todo remains
+    when the module is registered.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review layout serialization against the contract; run the fuzz targets and the lib.rs deny
+      lints.
+    timeout_seconds: 600
+- id: legacy_reader_removal
+  category: maintainability
+  title: Superseded readers, normalizers and the block sketch are deleted
+  acceptance:
+  - Deleted with phase 0 - rust/endoreg_rust_backend/src/blocks/blocks.rs (untracked sketch, superseded
+    by imports/table_blocks/mod.rs); in endoreg_db/services/studies/table_parser.py the functions _table_rows,
+    _read_table_rows, _read_legacy_cells and _check_workbook_expansion, the body of table_sheet_names,
+    and the csv, io, zipfile, xml ParseError, xlrd, XLRDError, openpyxl and xlrd Cell imports.
+  - Deleted with phase 0 - normalize_study_table_cell and normalize_study_table_row with their inventory
+    stubs in imports/study_table.rs and their lib.rs registrations; their direct tests in tests/services/test_study_table_mapping_inspection.py
+    move into cell.rs unit tests; endoreg_db/endoreg_rust_backend.pyi is regenerated.
+  - Deleted with phase 0 - xlrd and types-xlrd from pyproject.toml and uv.lock; openpyxl stays because
+    revision_export.py and summarize_db_content write workbooks.
+  - Deleted with phase 1 - StudyTableScanner and TableInspection in imports/study_table.rs (then the whole
+    file and its rust/structure.yml entry) once inspect_table and extract_table_records use TableDocument.
+  - Deleted after lx-annotate reads layout - the Python TableColumnValues and TableInspection models and
+    the columns and values response fields, after one release with both shapes.
+  - Every deletion updates rust/structure.yml and endoreg_db/services/studies/structure.yml in the same
+    change.
+  required: true
+  verification:
+    kind: manual
+    instructions: rg for each removed symbol across endoreg_db, tests and lx-annotate returns no matches;
+      structure lint passes.
+    timeout_seconds: 300
+- id: release_and_operations
+  category: operations
+  title: Native dependencies ship in the wheel and behaviour changes are announced
+  acceptance:
+  - calamine, encoding_rs and chrono are pinned in Cargo.toml and build in the maturin wheel and Nix package
+    without system libraries.
+  - Release notes announce the stricter whole-sheet formula rejection and the additional formats; no
+    database migration is required for phases 0 to 2.
+  - Import failures keep the existing structured log events and TableExtractionError codes; new codes
+    (group_not_contiguous) are listed in the guide.
+  required: true
+  verification:
+    kind: manual
+    instructions: Build the wheel and Nix package; review changelog and structured event names.
+    timeout_seconds: 900
+- id: guides_updated
+  category: documentation
+  title: Researcher and developer guides describe blocks, selectors and context
+  acceptance:
+  - docs/study_table_import.md documents supported formats, block selection, context blocks, column keys,
+    grouped records and the 1.0 compatibility rule, with a schema 1.1 YAML example that is validated in
+    tests.
+  - The lx-data-models table import contract documentation describes the table blocks contract and links
+    the endoreg-db guide in words.
+  required: true
+  verification:
+    kind: manual
+    instructions: Build both documentation sets and run the documented-mapping validation test.
+    timeout_seconds: 600
