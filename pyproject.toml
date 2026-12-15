@@ -90,7 +90,7 @@ dependencies = [
   "lx-ai-core[torch]==0.0.6",
   "celery-types>=0.26.0",
   "lightning-fabric>=2.6.5",
-  "lx-dtypes==0.9.1",
+  "lx-dtypes==0.9.2",
   "snakemake==9.23.1",
   "psutil>=7.2.2",
   "dateparser>=1.5.1",

@@ -995,7 +995,7 @@ requires-dist = [
     { name = "llvmlite", specifier = ">=0.44.0" },
     { name = "lx-ai-core", extras = ["torch"], specifier = "==0.0.6" },
     { name = "lx-anonymizer", extras = ["gpu"], specifier = "==1.1.6" },
-    { name = "lx-dtypes", specifier = "==0.9.1" },
+    { name = "lx-dtypes", specifier = "==0.9.2" },
     { name = "mozilla-django-oidc", specifier = ">=4.0.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.16.0" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0.1" },
@@ -1726,7 +1726,7 @@ gpu = [
 
 [[package]]
 name = "lx-dtypes"
-version = "0.9.1"
+version = "0.9.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bibtexparser" },
@@ -1752,9 +1752,9 @@ dependencies = [
     { name = "tomli-w" },
     { name = "types-pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9b/cf/349b1fee8b6d1f8e27456a7e001bdfa29e04d79db81a95dd6d81c728a61c/lx_dtypes-0.9.1.tar.gz", hash = "sha256:1649e4a9ec8099da895e7d2f226bf33b4920ed1c1d39e1374d4e9bd2747846fb", size = 1327045, upload-time = "2026-12-15T07:56:41.699Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/3d/fb9412e118db7a18ee92623f296d8da8430088b11a932e7c758d522b7897/lx_dtypes-0.9.2.tar.gz", hash = "sha256:ffa7763b5b025326cae4fb348b20fe0f43f3f41a32a164cae56235c429d3d1d3", size = 1326478, upload-time = "2026-12-15T10:28:26.995Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/70/c9/13e80ab0b2cd23dfaa760b6e907299c5fcd12aa706102021861480d02793/lx_dtypes-0.9.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5132277950b5160bc39f7a57aa7acab8fa90d5914b47772624f1339e13eee636", size = 3193024, upload-time = "2026-12-15T07:56:38.783Z" },
+    { url = "https://files.pythonhosted.org/packages/60/1a/7b05147b292824e4457cb2cfbc5e2d1a3192be0610740e9a0d775531b4f9/lx_dtypes-0.9.2-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:c22cb9136fb15c0c511766e0e02b3561ae0b46bbc2d41892523a93bc5086e9f2", size = 3328891, upload-time = "2026-12-15T10:28:25.33Z" },
 ]
 
 [[package]]
