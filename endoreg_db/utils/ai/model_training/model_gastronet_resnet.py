@@ -70,7 +70,9 @@ class GastroNetResNet50MultiLabel(nn.Module):
         base = resnet50(weights=None)
 
         if backbone_checkpoint is not None and backbone_checkpoint.is_file():
-            state = torch.load(backbone_checkpoint, map_location="cpu")
+            state = torch.load(
+                backbone_checkpoint, map_location="cpu", weights_only=True
+            )
 
             # Some checkpoints use "state_dict" key
             if isinstance(state, dict) and "state_dict" in state:

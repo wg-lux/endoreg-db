@@ -266,6 +266,19 @@ def test_metrics_reject_broadcasting() -> None:
         compute_metrics(torch.ones(2, 2), torch.ones(2, 1), torch.ones(2, 2))
 
 
+def test_efficientnet_requires_a_linear_head() -> None:
+    from endoreg_db.utils.ai.model_training.model_backbones import (
+        efficientnet_input_features,
+    )
+
+    classifier = torch.nn.Sequential(torch.nn.Dropout(), torch.nn.Linear(8, 2))
+    assert efficientnet_input_features(classifier) == 8
+    with pytest.raises(TypeError, match="linear"):
+        efficientnet_input_features(
+            torch.nn.Sequential(torch.nn.Dropout(), torch.nn.Identity())
+        )
+
+
 def test_weight_normalization_excludes_classes_without_known_positives() -> None:
     labels = torch.tensor([[1, 0, 0, 1], [1, 1, 0, float("nan")]])
     masks = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 0]])

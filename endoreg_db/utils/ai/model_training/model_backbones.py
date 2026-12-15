@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional, Any, cast
+from typing import Optional, cast
 
 import torch
 from torch import nn
+
+from ..checkpoint import restricted_checkpoint
 
 
 class MultiLabelBackboneHead(nn.Module):
@@ -40,6 +42,27 @@ class MultiLabelBackboneHead(nn.Module):
         return self.classifier(feats)
 
 
+def validate_model_state(model: nn.Module, state: object) -> None:
+    # BatchNorm can silently synthesize missing counters even under strict=True.
+    if not isinstance(state, dict):
+        raise ValueError("Expected a model state dictionary")
+    tensors = cast(dict[str, object], state)
+    expected = model.state_dict()
+    if expected.keys() != tensors.keys():
+        raise ValueError(
+            f"Incompatible model weights: {len(expected.keys() - tensors.keys())} missing, "
+            f"{len(tensors.keys() - expected.keys())} unexpected"
+        )
+    for name, reference in expected.items():
+        value = tensors[name]
+        if not isinstance(value, torch.Tensor) or value.shape != reference.shape:
+            raise ValueError(f"Incompatible tensor for {name}")
+        if value.dtype != reference.dtype:
+            raise ValueError(f"Incompatible tensor type for {name}")
+        if not torch.isfinite(value).all():
+            raise ValueError(f"Non-finite weights for {name}")
+
+
 def _build_resnet50_backbone(
     weights: Optional[str],
     checkpoint: Optional[Path],
@@ -59,49 +82,51 @@ def _build_resnet50_backbone(
     else:
         base = resnet50(weights=None)
 
+    in_features = int(base.fc.in_features)
+
     # Optional: load GastroNet checkpoint
-    if checkpoint is not None and checkpoint.is_file():
-        # FIX: Replaced invalid torch.get_device("cuda") with a robust conditional check
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-
-        # FIX: Cast output to Any to stop Pyright from complaining about load function properties
-        raw_state: dict[str, Any] | None = cast(Any, torch).load(
-            checkpoint, map_location=device
-        )
-
-        if isinstance(raw_state, dict) and "state_dict" in raw_state:
-            state = raw_state["state_dict"]
-        else:
-            state = raw_state
-
-        # FIX: Strongly type the working dictionary to fix all cascade "Unknown" loop errors
-        state_dict = cast(dict[str, torch.Tensor], state)
+    if checkpoint is not None:
+        with restricted_checkpoint():
+            raw_state: object = torch.load(  # pyright: ignore[reportUnknownMemberType]
+                checkpoint, map_location="cpu", weights_only=True
+            )
+        if not isinstance(raw_state, dict):
+            raise ValueError("Expected a GastroNet state dictionary")
+        payload = cast(dict[str, object], raw_state)
+        state = payload.get("state_dict", payload)
+        if not isinstance(state, dict) or not state:
+            raise ValueError("Expected a non-empty GastroNet state dictionary")
+        state_dict = cast(dict[object, object], state)
 
         cleaned_state: dict[str, torch.Tensor] = {}
         for k, v in state_dict.items():
-            new_k = str(k)
+            if not isinstance(k, str) or not isinstance(v, torch.Tensor):
+                raise ValueError("Expected named GastroNet tensors")
+            new_k = k
             for prefix in ("module.", "backbone.", "encoder.", "model."):
                 if new_k.startswith(prefix):
                     new_k = new_k[len(prefix) :]
-            if new_k.startswith("fc."):
+            if new_k in {"fc.weight", "fc.bias"}:
                 continue
+            if new_k in cleaned_state:
+                raise ValueError("Duplicate GastroNet parameter after prefix removal")
             cleaned_state[new_k] = v
 
-        # FIX: Unpack keys safely by casting PyTorch's internal _IncompatibleKeys object
-        load_result = cast(Any, base.load_state_dict(cleaned_state, strict=False))
-        missing_keys: list[Any] = list(load_result.missing_keys)
-        unexpected_keys: list[Any] = list(load_result.unexpected_keys)
-
-        print("[Backbone] Loaded checkpoint into ResNet50:", checkpoint)
-        if missing_keys:
-            print("[Backbone] Missing keys (ignored):", missing_keys)
-        if unexpected_keys:
-            print("[Backbone] Unexpected keys (ignored):", unexpected_keys)
+        # The pretrained classification head is discarded for transfer learning.
+        base.set_submodule("fc", nn.Identity(), strict=True)
+        validate_model_state(base, cleaned_state)
+        base.load_state_dict(cleaned_state, strict=True)
 
     # Remove final fc → feature extractor
     backbone = nn.Sequential(*list(base.children())[:-1])  # [B, 2048, 1, 1]
-    in_features = int(base.fc.in_features)
     return backbone, in_features
+
+
+def efficientnet_input_features(classifier: nn.Sequential) -> int:
+    head = classifier[1]
+    if not isinstance(head, nn.Linear):
+        raise TypeError("Expected a linear EfficientNet classification head")
+    return head.in_features
 
 
 def _build_efficientnet_b0_backbone() -> tuple[nn.Module, int]:
@@ -119,7 +144,7 @@ def _build_efficientnet_b0_backbone() -> tuple[nn.Module, int]:
         features,
         nn.AdaptiveAvgPool2d(1),  # [B, C, 1, 1]
     )
-    in_features = int(base.classifier[1].in_features)
+    in_features = efficientnet_input_features(base.classifier)
     return backbone, in_features
 
 
@@ -128,7 +153,7 @@ def create_multilabel_model(
     num_labels: int,
     backbone_checkpoint: Optional[Path],
     freeze_backbone: bool = True,
-) -> nn.Module:
+) -> MultiLabelBackboneHead:
     """
     Factory to create a multi-label CNN model based on backbone_name.
     """

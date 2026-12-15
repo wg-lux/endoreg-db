@@ -15,6 +15,12 @@ files:
   role: Partition videos by resolved patient, compute training-only weights and verify membership before artifact publication.
 - file: ai/model_training/metrics.py
   role: Validate known targets and use the same strict probability threshold as video inference.
+- file: ai/checkpoint.py
+  role: Guard PyTorch versions and serialize checkpoint reads while the global enum allowlist is active.
+- file: ai/multilabel_classification_net.py
+  role: Load classifier weights via safetensors or restricted Lightning checkpoints.
+- file: ai/model_training/model_backbones.py
+  role: Build training backbones and validate complete tensor states for classifiers and GastroNet transfer.
 - file: paths.py
   role: Canonical runtime topology, including encrypted hub gateway staging.
 - file: cors.py
