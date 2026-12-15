@@ -708,6 +708,10 @@ class TestSensitiveMetadataEndpoints:
         self, client: DjangoClient, pdf: RawPdfFile
     ) -> None:
         examination = Examination.objects.create(name=f"gastroscopy-{uuid4().hex[:8]}")
+        gender, _ = Gender.objects.get_or_create(name="female")
+        meta = self._require_sensitive_meta(pdf.sensitive_meta)
+        SensitiveMeta.objects.filter(pk=meta.pk).update(patient_gender=gender)
+        meta.refresh_from_db()
 
         response = client.post(
             f"/api/media/pdfs/{pdf.pk}/case-resolution/",

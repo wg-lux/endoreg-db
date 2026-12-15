@@ -30,6 +30,7 @@ from endoreg_db.models.other.study_vocabulary_clinical import (
 from endoreg_db.models.other.study_vocabulary_publication import (
     StudyVocabularyResolution,
 )
+from endoreg_db.schemas.persisted_json import validate_raw_pdf_meta_payload
 from endoreg_db.schemas.study_vocabulary_publication import (
     VocabularyImpact,
     review_digest,
@@ -376,8 +377,9 @@ def _write(record: _Record, target: str) -> None:
         pdf = RawPdfFile.objects.get(pk=pk)
         pdf.raw_meta = {**(pdf.raw_meta or {}), "document_type": target}
         pdf.clean()
+        raw_meta = validate_raw_pdf_meta_payload(pdf.raw_meta)
         # Metadata-only update must not restage or open encrypted media.
-        RawPdfFile.objects.filter(pk=pk).update(raw_meta=pdf.raw_meta)
+        RawPdfFile.objects.filter(pk=pk).update(raw_meta=raw_meta)
     else:
         model = (
             AnonymExaminationReport

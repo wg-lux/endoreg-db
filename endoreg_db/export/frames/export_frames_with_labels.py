@@ -1382,10 +1382,15 @@ def _extract_requested_frames(
     # When extracting all frames, or when frame numbers are duplicated, use
     # the prototype local extraction path instead.
     if not coordinates.extract_all_frames and coordinates.requested_frame_numbers:
-        requested_frames = list(
-            video.frames.only("pk", "frame_number")
-            .filter(pk__in=coordinates.requested_frame_pks)
-            .order_by("frame_number", "pk")
+        requested_frames = sorted(
+            (
+                frame
+                for frame in cast(_VideoFramesExportModel, video).frames.only(
+                    "pk", "frame_number"
+                )
+                if frame.pk in coordinates.requested_frame_pks
+            ),
+            key=lambda frame: (frame.frame_number, frame.pk),
         )
 
         missing_requested_frames = [

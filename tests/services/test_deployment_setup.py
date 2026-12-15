@@ -173,22 +173,32 @@ def test_failure_in_later_package_rolls_back_everything(
 
 
 @pytest.mark.parametrize(
-    "name,expected",
+    "name,edited,expected",
     [
-        ("green_endoscopy", "package sources differ from the reviewed lock"),
+        # The retained release carries its own copy of the shared reference.
+        (
+            "green_endoscopy",
+            ("endoreg_green_endoscopy", "1.0.0"),
+            "package sources differ from the reviewed lock",
+        ),
         # Retained ColoReg pins its own copy, so resolution detects the split first.
-        ("coloreg", "incompatible shared dependency endoreg_reference"),
+        (
+            "coloreg",
+            ("endoreg_reference", "2.0.0"),
+            "incompatible shared dependency endoreg_reference",
+        ),
     ],
 )
 def test_dependency_edit_invalidates_reviewed_lock(
     registry: TerminologyService,
     name: str,
+    edited: tuple[str, str],
     expected: str,
 ) -> None:
     setup = template(name)
     resolved = validate_deployment(setup, registry)
-    root = registry.source_paths("endoreg_reference", "2.0.0")[0]
-    source = root / "reference_data" / "endoreg_reference" / "catalogues.yml"
+    root = registry.source_paths(*edited)[0]
+    source = root / "endoreg_reference" / "catalogues.yml"
     atomic_write_file(
         destination=source, content=[source.read_bytes(), b"\n# changed after plan\n"]
     )

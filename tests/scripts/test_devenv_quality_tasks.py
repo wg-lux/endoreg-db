@@ -159,7 +159,7 @@ def test_remote_ci_keeps_shared_gates_locked_dependencies_and_native_tests() -> 
     for task in ("ci:sync", "ci:checks", "ci:tests"):
         assert f"devenv tasks run {task}" in workflow
     assert workflow.index("ci:checks") < workflow.index("ci:tests")
-    assert "scripts/run_rust_tests.sh --locked" in workflow
+    assert "scripts/run_rust_tests.sh --all-targets --locked" in workflow
     assert "--junitxml=" in _task_body(source, "ci:tests")
 
 

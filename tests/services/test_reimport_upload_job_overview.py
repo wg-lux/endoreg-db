@@ -66,7 +66,9 @@ def test_reimport_transitions_remain_serializable(
         report_llm_jobs._mark_report_upload_jobs_anonymized(report)
     elif outcome == "error":
         assert report is not None
-        report_llm_jobs._mark_report_upload_jobs_error(report, "New attempt failed")
+        report_llm_jobs._mark_report_upload_jobs_error(
+            report, "New attempt failed", UploadJob.ErrorCode.PROCESSING_FAILED
+        )
     else:
         assert report is not None
         report_llm_jobs._mark_report_upload_jobs_lost(report, "New attempt failed")

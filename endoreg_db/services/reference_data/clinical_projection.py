@@ -438,7 +438,7 @@ def _attribute_differences(
         if name == "date" and existing is not None:
             existing = str(existing)
         if (existing or "") == (value or "") or (
-            name == "description"
+            name in {"description", "name_de"}
             and normalize_missing_text(existing) == normalize_missing_text(value)
         ):
             continue
