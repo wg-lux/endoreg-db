@@ -90,6 +90,9 @@ devenv tasks run test:fast
 Read [AGENTS.md](AGENTS.md) for contribution rules and required checks. The
 [documentation index](docs/README.md) links to guides, contracts, and runbooks.
 
+Changes are integrated on `develop` and released from `main`. See the
+[branching strategy](BRANCHING.md) before opening a pull request.
+
 ## Data handling
 
 Local watchers and authenticated APIs use shared import services. Applications

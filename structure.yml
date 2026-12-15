@@ -17,6 +17,10 @@ entrypoints:
   file: devenv.nix
   purpose: Non-mutating shell activation, explicit dependency sync, prek hooks with project-local cache, verification lanes and provisioned report-embedding model.
 files:
+- file: BRANCHING.md
+  role: Branch roles, pull request targets and release flow.
+- file: .github/workflows/branch-policy.yml
+  role: Restrict pull requests to main to release sources.
 - file: AGENTS.md
   role: Binding agent instructions and map maintenance protocol
 - file: CLAUDE.md
