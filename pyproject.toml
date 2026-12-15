@@ -86,7 +86,7 @@ dependencies = [
   "ziglang>=0.15.2",
   "ffprobe>=0.5",
   "kombu>=5.6.1",
-  "report-pdf-renderer>=0.1.0",
+  "lx-report-generator>=0.1.1",
   "lx-ai-core[torch]==0.0.6",
   "celery-types>=0.26.0",
   "lightning-fabric>=2.6.5",
