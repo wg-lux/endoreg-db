@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,10 @@ _session_exitstatus: int | None = None
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # pytest-postgresql asks pg_config before PATH. On hosts with a system
+    # PostgreSQL that server cannot load the shell's newer Nix libraries.
+    if not config.getoption("postgresql_exec", default=None):
+        config.option.postgresql_exec = shutil.which("pg_ctl")
     if hasattr(config, "workerinput"):
         return  # Only the controller sweeps, before any worker starts.
     from endoreg_db.utils.file_operations import safe_rmtree
