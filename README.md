@@ -18,14 +18,24 @@ From the repository root:
 ```bash
 direnv allow
 devenv tasks run agent:sync
-uv run python manage.py migrate
-uv run python manage.py setup_endoreg_db
+devenv tasks run test:fast
+DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py check
 ```
 
 Shell entry and reload activate the existing virtual environment without creating
 or syncing it. Run `agent:sync` explicitly for initial setup or dependency changes,
 when no tests or workers are using that environment. Nix supplies the pinned report
 embedding model data and its path for the integration tests.
+
+The test lane is the first end-to-end check of a fresh checkout. The tests start
+their own temporary PostgreSQL server, so you do not need a database or a `.env`
+file to run them. `manage.py` has no default settings module, so set
+`DJANGO_SETTINGS_MODULE` for every management command. Inside the development
+shell, `python` is the interpreter of that virtual environment.
+
+For local development, create an empty PostgreSQL database named `endoreg_dev`
+on `127.0.0.1:5432` or set the [development connection variables](setup/CONFIGURATION_GUIDE.md#running-management-commands-against-a-database).
+Then run `DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py migrate`.
 
 Git hooks use `prek`: run `prek install -f` inside the development shell to
 replace both configured hooks (`pre-commit` and `commit-msg`), including legacy
@@ -34,10 +44,12 @@ default suite. Devenv sets its cache to `.devenv/state/prek`; reload with `diren
 after changing the shell configuration, including if an old shell exported an
 empty `PREK_HOME`. `devenv tasks run agent:format` runs the configured formatter.
 
-`setup_endoreg_db` loads base data and runs setup checks. To load base data
-separately, use `load_base_db_data` as described in the
-[configuration guide](setup/CONFIGURATION_GUIDE.md). That guide also covers
-environment variables, deployment roles, and protected storage.
+`setup_endoreg_db` loads the pinned application catalogue and runs setup checks.
+For site provisioning, clinical package selection, and editable dropdowns, follow
+the [data loading guide](docs/wiki/dataloader_yaml_authoring.md). It also explains
+when to run `load_base_db_data` separately. The
+[configuration guide](setup/CONFIGURATION_GUIDE.md) covers environment variables,
+deployment roles, and protected storage.
 
 ## PyPI distributions
 
@@ -90,7 +102,7 @@ devenv tasks run test:fast
 Read [AGENTS.md](AGENTS.md) for contribution rules and required checks. The
 [documentation index](docs/README.md) links to guides, contracts, and runbooks.
 
-Changes are integrated on `develop` and released from `main`. See the
+Changes are integrated on `prototype` and released from `main`. See the
 [branching strategy](BRANCHING.md) before opening a pull request.
 
 ## Data handling

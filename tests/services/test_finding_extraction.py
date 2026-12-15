@@ -365,6 +365,23 @@ mappings:
     assert len(candidates) == 1
     assert candidates[0].name == "colon_polyp"
     assert candidates[0].source == "prediction"
+    from lx_dtypes.models.contracts.finding_review import AnnotationFindingMappings
+
+    if "labelset_version" in AnnotationFindingMappings.model_fields:
+        versioned = (
+            mapping.replace("mapping_v1", "mapping_v2") + "labelset_version: 2\n"
+        )
+        atomic_write_file(destination=mapping_file, content=(versioned.encode(),))
+        assert not finding_suggestions(video).candidates
+        atomic_write_file(
+            destination=mapping_file,
+            content=(
+                versioned.replace(
+                    "labelset_version: 2", "labelset_version: 1"
+                ).encode(),
+            ),
+        )
+        assert finding_suggestions(video).candidates == candidates
     atomic_write_file(
         destination=mapping_file,
         content=(mapping.replace("version: 1.0.0", "version: 2.0.0").encode(),),

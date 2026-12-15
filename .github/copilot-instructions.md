@@ -2,7 +2,7 @@
 - **Core app**: Django project lives in `endoreg_db/`, `config/settings/*` drive environments via `endoreg_db.config.env`; root URLs mount the entire API under `/api/`.
 - **Domain**: Focus on ingesting and anonymizing endoscopy videos and clinical reports; `services/video_import.py` handles the full pipeline, mirrored by management commands for CLI workflows.
 - **Data layout**: Working assets stay under `storage/` (media root) and `data/` (raw/test fixtures); `endoreg_db/utils/paths.py` centralizes directories—respect existing folder contracts when writing files.
-- **Knowledge base**: Medical vocabularies live in YAML under `endoreg_db/data/`; management commands in `endoreg_db/management/commands/load_*` hydrate models from those files—keep YAML schema changes aligned with the commands.
+- `lx_dtypes` owns the versioned knowledge bases and shared vocabulary. EndoReg services project validated records into the database.
 - **Async flows**: `celery_app.py` wires Celery but operational imports use Redis Queue (`endoreg_db/tasks/video_ingest.py`); align new background work with that queue unless migrating everything to Celery.
 
 ## Django Db Model Type Hinting:
@@ -94,8 +94,8 @@ class ExampleClass2(models.Model):
 - **Fixtures**: `tests/conftest.py` configures storage dirs and shared fixtures; extend `endoreg_db/factories/` instead of hand-building ORM objects in tests.
 
 ## Data & Management Commands
-- **Database seed**: `load_base_db_data` (and other `load_*` commands) populate clinical taxonomies from CSVs under `data/` and `models_table.*`.
-- **Knowledge YAML**: Commands like `load_disease_data`, `load_finding_data`, etc. expect curated YAML in `endoreg_db/data/`; keep keys stable and update factories/tests when the YAML schema shifts.
+- Follow the [data loading guide](../docs/wiki/dataloader_yaml_authoring.md) for versioned `lx_dtypes` packages, study vocabulary and reference imports. `load_base_db_data` projects the pinned application catalogue and its dependencies. Clinical loaders require an explicit module and version.
+- Import command helpers from `endoreg_db.helpers.data_load_orchestrator`. The test fixtures select their own clinical package and preserve dependency order.
 - **Import scripts**: Video/report ingestion commands delegate to `services/video_import.py` and `services/pdf_import.py`; reuse the service layer when adding new commands.
 - **Backups**: `export_db.sh` and `import_db.sh` wrap Django `dumpdata/loaddata`—update them instead of reinventing backup flows.
 - **Paths**: code should resolve paths via `endoreg_db.utils.paths` and its function get_runtime_paths() to stay relocatable.

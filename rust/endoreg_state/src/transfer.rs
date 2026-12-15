@@ -487,3 +487,65 @@ mod tests {
         }
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProcessedResource {
+    Video,
+    Report,
+}
+
+impl ProcessedResource {
+    fn parse(kind: &str) -> Result<Self, &'static str> {
+        match kind {
+            "video" => Ok(Self::Video),
+            "report" => Ok(Self::Report),
+            _ => Err("resource_kind"),
+        }
+    }
+}
+
+/// Shared wire contract for the two endpoints of a processed media transfer.
+pub fn processed_resource(kind: &str, mode: &str) -> Result<ProcessedResource, &'static str> {
+    if mode != "metadata_and_processed_media" {
+        return Err("transfer_mode");
+    }
+    ProcessedResource::parse(kind)
+}
+
+pub fn outbound_resource_error(
+    kind: &str,
+    video: bool,
+    report: bool,
+) -> Option<(&'static str, &'static str)> {
+    if video == report {
+        return Some(("", "Exactly one of video_file or raw_pdf_file must be set."));
+    }
+    match ProcessedResource::parse(kind) {
+        Ok(ProcessedResource::Video) if !video => Some((
+            "video_file",
+            "video_file is required when resource_kind='video'.",
+        )),
+        Ok(ProcessedResource::Report) if !report => Some((
+            "raw_pdf_file",
+            "raw_pdf_file is required when resource_kind='report'.",
+        )),
+        Err(_) => Some(("resource_kind", "Unsupported resource kind.")),
+        _ => None,
+    }
+}
+
+#[test]
+fn processed_resource_rejects_wrong_mode_before_kind() {
+    assert_eq!(
+        processed_resource("other", "metadata_only"),
+        Err("transfer_mode")
+    );
+    assert_eq!(
+        processed_resource("other", "metadata_and_processed_media"),
+        Err("resource_kind")
+    );
+    for (kind, video) in [("video", true), ("report", false)] {
+        assert!(outbound_resource_error(kind, video, !video).is_none());
+        assert!(outbound_resource_error(kind, !video, video).is_some());
+    }
+}

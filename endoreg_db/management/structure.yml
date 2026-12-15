@@ -7,6 +7,12 @@ responsibilities:
 boundaries:
 - Commands use domain services and protected storage; destructive media migration needs tracked approvals.
 files:
+- file: commands/train_image_multilabel_model.py
+  role: Launch image multilabel training with unknown labels masked unless explicitly overridden.
+- file: commands/import_reference_catalog.py
+  role: Reconcile a pinned catalogue and submit unresolved writes for review. Dry runs remain read-only.
+- file: commands/idle_active_learning.py
+  role: Consume a staged imaging or NER review request with native foreground and Celery admission.
 - file: commands/import_annotation_export.py
   role: Local dry-run-first conversion of Full Export folders and ZIPs into center-scoped records.
 - file: commands/import_electrosurgical_activations.py
@@ -18,7 +24,7 @@ files:
 - file: commands/storage_management.py
   role: Read-only canonical-storage capacity reporting; all legacy cleanup entrypoints fail closed.
 - file: commands/report_concept_embeddings.py
-  role: Center-scoped source hashes, local embedding capture and similarity CSV on standard output.
+  role: Center-scoped source hashes, local embedding capture, finding NER examples, review candidates and similarity CSV on standard output.
 - file: commands/collect_study_examination.py
   role: Explicit authorized stdin ledger collection with server-computed package evaluation.
 - file: commands/terminology_packages.py
@@ -34,7 +40,7 @@ files:
 - file: commands/migrate_reference_catalog.py
   role: Compatibility reconciliation entrypoint using current application and terminology sources, without historical relationship rewrites.
 - file: commands/setup_endoreg_db.py
-  role: Application setup command.
+  role: Application setup, named label set resolution for model metadata repair and Django introspection of required model and configured cache tables.
 - file: commands/materialize_video_hls.py
   role: Encrypted HTTP Live Streaming (HLS) backfill and queued recovery of missing processed sources.
 - file: commands/backfill_video_timelines.py

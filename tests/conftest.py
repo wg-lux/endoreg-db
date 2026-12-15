@@ -46,7 +46,6 @@ def _configure_test_runtime_env(runtime_root: Path) -> None:
     os.environ.setdefault("WATCHER_POLL_INTERVAL_SECONDS", "0.01")
 
 
-os.environ["DJANGO_SETTINGS_MODULE"] = "endoreg_db.config.settings.test"
 _configure_test_runtime_env(get_runtime_paths().runtime_root)
 
 import pytest

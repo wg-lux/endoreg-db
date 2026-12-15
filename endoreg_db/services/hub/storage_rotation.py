@@ -14,7 +14,6 @@ from django.utils import timezone
 
 from endoreg_db.models.hub.storage_placement import (
     StorageArtifactPlacement,
-    StorageArtifactKind,
     StorageNodeState,
     StorageReservation,
     StorageRotation,
@@ -442,13 +441,8 @@ def record_storage_rotation_cleanup_readiness(
                 RotationErrorCode.CLEANUP_BLOCKED,
                 "Cleanup requires exact removable source transfer evidence.",
             )
-        lease_aware_kinds = {
-            StorageArtifactKind.ANONYMIZED_VIDEO,
-            StorageArtifactKind.VIDEO_HLS,
-            StorageArtifactKind.STREAMABLE_VIDEO,
-        }
         if (
-            source.artifact_kind in lease_aware_kinds
+            native.rotation_lease_subject_required(source.artifact_kind)
             and source.media_lease_video_id is None
         ):
             raise RotationError(
@@ -473,15 +467,27 @@ def record_storage_rotation_cleanup_readiness(
             request.replicas_verified_at,
             request.reconciled_at,
         )
-        if (
-            request.expected_size_bytes != target.expected_size_bytes
-            or request.sha256.lower() != target.sha256
-            or request.source_node_key != source.storage_node.node.node_key
-            or request.target_node_key != target.storage_node.node.node_key
-            or request.placement_generation != target.generation
-            or rotation.committed_at is None
-            or any(value < rotation.committed_at for value in evidence_times)
-            or any(value > timezone.now() for value in evidence_times)
+        now = timezone.now()
+        committed_at = rotation.committed_at
+        if not native.rotation_evidence_matches(
+            (
+                request.expected_size_bytes,
+                request.sha256.lower(),
+                request.source_node_key,
+                request.target_node_key,
+                request.placement_generation,
+            ),
+            (
+                target.expected_size_bytes,
+                target.sha256,
+                source.storage_node.node.node_key,
+                target.storage_node.node.node_key,
+                target.generation,
+            ),
+            [
+                committed_at is not None and committed_at <= value <= now
+                for value in evidence_times
+            ],
         ):
             raise RotationError(
                 RotationErrorCode.INVALID_EVIDENCE,

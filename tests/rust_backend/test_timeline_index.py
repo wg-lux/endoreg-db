@@ -5,6 +5,8 @@ import random
 
 import pytest
 
+from endoreg_db import endoreg_rust_backend as native
+
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMapping,
     VideoTimelineMappingError,
@@ -340,3 +342,63 @@ def test_compose_frame_ancestry_rejects_invalid_chains(
 @pytest.mark.unit
 def test_timeline_mapping_error_remains_a_value_error() -> None:
     assert issubclass(VideoTimelineMappingError, ValueError)
+
+
+def test_generation_evidence_preserves_scope_and_recording_checks() -> None:
+    sources = [
+        ("before", "raw", "a", True),
+        ("after", "processed", "a", True),
+        ("last_output", "processed", "a", False),
+    ]
+    assert native.canonical_evidence_indices("capture", "raw", "a", sources) == [
+        0,
+        1,
+        2,
+    ]
+    assert native.canonical_evidence_indices("persist", "raw", "a", sources) == [0, 1]
+    assert native.canonical_evidence_indices("read", "raw", "a", sources) == [0]
+    with pytest.raises(native.NativeTimelineError, match="another recording"):
+        native.canonical_evidence_indices("read", "processed", "a", sources)
+
+
+@pytest.mark.parametrize("receipt,blocked", [(False, True), (True, False)])
+def test_missing_ordinals_require_existing_receipt_for_annotations(
+    receipt: bool, blocked: bool
+) -> None:
+    assert native.timestamp_recovery_plan(
+        iter([(0, 3, 0.03), (2, 20, 0.2)]),
+        [3, 9, 20],
+        [0.03, 0.09, 0.2, 0.3],
+        False,
+        False,
+        receipt,
+    ) == (2, blocked)
+    with pytest.raises(native.NativeTimelineError, match="conflicts"):
+        native.timestamp_recovery_plan(
+            [(0, 4, None)], [3], [0.03, 0.1], False, False, receipt
+        )
+
+
+def test_legacy_recovery_limits_and_ties() -> None:
+    assert native.legacy_frame_coordinates(
+        [(0, 1, None), (1, 3, None)], [0, 2], [0.0, 1.0, 1.5], (1, 2)
+    ) == ([0.5, 1.5], True)
+    with pytest.raises(native.NativeTimelineError, match="ambiguous"):
+        native.legacy_annotation_boundary(([0.0, 1.0, 1.5], 1.25))
+    native.check_annotation_correction(0.0, 2.0)
+    with pytest.raises(native.NativeTimelineError, match="two seconds"):
+        native.check_annotation_correction(0.0, 2.001)
+    with pytest.raises(native.NativeTimelineError, match="blackening"):
+        native.admit_processed_segments([(1, 2, 4, True)], [(1, 2, 4, 1, 4)])
+
+
+def test_source_repair_requires_pristine_rows_and_no_coordinate_owner() -> None:
+    assert native.source_coordinate_admission(
+        True, (True, False, False), False, 2, [(0, False, False)]
+    ) == (True, True)
+    assert native.source_coordinate_admission(
+        True, (True, False, False), True, 2, [(0, False, False)]
+    ) == (False, False)
+    assert native.source_coordinate_admission(
+        True, (True, False, False), False, 2, [(0, True, False)]
+    ) == (True, False)

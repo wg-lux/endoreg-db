@@ -33,7 +33,7 @@ files:
 - file: recovery/video_actions.py
   role: Guarded recovery deletion and reprocessing, missing-media observations and per-reviewer dismissal receipts.
 - file: state.py
-  role: Row-locked explicit video/report evidence writes and domain mutation rules using exact one-use model permits; lifecycle statuses remain native.
+  role: Apply native video and report flag decisions from the locked snapshot through exact one-use model permits.
 - file: frame_intervals.py
   role: Native half-open frame interval merge adapter preserving the caller's in-place sort for media processing and training selection.
 - file: __init__.py
@@ -41,7 +41,7 @@ files:
 - file: export_annotated.py
   role: Exports ExportConflictError, ExportAnnotatedService and the shared confine_export_location path boundary.
 - file: frame_annotation_export_jobs.py
-  role: Center-scoped dataset export jobs over AnnotationExporterClient with single-segment run directories, run-lock exclusion and claim-token fencing; video_id jobs also enforce video center and finalized segment annotations.
+  role: Center-scoped dataset export jobs over AnnotationExporterClient with single-segment run directories, run-lock exclusion, shared renewal and expiring claim-token fencing; video_id jobs also enforce video center and finalized segment annotations.
 - file: frame_annotation_export_downloads.py
   role: Read-only listing, per-file and ZIP access to the latest completed export job of a run directory within the user's center scope; symbolic links fail loudly.
 - file: export_downloads.py
@@ -58,11 +58,12 @@ files:
 - file: integrity.py
   role: Reconciles processed media, metadata and streamable artifacts, using native probe rate selection and metadata projection.
 - file: operation_gate.py
-  role: Shared typed lease admission and publication locks; stream leases either renew playback grace or allocate a distinct token for synchronous operation ownership.
+  role: Native operation conflict and expiry policy applied under publication locks, with shared heartbeats for transcodes and artifact writers.
 - file: source_deletion.py
   role: Shared ownership checks for explicit deletion of recorded import sources.
 dependencies:
   internal:
+  - endoreg_db/services/imports
   - endoreg_db
   - endoreg_db/config
   - endoreg_db/export/frames
@@ -82,6 +83,7 @@ dependencies:
   - rust/endoreg_rust_backend/src/media/csv_export.rs
   - rust/endoreg_rust_backend/src/media/export_file_names.rs
   - rust/endoreg_rust_backend/src/video_storage/integrity_probe.rs
+  - rust/endoreg_rust_backend/src/media/evidence.rs
   external:
   - django
   - lx_dtypes

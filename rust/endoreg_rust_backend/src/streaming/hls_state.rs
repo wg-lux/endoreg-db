@@ -378,3 +378,27 @@ mod tests {
         assert!(derive_hls_publication_action("failed", true, false, false).is_err());
     }
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_hls_claim(
+    owner: (bool, bool, bool),
+    source: (bool, bool, bool),
+) -> PyResult<bool> {
+    if owner != (true, true, true) {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(
+            "HLS task does not own the reserved attempt",
+        ));
+    }
+    Ok(source == (true, true, true))
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn existing_hls_attempt(status: &str, error_code: &str) -> &'static str {
+    match ArtifactStatus::parse(status) {
+        Some(ArtifactStatus::Ready) => "already_ready",
+        Some(ArtifactStatus::Failed) if error_code == "validation_failed" => "failed_validation",
+        _ => "already_materializing",
+    }
+}

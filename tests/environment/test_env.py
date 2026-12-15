@@ -293,3 +293,68 @@ def test_celery_broker_admission_preserves_failure_precedence(
             ),
         }
         assert transport_error() == expected_message[expected]
+
+
+@pytest.mark.parametrize("port", [None, "1", "65535"])
+def test_development_database(
+    monkeypatch: pytest.MonkeyPatch, port: str | None
+) -> None:
+    from django.conf import settings
+
+    original = settings.DATABASES["default"].copy()
+    defaults = {"NAME": "endoreg_dev", "USER": "", "PASSWORD": "", "HOST": "127.0.0.1"}
+    configured: dict[str, str] = (
+        {}
+        if port is None
+        else {
+            "NAME": "local",
+            "USER": "developer",
+            "PASSWORD": " a b ",
+            "HOST": "/tmp",
+            "PORT": port,
+        }
+    )
+    monkeypatch.setenv("DB_NAME", "production")
+    monkeypatch.setenv("TEST_DB_NAME", "test")
+    database = _development_database(monkeypatch, configured)
+    assert database == {
+        **defaults,
+        "PORT": "5432",
+        **configured,
+        "ENGINE": "django.db.backends.postgresql",
+        "CONN_MAX_AGE": 0,
+        "OPTIONS": {"connect_timeout": 5},
+    }
+    assert settings.DATABASES["default"] == original
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("PORT", "0"),
+        ("PORT", "65536"),
+        ("PORT", "bad-port"),
+        ("NAME", " "),
+        ("ENGINE", "sqlite"),
+    ],
+)
+def test_invalid_development_database(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    with pytest.raises(EnvironmentValueError, match=f"DEV_DB_{key}"):
+        _development_database(monkeypatch, {key: value})
+
+
+def _development_database(
+    monkeypatch: pytest.MonkeyPatch, configured: dict[str, str]
+) -> object:
+    from runpy import run_module
+
+    from endoreg_db.config.settings import base
+
+    for key in ("NAME", "USER", "PASSWORD", "HOST", "PORT", "ENGINE"):
+        monkeypatch.delenv(f"DEV_DB_{key}", raising=False)
+    for key, value in configured.items():
+        monkeypatch.setenv(f"DEV_DB_{key}", value)
+    monkeypatch.setattr(base, "REST_FRAMEWORK", base.REST_FRAMEWORK.copy())
+    return run_module("endoreg_db.config.settings.dev")["DATABASES"]["default"]

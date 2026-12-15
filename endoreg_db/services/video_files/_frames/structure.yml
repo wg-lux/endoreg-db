@@ -26,30 +26,19 @@ files:
   role: 'Internal helpers: _get_staged_deletion_path, _dataset_backed_frame_ids_with_files, _delete_non_dataset_frame_files.'
 - file: _extract_frames.py
   role: Retired frame extraction entry point that fails as export-only.
-- file: _get_frame.py
-  role: 'Internal helpers: _get_frame.'
-- file: _get_frame_number.py
-  role: 'Internal helpers: _get_frame_number.'
-- file: _get_frame_path.py
-  role: 'Internal helpers: _get_frame_path.'
-- file: _get_frame_paths.py
-  role: 'Internal helpers: _get_frame_paths.'
-- file: _get_frame_range.py
-  role: 'Internal helpers: _get_frame_range.'
-- file: _get_frames.py
-  role: 'Internal helpers: _get_frames.'
 - file: _initialize_frames.py
-  role: 'Internal helpers: _FrameInitializationPlan, _provided_frame_records, _expected_frame_records.'
+  role: Initialize frame records and video evidence together in one transaction per attempt.
 - file: _manage_frame_range.py
   role: 'Internal helpers: _delete_frame_range, _extract_frame_range.'
 - file: _mark_frames_extracted_status.py
-  role: 'Internal helpers: _mark_frames_extracted_status.'
+  role: Atomic extraction flag updates with native batch completeness and processing failure checks.
 dependencies:
   internal:
   - endoreg_db/models
   - endoreg_db/services/media
   - endoreg_db/services/video_files
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/media/evidence.rs
   external:
   - django
   - lx_dtypes
@@ -65,7 +54,7 @@ contracts:
   doc: docs/video_pts_fps_callsite_inventory.md
 tests:
   directory: tests
-  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_video_file_services_contract.py tests/models/video/test_frame_extraction_completeness.py
+  fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_video_file_services_contract.py tests/models/video/test_frame_extraction_completeness.py tests/services/test_video_frame_initialization.py
   files:
   - tests/services/test_video_file_services_contract.py
   - tests/models/video/test_frame_extraction_completeness.py

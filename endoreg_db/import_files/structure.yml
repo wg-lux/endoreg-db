@@ -8,7 +8,7 @@ boundaries:
 - Preserve content-hash deduplication, encrypted storage, fenced publication and failure propagation.
 files:
 - file: processing/video_processing/video_anonymization.py
-  role: Attempt-owned anonymization staging and fenced metadata persistence with bounded frame-identity lookups.
+  role: Attempt-owned staging, model execution and coverage checks before fenced metadata persistence with bounded frame lookups.
 - file: context/import_context.py
   role: Typed import context with one derived media reference, stable center identity and distinct forced reprocessing/recovery intent.
 - file: context/file_lock.py
@@ -20,7 +20,7 @@ files:
 - file: file_storage/cleanup.py
   role: Owned staging cleanup.
 - file: processing/report_processing/report_anonymization.py
-  role: Document anonymization adapter; validate extraction evidence and persist owner-bound staging receipts.
+  role: Apply configured report metadata order, validate extraction evidence and persist owner-bound staging receipts.
 entrypoints:
 - name: VideoImportService
   file: video_import_service.py
@@ -34,6 +34,7 @@ dependencies:
   - endoreg_db/schemas
   - endoreg_db/services/imports
   - endoreg_db/services/media
+  - endoreg_db/services/secret_rotation
   - endoreg_db/services/hub
   - endoreg_db/services/video_files
   - endoreg_db/utils
@@ -41,6 +42,8 @@ dependencies:
   - rust/endoreg_rust_backend/src/imports/attempt_policy.rs
   - rust/endoreg_rust_backend/src/video_files/encoder_policy.rs
   external:
+  - lx-anonymizer
+  - lx-dtypes
   - django
   - pydantic
   - pymupdf

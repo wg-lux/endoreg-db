@@ -25,7 +25,6 @@ from rest_framework.response import Response
 
 from endoreg_db.authz.policy import satisfies
 from endoreg_db.models.administration.center.center import Center
-from endoreg_db.models.other.gender import Gender
 from endoreg_db.openapi import OpenApiAPIView
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.services.studies.table_mappings import (
@@ -36,6 +35,7 @@ from endoreg_db.services.studies.table_mappings import (
     mapping_vocabulary,
     save_table_mapping,
     select_cohort_table_package,
+    table_packages_from_metadata,
 )
 from endoreg_db.services.studies.table_parser import (
     BlockValueColumn,
@@ -49,6 +49,11 @@ from endoreg_db.services.studies.table_parser import (
     spacy_patient_extractor,
 )
 from endoreg_db.services.studies.table_prefill import default_prefill_rules
+from endoreg_db.services.studies.vocabulary import (
+    host_study_vocabulary,
+    owned_cohort_metadata,
+    selectable_genders,
+)
 
 
 class TableImportPermission(BasePermission):
@@ -226,21 +231,13 @@ class TableMappingInspectionView(OpenApiAPIView):
             return Response({"detail": "Invalid table source options."}, status=400)
         content = upload.read(MAX_TABLE_BYTES + 1)
         try:
-            inspection = inspect_table(
-                content,
-                suffix,
-                options.source,
-                value_columns=options.value_columns,
-                block_value_columns=options.block_value_columns,
-                layout_only=options.layout_only,
-                prefill_rules=default_prefill_rules() if options.prefill else None,
-                patient_extractor=spacy_patient_extractor,
-            )
             identity = options.knowledge_base
+            metadata = None
             if options.cohort_id is not None:
-                packages = cohort_table_packages(
+                metadata = owned_cohort_metadata(
                     cast(int, request.user.pk), options.cohort_id
                 )
+                packages = table_packages_from_metadata(metadata)
                 if identity is None and len(packages) == 1:
                     identity = packages[0]
                 if identity not in packages:
@@ -251,6 +248,24 @@ class TableMappingInspectionView(OpenApiAPIView):
                         },
                         status=409,
                     )
+            study_options = host_study_vocabulary(
+                metadata.vocabulary if metadata else None
+            )
+            genders = list(
+                selectable_genders(study_options).values_list("name", flat=True)
+            )
+            inspection = inspect_table(
+                content,
+                suffix,
+                options.source,
+                value_columns=options.value_columns,
+                block_value_columns=options.block_value_columns,
+                layout_only=options.layout_only,
+                prefill_rules=default_prefill_rules(study_options, genders)
+                if options.prefill
+                else None,
+                patient_extractor=spacy_patient_extractor,
+            )
             vocabulary = mapping_vocabulary(
                 identity or _template_mapping().knowledge_base
             )
@@ -282,9 +297,7 @@ class TableMappingInspectionView(OpenApiAPIView):
             **inspection.model_dump(),
             vocabulary=InspectionVocabulary(
                 **vocabulary.model_dump(),
-                genders=list(
-                    Gender.objects.order_by("name").values_list("name", flat=True)
-                ),
+                genders=genders,
             ),
         )
         return Response(

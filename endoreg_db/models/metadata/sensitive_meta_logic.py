@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Optional, Protocol, cast
 from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import current_identity_keyring
 from endoreg_db.services.secret_rotation.identity import (
     IdentitySource,
@@ -464,20 +465,20 @@ def perform_save_logic(instance: "SensitiveMeta") -> "Examiner | None":
         if instance.external_id is not None:
             patient = instance.external_id.patient
             examination = instance.pseudo_examination
-            if (
-                instance.pseudo_patient_id != patient.pk
-                or instance.center_id != patient.center_id
-                or instance.patient_hash != patient.patient_hash
-                or not instance.patient_hash
-                or (
+            native.require_external_identity(
+                (
+                    instance.pseudo_patient_id == patient.pk,
+                    instance.center_id == patient.center_id,
+                    instance.patient_hash == patient.patient_hash,
+                    bool(instance.patient_hash),
+                ),
+                (
+                    examination is not None,
+                    examination is not None and examination.patient_id == patient.pk,
                     examination is not None
-                    and (
-                        examination.patient_id != patient.pk
-                        or examination.hash != instance.examination_hash
-                    )
-                )
-            ):
-                raise ValueError("External patient identity links are inconsistent")
+                    and examination.hash == instance.examination_hash,
+                ),
+            )
             return create_pseudo_examiner_logic(instance)
         if instance.pk and instance.patient_hash:
             raise ValueError(

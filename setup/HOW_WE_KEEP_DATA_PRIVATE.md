@@ -1,88 +1,134 @@
-# Sensitive metadata lifecycle for video imports
+# How EndoReg-DB keeps data private
 
-## Scope
+This page explains, in plain language, how the repository handles patient data.
+It describes what the code does. It is not a privacy or security sign-off for
+any particular hospital or server: that needs the operator's own review and the
+evidence recorded in the feature tracker, for example
+[Anonymization.yml](../feature-tracking/Anonymization.yml) and
+[StorageSecurity.yml](../feature-tracking/StorageSecurity.yml).
 
-This document describes the current repository behavior for creating and
-updating `SensitiveMeta` records during video processing. It is an implementation
-reference, not a claim that a particular deployment has completed its operational
-privacy or security review.
+## What counts as sensitive, and where it enters
 
-## Current workflow
+Sensitive data includes patient and examiner names, date of birth, examination
+date and time, case numbers, device serial numbers, other external identifiers,
+file paths, and free text that could identify someone. In videos, identifiers
+are often burned into the image as text overlays; in reports they appear in the
+Portable Document Format (PDF) content and extracted text. Unprocessed ("raw")
+videos, frames, and reports are always treated as sensitive. The full list is in
+the [anonymization contract](../docs/anonymization_contract.md#protection-scope).
 
-Video initialization does not require or create a `SensitiveMeta` record.
-`VideoFile.create_from_file_initialized()` delegates to
-`endoreg_db.services.video_files.create_initialized_video_file_from_path()`, and
-initialization records video specifications, state, streamable-artifact state,
-and frames.
+Data enters a site in three ways, all described in the
+[import and transfer runbook](../docs/hub_ingest_operations.md):
 
-Sensitive metadata is created later at the text-extraction boundary:
+- **Watched folders** on the local machine (reports, videos, already
+  anonymized files with a metadata file, and SAP export archives).
+- **Upload through the application programming interface (API)**, subject to
+  the API's permission checks.
+- **Hub transfer**, where a central hub receives already processed media from a
+  site. Raw media are neither sent nor accepted on this path.
 
-1. `update_video_text_metadata()` extracts or accepts a validated
-   `VideoTextMetaPayload`.
-2. It adds the video's center name when the payload does not contain one.
-3. It splits any external patient identifier from the model payload.
-4. It calls `update_or_create_sensitive_meta_from_dict()`, creating a record
-   when the video has none or updating the existing record.
-5. It links a newly created record to the video and marks text metadata as
-   extracted and processed.
+## Anonymization
 
-If extraction returns no payload, the workflow marks text extraction complete
-but does not invent and attach a new `SensitiveMeta` record.
+Every imported report and video is anonymized locally with the `lx-anonymizer`
+package. For reports, it removes identifiers from the PDF and its extracted text.
+For videos, it reads on-screen text with optical character recognition (OCR) and
+masks identifying regions in the frames. The identifying values found this way
+are stored separately (see below), not in the anonymized file.
 
-## Creation invariants
+Anonymization software can miss things, so a person must check the result. A
+reviewer confirms the patient identity against the source and inspects the
+published anonymized document or video for remaining identifiers. Only a
+`validated` item may be released for clinical use, export, or hub transfer. See
+the [human validation workflow](../docs/human_validation_workflow.md) and the
+[anonymization contract](../docs/anonymization_contract.md#state-and-release-model).
 
-`SensitiveMeta.create_from_dict()` accepts either an existing `Center` object in
-`center` or a center name in `center_name`. One of them is required, and an
-unknown center name fails loudly.
+## Pseudonymization: linking records without names
 
-Before the first save, the creation helper:
+To recognize that two examinations belong to the same patient, the system stores
+the identifying values in a `SensitiveMeta` record and derives two keyed hashes:
+a patient hash from first name, last name, date of birth, center, and a secret
+site salt, and an examination hash that also includes the examination date.
+Because the center and the salt are inputs, identical names and birth dates at
+two centers do not produce the same hash, and nobody without the salt can
+recompute it. Such a hash is a pseudonym, not proof of anonymity. Details:
 
-- normalizes the patient date of birth and examination date;
-- resolves the center and patient gender;
-- uses `"unknown"` for missing patient names and text;
-- generates a random date of birth or examination date when either is missing;
-- calculates patient and examination hashes; and
-- creates or resolves the linked pseudonymous patient, examination, and
-  examiner records.
+- [Sensitive metadata lifecycle](../docs/sensitive_meta_lifecycle.md): when the
+  record is created and updated and how the hashes are recalculated.
+- [Patient identity and cross-center matching](../docs/source_patient_matching.md).
+- [Controlled (k, l, t) release view](../docs/guides/k_pseudonymity_release.md):
+  an optional check that a de-identified research table meets configured group
+  size and diversity thresholds before it is released.
 
-These defaults describe current fallback behavior. They are not verified
-patient identity and must not be presented as extracted clinical data.
+## Encryption at rest
 
-## Updates and identity
+All application files live under one runtime directory (`LX_RUNTIME_ROOT`),
+which deployments place on an encrypted filesystem. On top of that, canonical
+raw and processed videos, imported reports, and model weights are written in
+the application's own encrypted format (LXENC, chunked AES-GCM authenticated
+encryption). Streaming segments are encrypted with keys stored wrapped in the
+database. Some files, such as upload copies, extracted frames, and temporary
+working files, rely only on the encrypted filesystem. The
+[storage and cleanup guide](../docs/storage_lifecycle.md#what-is-stored-and-how-it-is-protected)
+lists each kind of file and its protection. Key handling is described in
+[secret rotation](../docs/secret_rotation.md) and
+[key rotation](../docs/key_rotation.md). The long-lived master key stays on
+the local machine; it is never placed in payloads, application configuration,
+the database, or version control.
 
-`SensitiveMeta.update_from_dict()` delegates to
-`update_sensitive_meta_from_dict()`. The helper normalizes supported fields,
-applies them to the existing instance, updates name lookup data when necessary,
-and calls `save()`.
+## Encryption in transit
 
-Every ordinary `SensitiveMeta.save()` recalculates the patient and examination
-hashes from the current names, date of birth, examination date, center, and the
-configured salt. It then resolves the pseudonymous relations for those hashes.
-Consequently, changing identity-bearing input can change both hashes and their
-linked pseudonymous records.
+Network links between sites and the hub are treated as hostile. The project
+plans three phases:
 
-Code that intentionally anonymizes an already validated identity uses a
-separate preservation path: after applying anonymized field values it restores
-the committed hashes and foreign keys directly. Do not replace that behavior
-with an ordinary save, which would recalculate identity from anonymized
-placeholders.
+1. **Transport (phase 1)** uses mutual Transport Layer Security (mTLS) to
+   encrypt the connection and authenticate both nodes. A per-node shared
+   secret authenticates requests only.
+2. **Envelope encryption (phase 2)** protects each standalone file with its own
+   key, wrapped with the receiving hub's public key. The [hub intake gateway](../docs/hub_intake_gateway.md)
+   supports this over mTLS. Local tests do not establish that a site has deployed it.
+   See the [transfer runbook](../docs/hub_ingest_operations.md#scope-and-security-phase).
+3. **Key management service (phase 3):** key storage and rotation move to a
+   managed service once the deployment platform provides one.
 
-## Failure behavior
+## Who can see what
 
-Creation or saving fails when required invariants cannot be resolved, including
-a missing center. Hash calculation also
-requires names, date of birth, examination date, and center after normalization.
-Errors from the text-metadata transaction are logged and re-raised as processing
-failures; the transaction does not silently publish a partial metadata update.
+Users sign in through Keycloak. Access to patients, examinations, and media is
+limited to the centers a user is assigned to; requests for records of other
+centers return "not found". Roles and assignments are explained in
+[center access operations](../docs/center_access_operations.md). Selected
+events, such as identity confirmations, annotations, and export approval, are
+recorded in a tamper-evident audit ledger, in which each entry hashes the
+previous one; see [audit ledger operations](../docs/audit_ledger_operations.md).
+The ledger detects changes but is not digitally signed, so the database and its
+backups must still be protected.
 
-## Verification and implementation references
+## What leaves a site, and what never does
 
-- Model boundary: `endoreg_db/models/metadata/sensitive_meta.py`
-- Creation, update, hashing, and pseudonym logic:
-  `endoreg_db/models/metadata/sensitive_meta_logic.py`
-- Video text-metadata workflow:
-  `endoreg_db/services/video_files/_metadata/text_meta.py`
-- Video initialization workflow: `endoreg_db/services/video_files/imports.py`
-- Metadata update tests: `tests/services/test_sensitive_meta_update.py`
-- Optical character recognition boundary tests:
-  `tests/services/test_video_metadata_ocr_boundary.py`
+- **Never leaves:** raw videos, raw frames, raw reports, the master key, and the
+  identity salt.
+- **May leave, after human validation:** anonymized, processed videos and
+  reports sent to a hub over mTLS, and research exports. The validation
+  workflow does not yet claim enforcement on every export path. Exports may contain
+  pseudonymous hashes; the [threat model](../docs/endoreg-db-threat-model.md)
+  explains what a recipient could still infer.
+
+Upload copies are kept by default after a successful import; they are deleted
+only when a workflow explicitly opts in. Quarantined files are never deleted by
+age alone. Freeing local space after a confirmed hub transfer follows a separate
+policy. See the [storage and cleanup guide](../docs/storage_lifecycle.md) and
+[hub transfer storage freeing](../docs/hub_transfer_storage_freeing.md). Audit
+ledger entries have no automatic deletion.
+
+## Honest limits
+
+- This page describes repository behavior, not a deployment's approval.
+  Deployment readiness lives in the feature-tracking YAML files.
+- When a date of birth or examination date cannot be extracted, the code
+  currently fills in a random placeholder date, and missing names become
+  `"unknown"`. These placeholders are not real patient data and must never be
+  presented as such; see the
+  [sensitive metadata lifecycle](../docs/sensitive_meta_lifecycle.md#creation-invariants).
+- Pseudonymous hashes can be linked by anyone holding the salt, and a research
+  recipient who already knows a patient's details may still recognize records.
+  Read the [threat model](../docs/endoreg-db-threat-model.md) before sharing
+  exports.

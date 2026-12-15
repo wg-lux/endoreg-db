@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import Literal, cast
 
 from django.db.models import Q
-from django.db.models.functions import Now
 from django.db.models.fields.files import FieldFile
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.media.operation_gate import blocking_media_leases
+from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.config.secret_keyring import configured_master_keys
 from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -188,22 +189,21 @@ def _upload_jobs(video: VideoFile, *, lock: bool) -> list[UploadJob]:
 
 
 def _upload_is_active(jobs: list[UploadJob]) -> bool:
-    return (
-        UploadJob.objects.filter(pk__in=[job.pk for job in jobs])
-        .filter(
-            Q(
-                status__in=[
-                    UploadJob.Status.PENDING,
-                    UploadJob.Status.PROCESSING,
-                    UploadJob.Status.RETRYING,
-                    UploadJob.Status.CANCEL_REQUESTED,
-                ]
-            )
-            | Q(retryable=True)
-            | Q(cleanup_status=UploadJob.CleanupStatus.DELETING)
-            | Q(processing_lease_expires_at__gt=Now())
-        )
-        .exists()
+    if not jobs:
+        return False
+    now = database_now(UploadJob.objects.filter(pk=jobs[0].pk))
+    return any(
+        job.status
+        in {
+            UploadJob.Status.PENDING,
+            UploadJob.Status.PROCESSING,
+            UploadJob.Status.RETRYING,
+            UploadJob.Status.CANCEL_REQUESTED,
+        }
+        or job.retryable
+        or job.cleanup_status == UploadJob.CleanupStatus.DELETING
+        or lease_phase(job.processing_lease_expires_at, now) == LeaseVerdict.LIVE
+        for job in UploadJob.objects.filter(pk__in=[row.pk for row in jobs])
     )
 
 
@@ -292,8 +292,7 @@ def collect_video_facts(
         ],
     ).exists()
     leases = MediaOperationLease.objects.filter(video_id=video.pk).filter(
-        Q(expires_at__gt=Now())
-        | Q(lease_type=MediaOperationLease.LEASE_ARTIFACT_WRITE),
+        blocking_media_leases()
     )
     erased = meta is not None and meta.direct_identifiers_cleared_at is not None
     return VideoRecoveryFacts(

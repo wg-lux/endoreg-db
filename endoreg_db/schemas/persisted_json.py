@@ -7,10 +7,12 @@ from lx_dtypes.models.contracts.video_provenance import (
 )
 
 import math
-import json
 
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
-from endoreg_db.schemas.import_file import ImportCheckpoint
+from endoreg_db.schemas.import_file import (
+    ImportCheckpoint,
+    decode_report_extraction_receipt,
+)
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
@@ -379,11 +381,7 @@ class RawPdfMetaPayload(BaseModel):
     def _validate_extraction_receipt(
         cls, value: object
     ) -> ReportExtractionReceipt | None:
-        if value is None:
-            return None
-        if isinstance(value, ReportExtractionReceipt):
-            value = value.model_dump(mode="json")
-        return ReportExtractionReceipt.model_validate_json(json.dumps(value))
+        return None if value is None else decode_report_extraction_receipt(value)
 
     document_type: DocumentType | str | None = None
     validation_source: str | None = None
@@ -707,6 +705,19 @@ class TransferProcessingSnapshotPayload(BaseModel):
     sender_processing_success: bool | None = None
 
 
+class IdleActiveLearningProvenance(BaseModel):
+    """Why an idle tick queued a run and which segment plan it published."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    trigger: Literal["idle_active_learning"]
+    plan_path: str = Field(min_length=1)
+    plan_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reviewed_segment_count: int = Field(ge=0)
+    planned_frame_count: int = Field(ge=0)
+    candidate_frame_count: int = Field(ge=0)
+
+
 class AIModelTrainingRequestPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -732,6 +743,7 @@ class AIModelTrainingRequestPayload(BaseModel):
     confidence_threshold: float | None = Field(default=None, ge=0, le=1)
     nms_threshold: float | None = Field(default=None, ge=0, le=1)
     class_ids: str | list[int] | None = None
+    idle_active_learning: IdleActiveLearningProvenance | None = None
 
 
 class AIModelTrainingResultPayload(BaseModel):

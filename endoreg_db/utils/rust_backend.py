@@ -4,7 +4,7 @@ import logging
 from importlib import import_module
 from pathlib import Path
 from enum import StrEnum
-from typing import Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol
 from collections.abc import Callable, Sequence
 
 from endoreg_db.config.secret_keyring import configured_master_keys
@@ -17,6 +17,7 @@ type ParsedEncryptedHeaderMetadata = tuple[
 type ParsedEncryptedHeader = tuple[int, str, int, bytes, bytes, bytes]
 
 logger = logging.getLogger(__name__)
+_NATIVE_DECISION_ERRORS = (OSError, RuntimeError, TypeError, ValueError, OverflowError)
 
 
 class NativeBatchProcessor(Protocol):
@@ -66,48 +67,115 @@ class _NativeTimelineIndexFactory(Protocol):
     ) -> NativeTimelineIndex: ...
 
 
-_batch_processor_factory: _NativeBatchProcessorFactory | None
-_timeline_index_factory: _NativeTimelineIndexFactory | None
-_compose_frame_ancestry: Callable[[list[int], list[list[int]]], list[int]] | None
-_parse_extracted_frame_numbers: Callable[[list[str]], list[int]] | None
-_build_expected_frame_records: Callable[[int, str], list[tuple[int, str]]] | None
-_build_frame_records: Callable[..., list[tuple[int, str]]] | None
-_stable_file_identity: Callable[[Path, int, list[bytes]], tuple[int, int, str]] | None
-_parse_encrypted_header: Callable[[bytes], ParsedEncryptedHeader] | None
+# Keep capability checks and optional entry points usable without a local build.
+# Required calls are checked against the generated extension stub.
+if TYPE_CHECKING:
+    from endoreg_db import endoreg_rust_backend as rust_backend
+
+    RUST_BACKEND_AVAILABLE: bool
+else:
+    try:
+        rust_backend = import_module("endoreg_db.endoreg_rust_backend")
+    except Exception as exc:
+        # Extension initialization failures also disable optional entry points.
+        logger.debug("Rust backend unavailable: %s", exc)
+        rust_backend = None
+
+    RUST_BACKEND_AVAILABLE = rust_backend is not None
+
+_batch_processor_factory: _NativeBatchProcessorFactory | None = getattr(
+    rust_backend, "BatchProcessor", None
+)
+_timeline_index_factory: _NativeTimelineIndexFactory | None = getattr(
+    rust_backend, "TimelineIndex", None
+)
+_compose_frame_ancestry: Callable[[list[int], list[list[int]]], list[int]] | None = (
+    getattr(rust_backend, "compose_frame_ancestry", None)
+)
+_parse_extracted_frame_numbers: Callable[[list[str]], list[int]] | None = getattr(
+    rust_backend, "parse_extracted_frame_numbers", None
+)
+_build_expected_frame_records: Callable[[int, str], list[tuple[int, str]]] | None = (
+    getattr(rust_backend, "build_expected_frame_records", None)
+)
+_build_frame_records: Callable[..., list[tuple[int, str]]] | None = getattr(
+    rust_backend, "build_frame_records", None
+)
+_stable_file_identity: (
+    Callable[[Path, int, list[bytes]], tuple[int, int, str]] | None
+) = getattr(rust_backend, "stable_file_identity", None)
+_parse_encrypted_header: Callable[[bytes], ParsedEncryptedHeader] | None = getattr(
+    rust_backend, "parse_encrypted_header", None
+)
 _parse_encrypted_header_metadata: (
     Callable[[bytes], ParsedEncryptedHeaderMetadata] | None
+) = getattr(rust_backend, "parse_encrypted_header_metadata", None)
+_encrypted_chunk_context: (
+    Callable[[bytes, int, int, bool], tuple[bytes, bytes]] | None
+) = getattr(rust_backend, "encrypted_chunk_context", None)
+_encrypt_encrypted_chunk: Callable[[bytes, bytes, bytes, int, bool], bytes] | None = (
+    getattr(rust_backend, "encrypt_encrypted_chunk", None)
 )
-_encrypted_chunk_context: Callable[[bytes, int, int, bool], tuple[bytes, bytes]] | None
-_encrypt_encrypted_chunk: Callable[[bytes, bytes, bytes, int, bool], bytes] | None
 _decrypt_encrypted_chunk: (
     Callable[[bytes, bytes, bytes, int, bool], bytes | None] | None
+) = getattr(rust_backend, "decrypt_encrypted_chunk", None)
+_native_capabilities: Callable[[], list[tuple[str, str, str]]] | None = getattr(
+    rust_backend, "native_capabilities", None
 )
-_native_capabilities: Callable[[], list[tuple[str, str, str]]] | None
-_encryption_status: Callable[[Path], str] | None
-_decrypt_encrypted_file_range: Callable[[Path, bytes, int, int], bytes] | None
-_copy_file_descriptor_to_path: Callable[[int, Path, int], int] | None
+_encryption_status: Callable[[Path], str] | None = getattr(
+    rust_backend, "encryption_status", None
+)
+_decrypt_encrypted_file_range: Callable[[Path, bytes, int, int], bytes] | None = (
+    getattr(rust_backend, "decrypt_encrypted_file_range", None)
+)
+_copy_file_descriptor_to_path: Callable[[int, Path, int], int] | None = getattr(
+    rust_backend, "copy_file_descriptor_to_path", None
+)
 _anonymization_status_rules: (
     Callable[[bool], list[tuple[str, list[tuple[str, bool]]]]] | None
-)
+) = getattr(rust_backend, "anonymization_status_rules", None)
 _derive_anonymization_status: (
     Callable[[bool, bool, bool, bool, bool, bool, bool], str] | None
-)
+) = getattr(rust_backend, "derive_anonymization_status", None)
 _derive_report_anonymization_status: (
     Callable[[bool, bool, bool, bool, bool], str] | None
+) = getattr(rust_backend, "derive_report_anonymization_status", None)
+_anonymization_status_phase: Callable[[str], str] | None = getattr(
+    rust_backend, "anonymization_status_phase", None
 )
-_anonymization_status_phase: Callable[[str], str] | None
-_derive_hls_reservation_action: Callable[[str, bool, bool, bool], str] | None
-_derive_hls_publication_action: Callable[[str, bool, bool, bool], str] | None
-_derive_hls_reconciliation_action: Callable[[str, bool], str] | None
-_transition_service_lifecycle: Callable[[str, str], str] | None
-_transition_operation_lifecycle: Callable[[str, str], str] | None
-_derive_segment_annotation_status: Callable[[bool, bool, bool], str] | None
-_derive_frame_annotation_status: Callable[[bool, bool, bool, bool, bool], str] | None
-_normalize_frame_task_mode_token: Callable[[str], str] | None
-_normalize_frame_sampling_strategy_token: Callable[[str], str] | None
-_storage_profile_policy_rows: Callable[[], list[tuple[str, str, str]]] | None
-_native_state_vocabularies: Callable[[], list[tuple[str, list[str]]]] | None
-_rust_backend_available = False
+_derive_hls_reservation_action: Callable[[str, bool, bool, bool], str] | None = getattr(
+    rust_backend, "derive_hls_reservation_action", None
+)
+_derive_hls_publication_action: Callable[[str, bool, bool, bool], str] | None = getattr(
+    rust_backend, "derive_hls_publication_action", None
+)
+_derive_hls_reconciliation_action: Callable[[str, bool], str] | None = getattr(
+    rust_backend, "derive_hls_reconciliation_action", None
+)
+_transition_service_lifecycle: Callable[[str, str], str] | None = getattr(
+    rust_backend, "transition_service_lifecycle", None
+)
+_transition_operation_lifecycle: Callable[[str, str], str] | None = getattr(
+    rust_backend, "transition_operation_lifecycle", None
+)
+_derive_segment_annotation_status: Callable[[bool, bool, bool], str] | None = getattr(
+    rust_backend, "derive_segment_annotation_status", None
+)
+_derive_frame_annotation_status: (
+    Callable[[bool, bool, bool, bool, bool], str] | None
+) = getattr(rust_backend, "derive_frame_annotation_status", None)
+_normalize_frame_task_mode_token: Callable[[str], str] | None = getattr(
+    rust_backend, "normalize_frame_task_mode_token", None
+)
+_normalize_frame_sampling_strategy_token: Callable[[str], str] | None = getattr(
+    rust_backend, "normalize_frame_sampling_strategy_token", None
+)
+_storage_profile_policy_rows: Callable[[], list[tuple[str, str, str]]] | None = getattr(
+    rust_backend, "storage_profile_policy_rows", None
+)
+_native_state_vocabularies: Callable[[], list[tuple[str, list[str]]]] | None = getattr(
+    rust_backend, "native_state_vocabularies", None
+)
 
 
 class HubTransferEvent(StrEnum):
@@ -124,11 +192,9 @@ class HubTransferEvent(StrEnum):
     FAIL = "fail"
 
 
-def _require_hub_transfer_state() -> None:
-    if not has_native_capability("hub_transfer_state_machine", "hub_transfer_state_v2"):
-        raise RuntimeError(
-            "Required Rust hub_transfer_state_v2 capability is unavailable"
-        )
+def _require_capability(name: str, contract: str) -> None:
+    if not has_native_capability(name, contract):
+        raise RuntimeError(f"Required Rust {contract} capability is unavailable")
 
 
 def reduce_hub_transfer_event(
@@ -140,25 +206,15 @@ def reduce_hub_transfer_event(
     failure_class: str | None = None,
 ) -> tuple[str, str | None, bool]:
     """Native transition ``(status, failure_class, apply)``; caller holds the row lock."""
-    _require_hub_transfer_state()
-    reduce = cast(
-        Callable[
-            [str, str | None, str, str | None, str | None],
-            tuple[str, str | None, bool],
-        ],
-        getattr(rust_backend, "reduce_hub_transfer_event"),
-    )
-    return reduce(
+    _require_capability("hub_transfer_state_machine", "hub_transfer_state_v2")
+    return rust_backend.reduce_hub_transfer_event(
         current_state, current_failure_class, event, remote_status, failure_class
     )
 
 
 def hub_failure_is_retryable(failure_class: str) -> bool:
-    _require_hub_transfer_state()
-    classify = cast(
-        Callable[[str], bool], getattr(rust_backend, "hub_failure_is_retryable")
-    )
-    return classify(failure_class)
+    _require_capability("hub_transfer_state_machine", "hub_transfer_state_v2")
+    return rust_backend.hub_failure_is_retryable(failure_class)
 
 
 def import_processing_stack_transition(
@@ -167,151 +223,15 @@ def import_processing_stack_transition(
     media_id: int | None = None,
     source_sha256: str | None = None,
 ) -> str:
-    if not has_native_capability(
-        "import_processing_stack", "import_processing_stack_v1"
-    ):
-        raise RuntimeError(
-            "Required Rust import_processing_stack_v1 capability is unavailable"
-        )
-    transition = cast(
-        Callable[[str, str, int | None, str | None], str],
-        getattr(rust_backend, "transition_import_processing_stack"),
+    _require_capability("import_processing_stack", "import_processing_stack_v1")
+    return rust_backend.transition_import_processing_stack(
+        payload, event, media_id, source_sha256
     )
-    return transition(payload, event, media_id, source_sha256)
 
 
 def new_import_processing_stack(reference: str, media_type: str) -> str:
-    if not has_native_capability(
-        "import_processing_stack", "import_processing_stack_v1"
-    ):
-        raise RuntimeError(
-            "Required Rust import_processing_stack_v1 capability is unavailable"
-        )
-    create = cast(
-        Callable[[str, str], str], getattr(rust_backend, "new_import_processing_stack")
-    )
-    return create(reference, media_type)
-
-
-try:
-    rust_backend = import_module("endoreg_db.endoreg_rust_backend")
-    _batch_processor_factory = cast(
-        _NativeBatchProcessorFactory | None,
-        getattr(rust_backend, "BatchProcessor", None),
-    )
-    _timeline_index_factory = cast(
-        _NativeTimelineIndexFactory | None,
-        getattr(rust_backend, "TimelineIndex", None),
-    )
-    _compose_frame_ancestry = getattr(rust_backend, "compose_frame_ancestry", None)
-    _build_expected_frame_records = getattr(
-        rust_backend, "build_expected_frame_records", None
-    )
-    _build_frame_records = getattr(rust_backend, "build_frame_records", None)
-    _parse_extracted_frame_numbers = getattr(
-        rust_backend, "parse_extracted_frame_numbers", None
-    )
-    _anonymization_status_rules = getattr(
-        rust_backend, "anonymization_status_rules", None
-    )
-    _derive_anonymization_status = getattr(
-        rust_backend, "derive_anonymization_status", None
-    )
-    _derive_report_anonymization_status = getattr(
-        rust_backend, "derive_report_anonymization_status", None
-    )
-    _anonymization_status_phase = getattr(
-        rust_backend, "anonymization_status_phase", None
-    )
-    _derive_hls_reservation_action = getattr(
-        rust_backend, "derive_hls_reservation_action", None
-    )
-    _derive_hls_publication_action = getattr(
-        rust_backend, "derive_hls_publication_action", None
-    )
-    _derive_hls_reconciliation_action = getattr(
-        rust_backend, "derive_hls_reconciliation_action", None
-    )
-    _transition_service_lifecycle = getattr(
-        rust_backend, "transition_service_lifecycle", None
-    )
-    _transition_operation_lifecycle = getattr(
-        rust_backend, "transition_operation_lifecycle", None
-    )
-    _derive_segment_annotation_status = getattr(
-        rust_backend, "derive_segment_annotation_status", None
-    )
-    _derive_frame_annotation_status = getattr(
-        rust_backend, "derive_frame_annotation_status", None
-    )
-    _normalize_frame_task_mode_token = getattr(
-        rust_backend, "normalize_frame_task_mode_token", None
-    )
-    _normalize_frame_sampling_strategy_token = getattr(
-        rust_backend, "normalize_frame_sampling_strategy_token", None
-    )
-    _stable_file_identity = getattr(rust_backend, "stable_file_identity", None)
-    _parse_encrypted_header = getattr(rust_backend, "parse_encrypted_header", None)
-    _parse_encrypted_header_metadata = getattr(
-        rust_backend, "parse_encrypted_header_metadata", None
-    )
-    _encrypted_chunk_context = getattr(rust_backend, "encrypted_chunk_context", None)
-    _encrypt_encrypted_chunk = getattr(rust_backend, "encrypt_encrypted_chunk", None)
-    _decrypt_encrypted_chunk = getattr(rust_backend, "decrypt_encrypted_chunk", None)
-    _native_capabilities = getattr(rust_backend, "native_capabilities", None)
-    _encryption_status = getattr(rust_backend, "encryption_status", None)
-    _decrypt_encrypted_file_range = getattr(
-        rust_backend,
-        "decrypt_encrypted_file_range",
-        None,
-    )
-    _copy_file_descriptor_to_path = getattr(
-        rust_backend, "copy_file_descriptor_to_path", None
-    )
-    _storage_profile_policy_rows = getattr(
-        rust_backend, "storage_profile_policy_rows", None
-    )
-    _native_state_vocabularies = getattr(
-        rust_backend, "native_state_vocabularies", None
-    )
-
-    _rust_backend_available = True
-except Exception as exc:
-    logger.debug("Rust backend unavailable, using Python fallbacks: %s", exc)
-    _batch_processor_factory = None
-    _timeline_index_factory = None
-    _compose_frame_ancestry = None
-    _build_expected_frame_records = None
-    _build_frame_records = None
-    _parse_extracted_frame_numbers = None
-    _stable_file_identity = None
-    _parse_encrypted_header = None
-    _parse_encrypted_header_metadata = None
-    _encrypted_chunk_context = None
-    _encrypt_encrypted_chunk = None
-    _decrypt_encrypted_chunk = None
-    _native_capabilities = None
-    _encryption_status = None
-    _decrypt_encrypted_file_range = None
-    _copy_file_descriptor_to_path = None
-    _anonymization_status_rules = None
-    _derive_anonymization_status = None
-    _derive_report_anonymization_status = None
-    _anonymization_status_phase = None
-    _derive_hls_reservation_action = None
-    _derive_hls_publication_action = None
-    _derive_hls_reconciliation_action = None
-    _transition_service_lifecycle = None
-    _transition_operation_lifecycle = None
-    _derive_segment_annotation_status = None
-    _derive_frame_annotation_status = None
-    _normalize_frame_task_mode_token = None
-    _normalize_frame_sampling_strategy_token = None
-    _storage_profile_policy_rows = None
-    _native_state_vocabularies = None
-    _rust_backend_available = False
-
-RUST_BACKEND_AVAILABLE: bool = _rust_backend_available
+    _require_capability("import_processing_stack", "import_processing_stack_v1")
+    return rust_backend.new_import_processing_stack(reference, media_type)
 
 
 def native_capabilities() -> tuple[tuple[str, str, str], ...]:
@@ -320,7 +240,7 @@ def native_capabilities() -> tuple[tuple[str, str, str], ...]:
         return ()
     try:
         rows = _native_capabilities()
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         raise RuntimeError(f"Rust native_capabilities failed: {exc}") from exc
     return tuple(
         (str(name), str(contract), str(version)) for name, contract, version in rows
@@ -328,14 +248,7 @@ def native_capabilities() -> tuple[tuple[str, str, str], ...]:
 
 
 def has_native_capability(name: str, contract_version: str) -> bool:
-    return any(
-        capability_name == name and capability_contract == contract_version
-        for (
-            capability_name,
-            capability_contract,
-            _implementation_version,
-        ) in native_capabilities()
-    )
+    return native_capability_version(name, contract_version) is not None
 
 
 def native_capability_version(name: str, contract_version: str) -> str | None:
@@ -360,7 +273,7 @@ def stable_file_identity(
         size_bytes, modified_time_ns, sha256 = _stable_file_identity(
             Path(path), chunk_size, list(ring.readers) if ring is not None else []
         )
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         raise RuntimeError(
             f"Rust stable_file_identity failed for {Path(path)}: {exc}"
         ) from exc
@@ -397,7 +310,7 @@ def stable_file_identities(
             chunk_size,
             list(ring.readers) if ring is not None else [],
         )
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         raise RuntimeError(f"Rust batch stable file identity failed: {exc}") from exc
     return tuple(
         (int(size_bytes), int(modified_time_ns), str(sha256))
@@ -499,7 +412,7 @@ def decrypt_encrypted_file_range(
                 end,
             )
         )
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         raise RuntimeError(
             f"Rust encrypted range decryption failed for {Path(path)}: {exc}"
         ) from exc
@@ -521,7 +434,7 @@ def copy_file_descriptor_to_path(
                 chunk_size,
             )
         )
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         logger.warning(
             "Rust copy_file_descriptor_to_path failed, falling back to Python: %s",
             exc,
@@ -533,8 +446,8 @@ def parse_extracted_frame_numbers(paths: Sequence[Path]) -> list[int] | None:
     if _parse_extracted_frame_numbers is None:
         return None
     try:
-        return list(_parse_extracted_frame_numbers([str(path) for path in paths]))
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+        return _parse_extracted_frame_numbers([str(path) for path in paths])
+    except _NATIVE_DECISION_ERRORS as exc:
         logger.warning(
             "Rust parse_extracted_frame_numbers failed, falling back to Python: %s",
             exc,
@@ -551,14 +464,12 @@ def build_frame_records(
     if _build_frame_records is None:
         return None
     try:
-        return list(
-            _build_frame_records(
-                [str(path) for path in paths],
-                relative_to=str(relative_to) if relative_to is not None else None,
-                zero_based=zero_based,
-            )
+        return _build_frame_records(
+            [str(path) for path in paths],
+            relative_to=str(relative_to) if relative_to is not None else None,
+            zero_based=zero_based,
         )
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+    except _NATIVE_DECISION_ERRORS as exc:
         logger.warning(
             "Rust build_frame_records failed, falling back to Python: %s", exc
         )
@@ -571,8 +482,8 @@ def build_expected_frame_records(
     if _build_expected_frame_records is None:
         return None
     try:
-        return list(_build_expected_frame_records(frame_count, ext))
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+        return _build_expected_frame_records(frame_count, ext)
+    except _NATIVE_DECISION_ERRORS as exc:
         logger.warning(
             "Rust build_expected_frame_records failed, falling back to Python: %s",
             exc,
@@ -696,9 +607,6 @@ class HlsReconciliationAction(StrEnum):
     PRESERVE = "preserve"
 
 
-_NATIVE_DECISION_ERRORS = (OSError, RuntimeError, TypeError, ValueError, OverflowError)
-
-
 def derive_hls_reservation_action(
     *,
     active_status: str,
@@ -760,17 +668,8 @@ def decide_hls_artifact_transition(*, current_status: str, target_status: str) -
     An empty ``current_status`` is an unsaved row. Illegal transitions raise
     ``ValueError``; the caller holds the artifact row lock.
     """
-    if not has_native_capability(
-        "hls_artifact_transition", "hls_artifact_transition_v1"
-    ):
-        raise RuntimeError(
-            "Required Rust hls_artifact_transition_v1 capability is unavailable"
-        )
-    decide = cast(
-        Callable[[str, str], bool],
-        getattr(rust_backend, "decide_hls_artifact_transition"),
-    )
-    return decide(current_status, target_status)
+    _require_capability("hls_artifact_transition", "hls_artifact_transition_v1")
+    return rust_backend.decide_hls_artifact_transition(current_status, target_status)
 
 
 def decide_status_transition(*, machine: str, current: str, target: str) -> bool:
@@ -780,69 +679,36 @@ def decide_status_transition(*, machine: str, current: str, target: str) -> bool
     and illegal transitions raise ``ValueError``.
     """
 
-    if not has_native_capability("status_transition", "status_transition_v2"):
-        raise RuntimeError(
-            "Required Rust status_transition_v2 capability is unavailable"
-        )
-    decide = cast(
-        Callable[[str, str, str], bool],
-        getattr(rust_backend, "decide_status_transition"),
-    )
-    return decide(machine, current, target)
-
-
-def _require_upload_job_retry() -> None:
-    if not has_native_capability("upload_job_retry", "upload_job_retry_v1"):
-        raise RuntimeError(
-            "Required Rust upload_job_retry_v1 capability is unavailable"
-        )
+    _require_capability("status_transition", "status_transition_v2")
+    return rust_backend.decide_status_transition(machine, current, target)
 
 
 def decide_upload_job_retry(
     current: str, retry_count: int, max_retries: int
 ) -> int | None:
     """Return a validated next counter, or None for an exhausted budget."""
-    _require_upload_job_retry()
-    decide = cast(
-        Callable[[str, int, int], int | None],
-        getattr(rust_backend, "decide_upload_job_retry"),
-    )
-    return decide(current, retry_count, max_retries)
+    _require_capability("upload_job_retry", "upload_job_retry_v1")
+    return rust_backend.decide_upload_job_retry(current, retry_count, max_retries)
 
 
 def upload_job_retry_delay_seconds(retry_count: int) -> int:
-    _require_upload_job_retry()
-    delay = cast(
-        Callable[[int], int], getattr(rust_backend, "upload_job_retry_delay_seconds")
-    )
-    return delay(retry_count)
-
-
-def _require_job_retry_policy() -> None:
-    if not has_native_capability("job_retry_policy", "job_retry_policy_v1"):
-        raise RuntimeError(
-            "Required Rust job_retry_policy_v1 capability is unavailable"
-        )
+    _require_capability("upload_job_retry", "upload_job_retry_v1")
+    return rust_backend.upload_job_retry_delay_seconds(retry_count)
 
 
 def database_retry_delay_seconds(retry_count: int) -> int:
-    _require_job_retry_policy()
-    delay = cast(
-        Callable[[int], int], getattr(rust_backend, "database_retry_delay_seconds")
-    )
-    return delay(retry_count)
+    _require_capability("job_retry_policy", "job_retry_policy_v1")
+    return rust_backend.database_retry_delay_seconds(retry_count)
 
 
 def decide_model_training_dispatch_retry(
     current: str, retry_count: int, max_retries: int
 ) -> tuple[int, int] | None:
     """Return the next retry count and delay, or None on exhaustion."""
-    _require_job_retry_policy()
-    decide = cast(
-        Callable[[str, int, int], tuple[int, int] | None],
-        getattr(rust_backend, "decide_model_training_dispatch_retry"),
+    _require_capability("job_retry_policy", "job_retry_policy_v1")
+    return rust_backend.decide_model_training_dispatch_retry(
+        current, retry_count, max_retries
     )
-    return decide(current, retry_count, max_retries)
 
 
 _LIFECYCLE_STATE_MACHINE_CAPABILITY = "lifecycle_state_machine"
@@ -959,8 +825,8 @@ def storage_profile_policy_rows() -> list[tuple[str, str, str]] | None:
     if _storage_profile_policy_rows is None:
         return None
     try:
-        return list(_storage_profile_policy_rows())
-    except (OSError, RuntimeError, TypeError, ValueError, OverflowError) as exc:
+        return _storage_profile_policy_rows()
+    except _NATIVE_DECISION_ERRORS as exc:
         logger.warning(
             "Rust storage_profile_policy_rows failed; storage routing cannot use Rust table: %s",
             exc,

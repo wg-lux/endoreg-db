@@ -33,12 +33,38 @@ A heartbeat demonstrates renewed execution authority, not processing progress.
 
 ## Shared Contract, Different Protection Scopes
 
-[import_lease.py](../endoreg_db/services/imports/lease.py) standardizes
-database time, owner/token/expiry checks, and the heartbeat with its own
-database connection. Detected database failures remain visible as the original
-exception for recovery; other background errors block further
-mutations through the domain-specific ownership exception. The heartbeat requires
-autocommit and does not close any connection belonging to the calling thread.
+[The lease reducer](../rust/endoreg_state/src/lease.rs) receives the difference
+between expiry and database time in integer microseconds. Zero is expired.
+A matching queue reservation can hand off once. Renewal and publication
+require the live owner, token and attempt where present. Snapshot comparison
+is restricted to operations such as cancellation and cleanup. The transaction
+commit establishes ownership. The database update still checks its fence.
+
+| Verdict | Locked row or comparison | Permitted action |
+|---|---|---|
+| Free | Empty owner with missing or expired deadline | Claim with the next fencing token. |
+| Takeover | Existing owner with missing or expired deadline | Replace the owner and advance the token if domain recovery allows it. |
+| Handoff | Live owner equals the supplied reservation | Replace the reservation with the worker and advance the token. |
+| Busy | Live owner without a matching reservation | Leave unchanged. Retry with a fresh read after release or expiry. |
+| Owned | Identical owner, token and attempt. Live checks also require a nonempty owner and positive remaining time. | A live check permits guarded renewal or publication. A snapshot match permits comparison for cancellation or cleanup only. |
+| Stale | Identity differs or a required live check failed | Reject the write and stop using this claim. Reacquire before resuming work. |
+
+Phase queries (`Missing`, `Expired`, `Live`) grant no write authority.
+Reject invalid claims, including a live deadline without an owner and a
+missing, negative or exhausted claim token. Never wrap the signed 64-bit token.
+
+[lease.py](../endoreg_db/services/imports/lease.py) provides the database
+clock and ownership adapters. The clock is Django `Now()`, which PostgreSQL
+evaluates as `STATEMENT_TIMESTAMP()`. It is read in its own statement after
+the row lock, so time spent waiting for the lock counts against the lease.
+A renewal failure blocks publication through
+the domain exception. Recognized database failures preserve the original
+exception for recovery. The renewal worker uses its own autocommit connection
+and closes only its own connections. Import adapters also require a committed
+claim before starting. Warm shutdown leaves renewal running until task exit.
+Training, transfer, frame export and exclusive video operations share this
+worker. An artifact writer remains a barrier after expiry until released,
+even though an expired token may never renew or authorize publication.
 [ImportExecutionFence](../endoreg_db/services/imports/execution.py) bundles
 the attempt identifier, synchronous validation, and a transactional mutation guard for
 both formats. Direct video calls acquire an upload lease in the service wrapper;
@@ -147,3 +173,52 @@ fail-closed cleanup. These are not weakened by the shared lease
 mechanism. Test and production evidence, including real
 PostgreSQL concurrency, worker termination, broker loss, and package integration,
 is documented in the feature YAML files linked above.
+
+## Boundary to Host Infrastructure and Cluster Coordination
+
+EndoReg DB owns durable application and compute-job state in PostgreSQL;
+[production settings](../endoreg_db/config/settings/prod.py) refuse any other
+engine. Host infrastructure (boot, LUKS unlocking, mounts, Nix activation,
+maintenance mode) and cluster coordination (worker heartbeats, GPU capacity,
+routing) belong to LuxNix components outside this repository. The rule for both
+sides: a recovery mechanism must not depend on the component it recovers.
+
+| State | Authority | Notes |
+| --- | --- | --- |
+| Training, import, report and transfer jobs, attempts, retries, artifacts, clinical data | EndoReg DB services over PostgreSQL | Claims use row locks, database time, fencing tokens and on-commit dispatch, for example [model_training_jobs.py](../endoreg_db/services/jobs/model_training_jobs.py). |
+| Infrastructure recovery progress | LuxNix, outside EndoReg DB | EndoReg DB neither stores nor reads it. It must not live in this PostgreSQL instance while that instance depends on the storage being recovered. |
+| Worker availability and capacity | LuxNix coordinator runtime | A cache for scheduling, never a source of job truth. |
+
+Rules for external coordinators and infrastructure agents:
+
+- **No direct table writes.** Django owns migrations and transition checks
+  (see [state mutation ownership](state_mutation_ownership.md)). External
+  components submit authenticated intents through a typed API; the owning
+  service decides the transition. Today the training-run API
+  (`settings/application/model_training/runs/`) only lists, creates and reads
+  runs. Claim, heartbeat and completion run inside Celery workers that hold
+  Django database access. An external claim or heartbeat endpoint is new
+  contract work under
+  [LongRunningServiceStateMachines.yml](../feature-tracking/LongRunningServiceStateMachines.yml).
+- **A missing node heartbeat does not release a job.** Only lease expiry, measured
+  in database time, followed by service reconciliation marks an attempt `lost`
+  and decides retry (`_mark_lost_model_training_runs`). A coordinator may stop
+  routing to a node; it must not mark its jobs failed or retried.
+- **Native code here is not an infrastructure daemon.** `endoreg_rust_backend`
+  is an in-process PyO3 extension with pure reducers and never writes to the
+  database (see [Rust backend](rust_backend.md)). Keep LuxNix infrastructure Rust
+  in its own repository and process.
+- **`endoreg_atomic_stage` is not a journal.** The
+  [hub intake gateway](hub_intake_gateway.md) uses it as a temporary handoff
+  stage: it syncs content and the parent directory and publishes without
+  replacement, but `StageDirectory::open` deletes every published `hub-*` file at
+  startup and dropping a `StagedFile` deletes it too. Infrastructure journals
+  belong to LuxNix (`lx_administration/storage`, contract in LuxNix
+  `docs/infrastructure-state-boundary.md`) and may reuse the technique, not the
+  crate.
+- **Keep sensitive data out of infrastructure state.** An infrastructure journal
+  that must be readable before the encrypted mount is unlocked holds no patient
+  data, media, sensitive metadata, master keys or job payloads. Store operation
+  identifiers, phases and receipts only. GPU capacity for idle retraining is
+  observed at admission time (`collect_gpu_state`) and is not replaced by a
+  coordinator snapshot.

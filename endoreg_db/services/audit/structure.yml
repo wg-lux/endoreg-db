@@ -4,13 +4,13 @@ path: endoreg_db/services/audit
 parent: ../structure.yml
 summary: Audit-ledger integrity status and refresh workflows.
 responsibilities:
-- Cache and refresh audit-ledger integrity checks.
+- Persist and refresh audit-ledger integrity checks.
 boundaries:
 - Keep workflow ownership in services; preserve existing model compatibility wrappers.
 entrypoints:
 - name: get_audit_ledger_integrity_status
   file: integrity.py
-  purpose: Return the cached ledger integrity status without running a full chain scan.
+  purpose: Return the latest SQL ledger integrity status without running a full chain scan.
 files:
 - file: __init__.py
   role: Integritätsprüfung des Audit-Ledgers.

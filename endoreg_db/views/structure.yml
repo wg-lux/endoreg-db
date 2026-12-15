@@ -7,6 +7,10 @@ responsibilities:
 boundaries:
 - Use snake_case API fields; parse requests at the boundary and delegate workflows to services.
 files:
+- file: misc/application_settings_model_training.py
+  role: Expose training options and queue image runs with explicit opt-in for treating unknown labels as negative.
+- file: examination/finding_tags.py
+  role: Permission-checked human finding tag assignment.
 - file: anonymization/overview.py
   role: Anonymization overview and synchronous start boundary; persist start-request audit before autocommit import work.
 - file: misc/upload_views.py

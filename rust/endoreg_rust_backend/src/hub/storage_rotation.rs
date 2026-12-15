@@ -259,3 +259,19 @@ pub(crate) fn validate_storage_rotation_receipt_request(
     }
     Ok(())
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn rotation_lease_subject_required(kind: &str) -> bool {
+    matches!(kind, "anonymized_video" | "video_hls" | "streamable_video")
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn rotation_evidence_matches(
+    submitted: (u64, String, String, String, u64),
+    committed: (u64, String, String, String, u64),
+    in_window: Vec<bool>,
+) -> bool {
+    submitted == committed && in_window.len() == 3 && in_window.into_iter().all(|v| v)
+}

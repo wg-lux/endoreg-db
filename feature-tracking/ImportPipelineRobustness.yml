@@ -574,6 +574,11 @@ definition_of_done:
   category: requirements
   title: Alle produktiven Importpfade verwenden einen kanonischen Importversuch
   acceptance:
+  - Video import requires explicit model execution and metadata coverage from lx-anonymizer. Reject
+    configured-mask recovery, model failure and reprocessing before metadata writes. Permit successful
+    optical character recognition cascades and time-limited overlay analysis for review only.
+  - Report import respects configured metadata order even with a ready provider. Empty provider output
+    must reach the configured local extractor. Test valid empty local results and provider failures.
   - Inhaltsbasierte Upload-Prüfung besitzt deklarierte Python- und native libmagic-Abhängigkeiten in Entwicklungsshell
     und gemeinsamem Dienstlaufzeitpfad; echte PDF-Erkennung wird ohne Dateinamen-Fallback geprüft.
   - Fehlende oder unbestimmte Prozessorangaben werden ausschließlich aus expliziter ApplicationSettings-Zuordnung

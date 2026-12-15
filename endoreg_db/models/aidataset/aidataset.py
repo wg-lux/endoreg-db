@@ -385,7 +385,7 @@ class AIModelTrainingRun(models.Model):
         models.PositiveIntegerField(default=1)
     )
     treat_unlabeled_as_negative: models.BooleanField[bool, Any] = models.BooleanField(
-        default=True
+        default=False
     )
     backbone_checkpoint: models.TextField[str | None, Any] = models.TextField(
         blank=True, null=True

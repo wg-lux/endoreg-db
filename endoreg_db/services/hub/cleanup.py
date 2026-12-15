@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from endoreg_db.services.imports.lease import (
+    fence_matches,
+    LeaseVerdict,
+    lease_phase,
+    lease_owner_present,
+)
 from endoreg_db.utils.hashs import get_bytes_hash
 
 import logging
@@ -358,9 +364,10 @@ def _video_target_blocker(
     video = VideoFile.objects.filter(raw_video_hash=upload_job.content_hash).first()
     if video is None:
         return UploadSourceCleanupBlocker.TARGET_INTEGRITY_FAILED
+    from endoreg_db.services.media.operation_gate import blocking_media_leases
+
     if MediaOperationLease.objects.filter(
-        video_id=video.pk,
-        expires_at__gt=database_now,
+        blocking_media_leases(database_now), video_id=video.pk
     ).exists():
         return UploadSourceCleanupBlocker.ACTIVE_MEDIA_OPERATION_LEASE
 
@@ -504,6 +511,33 @@ def stored_media_name_referenced(
     )
 
 
+def _legacy_source_referenced(upload_job: UploadJob, path: Path, storage: Path) -> bool:
+    relative_name = (
+        path.relative_to(storage).as_posix()
+        if path.is_relative_to(storage)
+        else str(path)
+    )
+    aliases = {str(path), relative_name}
+    provenance_references = Q()
+    for field in LEGACY_FILE_FIELDS:
+        provenance_references |= Q(
+            **{f"processing_provenance__{field}__in": list(aliases)}
+        )
+    return (
+        any(_source_still_referenced(upload_job, alias) for alias in aliases)
+        or (
+            UploadJob.objects.exclude(pk=upload_job.pk)
+            .filter(provenance_references)
+            .exists()
+        )
+        or (
+            UploadJobFile.objects.exclude(upload_job=upload_job)
+            .filter(path=str(path), removed_at__isnull=True)
+            .exists()
+        )
+    )
+
+
 def additional_source_paths(
     upload_job: UploadJob,
 ) -> tuple[tuple[Path, ...], UploadSourceCleanupBlocker]:
@@ -568,48 +602,17 @@ def additional_source_paths(
                 ),
             )
         )
-        if disposition in {
-            RecoveryInventoryDisposition.IGNORE,
-            RecoveryInventoryDisposition.REMOVED_ABSENT,
-            RecoveryInventoryDisposition.MISSING,
-            RecoveryInventoryDisposition.PRIMARY_SOURCE,
-        }:
+        action = native.upload_disposition_action(disposition)
+        if action == "ignore":
             continue
-        if disposition is RecoveryInventoryDisposition.SYMLINK:
-            return (), UploadSourceCleanupBlocker.SOURCE_SYMLINK
-        if disposition is RecoveryInventoryDisposition.NON_REGULAR:
-            return (), UploadSourceCleanupBlocker.SOURCE_NOT_REGULAR
-        if disposition is RecoveryInventoryDisposition.EXISTING_REGISTERED:
+        if action == "registered":
             if has_other_file_owner(upload_job, path):
                 return (), UploadSourceCleanupBlocker.SOURCE_STILL_REFERENCED
             copies.add(path)
             continue
-        if disposition is not RecoveryInventoryDisposition.EXISTING_LEGACY:
-            return (), UploadSourceCleanupBlocker.SOURCE_PATH_UNSAFE
-        relative_name = (
-            path.relative_to(paths.storage).as_posix()
-            if path.is_relative_to(paths.storage)
-            else str(path)
-        )
-        aliases = {str(path), relative_name}
-        provenance_references = Q()
-        for field in LEGACY_FILE_FIELDS:
-            provenance_references |= Q(
-                **{f"processing_provenance__{field}__in": list(aliases)}
-            )
-        if (
-            any(_source_still_referenced(upload_job, alias) for alias in aliases)
-            or (
-                UploadJob.objects.exclude(pk=upload_job.pk)
-                .filter(provenance_references)
-                .exists()
-            )
-            or (
-                UploadJobFile.objects.exclude(upload_job=upload_job)
-                .filter(path=str(path), removed_at__isnull=True)
-                .exists()
-            )
-        ):
+        if action != "legacy":
+            return (), UploadSourceCleanupBlocker(action)
+        if _legacy_source_referenced(upload_job, path, paths.storage):
             return (), UploadSourceCleanupBlocker.SOURCE_STILL_REFERENCED
         try:
             if not reference.sha256 or get_file_hash(path) != reference.sha256:
@@ -621,10 +624,9 @@ def additional_source_paths(
 
 
 def _has_active_processing_lease(upload_job: UploadJob, database_now: datetime) -> bool:
-    return bool(
-        upload_job.processing_lease_owner
-        and upload_job.processing_lease_expires_at is not None
-        and upload_job.processing_lease_expires_at > database_now
+    return lease_owner_present(upload_job.processing_lease_owner) and (
+        lease_phase(upload_job.processing_lease_expires_at, database_now)
+        == LeaseVerdict.LIVE
     )
 
 
@@ -722,7 +724,9 @@ def _cleanup_receipt_blocker(
     else:
         assert cleanup_fencing_token is not None
         assert cleanup_source_size_bytes is not None
-        if cleanup_fencing_token != int(upload_job.processing_fencing_token):
+        if not fence_matches(
+            cleanup_fencing_token, int(upload_job.processing_fencing_token)
+        ):
             blocker = UploadSourceCleanupBlocker.FENCING_TOKEN_CHANGED
         elif not UploadJobFile.objects.filter(
             upload_job=upload_job,

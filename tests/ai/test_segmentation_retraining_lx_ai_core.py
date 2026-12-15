@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
 
 import pytest
 import torch
@@ -21,7 +20,7 @@ from lx_ai_core.training import (
     TrainingSample,
     TrainingStatus,
 )
-from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models import Center, Patient, PatientExamination, VideoFile
 from endoreg_db.models.media.frame.frame import Frame
 
 from endoreg_db.utils.ai.model_training import trainer_gastronet_multilabel as trainer
@@ -130,28 +129,40 @@ def test_segmentation_retraining_artifacts_match_lx_ai_core_contracts(
     metrics = _metrics()
 
     # Act
-    frames = {
-        pk: Frame(
-            pk=pk,
-            video=VideoFile(pk=video_id),
-            frame_number=index,
-            timestamp=index / 25,
+    center = Center.objects.create(name="training-split")
+    patient = Patient.objects.create(center=center, patient_hash="training-split")
+    examination = PatientExamination.objects.create(patient=patient)
+    data.frame_ids.clear()
+    data.video_ids.clear()
+    for index, link in enumerate(({"patient": patient}, {"examination": examination})):
+        video = VideoFile.objects.create(
+            center=center,
+            raw_video_hash=f"train-{index}",
+            original_file_name=f"{index}.mp4",
+            **link,
         )
-        for index, (pk, video_id) in enumerate(
-            zip(data.frame_ids, data.video_ids, strict=True)
+        frame = Frame.objects.create(
+            video=video, frame_number=index, timestamp=index / 25
         )
-    }
-    with patch.object(Frame.objects, "select_related") as query:
-        query.return_value.in_bulk.return_value = frames
-        result = trainer._save_training_artifacts(
+        data.frame_ids.append(frame.pk)
+        data.video_ids.append(video.pk)
+    split = trainer._PatientSplit(
+        (patient.pk, patient.pk), dict.fromkeys(data.frame_ids, "train")
+    )
+
+    def save() -> dict[str, Any]:
+        return trainer._save_training_artifacts(
             config,
             data,
             _training_runtime(),
             history,
             metrics,
             trainer._EvaluationResult(loss=0.15, metrics=metrics),
+            split,
         )
-        query.return_value.in_bulk.assert_called_once_with(data.frame_ids)
+
+    result = save()
+    assert save()["model_path"] != result["model_path"]
 
     # Assert
     manifest_path = Path(result["manifest_path"])
@@ -168,16 +179,22 @@ def test_segmentation_retraining_artifacts_match_lx_ai_core_contracts(
     assert manifest.dataset_id == 41
     assert manifest.labels == ["outside", "inside"]
     assert manifest.class_frequencies == [0.5, 0.0]
-    assert [sample.group_id for sample in manifest.samples] == [
-        "video:11",
-        "video:12",
-    ]
+    assert {sample.group_id for sample in manifest.samples} == {
+        f"video:{min(data.video_ids)}"
+    }
+    assert manifest.provenance["split_policy"] == "patient_disjoint_v1"
+    assert manifest.provenance["split_seed"] == config.random_seed
+    assert all(
+        sample.metadata == {"video_id": sample.video_id, "partition": "train"}
+        for sample in manifest.samples
+    )
+    assert "patient_id" not in manifest_path.read_text(encoding="utf-8")
     assert all(sample.path is None for sample in manifest.samples)
     assert [
         sample.frame_stream.video_id
         for sample in manifest.samples
         if sample.frame_stream is not None
-    ] == [11, 12]
+    ] == data.video_ids
     assert manifest.samples[1].label_mask == [1, 0]
     assert persisted_result == TrainingResult.model_validate(result["training_result"])
     assert persisted_result.status is TrainingStatus.SUCCESS
@@ -211,11 +228,8 @@ def test_segmentation_retraining_rejects_missing_frames_before_writing_artifacts
     metrics = _metrics()
 
     # Act
-    with (
-        patch.object(Frame.objects, "select_related") as query,
-        pytest.raises(ValueError, match="frame identities no longer exist"),
-    ):
-        query.return_value.in_bulk.return_value = {}
+    data.frame_ids = [-1, -2]
+    with pytest.raises(ValueError, match="frame identities no longer exist"):
         trainer._save_training_artifacts(
             TrainingConfig(dataset_id=41),
             data,
@@ -223,6 +237,7 @@ def test_segmentation_retraining_rejects_missing_frames_before_writing_artifacts
             {"train_loss": [], "val_loss": [], "test_loss": 0.0},
             metrics,
             trainer._EvaluationResult(loss=0.0, metrics=metrics),
+            trainer._PatientSplit((1, 2), {}),
         )
 
     # Assert
@@ -258,3 +273,26 @@ def test_segmentation_retraining_fails_loudly_without_lx_ai_core(
     # Assert
     assert isinstance(exc_info.value.__cause__, ModuleNotFoundError)
     assert exc_info.value.__cause__.name == "lx_ai_core"
+
+
+@pytest.mark.parametrize("reason", ["missing", "conflict", "foreign_center"])
+def test_split_rejects_unresolved_or_conflicting_patients(reason: str) -> None:
+    center = Center.objects.create(name="training-center")
+    other = Center.objects.create(name="other-center")
+    patient = Patient.objects.create(center=center, patient_hash="direct")
+    examination = PatientExamination.objects.create(
+        patient=Patient.objects.create(center=center, patient_hash="exam")
+    )
+    video = VideoFile.objects.create(
+        center=other if reason == "foreign_center" else center,
+        raw_video_hash="split-video",
+        original_file_name="test.mp4",
+        patient=None if reason == "missing" else patient,
+        examination=examination if reason == "conflict" else None,
+    )
+    frame = Frame.objects.create(video=video, frame_number=1)
+    data = _prepared_training_data(image_paths=["frame.jpg"])
+    data.frame_ids = [frame.pk]
+    data.video_ids = [video.pk]
+    with pytest.raises(ValueError, match="patient"):
+        trainer._training_frames(data)

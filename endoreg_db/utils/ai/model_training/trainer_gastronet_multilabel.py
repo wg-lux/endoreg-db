@@ -7,13 +7,16 @@ from endoreg_db.utils.hashs import get_bytes_hash
 import io
 import json
 import random
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from uuid import uuid4
 from typing import Any, Optional, TypedDict, cast
 from collections.abc import Sequence
 
 import torch
 from lx_ai_core.training import ProcessedFrameReference
+from django.conf import settings
 from torch.utils.data import DataLoader
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
@@ -29,6 +32,7 @@ from endoreg_db.utils.ai.model_training.config import (
 )
 from endoreg_db.utils.ai.model_training.dataset import EndoMultiLabelDataset
 from endoreg_db.utils.ai.model_training.losses import (
+    EpochLoss,
     compute_class_weights,
     focal_loss_with_mask,
 )
@@ -59,7 +63,7 @@ class _PreparedTrainingData:
     labels: list[Any]
     labelset: Any
     frame_ids: list[int]
-    video_ids: list[Optional[int]]
+    video_ids: list[int]
     kept_indices: list[int]
     labels_arr: list[list[int]]
     masks_arr: list[list[int]]
@@ -68,8 +72,16 @@ class _PreparedTrainingData:
 
 
 @dataclass(frozen=True)
+class _PatientSplit:
+    patient_ids: tuple[int, ...] = field(repr=False)
+    partition_by_frame: dict[int, str]
+
+
+@dataclass(frozen=True)
 class _TrainingLoaders:
+    split: _PatientSplit
     full_dataset: EndoMultiLabelDataset
+    class_weights: torch.Tensor
     train: Any
     validation: Any
     test: Any
@@ -192,12 +204,22 @@ def groupwise_split_indices_by_video(
     if len(frame_ids) != len(video_ids):
         raise ValueError("frame_ids and video_ids must have the same length")
 
-    groups: dict[object, list[int]] = {}
-    for idx, (fid, video_id) in enumerate(zip(frame_ids, video_ids)):
-        group_key = video_id if video_id is not None else f"no_video_{fid}"
-        groups.setdefault(group_key, []).append(idx)
+    if len(set(frame_ids)) != len(frame_ids):
+        raise ValueError("Training frame identities must be unique")
+    groups: dict[int, list[int]] = {}
+    for idx, (fid, video_id) in enumerate(zip(frame_ids, video_ids, strict=True)):
+        if (
+            type(fid) is not int
+            or fid <= 0
+            or type(video_id) is not int
+            or video_id <= 0
+        ):
+            raise ValueError(
+                "Training requires positive integer frame and video identities"
+            )
+        groups.setdefault(video_id, []).append(idx)
 
-    group_ids = list(groups.keys())
+    group_ids = sorted(groups)
     rng = random.Random(seed)
     rng.shuffle(group_ids)
 
@@ -227,7 +249,7 @@ def groupwise_split_indices_by_video(
     test_indices.sort()
 
     print(
-        f"[TRAIN] Group-wise split by video_id: "
+        f"[TRAIN] Group-wise split: "
         f"#groups={n_groups}, train_groups={len(train_group_ids)}, "
         f"val_groups={len(val_group_ids)}, test_groups={len(test_group_ids)}"
     )
@@ -336,14 +358,14 @@ def _grouping_ids(
     image_paths: Sequence[str],
     frame_ids: list[int],
     video_ids: list[int],
-) -> tuple[list[int], list[Optional[int]]]:
+) -> tuple[list[int], list[int]]:
     if not image_paths or not (len(image_paths) == len(frame_ids) == len(video_ids)):
         raise ValueError("Training requires aligned image, frame and video identities")
     if any(type(value) is not int or value <= 0 for value in [*frame_ids, *video_ids]):
         raise ValueError(
             "Training requires positive integer frame and video identities"
         )
-    return frame_ids, list(video_ids)
+    return frame_ids, video_ids
 
 
 def _prepare_training_data(config: TrainingConfig) -> _PreparedTrainingData:
@@ -410,13 +432,22 @@ def _subset_dataset(
     dataset: EndoMultiLabelDataset,
     indices: list[int],
 ) -> EndoMultiLabelDataset:
+    if not indices:
+        raise ValueError(
+            "GastroNet requires non-empty training, validation and test partitions"
+        )
+    masks = dataset.masks[indices]
+    if not masks.any():
+        raise ValueError(
+            "Each training, validation and test partition requires known labels"
+        )
     label_vectors = cast(
         list[list[Optional[int]]],
         cast(Any, dataset.labels[indices].to(dtype=torch.int64)).tolist(),
     )
     label_masks = cast(
         list[list[int]],
-        cast(Any, dataset.masks[indices].to(dtype=torch.int64)).tolist(),
+        cast(Any, masks.to(dtype=torch.int64)).tolist(),
     )
     return EndoMultiLabelDataset(
         image_paths=[dataset.image_paths[index] for index in indices],
@@ -442,13 +473,60 @@ def _data_loader(
     )
 
 
+def _training_frames(
+    data: _PreparedTrainingData,
+) -> tuple[dict[int, Frame], tuple[int, ...]]:
+    frames = (
+        Frame.objects.select_related("video__patient", "video__examination__patient")
+        .only(
+            "frame_number",
+            "timestamp",
+            "video__center_id",
+            "video__patient__center_id",
+            "video__examination__patient__center_id",
+        )
+        .in_bulk(data.frame_ids)
+    )
+    if len(frames) != len(set(data.frame_ids)):
+        raise ValueError("Training frame identities no longer exist")
+    patient_ids: list[int] = []
+    for frame_id, video_id in zip(data.frame_ids, data.video_ids, strict=True):
+        video = frames[frame_id].video
+        if video.pk != video_id:
+            raise ValueError("Training frame video identity changed")
+        patient = video.patient
+        if video.examination is not None:
+            if patient is not None and patient.pk != video.examination.patient_id:
+                raise ValueError("Conflicting patient identities for training video")
+            patient = video.examination.patient
+        if patient is None or patient.center_id != video.center_id:
+            raise ValueError(
+                "Training requires a resolved patient in the video's center"
+            )
+        patient_ids.append(patient.pk)
+    return frames, tuple(patient_ids)
+
+
+def _representative_videos(
+    video_ids: list[int], patient_ids: tuple[int, ...]
+) -> list[int]:
+    """Group each patient's videos by their smallest video key, independent of row order."""
+    representatives: dict[int, int] = {}
+    for video_id, patient_id in zip(video_ids, patient_ids, strict=True):
+        representatives[patient_id] = min(
+            video_id, representatives.get(patient_id, video_id)
+        )
+    return [representatives[key] for key in patient_ids]
+
+
 def _build_training_loaders(
     data: _PreparedTrainingData,
     config: TrainingConfig,
 ) -> _TrainingLoaders:
+    _, patient_ids = _training_frames(data)
     train_indices, val_indices, test_indices = groupwise_split_indices_by_video(
         frame_ids=data.frame_ids,
-        video_ids=data.video_ids,
+        video_ids=_representative_videos(data.video_ids, patient_ids),
         val_split=config.val_split,
         test_split=config.test_split,
         seed=config.random_seed,
@@ -460,10 +538,22 @@ def _build_training_loaders(
         image_size=224,
         frame_ids=data.frame_ids,
     )
+    training = _subset_dataset(full_dataset, train_indices)
+    partitions = {
+        data.frame_ids[i]: name
+        for name, indices in (
+            ("train", train_indices),
+            ("validation", val_indices),
+            ("test", test_indices),
+        )
+        for i in indices
+    }
     return _TrainingLoaders(
+        split=_PatientSplit(patient_ids, partitions),
         full_dataset=full_dataset,
+        class_weights=compute_class_weights(training.labels, training.masks),
         train=_data_loader(
-            _subset_dataset(full_dataset, train_indices),
+            training,
             batch_size=config.batch_size,
             shuffle=True,
         ),
@@ -521,10 +611,7 @@ def _build_training_runtime(
         freeze_backbone=config.freeze_backbone,
     )
     model.to(device)
-    class_weights = compute_class_weights(
-        loaders.full_dataset.labels,
-        loaders.full_dataset.masks,
-    ).to(device)
+    class_weights = loaders.class_weights.to(device)
     optimizer = torch.optim.AdamW(
         [
             {"params": list(model.classifier.parameters()), "lr": config.lr_head},
@@ -568,15 +655,22 @@ def _advance_scheduler(runtime: _TrainingRuntime, epoch: int) -> None:
     cast(Any, runtime.scheduler).step()
 
 
+def yield_to_foreground() -> None:
+    """Leave a scheduling gap between batches without suspending worker heartbeats."""
+    directory = getattr(settings, "LX_ANNOTATE_REQUEST_THROTTLE_DIRECTORY", None)
+    if directory and (Path(directory) / "foreground").is_file():
+        time.sleep(0.5)
+
+
 def _train_epoch(
     runtime: _TrainingRuntime,
     train_loader: Any,
     config: TrainingConfig,
 ) -> float:
     runtime.model.train()
-    loss_sum = 0.0
-    batch_count = 0
+    accumulator = EpochLoss()
     for images, targets, masks in train_loader:
+        yield_to_foreground()
         images = images.to(runtime.device, non_blocking=True)
         targets = targets.to(runtime.device, non_blocking=True)
         masks = masks.to(runtime.device, non_blocking=True)
@@ -590,11 +684,11 @@ def _train_epoch(
             alpha=config.alpha_focal,
             gamma=config.gamma_focal,
         )
+        if not accumulator.add(loss, masks, runtime.class_weights):
+            continue
         loss.backward()
         runtime.optimizer.step()
-        loss_sum += loss.item()
-        batch_count += 1
-    return loss_sum / max(batch_count, 1)
+    return accumulator.mean()
 
 
 def _evaluate(
@@ -603,13 +697,13 @@ def _evaluate(
     config: TrainingConfig,
 ) -> _EvaluationResult:
     runtime.model.eval()
-    loss_sum = 0.0
-    batch_count = 0
+    accumulator = EpochLoss()
     all_logits: list[torch.Tensor] = []
     all_targets: list[torch.Tensor] = []
     all_masks: list[torch.Tensor] = []
     with torch.no_grad():
         for images, targets, masks in loader:
+            yield_to_foreground()
             images = images.to(runtime.device, non_blocking=True)
             targets = targets.to(runtime.device, non_blocking=True)
             masks = masks.to(runtime.device, non_blocking=True)
@@ -622,13 +716,12 @@ def _evaluate(
                 alpha=config.alpha_focal,
                 gamma=config.gamma_focal,
             )
-            loss_sum += loss.item()
-            batch_count += 1
+            accumulator.add(loss, masks, runtime.class_weights)
             all_logits.append(logits)
             all_targets.append(targets)
             all_masks.append(masks)
     return _EvaluationResult(
-        loss=loss_sum / max(batch_count, 1),
+        loss=accumulator.mean(),
         metrics=compute_metrics(
             logits=torch.cat(all_logits, dim=0),
             targets=torch.cat(all_targets, dim=0),
@@ -691,13 +784,12 @@ def _training_run_name(config: TrainingConfig) -> str:
 def _training_samples(
     TrainingSample: Any,
     data: _PreparedTrainingData,
+    split: _PatientSplit,
 ) -> list[Any]:
-    frames = Frame.objects.select_related("video").in_bulk(data.frame_ids)
-    if len(frames) != len(set(data.frame_ids)):
-        raise ValueError("Training frame identities no longer exist")
-    for index, frame_id in enumerate(data.frame_ids):
-        if frames[frame_id].video.pk != data.video_ids[index]:
-            raise ValueError("Training frame video identity changed")
+    frames, patient_ids = _training_frames(data)
+    if patient_ids != split.patient_ids:
+        raise ValueError("Training patient identity changed before publication")
+    representatives = _representative_videos(data.video_ids, patient_ids)
     return [
         TrainingSample(
             sample_index=index,
@@ -707,16 +799,15 @@ def _training_samples(
             ),
             labels=data.labels_arr[index],
             label_mask=data.masks_arr[index],
-            group_id=(
-                f"video:{data.video_ids[index]}"
-                if data.video_ids[index] is not None
-                else f"frame:{data.frame_ids[index]}"
-            ),
+            group_id=f"video:{representatives[index]}",
             frame_id=data.frame_ids[index],
             video_id=data.video_ids[index],
             frame_number=frames[data.frame_ids[index]].frame_number,
             timestamp=frames[data.frame_ids[index]].timestamp,
-            metadata={"video_id": data.video_ids[index]},
+            metadata={
+                "video_id": data.video_ids[index],
+                "partition": split.partition_by_frame[data.frame_ids[index]],
+            },
         )
         for index in range(len(data.image_paths))
     ]
@@ -778,8 +869,9 @@ def _save_training_artifacts(
     history: TrainingHistory,
     validation_metrics: MetricsResult | dict[str, Any],
     test_result: _EvaluationResult,
+    split: _PatientSplit,
 ) -> dict[str, Any]:
-    run_name = _training_run_name(config)
+    run_name = f"{_training_run_name(config)}-{uuid4().hex}"
     model_path = RUNS_DIR / f"{run_name}.pth"
     manifest_path = RUNS_DIR / f"{run_name}_training_manifest.json"
     meta_path = RUNS_DIR / f"{run_name}_meta.json"
@@ -800,10 +892,12 @@ def _save_training_artifacts(
         modality="frame",
         task_kind="multilabel_classification",
         labels=label_names,
-        samples=_training_samples(TrainingSample, data),
+        samples=_training_samples(TrainingSample, data, split),
         class_frequencies=_class_frequencies(data),
         provenance={
             "source": "endoreg_db.AIDataSet",
+            "split_policy": "patient_disjoint_v1",
+            "split_seed": config.random_seed,
             "dataset_id": data.dataset.id,
             "labelset_id": getattr(data.labelset, "id", None),
             "labelset_name": data.labelset.name,
@@ -925,4 +1019,5 @@ def train_gastronet_multilabel(config: TrainingConfig) -> dict[str, Any]:
         history,
         validation_metrics,
         test_result,
+        loaders.split,
     )

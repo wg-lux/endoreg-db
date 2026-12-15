@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
 from pytest import MonkeyPatch
@@ -23,7 +24,7 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
-from endoreg_db.services.jobs import model_training_jobs
+from endoreg_db.services.jobs import model_training_jobs, training_metrics
 from tests.helpers.media_states import create_media_state
 
 
@@ -143,6 +144,7 @@ def test_expired_running_model_training_run_is_lost_before_retry() -> None:
     assert run.attempt_id is None
     assert run.owner_id == ""
 
+    assert model_training_jobs._claim_model_training_run(run.run_id) is None
     # Act: a later reconciliation may schedule the explicit retry.
     model_training_jobs._mark_lost_model_training_runs()
 
@@ -150,6 +152,19 @@ def test_expired_running_model_training_run_is_lost_before_retry() -> None:
     run.refresh_from_db()
     assert run.status == AIModelTrainingRun.STATUS_RETRY_WAIT
     assert run.next_retry_at is not None
+    assert run.retry_count == 1
+
+
+@pytest.mark.django_db
+def test_lost_training_with_exhausted_budget_stays_lost() -> None:
+    run = _phi_training_run({"_command_name": "train_phi_region_detector"})
+    run.status = AIModelTrainingRun.STATUS_LOST
+    run.retry_count = run.max_retries
+    run.save()
+    model_training_jobs._mark_lost_model_training_runs()
+    run.refresh_from_db()
+    assert run.status == AIModelTrainingRun.STATUS_LOST
+    assert run.next_retry_at is None
 
 
 @pytest.mark.django_db
@@ -195,12 +210,14 @@ def test_phi_retraining_worker_integrates_with_lx_anonymizer_and_persists_result
     with override_settings(MODEL_TRAINING_STAGING_ROOT=tmp_path / "staging"):
         model_training_jobs._execute_model_training_run(
             run.run_key,
-            command_kwargs=command_kwargs,
+            command_kwargs={"_command_name": "invalid_broker_override"},
         )
 
     # Assert
     run.refresh_from_db()
+    model_training_jobs._execute_model_training_run(run.run_key)
     assert len(captured_configs) == 1
+    assert captured_configs[0].output_dir.parent == output_dir
     assert captured_configs[0].dataset_yaml == dataset_yaml.resolve()
     assert captured_configs[0].run_name == "worker-aaa"
     assert run.status == AIModelTrainingRun.STATUS_COMPLETED
@@ -233,7 +250,7 @@ def test_live_model_training_claim_cannot_be_taken_twice() -> None:
 
 
 @pytest.mark.django_db
-def test_stale_model_training_completion_is_rejected() -> None:
+def test_stale_model_training_completion_is_rejected(training_snapshot: Path) -> None:
     # Arrange
     run = _phi_training_run({"_command_name": "train_phi_region_detector"})
     stale_fence = model_training_jobs._claim_model_training_run(run.run_id)
@@ -256,6 +273,12 @@ def test_stale_model_training_completion_is_rejected() -> None:
     run.refresh_from_db()
     assert run.status == AIModelTrainingRun.STATUS_RUNNING
     assert run.owner_id == "replacement-worker"
+    training_metrics.export(training_snapshot)
+    assert (
+        "endoreg_training_stale_publications_rejected_total 1"
+        in training_snapshot.read_text()
+    )
+    assert "endoreg_training_jobs_running 1" in training_snapshot.read_text()
 
 
 @pytest.mark.django_db
@@ -290,7 +313,7 @@ def test_expired_model_training_lease_rejects_completion(
     assert run.fencing_token == fence.fencing_token
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("exhausted", [False, True])
 def test_model_training_dispatch_failure_respects_retry_budget(
     monkeypatch: MonkeyPatch, exhausted: bool
@@ -340,10 +363,35 @@ def test_model_training_dispatch_failure_respects_retry_budget(
         assert run.next_retry_at is not None
         assert run.finished_at is None
     assert run.dispatch_error == "training broker unavailable"
+    assert model_training_jobs._claim_model_training_run(run.run_id) is None
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(MODEL_TRAINING_JOB_MODE="celery")
+def test_training_dispatch_requires_commit(monkeypatch: MonkeyPatch) -> None:
+    from unittest.mock import Mock
+    from endoreg_db import tasks
+
+    publish = Mock()
+    monkeypatch.setattr(tasks.run_model_training_task, "apply_async", publish)
+    monkeypatch.setattr(
+        model_training_jobs, "ensure_secure_transport_for_job_kind", Mock()
+    )
+    run = _phi_training_run({"_command_name": "train_phi_region_detector"})
+    for rollback in (True, False):
+        with transaction.atomic():
+            model_training_jobs._launch_model_training_run(
+                run.run_key, command_kwargs={}
+            )
+            publish.assert_not_called()
+            transaction.set_rollback(rollback)
+    publish.assert_called_once()
+    assert publish.call_args.kwargs["args"] == (run.run_key,)
 
 
 @pytest.mark.django_db
 def test_model_training_cannot_complete_with_missing_artifacts(
+    training_snapshot: Path,
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
@@ -385,6 +433,11 @@ def test_model_training_cannot_complete_with_missing_artifacts(
     assert run.result is None
     assert run.artifact_paths == {}
     assert "artifact" in run.error.lower()
+    training_metrics.export(training_snapshot)
+    assert (
+        "endoreg_training_artifact_verification_failures_total 1"
+        in training_snapshot.read_text()
+    )
 
 
 @pytest.mark.django_db
@@ -889,3 +942,127 @@ def test_training_transition_contract_is_exhaustive(
             model_training_jobs._validate_model_training_status_transition(
                 current_status=current_status, target_status=target_status
             )
+
+
+@pytest.fixture
+def training_snapshot(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
+    monkeypatch.setenv("ENDOREG_TRAINING_METRICS", "1")
+    monkeypatch.setattr(training_metrics, "_path", lambda: tmp_path / "events.json")
+    return tmp_path / "endoreg.prom"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_training_metrics_commit_and_recovery(training_snapshot: Path) -> None:
+    from endoreg_db.tasks import retry_due_model_training_runs_task
+
+    run = _phi_training_run({"_command_name": "train_phi_region_detector"})
+    with transaction.atomic():
+        model_training_jobs._schedule_model_training_dispatch_retry(
+            run.run_id, error="private"
+        )
+        transaction.set_rollback(True)
+    training_metrics.export(training_snapshot)
+    initial = training_snapshot.read_text()
+    assert "endoreg_training_job_retries_total 0" in initial
+    assert "recovery_duration" not in initial
+    model_training_jobs._schedule_model_training_dispatch_retry(
+        run.run_id, error="private"
+    )
+    retry_due_model_training_runs_task.run()
+    training_metrics.export(training_snapshot)
+    snapshot = training_snapshot.read_text()
+    assert "endoreg_training_job_retries_total 1" in snapshot
+    assert "endoreg_training_jobs_pending 1" in snapshot
+    assert "endoreg_training_recovery_duration_seconds " in snapshot
+    assert "private" not in snapshot
+    training_snapshot.with_name("events.json").write_text("{}")
+    training_metrics.record("failure")
+    with pytest.raises(ValueError):
+        training_metrics.export(training_snapshot)
+    assert training_snapshot.read_text() == snapshot
+
+
+def test_training_events_are_opt_in_and_serialized(
+    training_snapshot: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    state = training_snapshot.with_name("events.json")
+    monkeypatch.delenv("ENDOREG_TRAINING_METRICS")
+    training_metrics.record("retry")
+    assert not state.exists()
+    with pytest.raises(ValueError, match="disabled"):
+        training_metrics.export(training_snapshot)
+
+    monkeypatch.setenv("ENDOREG_TRAINING_METRICS", "1")
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        futures = [workers.submit(training_metrics.record, "retry") for _ in range(20)]
+        for future in futures:
+            future.result()
+    import json
+
+    assert json.loads(state.read_bytes())["retries"] == 20
+    assert state.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.django_db
+def test_reconcile_training_artifacts_rotates_and_rechecks_hashes(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    with override_settings(
+        CACHES={
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": str(tmp_path),
+            }
+        }
+    ):
+        legacy = _phi_training_run({})
+        current = _phi_training_run({})
+        model = tmp_path / "model.onnx"
+        model.write_bytes(b"good")
+        paths = {"model_path": str(model)}
+        result = {
+            **paths,
+            "training_result": {
+                "status": "success",
+                "artifacts": [
+                    {
+                        "kind": "model",
+                        "path": str(model),
+                        "bytes": 4,
+                        "checksum_sha256": model_training_jobs.get_file_hash(model),
+                    }
+                ],
+            },
+        }
+        for run in (legacy, current):
+            run.status = AIModelTrainingRun.STATUS_COMPLETED
+            run.artifact_paths = paths
+            run.result = result if run == current else paths
+            run.save()
+
+        reconcile = model_training_jobs.reconcile_model_training_artifacts
+
+        def unavailable(path: Path) -> str:
+            raise RuntimeError("hash backend unavailable")
+
+        with monkeypatch.context() as context:
+            context.setattr(model_training_jobs, "get_file_hash", unavailable)
+            with pytest.raises(RuntimeError, match="hash backend unavailable"):
+                reconcile(limit=2)
+        current.refresh_from_db()
+        assert current.status == AIModelTrainingRun.STATUS_COMPLETED
+        assert reconcile(limit=1) == 0  # End of sweep after verifier failure.
+
+        model.write_bytes(b"oops")
+        assert reconcile(limit=1) == 0
+        assert reconcile(limit=1) == 1
+        current.refresh_from_db()
+        assert current.status == AIModelTrainingRun.STATUS_LOST
+        legacy.refresh_from_db()
+        assert legacy.status == AIModelTrainingRun.STATUS_COMPLETED
+        model.write_bytes(b"")
+        assert reconcile(limit=1) == 1
+        assert reconcile(limit=1) == 0

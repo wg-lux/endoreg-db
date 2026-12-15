@@ -7,6 +7,7 @@ from django.db import transaction, IntegrityError
 from django.db.models import F, Q, Field, UniqueConstraint
 from django.utils import timezone
 
+from endoreg_db.services.imports.lease import fence_matches
 from endoreg_db.models.hub.upload_job import UploadJob, UploadJobSensitiveMeta
 from endoreg_db.services.runtime.status_writers import (
     StatusMachine,
@@ -48,7 +49,9 @@ def _guard_interrupted_upload_job(
     if not allow_interrupted:
         raise_if_upload_job_import_interrupted(current)
     if (
-        current.processing_fencing_token != upload_job.processing_fencing_token
+        not fence_matches(
+            current.processing_fencing_token, upload_job.processing_fencing_token
+        )
         or current.status != upload_job.status
     ):
         raise UploadJobImportLeaseLost(
@@ -332,6 +335,7 @@ def transition_reimport_upload_jobs(
     *,
     status: UploadJob.Status,
     error_detail: str = "",
+    error_code: str = UploadJob.ErrorCode.PROCESSING_FAILED.value,
     sensitive_meta_id: int | None = None,
     published_media_id: int | None = None,
 ) -> int:
@@ -371,7 +375,7 @@ def transition_reimport_upload_jobs(
                 )
             mark_upload_job_completed(job)
         elif status == UploadJob.Status.ERROR:
-            job.mark_error(error_detail)
+            job.mark_error(error_detail, error_code=error_code)
         else:
             job.mark_lost(error_detail)
     return len(selected)

@@ -22,7 +22,7 @@ files:
 - file: label_presentation.py
   role: Bulk label catalog resolution and optional owner-scoped study label whitelist enforcement.
 - file: comparisons.py
-  role: Read-only practitioner and finalized report snapshot comparisons using native measures, modality-aware finding projection, and generation-bound timeline durations.
+  role: Read-only practitioner and finalized report snapshot comparisons using native conflict exclusion, prediction grouping, measures, modality-aware finding projection, and generation-bound timeline durations.
 - file: __init__.py
   role: Frame- und Segmentannotation, Auswahl und Validierungsabläufe.
 - file: annotation_access.py

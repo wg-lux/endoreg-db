@@ -86,3 +86,37 @@ pub(crate) fn select_report_classification_mentions(
     py.allow_threads(move || select_classifications(&sentences, &present_mentions, &candidates))
         .map_err(Into::into)
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn matched_finding_labels(
+    segments: HashSet<String>,
+    frames: HashSet<String>,
+    rules: Vec<(String, Vec<String>, String)>,
+) -> Vec<(String, String)> {
+    rules
+        .into_iter()
+        .filter_map(|(label, modes, finding)| {
+            modes
+                .iter()
+                .any(|mode| match mode.as_str() {
+                    "segment" => segments.contains(&label),
+                    "frame" => frames.contains(&label),
+                    _ => false,
+                })
+                .then_some((finding, label))
+        })
+        .collect()
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn finding_presence(statuses: HashSet<String>) -> &'static str {
+    if statuses.len() == 1 && statuses.contains("present") {
+        "present"
+    } else if statuses.len() == 1 && statuses.contains("absent") {
+        "absent"
+    } else {
+        "uncertain"
+    }
+}

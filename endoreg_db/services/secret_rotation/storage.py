@@ -12,6 +12,7 @@ from django.apps import apps
 from django.db import models
 from django.db.models.fields.files import FieldFile
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.secret_keyring import configured_master_keyring
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.media.operation_gate import (
@@ -78,6 +79,21 @@ def _registered_files(root: Path) -> dict[Path, set[int]]:
     return registered
 
 
+def _owned_video_digest(owner: int | None, path: Path) -> str | None:
+    expected_digest: str | None = None
+    if owner is not None:
+        video = VideoFile.objects.get(pk=owner)
+        if video.raw_file and Path(video.raw_file.path).absolute() == path:
+            expected_digest = video.raw_video_hash or None
+        elif (
+            video.processed_file and Path(video.processed_file.path).absolute() == path
+        ):
+            expected_digest = video.processed_video_hash or None
+        else:
+            raise ValueError("Video no longer owns the inventoried ciphertext")
+    return expected_digest
+
+
 def rotate_storage(
     *, apply: bool = False, include_hls: bool = False
 ) -> StorageRotationReport:
@@ -100,24 +116,23 @@ def rotate_storage(
             )
 
     for path in root.rglob("*"):
-        if path.name.startswith(".lx-rotation-"):
-            if path.suffix != ".lock":
-                report.staging_files_pending_review += 1
-            continue
-        if path.is_symlink():
-            report.failed += 1
-            continue
-        if not path.is_file():
+        linked = path.is_symlink()
+        action = native.rotation_path_action(
+            path.name, path.suffix == ".lock", linked, not linked and path.is_file()
+        )
+        if action != "inspect":
+            report.staging_files_pending_review += int(action == "staging")
+            report.failed += int(action == "reject")
             continue
         report.scanned += 1
         try:
-            encrypted = is_lx_encrypted_file(path)
-            if not encrypted:
-                report.outside_application_encryption += 1
-                continue
             owners = registered.get(path)
-            if owners is None or len(owners) > 1:
-                report.unmanaged_encrypted += 1
+            disposition = native.rotation_ciphertext_action(
+                is_lx_encrypted_file(path), None if owners is None else len(owners)
+            )
+            if disposition != "rotate" or owners is None:
+                report.outside_application_encryption += int(disposition == "plaintext")
+                report.unmanaged_encrypted += int(disposition == "unmanaged")
                 continue
             owner = next(iter(owners), None)
             lease = (
@@ -126,20 +141,7 @@ def rotate_storage(
                 else nullcontext()
             )
             with lease:
-                expected_digest: str | None = None
-                if owner is not None:
-                    video = VideoFile.objects.get(pk=owner)
-                    if video.raw_file and Path(video.raw_file.path).absolute() == path:
-                        expected_digest = video.raw_video_hash or None
-                    elif (
-                        video.processed_file
-                        and Path(video.processed_file.path).absolute() == path
-                    ):
-                        expected_digest = video.processed_video_hash or None
-                    else:
-                        raise ValueError(
-                            "Video no longer owns the inventoried ciphertext"
-                        )
+                expected_digest = _owned_video_digest(owner, path)
                 result = rotate_encrypted_file(
                     path,
                     active_key=ring.active,

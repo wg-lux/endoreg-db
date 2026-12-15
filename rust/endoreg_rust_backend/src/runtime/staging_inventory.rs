@@ -492,3 +492,41 @@ pub(crate) fn runtime_staging_is_too_recent(
         .as_any()
         .lt(grace_seconds)
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn rotation_path_action(
+    name: &str,
+    lock: bool,
+    symlink: bool,
+    regular: bool,
+) -> &'static str {
+    if name.starts_with(".lx-rotation-") {
+        if lock {
+            "ignore"
+        } else {
+            "staging"
+        }
+    } else if symlink {
+        "reject"
+    } else if regular {
+        "inspect"
+    } else {
+        "ignore"
+    }
+}
+
+type RegisteredOwnerCount = Option<usize>;
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn rotation_ciphertext_action(
+    encrypted: bool,
+    owners: RegisteredOwnerCount,
+) -> &'static str {
+    match (encrypted, owners) {
+        (false, _) => "plaintext",
+        (true, Some(0 | 1)) => "rotate",
+        _ => "unmanaged",
+    }
+}

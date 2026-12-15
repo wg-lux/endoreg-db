@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from functools import cache
 from typing import TYPE_CHECKING, TypeVar, cast
 
-from django.db import router, transaction
+from django.db import models, router, transaction
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.write_guard import (
@@ -28,16 +30,39 @@ _EXPORT_RESET: dict[str, object] = {
 }
 
 
+@cache
+def media_flags(model: type[MediaState]) -> frozenset[str]:
+    return frozenset(
+        field.name
+        for field in model._meta.fields
+        if isinstance(field, models.BooleanField)
+        and field.name in model.guarded_state_fields
+    )
+
+
 def _apply_media_state(
     state: _State,
     build_changes: Callable[[_State], Mapping[str, object]],
     *,
     save: bool = True,
 ) -> None:
+    def admitted(current: _State) -> dict[str, object]:
+        changes = dict(build_changes(current))
+        if unknown := changes.keys() - current.guarded_state_fields:
+            raise ValueError(f"Unknown media state fields: {sorted(unknown)}")
+        flags: list[tuple[str, bool]] = []
+        for name in changes.keys() & media_flags(type(current)):
+            value = changes[name]
+            if not isinstance(value, bool):
+                raise ValueError(f"Expected boolean media flag: {name}")
+            flags.append((name, value))
+        native.validate_media_flags(
+            isinstance(current, VideoState), current.processing_error, flags
+        )
+        return changes
+
     if not save:
-        for name, value in build_changes(state).items():
-            if name not in state.guarded_state_fields:
-                raise ValueError(f"Unknown media state field: {name}")
+        for name, value in admitted(state).items():
             setattr(state, name, value)
         return
     using = state._state.db or router.db_for_write(type(state), instance=state)
@@ -55,11 +80,9 @@ def _apply_media_state(
             if current.pk is not None
             else None
         )
-        changes = dict(build_changes(current))
+        changes = admitted(current)
         if not changes:
             return
-        if unknown := changes.keys() - current.guarded_state_fields:
-            raise ValueError(f"Unknown media state fields: {sorted(unknown)}")
         for name, value in changes.items():
             setattr(current, name, value)
         # These properties delegate to Rust; no Python status mirror is persisted.
@@ -98,28 +121,10 @@ def update_media_state(
 
 
 def _set_media_state(
-    state: MediaState, *, changes: Mapping[str, object], save: bool = True
+    state: MediaState, changes: Mapping[str, object], *, save: bool = True
 ) -> None:
     """Named domain operations decide from fresh state while holding its row lock."""
     _apply_media_state(state, lambda _current: changes, save=save)
-
-
-def _require_video_not_failed(
-    state: VideoState, changes: Mapping[str, object]
-) -> Mapping[str, object]:
-    if state.processing_error:
-        raise ValueError(
-            "Video state is marked failed/lost; cannot advance processing."
-        )
-    return changes
-
-
-def _advance_video(
-    state: VideoState, changes: Mapping[str, object], *, save: bool = True
-) -> None:
-    _apply_media_state(
-        state, lambda current: _require_video_not_failed(current, changes), save=save
-    )
 
 
 def mark_video_processing_not_started(state: VideoState) -> None:
@@ -157,17 +162,19 @@ def mark_video_processing_failed(state: VideoState, *, save: bool = True) -> Non
 def mark_video_sensitive_meta_processed(
     state: VideoState, *, save: bool = True
 ) -> None:
-    _advance_video(state, {"sensitive_meta_processed": True}, save=save)
+    _set_media_state(state, {"sensitive_meta_processed": True}, save=save)
 
 
 def mark_video_anonymization_validated(state: VideoState, *, save: bool = True) -> None:
-    _advance_video(state, {"anonymization_validated": True, **_EXPORT_RESET}, save=save)
+    _set_media_state(
+        state, {"anonymization_validated": True, **_EXPORT_RESET}, save=save
+    )
 
 
 def mark_video_outside_segments_removed(
     state: VideoState, *, save: bool = True
 ) -> None:
-    _advance_video(
+    _set_media_state(
         state, {"outside_segments_removed": True, **_EXPORT_RESET}, save=save
     )
 
@@ -192,25 +199,16 @@ def mark_video_ready_for_export(
     save: bool = True,
 ) -> None:
     def changes(current: VideoState) -> Mapping[str, object]:
-        errors: list[str] = []
-        if current.processing_error:
-            errors.append("video is marked failed/lost")
-        if not current.anonymization_validated:
-            errors.append("anonymization has not been validated")
-        if not current.outside_segments_removed:
-            errors.append("outside segments have not been removed")
-        if not current.segment_annotations_validated:
-            errors.append("segment annotations have not been validated")
         sha = processed_file_sha256.strip().lower()
-        if len(sha) != 64 or any(
-            character not in "0123456789abcdef" for character in sha
-        ):
-            errors.append("processed_file_sha256 must be a SHA-256 hex digest")
         actor = ready_for_export_by.strip()
-        if not actor:
-            errors.append("ready_for_export_by is required")
-        if errors:
-            raise ValueError(f"Cannot mark ready for export: {'; '.join(errors)}.")
+        native.validate_video_export_evidence(
+            current.processing_error,
+            current.anonymization_validated,
+            current.outside_segments_removed,
+            current.segment_annotations_validated,
+            sha,
+            actor,
+        )
         return {
             "ready_for_export": True,
             "ready_for_export_at": timezone.now(),
@@ -222,7 +220,7 @@ def mark_video_ready_for_export(
 
 
 def mark_video_frames_extracted(state: VideoState, *, save: bool = True) -> None:
-    _advance_video(state, {"frames_extracted": True}, save=save)
+    _set_media_state(state, {"frames_extracted": True}, save=save)
 
 
 def mark_video_frames_not_extracted(state: VideoState, *, save: bool = True) -> None:
@@ -230,7 +228,7 @@ def mark_video_frames_not_extracted(state: VideoState, *, save: bool = True) -> 
 
 
 def mark_video_anonymized(state: VideoState, *, save: bool = True) -> None:
-    _advance_video(
+    _set_media_state(
         state,
         {"anonymized": True, "outside_segments_removed": False, **_EXPORT_RESET},
         save=save,
@@ -252,7 +250,7 @@ def mark_video_text_meta_extracted(state: VideoState, *, save: bool = True) -> N
 
 
 def mark_video_processing_started(state: VideoState, *, save: bool = True) -> None:
-    _advance_video(state, {"processing_started": True}, save=save)
+    _set_media_state(state, {"processing_started": True}, save=save)
 
 
 def mark_report_processing_not_started(state: RawPdfState) -> None:
@@ -301,7 +299,7 @@ def mark_report_sensitive_meta_processed(
 def mark_report_anonymization_validated(
     state: RawPdfState, *, save: bool = True
 ) -> None:
-    _set_media_state(state, changes={"anonymization_validated": True}, save=save)
+    _set_media_state(state, {"anonymization_validated": True}, save=save)
 
 
 def mark_report_anonymized(state: RawPdfState, *, save: bool = True) -> None:

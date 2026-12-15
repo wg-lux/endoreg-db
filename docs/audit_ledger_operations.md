@@ -12,9 +12,10 @@ Run a lock-aware check in the installed runtime:
   refresh_audit_ledger_integrity --once --fail-on-non-verified
 ```
 
-Output is JSON; add `--pretty` for readability. `--fail-on-non-verified` exits
-non-zero unless the result is `verified`. Use it for deployment and recovery gates.
-Then inspect cached system health:
+Output is JSON. Add `--pretty` for readability. `--fail-on-non-verified` exits
+non-zero unless this invocation completed a verified scan. Even a previously
+verified result with `source=skipped_locked` fails this gate. Keep the JSON in
+restricted operations tooling. Then inspect system health with
 
 ```sh
 /opt/endoreg-db/venv/bin/python /opt/endoreg-db/manage.py \
@@ -22,9 +23,10 @@ Then inspect cached system health:
 ```
 
 An unverified ledger fails health checks on `local_study_server`.
-`audit_ledger.integrity_failed` and `audit_ledger.integrity_error` log the head
-hash, last entry ID and, when available, entry count. Never log ledger payloads
-or patient data.
+`audit_ledger.integrity_failed` records internal head evidence and an entry count.
+`audit_ledger.integrity_error` identifies a scan exception by class.
+`audit_ledger.status_unavailable` signals that the SQL observation could not
+be read. Preserve these events without copying clinical or exception text.
 
 ## Integrity States and Check Frequency
 
@@ -33,7 +35,7 @@ or patient data.
 | `verified` | All rows, predecessor links and the head match; continue operation. |
 | `failed` | Treat as a tampering or corruption incident; do not repair or overwrite. |
 | `error` | Resolve the runtime or infrastructure cause and check again. |
-| `unknown` | No valid cached result exists; run a background or operator check. |
+| `unknown` | Check the source and time before scheduling another scan. |
 
 Celery Beat runs `endoreg_db.refresh_audit_ledger_integrity_status` on the
 maintenance queue every 300 seconds. Configure the interval with
@@ -41,9 +43,18 @@ maintenance queue every 300 seconds. Configure the interval with
 Disabling `CELERY_BEAT_AUDIT_LEDGER_INTEGRITY_ENABLED` in production requires
 a documented equivalent external invocation.
 
-A 30-minute cache lock prevents parallel full scans. A competing check retains
-the previous status with source `skipped_locked`. Missing or unreadable cache
-objects yield `unknown` and `verified=false`.
+Migration `0129_audit_integrity_status` adds a singleton SQL row separate
+from the ledger. The worker locks this row, verifies the chain, then publishes
+the result on commit. The count, head and last entry come from the same
+verification pass. A rollback publishes nothing. Concurrent readers see the
+previous committed observation. After initialization, a competing `--once`
+check skips the locked row. Database locks are released with the transaction.
+
+Successful evidence becomes `unknown` when the head moves (`head_changed`),
+the time is in the future or older than two configured intervals (`stale`),
+or no observation exists (`default`). A failed scan stays visible until
+another scan replaces it. A head comparison cannot detect an in-place edit to
+an earlier row. Only a fresh full scan checks that history.
 
 ## Incident Procedure
 
@@ -54,7 +65,7 @@ For `failed`, `error`, or unexpectedly old `unknown`:
    task ID, host time and deployment version.
 3. Run the lock-aware check once more; compare JSON, exit code and head.
    Do not start parallel scans or manually mark the ledger verified.
-4. For `error`, resolve cache, database, migration or worker faults.
+4. For `error`, resolve database, migration or worker faults.
    For `failed`, involve Security and Operations.
 5. Preserve raw rows and backups. Never rehash, truncate, auto-repair or merge
    partially matching sources.
@@ -74,7 +85,9 @@ timestamps. Control of the rows, head and all backups defeats this trust model;
 protect the database, permissions, backups and encrypted storage separately.
 
 Production-authenticated `GET /endoreg-api/audit-ledger/integrity/` returns only
-the latest cached global result, never ledger rows or a center-filtered search.
+the global `status`, `verified`, `checked_at` and `source` fields. The same
+projection is used in general statistics. Keep head hashes, row IDs, counts
+and diagnostic errors out of the browser.
 Web requests do not run full scans. The `endoreg_db.hub.audit` log channel is
 separate and does not acquire ledger hash-chain proof.
 

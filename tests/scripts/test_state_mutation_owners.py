@@ -151,3 +151,48 @@ def test_scan_records_the_enclosing_function() -> None:
         StateWrite(path=PATH, field="status", line=2, function="set_status"),
         StateWrite(path=PATH, field="state", line=4, function="<module>"),
     ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "state.frames_extracted = True",
+        "reports.update(anonymization_validated=True)",
+        "setattr(state, 'processing_error', False)",
+        "rows.bulk_update(items, ['pdf_meta_extracted'])",
+    ],
+)
+def test_unlisted_media_flag_writer_is_rejected(source: str) -> None:
+    report = compare_ownership(scan_source(PATH, source), load_owners())
+    assert len(report.unlisted) == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "job.owner_id = caller",
+        "job.fencing_token += 1",
+        "setattr(job, 'attempt_id', attempt)",
+        "fields = ['lease_expires_at']; job.save(update_fields=fields)",
+        "Job.objects.update(retry_count=F('retry_count') + 1)",
+        "changes = {'artifact_paths': paths}; Job.objects.update(**changes)",
+        "Job.objects.bulk_update(rows, fields=['heartbeat_at'])",
+        "def receiver(sender, instance): instance.finished_at = now",
+        "sql = 'UPDATE jobs SET owner_id=%s, fencing_token=fencing_token+1 WHERE id=%s'; cursor.execute(sql, params)",
+        "_finish_model_training_run(fence, artifact_paths=paths)",
+    ],
+)
+def test_unlisted_authority_write_is_rejected(source: str) -> None:
+    report = compare_ownership(scan_source(PATH, source), load_owners())
+    assert report.unlisted
+
+
+def test_persistence_permission_cannot_assign_or_bulk_write() -> None:
+    owners = _owners(
+        dict(_writer(), save_only=True, decision="decide_status_transition")
+    )
+    assert compare_ownership(
+        scan_source(PATH, "row.save(update_fields=['status'])"), owners
+    ).clean
+    for source in ("row.status = 'done'", "rows.update(status='done')"):
+        assert not compare_ownership(scan_source(PATH, source), owners).clean

@@ -750,6 +750,25 @@ def ensure_local_processed_video_file(
         yield source_path
 
 
+def _cleanup_transcode_workspace(
+    video_id: int,
+    work_dir: Path,
+    attempt_root: Path,
+    cleanup_complete: bool,
+    published: bool,
+) -> None:
+    try:
+        safe_rmtree(work_dir, missing_ok=True)
+        if cleanup_complete:
+            safe_rmtree(attempt_root, missing_ok=True)
+    except Exception as exc:
+        _raise_cleanup_error(
+            video_id=video_id,
+            phase="published_generation" if published else "failed_candidate",
+            cause=exc,
+        )
+
+
 def _transcode_under_lease(
     video: VideoFile,
     *,
@@ -764,14 +783,11 @@ def _transcode_under_lease(
     progress_callback: Callable[[str], None] | None,
 ) -> ProcessedVideoTranscodeResult:
     original = _original_processed_state(video)
-    if (
-        expected_processed_name is not None
-        and expected_processed_name != original.processed_name
-        or expected_processed_hash is not None
-        and expected_processed_hash != original.content_hash
+    if not native.admit_transcode_generation(
+        original.processed_name,
+        original.content_hash,
+        (expected_processed_name, expected_processed_hash),
     ):
-        raise RuntimeError("Queued processed source generation no longer matches.")
-    if not original.processed_name:
         return _transcode_result(
             video,
             original,
@@ -797,9 +813,18 @@ def _transcode_under_lease(
     stage = "materializing"
     candidate: _TranscodeCandidate | None = None
 
-    def progress(value: str) -> None:
+    def progress(
+        value: Literal[
+            "materializing",
+            "transcoding",
+            "validating",
+            "publishing",
+            "rebuilding_playback",
+            "cleanup",
+        ],
+    ) -> None:
         nonlocal stage
-        stage = value
+        stage = native.transcode_stage(stage, value)
         if progress_callback is not None:
             progress_callback(value)
 
@@ -905,16 +930,9 @@ def _transcode_under_lease(
             detail=f"Transcode failed during {stage}; {type(exc).__name__}.",
         )
     finally:
-        try:
-            safe_rmtree(work_dir, missing_ok=True)
-            if cleanup_complete:
-                safe_rmtree(attempt_root, missing_ok=True)
-        except Exception as exc:
-            _raise_cleanup_error(
-                video_id=int(video.pk),
-                phase="published_generation" if published else "failed_candidate",
-                cause=exc,
-            )
+        _cleanup_transcode_workspace(
+            int(video.pk), work_dir, attempt_root, cleanup_complete, published
+        )
 
 
 def summarize_processed_video_transcode_results(

@@ -369,14 +369,33 @@ def test_video_temporal_inference_task_delegates_with_bounded_defaults() -> None
     )
 
 
-def test_model_training_task_delegates_and_returns_small_result() -> None:
-    command_kwargs = {"dataset_id": 42}
+@pytest.mark.parametrize("shared", [True, False])
+def test_training_recovery_respects_artifact_visibility(shared: bool) -> None:
+    from django.test import override_settings
+    from endoreg_db.services.jobs import model_training_jobs as jobs
+
+    with (
+        override_settings(MODEL_TRAINING_SHARED_ARTIFACTS=shared),
+        patch.object(jobs, "_mark_lost_model_training_runs") as recover,
+        patch.object(jobs, "dispatch_due_model_training_retries", return_value=2),
+        patch.object(jobs, "reconcile_model_training_artifacts") as verify,
+    ):
+        assert cast(Any, tasks.retry_due_model_training_runs_task).run() == 2
+        recover.assert_called_once_with()
+        assert verify.call_count == int(shared)
+
+
+@pytest.mark.parametrize("command_kwargs", [None, {"dataset_id": 42}])
+def test_model_training_task_delegates_and_returns_small_result(
+    command_kwargs: dict[str, int] | None,
+) -> None:
+    args = () if command_kwargs is None else (command_kwargs,)
 
     with patch(
         "endoreg_db.services.jobs.model_training_jobs._execute_model_training_run",
         return_value=None,
     ) as runner:
-        result = cast(Any, tasks.run_model_training_task).run("run-1", command_kwargs)
+        result = cast(Any, tasks.run_model_training_task).run("run-1", *args)
 
     assert result is True
     runner.assert_called_once_with(

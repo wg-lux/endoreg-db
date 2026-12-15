@@ -8,7 +8,6 @@ from typing import cast
 import pytest
 
 from endoreg_db.models import ApplicationSettings, EndoscopyProcessor, VideoFile
-from endoreg_db.services.jobs.video_reimport_jobs import _processor_name  # pyright: ignore[reportPrivateUsage]
 from endoreg_db.services.video_files.processor_resolution import (
     resolve_processor_name_for_import,
 )
@@ -66,23 +65,19 @@ def test_resolve_processor_name_preserves_explicit_processor_name() -> None:
     )
 
 
-def test_reimport_processor_name_prefers_video_processor_over_legacy_meta() -> None:
+@pytest.mark.parametrize(
+    ("direct", "expected"), [(True, "video_processor"), (False, "legacy_processor")]
+)
+def test_import_context_prefers_direct_processor(direct: bool, expected: str) -> None:
     video = SimpleNamespace(
-        processor=SimpleNamespace(name="video_processor"),
+        center=SimpleNamespace(name="center"),
+        processor=SimpleNamespace(name="video_processor") if direct else None,
         video_meta=SimpleNamespace(processor=SimpleNamespace(name="legacy_processor")),
     )
-
-    assert _processor_name(cast(VideoFile, video)) == "video_processor"
-
-
-def test_reimport_processor_name_uses_default_for_missing_processor_relations() -> None:
-    processor = EndoscopyProcessor.objects.create(name="configured_reimport_processor")
-    settings = ApplicationSettings.get_solo()
-    settings.processor = processor
-    settings.save()
-    video = SimpleNamespace(processor=None, video_meta=SimpleNamespace(processor=None))
-
-    assert _processor_name(cast(VideoFile, video)) == processor.name
+    assert get_video_import_context_names(cast(VideoFile, video)) == (
+        "center",
+        expected,
+    )
 
 
 def test_import_context_rejects_missing_processor_without_application_default() -> None:

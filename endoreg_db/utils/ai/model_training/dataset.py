@@ -23,6 +23,17 @@ class EndoMultiLabelDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tens
         mask:         FloatTensor [num_labels]   (1 known, 0 unknown)
     """
 
+    def _set_frame_ids(
+        self, frame_ids: Sequence[int] | None, image_paths: Sequence[str]
+    ) -> None:
+        if frame_ids is None or len(frame_ids) != len(image_paths):
+            raise ValueError(
+                "Validated frame_ids are required for every training image"
+            )
+        if any(type(frame_id) is not int or frame_id <= 0 for frame_id in frame_ids):
+            raise ValueError("frame_ids must contain positive integer identities")
+        self.frame_ids: list[int] = list(frame_ids)
+
     def __init__(
         self,
         image_paths: Sequence[str],
@@ -41,13 +52,7 @@ class EndoMultiLabelDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tens
             raise ValueError("image_size must be a positive integer")
 
         self.image_paths: list[str] = list(image_paths)
-        if frame_ids is None or len(frame_ids) != len(image_paths):
-            raise ValueError(
-                "Validated frame_ids are required for every training image"
-            )
-        if any(type(frame_id) is not int or frame_id <= 0 for frame_id in frame_ids):
-            raise ValueError("frame_ids must contain positive integer identities")
-        self.frame_ids: list[int] = list(frame_ids)
+        self._set_frame_ids(frame_ids, image_paths)
 
         # Explizite Typisierung der leeren Listen, um "Unknown Member Type"
         # beim anschließenden .append() zu verhindern.

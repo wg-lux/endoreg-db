@@ -117,6 +117,45 @@ def _revision_video(
     return videos.select_related("state").first()
 
 
+def _capture_video_evidence(
+    examination: PatientExamination,
+    payload: ExaminationRevisionCreate,
+    evidence: ExaminationEvidence,
+) -> None:
+    selection = payload.selection
+    if selection.video_id is not None:
+        evidence.video_id = selection.video_id
+        video = _revision_video(examination, evidence)
+        if video is None:
+            raise ExaminationRevisionConflict(
+                "Selected video does not belong to the examination."
+            )
+        evidence.processed_sha256 = video.processed_video_hash or None
+        if selection.annotator is not None:
+            validate_video_download(video)
+            from endoreg_db.export.frames.export_frames_with_labels import (
+                video_annotation_download_rows,
+            )
+            from lx_dtypes.models.contracts.examination_revision import (
+                ExaminationAnnotationSnapshot,
+            )
+
+            evidence.annotations = [
+                ExaminationAnnotationSnapshot.model_validate(
+                    {
+                        key: row[key]
+                        for key in ExaminationAnnotationSnapshot.model_fields
+                    }
+                )
+                for row in video_annotation_download_rows(video, use_export_flags=False)
+                if row["annotator"] == selection.annotator
+            ]
+            if not evidence.annotations:
+                raise ExaminationRevisionConflict(
+                    "The selected annotation track has no exportable annotations."
+                )
+
+
 @transaction.atomic
 def capture_examination_revision(
     examination: PatientExamination,
@@ -191,37 +230,7 @@ def capture_examination_revision(
         raise ExaminationRevisionConflict(
             "Save the complete clinical examination before capturing a revision."
         )
-    if selection.video_id is not None:
-        evidence.video_id = selection.video_id
-        video = _revision_video(examination, evidence)
-        if video is None:
-            raise ExaminationRevisionConflict(
-                "Selected video does not belong to the examination."
-            )
-        evidence.processed_sha256 = video.processed_video_hash or None
-        if selection.annotator is not None:
-            validate_video_download(video)
-            from endoreg_db.export.frames.export_frames_with_labels import (
-                video_annotation_download_rows,
-            )
-            from lx_dtypes.models.contracts.examination_revision import (
-                ExaminationAnnotationSnapshot,
-            )
-
-            evidence.annotations = [
-                ExaminationAnnotationSnapshot.model_validate(
-                    {
-                        key: row[key]
-                        for key in ExaminationAnnotationSnapshot.model_fields
-                    }
-                )
-                for row in video_annotation_download_rows(video, use_export_flags=False)
-                if row["annotator"] == selection.annotator
-            ]
-            if not evidence.annotations:
-                raise ExaminationRevisionConflict(
-                    "The selected annotation track has no exportable annotations."
-                )
+    _capture_video_evidence(examination, payload, evidence)
     medications = list(
         PatientMedication.objects.filter(
             patient_id=examination.patient_id, pk__in=selection.medication_ids

@@ -42,21 +42,16 @@ accepted_findings:
     path: endoreg_db/utils/ai/multilabel_classification_net.py
     message: "unused variable 'y_true'"
     reason: _MetricFunction.__call__ declares the scikit-learn precision_score, recall_score and f1_score keyword contract; calculate_metrics passes y_true, average and zero_division to all three concrete functions.
-    review_after: 2026-12-09
+    review_after: 2027-01-22
   - <<: *metric_signature
     message: "unused variable 'average'"
   - <<: *metric_signature
     message: "unused variable 'zero_division'"
   - <<: *protocol_signature
-    path: endoreg_db/utils/rust_backend.py
-    message: "unused variable 'master_keys'"
-    reason: NativeBatchProcessor.stable_file_identities mirrors the native endoreg_rust_backend signature; stable_file_identities passes the configured reader keys positionally to the compiled processor.
-    review_after: 2027-01-22
-  - <<: *protocol_signature
     path: endoreg_db/views/misc/upload_views.py
     message: "unused variable 'mime'"
     reason: _MagicModule.from_buffer declares the python-magic keyword contract; the upload content-type check invokes the concrete module with mime=True.
-    review_after: 2026-12-09
+    review_after: 2027-01-22
 
   - <<: *protocol_signature
     path: endoreg_db/services/raw_pdf_files/types.py
@@ -98,10 +93,6 @@ accepted_findings:
   - <<: *framework_contract
     path: endoreg_db/services/runtime/reconciliation.py
     message: "unused variable 'tb'"
-    occurrences: 1
-  - <<: *framework_contract
-    path: endoreg_db/urls/patient.py
-    message: "unused variable 'actions'"
     occurrences: 1
 
   - &typing_only

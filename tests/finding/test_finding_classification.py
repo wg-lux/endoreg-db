@@ -40,7 +40,6 @@ class ColonoscopyFindingTest(TestCase):
         load_gender_data()
 
     def setUp(self):
-
         self.colonoscopy = Examination.objects.get(name="colonoscopy")
 
         self.colo_examination_indications = self.colonoscopy.indications.all()

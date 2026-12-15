@@ -265,6 +265,12 @@ def patient_findings_queryset_for_request(
     )
 
 
+def require_terminology_review(module: str, version: str) -> None:
+    from endoreg_db.services.reference_data import migration_review
+
+    migration_review.require_terminology_review(module, version)
+
+
 def terminology_write_access_allowed(actor: object) -> bool:
     """Restrict terminology registry mutations to explicit write-capable actors."""
     if bool(getattr(actor, "is_superuser", False) or getattr(actor, "is_staff", False)):
@@ -355,6 +361,7 @@ __all__ = [
     "patient_findings_queryset_for_request",
     "ReportTemplateCapability",
     "report_template_access_allowed",
+    "require_terminology_review",
     "terminology_write_access_allowed",
     "persist_patient_examination_dtypes_record",
 ]

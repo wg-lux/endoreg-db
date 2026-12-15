@@ -7,6 +7,16 @@ responsibilities:
 boundaries:
 - Routes live under media; heavy streaming may be delegated to the configured proxy.
 files:
+- file: studies.py
+  role: Owner-scoped study CRUD, authenticated bilingual vocabulary and administrator publication to trusted peers.
+- file: study_vocabulary_entries.py
+  role: Owner and administrator review of live cohorts and immutable collection projections, with shared correction and cohort query validation.
+- file: study_vocabulary_clinical.py
+  role: Restricted clinical vocabulary re-edit queue.
+- file: terminology_review.py
+  role: Review terminology conflicts and resolve individual re-edit flags.
+- file: study_vocabulary_publication.py
+  role: Node-authenticated receive endpoint for vocabulary publications over mandatory mutual TLS.
 - file: hub/gateway_wsgi.py
   role: Dedicated Unix-socket receiver validates staged records and opens private ciphertext for the shared upload endpoint.
 - file: recovery.py

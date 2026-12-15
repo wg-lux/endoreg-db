@@ -1,4 +1,3 @@
-from importlib.resources import files
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +8,7 @@ import pytest
 from django.core.management import call_command
 from django.db import connection, connections
 from django.test.utils import CaptureQueriesContext
+from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 from lx_dtypes.models.interface.DataLoader import DataLoader
 from lx_dtypes.models.contracts.reference_catalog import (
     ReferenceCatalogPayload,
@@ -41,21 +41,16 @@ pytestmark = pytest.mark.django_db
 
 
 def snapshot(module: str = "endoreg_reference") -> ReferenceCatalogSnapshot:
-    root = Path(str(files("lx_dtypes").joinpath("data")))
-    if module == "endoreg_reference":
-        from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
-
-        root = get_packaged_knowledge_base(module, "1.0.0").installed_data_root()
-    from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
-
-    kb = DataLoader(
-        input_dirs=[
-            root / "terminology" / module if module != "endoreg_reference" else root,
-            get_packaged_knowledge_base(
-                "endoreg_reference", "1.0.0"
-            ).installed_data_root(),
-        ]
-    ).load_knowledge_base(module)
+    # Exercise optional catalogues against the original reference release.
+    roots = [
+        get_packaged_knowledge_base("endoreg_reference", "1.0.0").installed_data_root()
+    ]
+    if module != "endoreg_reference":
+        package = get_packaged_knowledge_base(module, "1.0.0")
+        directory = package.verified_resource_directory()
+        assert isinstance(directory, Path)
+        roots.append(directory)
+    kb = DataLoader(input_dirs=roots).load_knowledge_base(module)
     return catalog_snapshot(kb)
 
 

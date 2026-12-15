@@ -12,7 +12,6 @@ from pathlib import Path
 from django.db import transaction
 from django.db.models.fields.files import FieldFile
 from django.utils import timezone
-from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.import_files.context.import_context import ImportContext
@@ -20,7 +19,10 @@ from endoreg_db.import_files.file_storage.cleanup import cleanup_staging_files
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.schemas.import_file import ImportCheckpoint
+from endoreg_db.schemas.import_file import (
+    ImportCheckpoint,
+    decode_report_extraction_receipt,
+)
 from endoreg_db.schemas.import_processing import (
     ImportProcessingEvent,
     ImportProcessingStack,
@@ -148,14 +150,16 @@ def _save_receipt(
         else:
             metadata["import_checkpoint"] = checkpoint.model_dump(mode="json")
         instance = ctx.instance
-        assert instance is not None
+        if instance is None:
+            raise RuntimeError("Import checkpoint requires instance")
         setattr(instance, field, metadata)
         instance.save(update_fields=[field])
         job_id = current_upload_job_id()
         if job_id is not None and (checkpoint is not None or event is not None):
             initialize_import_processing_stack(ctx)
             if event is ImportProcessingEvent.PUBLISHED:
-                assert ctx.file_hash is not None
+                if ctx.file_hash is None:
+                    raise RuntimeError("Import checkpoint requires ctx.file_hash")
                 record_published_import(
                     job_id, media_id=int(instance.pk), source_sha256=ctx.file_hash
                 )
@@ -179,6 +183,64 @@ def clear_import_checkpoint(ctx: ImportContext, *, published: bool = True) -> No
         ctx, None, event=ImportProcessingEvent.PUBLISHED if published else None
     )
     transaction.on_commit(partial(safe_delete_field_file, artifact, missing_ok=False))
+
+
+def _persist_prepared_checkpoint(
+    ctx: ImportContext, prepared_path: Path | None, job_id: UUID | None
+) -> None:
+    ctx.require_execution_ownership()
+    instance = ctx.instance
+    if (
+        instance is None
+        or instance.sensitive_meta_id is None
+        or prepared_path is None
+        or ctx.file_hash is None
+    ):
+        raise RuntimeError(
+            "Prepared import lacks its artifact, source or sensitive metadata"
+        )
+    is_video = isinstance(instance, VideoFile)
+    field, metadata = _metadata(ctx)
+    extraction = None
+    if not is_video:
+        extraction = decode_report_extraction_receipt(
+            metadata.get("report_extraction_receipt")
+        )
+        if extraction.attempt_id != ctx.attempt_id:
+            raise RuntimeError(
+                "Report checkpoint extraction is not owned by this attempt"
+            )
+    artifact = _artifact(ctx, "")
+    # The schema is the single validation boundary for preparation evidence.
+    checkpoint = ImportCheckpoint(
+        checkpoint_reference=job_id if job_id is not None else UUID(str(instance.uuid)),
+        media_type="video" if is_video else "report",
+        source_sha256=ctx.file_hash,
+        artifact_name=str(artifact.name),
+        artifact_sha256=get_file_hash(prepared_path),
+        sensitive_meta_id=instance.sensitive_meta_id,
+        processor_name=ctx.processor_name,
+        completed_at=timezone.now(),
+        normalization=ctx.storage_normalization_evidence,
+        extraction=extraction,
+    )
+    try:
+        save_local_file(artifact, prepared_path, name=checkpoint.artifact_name)
+        _save_receipt(ctx, checkpoint)
+    except Exception:
+        # Re-read persisted truth before deleting a uniquely named copy.
+        # An uncertain database commit must retain its referenced artifact.
+        instance.refresh_from_db(fields=[field])
+        persisted = media_import_checkpoint(instance)
+        if persisted is None or persisted.artifact_name != checkpoint.artifact_name:
+            safe_delete_field_file(artifact, missing_ok=True)
+        raise
+    emit_structured_event(
+        logger,
+        "import.checkpoint_saved",
+        media_type=checkpoint.media_type,
+        media_id=instance.pk,
+    )
 
 
 @contextmanager
@@ -209,64 +271,7 @@ def prepared_import_artifact(
         ctx = prepare(ctx)
         prepared_path = ctx.anonymized_path
         try:
-            ctx.require_execution_ownership()
-            instance = ctx.instance
-            if (
-                instance is None
-                or instance.sensitive_meta_id is None
-                or prepared_path is None
-                or ctx.file_hash is None
-            ):
-                raise RuntimeError(
-                    "Prepared import lacks its artifact, source or sensitive metadata"
-                )
-            is_video = isinstance(instance, VideoFile)
-            field, metadata = _metadata(ctx)
-            extraction = None
-            if not is_video:
-                extraction = ReportExtractionReceipt.model_validate(
-                    metadata.get("report_extraction_receipt")
-                )
-                if extraction.attempt_id != ctx.attempt_id:
-                    raise RuntimeError(
-                        "Report checkpoint extraction is not owned by this attempt"
-                    )
-            artifact = _artifact(ctx, "")
-            # The schema is the single validation boundary for preparation evidence.
-            checkpoint = ImportCheckpoint(
-                checkpoint_reference=job_id
-                if job_id is not None
-                else UUID(str(instance.uuid)),
-                media_type="video" if is_video else "report",
-                source_sha256=ctx.file_hash,
-                artifact_name=str(artifact.name),
-                artifact_sha256=get_file_hash(prepared_path),
-                sensitive_meta_id=instance.sensitive_meta_id,
-                processor_name=ctx.processor_name,
-                completed_at=timezone.now(),
-                normalization=ctx.storage_normalization_evidence,
-                extraction=extraction,
-            )
-            try:
-                save_local_file(artifact, prepared_path, name=checkpoint.artifact_name)
-                _save_receipt(ctx, checkpoint)
-            except Exception:
-                # Re-read persisted truth before deleting a uniquely named copy.
-                # An uncertain database commit must retain its referenced artifact.
-                instance.refresh_from_db(fields=[field])
-                persisted = media_import_checkpoint(instance)
-                if (
-                    persisted is None
-                    or persisted.artifact_name != checkpoint.artifact_name
-                ):
-                    safe_delete_field_file(artifact, missing_ok=True)
-                raise
-            emit_structured_event(
-                logger,
-                "import.checkpoint_saved",
-                media_type=checkpoint.media_type,
-                media_id=instance.pk,
-            )
+            _persist_prepared_checkpoint(ctx, prepared_path, job_id)
             yield ctx
         finally:
             cleanup_staging_files((prepared_path,), label="prepared import workspace")
@@ -274,26 +279,24 @@ def prepared_import_artifact(
 
     checkpoint = ImportCheckpoint.model_validate(payload)
     instance = ctx.instance
-    assert instance is not None
+    if instance is None:
+        raise RuntimeError("Import checkpoint requires instance")
     media_type = "video" if isinstance(instance, VideoFile) else "report"
+    native.admit_import_checkpoint(
+        job_id is not None
+        and checkpoint.checkpoint_reference not in (None, job_id)
+        and stack is not None
+        and stack.checkpoint is not None,
+        (
+            checkpoint.source_sha256,
+            checkpoint.media_type,
+            checkpoint.sensitive_meta_id,
+            checkpoint.processor_name,
+        ),
+        (ctx.file_hash, media_type, instance.sensitive_meta_id, ctx.processor_name),
+    )
     if job_id is not None:
-        if (
-            checkpoint.checkpoint_reference is not None
-            and checkpoint.checkpoint_reference != job_id
-            and stack is not None
-            and stack.checkpoint is not None
-        ):
-            raise RuntimeError(
-                "Import checkpoint belongs to a different processing stack"
-            )
         checkpoint = checkpoint.model_copy(update={"checkpoint_reference": job_id})
-    if (
-        checkpoint.source_sha256 != ctx.file_hash
-        or checkpoint.media_type != media_type
-        or checkpoint.sensitive_meta_id != instance.sensitive_meta_id
-        or checkpoint.processor_name != ctx.processor_name
-    ):
-        raise RuntimeError("Import checkpoint no longer matches source or metadata")
     artifact = _artifact(ctx, checkpoint.artifact_name)
     suffix = ".mp4" if media_type == "video" else ".pdf"
     with materialized_plaintext_field_file(
@@ -306,7 +309,8 @@ def prepared_import_artifact(
             _save_receipt(ctx, checkpoint)
         if media_type == "report":
             extraction = checkpoint.extraction
-            assert extraction is not None  # Enforced by ImportCheckpoint.
+            if extraction is None:
+                raise RuntimeError("Import checkpoint requires extraction")
             # Adopt verified extraction under the new fence, retaining original
             # extraction ownership in the checkpoint until publication commits.
             with ctx.owned_mutation():

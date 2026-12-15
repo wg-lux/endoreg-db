@@ -28,6 +28,7 @@ dependencies:
   internal:
   - endoreg_db/schemas
   - endoreg_db/services
+  - rust/endoreg_rust_backend/src/hub/transfer_state.rs
   external:
   - django
 contracts:

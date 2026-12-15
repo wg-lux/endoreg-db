@@ -109,7 +109,7 @@ files:
     reap_upload_staging_orphan is the verified single-unit deletion shared with
     the lx-annotate storage monitor.
 - file: upload_job_import_lease.py
-  role: Renewable fenced ownership, expired-attempt reconciliation and bounded retained-source recovery invoked by the retry dispatcher.
+  role: Native lease admission, shared heartbeat, expired-attempt reconciliation and bounded retained-source recovery invoked by the retry dispatcher.
 - file: upload_job_state_machine.py
   role: Persists native upload and retry decisions under lock and owns recovery admission predicates shared by ingest reuse, interrupted imports and persisted-stack recovery.
 - file: video_provenance.py
@@ -147,6 +147,9 @@ dependencies:
   - endoreg_db/services/video_storage
   - endoreg_db/utils
   - rust/endoreg_rust_backend/src/recovery/inventory.rs
+  - rust/endoreg_rust_backend/src/runtime/status_transition.rs
+  - rust/endoreg_rust_backend/src/imports/processing_stack.rs
+  - rust/endoreg_rust_backend/src/hub/transfer_state.rs
   external:
   - cryptography
   - django

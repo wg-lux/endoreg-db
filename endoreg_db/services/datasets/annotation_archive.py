@@ -183,6 +183,76 @@ def open_export(path: Path) -> Generator[ExportFiles]:
         yield ExportFiles(path, archive, members, prefix)
 
 
+def _read_annotation_table(
+    files: ExportFiles,
+    table_path: Path,
+    videos: dict[int, FrameAnnotationExportVideo],
+    identities: native.AnnotationIdentityIndex,
+) -> dict[int, list[ExportAnnotation]]:
+    grouped: dict[int, list[ExportAnnotation]] = defaultdict(list)
+    frames_included = files.has_frames()
+    checked_frames: set[str] = set()
+    with (
+        table_path.open("rb") as table,
+        io.TextIOWrapper(table, encoding="utf-8", newline="") as text,
+    ):
+        reader = csv.DictReader(text, strict=True)
+        headings = reader.fieldnames or []
+        if len(set(headings)) != len(
+            headings
+        ) or not ExportAnnotation.model_fields.keys() <= set(headings):
+            raise ValueError(
+                "Expected the standard presentation-timestamp annotation CSV"
+            )
+        for values in reader:
+            if None in values or None in values.values():
+                raise ValueError(f"Malformed annotation CSV row {reader.line_num}")
+            try:
+                row = ExportAnnotation.model_validate(values)
+            except ValueError as error:
+                raise ValueError(
+                    f"Invalid annotation CSV row {reader.line_num}"
+                ) from error
+            video = videos.get(row.video_id)
+            if video is None:
+                raise ValueError(
+                    f"Inconsistent identities in annotation CSV row {reader.line_num}"
+                )
+            identities.annotation(
+                reader.line_num,
+                row.annotation_id,
+                row.video_id,
+                row.raw_video_hash,
+                (row.information_source_id, row.information_source_name),
+                (row.label_id, row.label_name),
+                (
+                    video.artifact_sha256,
+                    video.stream_time_base_num,
+                    video.stream_time_base_den,
+                ),
+                (
+                    row.artifact_sha256,
+                    row.stream_time_base_num,
+                    row.stream_time_base_den,
+                ),
+            )
+            if row.frame_relative_path:
+                name = _member_path(row.frame_relative_path)
+                frame = f"frames/video_{row.video_id}/{name}"
+                if frames_included and frame not in checked_frames:
+                    if not files.exists(frame):
+                        raise ValueError(
+                            f"The export omits an image referenced by row {reader.line_num}"
+                        )
+                    checked_frames.add(frame)
+            elif frames_included:
+                raise ValueError(
+                    f"Missing image name in annotation CSV row {reader.line_num}"
+                )
+            grouped[row.video_id].append(row)
+    return grouped
+
+
 def read_export(
     files: ExportFiles, scratch: Path
 ) -> tuple[list[ExportVideo], dict[int, str], str, str]:
@@ -212,87 +282,23 @@ def read_export(
                 f"Full Export is missing a processed video for {video.video_id}"
             )
 
-    grouped: dict[int, list[ExportAnnotation]] = defaultdict(list)
-    source_names: dict[int, str] = {}
-    label_names: dict[int, str] = {}
-    raw_hashes: dict[int, str] = {}
-    annotation_ids: set[int] = set()
-    frames_included = files.has_frames()
-    checked_frames: set[str] = set()
-    with (
-        table_path.open("rb") as table,
-        io.TextIOWrapper(table, encoding="utf-8", newline="") as text,
-    ):
-        reader = csv.DictReader(text, strict=True)
-        headings = reader.fieldnames or []
-        if len(set(headings)) != len(
-            headings
-        ) or not ExportAnnotation.model_fields.keys() <= set(headings):
-            raise ValueError(
-                "Expected the standard presentation-timestamp annotation CSV"
-            )
-        for values in reader:
-            if None in values or None in values.values():
-                raise ValueError(f"Malformed annotation CSV row {reader.line_num}")
-            try:
-                row = ExportAnnotation.model_validate(values)
-            except ValueError as error:
-                raise ValueError(
-                    f"Invalid annotation CSV row {reader.line_num}"
-                ) from error
-            video = videos.get(row.video_id)
-            if (
-                video is None
-                or row.annotation_id in annotation_ids
-                or row.artifact_sha256 != video.artifact_sha256
-                or (row.stream_time_base_num, row.stream_time_base_den)
-                != (video.stream_time_base_num, video.stream_time_base_den)
-                or raw_hashes.setdefault(row.video_id, row.raw_video_hash)
-                != row.raw_video_hash
-                or source_names.setdefault(
-                    row.information_source_id, row.information_source_name
-                )
-                != row.information_source_name
-                or label_names.setdefault(row.label_id, row.label_name)
-                != row.label_name
-            ):
-                raise ValueError(
-                    f"Inconsistent identities in annotation CSV row {reader.line_num}"
-                )
-            annotation_ids.add(row.annotation_id)
-            if row.frame_relative_path:
-                name = _member_path(row.frame_relative_path)
-                frame = f"frames/video_{row.video_id}/{name}"
-                if frames_included and frame not in checked_frames:
-                    if not files.exists(frame):
-                        raise ValueError(
-                            f"The export omits an image referenced by row {reader.line_num}"
-                        )
-                    checked_frames.add(frame)
-            elif frames_included:
-                raise ValueError(
-                    f"Missing image name in annotation CSV row {reader.line_num}"
-                )
-            grouped[row.video_id].append(row)
-
+    identities = native.AnnotationIdentityIndex()
+    grouped = _read_annotation_table(files, table_path, videos, identities)
     segments: dict[int, list[FrameAnnotationExportSegment]] = defaultdict(list)
-    segment_ids: set[int] = set()
     for segment in manifest.segments:
         video = videos.get(segment.video_id)
-        if (
-            video is None
-            or segment.segment_id in segment_ids
-            or not 1 <= len(segment.label_name) <= 255
-            or label_names.setdefault(segment.label_id, segment.label_name)
-            != segment.label_name
-            or (segment.stream_time_base_num, segment.stream_time_base_den)
-            != (video.stream_time_base_num, video.stream_time_base_den)
-        ):
+        if video is None:
             raise ValueError(
                 "Inconsistent segment identity or time base in the manifest"
             )
-        segment_ids.add(segment.segment_id)
+        identities.segment(
+            segment.segment_id,
+            (segment.label_id, segment.label_name),
+            (video.stream_time_base_num, video.stream_time_base_den),
+            (segment.stream_time_base_num, segment.stream_time_base_den),
+        )
         segments[segment.video_id].append(segment)
+    raw_hashes, source_names = identities.finish()
     if videos.keys() != grouped.keys():
         raise ValueError("Every Full Export video must have annotation rows")
     return (

@@ -80,6 +80,7 @@ def test_patient_examination_draft_roundtrip(api_client: APIClient) -> None:
         "active_report_id": 88,
         "report_text_mode": "manual",
         "rendered_text": "Klinischer Freitext",
+        "report_ai_model": "clinical",
         "payload": {
             "sections": [
                 {"name": "findings", "items": ["esophagus_polyp"]},
@@ -110,6 +111,7 @@ def test_patient_examination_draft_roundtrip(api_client: APIClient) -> None:
         "active_report_id": 88,
         "report_text_mode": "manual",
         "rendered_text": "Klinischer Freitext",
+        "report_ai_model": "clinical",
         "payload": {
             "sections": [
                 {"name": "findings", "items": ["esophagus_polyp"]},

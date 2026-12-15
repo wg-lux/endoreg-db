@@ -1131,7 +1131,7 @@ def save_submission(
             _request_json_object(request)
         )
     except ValidationError as exc:
-        raise HttpError(422, json.dumps(exc.errors())) from exc
+        raise HttpError(422, exc.json(include_input=False)) from exc
     data: PatientExaminationReportSubmissionData = dump_report_submission_payload(
         payload
     )
@@ -1151,6 +1151,7 @@ def save_submission(
             report_id=data.get("report_id"),
             expected_version=data.get("expected_version"),
             patient_data=data.get("patient_data"),
+            patient_interventions=data.get("patient_interventions"),
             indications=payload.indications
             if "indications" in payload.model_fields_set
             else None,

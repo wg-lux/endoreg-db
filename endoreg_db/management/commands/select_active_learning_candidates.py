@@ -60,7 +60,7 @@ def _reject_json_constant(value: str) -> object:
     raise ValueError("Candidate JSON must contain only finite numbers.")
 
 
-def _read_bounded(path: Path, maximum_bytes: int) -> str:
+def read_bounded(path: Path, maximum_bytes: int) -> str:
     if not path.is_file():
         raise ValueError("Active learning inputs must be regular files.")
     with path.open("rb") as handle:
@@ -77,6 +77,7 @@ class Command(BaseCommand):
         parser.add_argument("--candidates-json", type=Path, required=True)
         parser.add_argument("--config-yaml", type=Path, required=True)
         parser.add_argument("--output-json", type=Path, required=True)
+        parser.add_argument("--weight-segments", action="store_true")
         parser.add_argument("--dataset-id", type=int, required=True)
         parser.add_argument("--model-meta-id", type=int, required=True)
 
@@ -97,8 +98,8 @@ class Command(BaseCommand):
             if type(dataset_id) is not int or type(model_meta_id) is not int:
                 raise ValueError("Dataset and model identities must be integers.")
             destination = ensure_within_runtime_root(cast(Path, output_path))
-            candidate_text = _read_bounded(cast(Path, candidate_path), 32 * 1024 * 1024)
-            config_text = _read_bounded(cast(Path, config_path), 64 * 1024)
+            candidate_text = read_bounded(cast(Path, candidate_path), 32 * 1024 * 1024)
+            config_text = read_bounded(cast(Path, config_path), 64 * 1024)
             raw_candidates: object = json.loads(
                 candidate_text,
                 object_pairs_hook=_unique_json_object,
@@ -128,6 +129,7 @@ class Command(BaseCommand):
                 model_meta_id=model_meta_id,
                 candidates=candidates,
                 config=config,
+                weight_segments=options["weight_segments"] is True,
             )
             write_active_learning_review_shortlist(shortlist, destination)
         except (

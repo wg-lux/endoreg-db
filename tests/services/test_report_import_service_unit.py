@@ -23,6 +23,7 @@ from endoreg_db.import_files.report_import_service import (
     InvalidReportDocumentError,
     ReportImportService,
 )
+from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
 from endoreg_db.services.raw_pdf_files.types import PdfDocument
@@ -38,20 +39,9 @@ CENTER_NAME = "test-center"
 
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> ReportImportService:
-    """Construct the service without loading the external anonymizer runtime."""
+    """Construct the service without changing filesystem setup."""
     monkeypatch.setattr(report_import_module, "validate_directories", Mock())
-    monkeypatch.setattr(report_import_module, "ReportAnonymizer", Mock())
-
-    def prepared(
-        ctx: ImportContext, prepare: Callable[[ImportContext], ImportContext]
-    ) -> nullcontext[ImportContext]:
-        return nullcontext(prepare(ctx))
-
-    monkeypatch.setattr(report_import_module, "prepared_import_artifact", prepared)
-    monkeypatch.setattr(report_import_module, "clear_import_checkpoint", Mock())
-    instance = ReportImportService()
-    monkeypatch.setattr(instance, "_validate_ocr_runtime", Mock())
-    return instance
+    return ReportImportService()
 
 
 @pytest.fixture
@@ -438,7 +428,7 @@ class TestFailureFinalization:
     ) -> None:
         # Arrange
         context = _context(tmp_path / "report.pdf")
-        context.current_report = Mock(spec=RawPdfFile)
+        context.current_report = RawPdfFile()
         fence = _fence()
         finalize = Mock(side_effect=finalize_error)
         release = Mock()
@@ -512,7 +502,7 @@ def test_failure_cleanup_rechecks_owner_after_renewal(
 
     fence = acquire_report_import_fence(CONTENT_HASH)
     context = _context(tmp_path / "report.pdf")
-    context.current_report = Mock(spec=RawPdfFile)
+    context.current_report = RawPdfFile()
     finalize = Mock()
 
     def replace_owner(_fence: ReportImportFence) -> None:
@@ -550,7 +540,6 @@ class TestCompletedReportLookup:
         from endoreg_db.import_files.file_storage.create_report_file import (
             create_or_retrieve_report_file,
         )
-        from endoreg_db.models.administration.center.center import Center
 
         center = Center(pk=10, name=CENTER_NAME, center_key="owner-center")
         report = RawPdfFile(center=center, pdf_hash=CONTENT_HASH)
@@ -634,8 +623,9 @@ class TestCompletedReportLookup:
     ) -> None:
         # Arrange
         context = _context(tmp_path / "report.pdf")
-        existing = Mock(spec=RawPdfFile)
-        existing.center.name = CENTER_NAME
+        existing = RawPdfFile(
+            center=Center(name=CENTER_NAME, center_key="owner-center")
+        )
         self._patch_success_history(monkeypatch)
         monkeypatch.setattr(
             report_import_module,
@@ -663,8 +653,9 @@ class TestCompletedReportLookup:
     ) -> None:
         # Arrange
         context = _context(tmp_path / "report.pdf")
-        existing = Mock(spec=RawPdfFile)
-        existing.center.name = CENTER_NAME
+        existing = RawPdfFile(
+            center=Center(name=CENTER_NAME, center_key="owner-center")
+        )
         require_usable = Mock(return_value="b" * 64)
         self._patch_success_history(monkeypatch)
         monkeypatch.setattr(
@@ -752,6 +743,7 @@ def test_current_pipeline_preserves_fencing_retry_and_reuse_contracts(
 ) -> None:
     from endoreg_db.schemas.import_file import SourceSnapshot
 
+    # Arrange
     original_bytes = pdf_path.read_bytes()
     snapshot_path = get_runtime_paths().sensitive_report / "pipeline-snapshot.pdf"
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
@@ -799,6 +791,14 @@ def test_current_pipeline_preserves_fencing_retry_and_reuse_contracts(
     acquire = Mock(return_value=fence)
     runtime_validation = Mock()
     monkeypatch.setattr(service, "_validate_ocr_runtime", runtime_validation)
+
+    def prepared(
+        ctx: ImportContext, prepare: Callable[[ImportContext], ImportContext]
+    ) -> nullcontext[ImportContext]:
+        return nullcontext(prepare(ctx))
+
+    monkeypatch.setattr(report_import_module, "prepared_import_artifact", prepared)
+    monkeypatch.setattr(report_import_module, "clear_import_checkpoint", Mock())
     heartbeat = Mock()
     calls.attach_mock(anonymize, "anonymize")
     calls.attach_mock(finalize, "finalize")
@@ -852,6 +852,7 @@ def test_current_pipeline_preserves_fencing_retry_and_reuse_contracts(
     monkeypatch.setattr(service, "_finalize_owned_failure", failed)
     service.anonymizer.anonymize_report = anonymize
 
+    # Act / Assert
     if failure is not None:
         with pytest.raises(type(failure), match=str(failure)):
             service._process_import_pipeline(context, retry)
@@ -913,9 +914,8 @@ def test_invalid_runtime_or_superseded_import_cannot_create_or_reset_report(
 ) -> None:
     from endoreg_db.schemas.import_file import SourceSnapshot
 
+    # Arrange
     context = _context(pdf_path)
-    report = Mock(spec=RawPdfFile)
-    report.center.name = CENTER_NAME
     snapshot = SourceSnapshot(
         path=pdf_path,
         sha256=CONTENT_HASH,
@@ -940,10 +940,12 @@ def test_invalid_runtime_or_superseded_import_cannot_create_or_reset_report(
             "_validate_ocr_runtime",
             Mock(side_effect=RuntimeError("Report OCR runtime is not configured")),
         )
+    else:
+        monkeypatch.setattr(service, "_validate_ocr_runtime", Mock())
     monkeypatch.setattr(
         service, "_get_existing_completed_report", Mock(return_value=None)
     )
-    create = Mock(return_value=(report, True, True))
+    create = Mock()
     reset = Mock()
     anonymize = Mock()
     service.anonymizer.anonymize_report = anonymize
@@ -961,9 +963,11 @@ def test_invalid_runtime_or_superseded_import_cannot_create_or_reset_report(
     expected_error = (
         RuntimeError if rejected_mutation == 0 else StaleReportImportAttemptError
     )
+    # Act
     with pytest.raises(expected_error):
         service._process_import_pipeline(context, retry=True)
 
+    # Assert
     # Source binding is now fenced before any report-row creation.
     assert create.call_count == 0
     reset.assert_not_called()

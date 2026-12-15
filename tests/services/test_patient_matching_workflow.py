@@ -63,7 +63,7 @@ CIRCUIT = "a" * 64
 
 @pytest.fixture
 def setup(
-    identity: SensitiveMeta,
+    identity: SensitiveMeta,  # noqa: F811 - imported pytest fixture
 ) -> tuple[
     MatchingRequest,
     SourceMatchingRecords,
@@ -412,3 +412,44 @@ def test_concurrent_workers_claim_once(
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(attempt, range(2)))
     assert sorted(results) == ["completed", "rejected"]
+
+
+@pytest.mark.parametrize("source_role", [False, True])
+def test_worker_completion_requires_the_original_claim(
+    source_role: bool,
+    setup: tuple[
+        MatchingRequest,
+        SourceMatchingRecords,
+        CandidateMatchingRecords,
+        User,
+        MatchingPolicy,
+        tuple[Ed25519PrivateKey, Ed25519PrivateKey],
+    ],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request, source, candidates, operator, policy, _ = setup
+    if source_role:
+        policy = replace(policy, local_centre=request.metadata.source_centre)
+    records = source if source_role else candidates
+    session = register_request(
+        request, operator=operator, policy=policy, records=records
+    )
+
+    def worker(_job: BackendJob, _data: bytes) -> BackendResult:
+        PatientMatchingSession.objects.filter(pk=session.pk).update(
+            completed_by="other"
+        )
+        return BackendResult("complete" if source_role else "no_match")
+
+    monkeypatch.setattr(matching_backend, "run_local_party", worker)
+    with pytest.raises(ValueError, match="claim no longer current"):
+        run_matching_worker(
+            request,
+            job=job_for(request, candidates, source=source_role),
+            worker=operator,
+            policy=policy,
+            records=records,
+        )
+    session.refresh_from_db()
+    assert session.execution_started and not session.worker_succeeded
+    assert not session.completion_json

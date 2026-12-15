@@ -14,17 +14,27 @@ from typing import Any, TypedDict, cast
 from uuid import UUID, uuid4
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.management import call_command
-from django.db import close_old_connections, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    LeaseVerdict,
+    owns_live_lease,
+    lease_phase,
+    claim_lease,
+    heartbeat_interval,
+)
 from endoreg_db.models.aidataset.aidataset import AIDataSet, AIModelTrainingRun
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.frame.frame import Frame
+from endoreg_db.services.jobs import training_metrics
 from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
     ensure_secure_transport_for_job_kind,
@@ -55,6 +65,7 @@ from endoreg_db.utils.file_operations import (
     ensure_directory,
     safe_rmtree,
 )
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.rust_backend import decide_model_training_dispatch_retry
 
 MODEL_TRAINING_TARGET_IMAGE_MULTILABEL = "image_multilabel"
@@ -63,7 +74,6 @@ MODEL_TRAINING_SERVER_INSTANCE_ID = uuid4().hex
 MODEL_TRAINING_LOST_TIMEOUT = timedelta(hours=25)
 MODEL_TRAINING_DISPATCH_TIMEOUT = timedelta(minutes=10)
 MODEL_TRAINING_LEASE_SECONDS = 30 * 60
-MODEL_TRAINING_HEARTBEAT_SECONDS = 60
 DEFAULT_MODEL_TRAINING_STAGING_ROOT = Path("/mnt/fast-nvme-cache/endoreg-training")
 
 
@@ -124,6 +134,7 @@ class ModelTrainingFence:
     attempt_id: UUID
     owner_id: str
     fencing_token: int
+    command_kwargs: dict[str, Any]
 
 
 def _model_training_database_now(run_uuid: UUID) -> datetime:
@@ -150,24 +161,13 @@ def _claim_model_training_run(
     with transaction.atomic():
         run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
         now = _model_training_database_now(run_uuid)
-        if run.status == AIModelTrainingRun.STATUS_RUNNING:
-            if run.lease_expires_at is not None and run.lease_expires_at > now:
-                return None
-            _validate_model_training_status_transition(
-                current_status=run.status,
-                target_status=AIModelTrainingRun.STATUS_LOST,
-            )
-            run.status = AIModelTrainingRun.STATUS_LOST
-            run.attempt_id = None
-            run.owner_id = ""
-            run.heartbeat_at = None
-            run.lease_expires_at = None
-        if run.status == AIModelTrainingRun.STATUS_LOST:
-            _validate_model_training_status_transition(
-                current_status=run.status,
-                target_status=AIModelTrainingRun.STATUS_RETRY_WAIT,
-            )
-            run.status = AIModelTrainingRun.STATUS_RETRY_WAIT
+        # Only reconciliation may recover expired leases and release delayed retries.
+        if (
+            run.status != AIModelTrainingRun.STATUS_QUEUED
+            or claim_lease(run.owner_id, run.fencing_token, run.lease_expires_at, now)
+            == LeaseVerdict.BUSY
+        ):
+            return None
         _validate_model_training_status_transition(
             current_status=run.status,
             target_status=AIModelTrainingRun.STATUS_RUNNING,
@@ -204,7 +204,25 @@ def _claim_model_training_run(
             attempt_id=attempt_id,
             owner_id=owner_id,
             fencing_token=int(run.fencing_token),
+            command_kwargs=validate_ai_model_training_command_kwargs(
+                run.command_kwargs
+            ),
         )
+
+
+def _owns_training_run(
+    run: AIModelTrainingRun, fence: ModelTrainingFence, now: datetime
+) -> bool:
+    return run.status == AIModelTrainingRun.STATUS_RUNNING and owns_live_lease(
+        current_owner=run.owner_id,
+        expected_owner=fence.owner_id,
+        current_token=run.fencing_token,
+        expected_token=fence.fencing_token,
+        current_attempt=run.attempt_id,
+        expected_attempt=fence.attempt_id,
+        expires_at=run.lease_expires_at,
+        now=now,
+    )
 
 
 def _renew_model_training_fence(
@@ -217,20 +235,14 @@ def _renew_model_training_fence(
     with transaction.atomic():
         run = AIModelTrainingRun.objects.select_for_update().get(run_id=fence.run_id)
         now = _model_training_database_now(fence.run_id)
-        if (
-            run.status != AIModelTrainingRun.STATUS_RUNNING
-            or run.attempt_id != fence.attempt_id
-            or run.owner_id != fence.owner_id
-            or int(run.fencing_token) != fence.fencing_token
-            or run.lease_expires_at is None
-            or run.lease_expires_at <= now
-        ):
+        if not _owns_training_run(run, fence, now):
             raise RuntimeError("model-training ownership fence is no longer current")
         run.heartbeat_at = now
         run.lease_expires_at = now + timedelta(seconds=lease_seconds)
         run.save(update_fields=["heartbeat_at", "lease_expires_at", "updated_at"])
 
 
+@transaction.atomic
 def _finish_model_training_run(
     fence: ModelTrainingFence,
     *,
@@ -251,7 +263,9 @@ def _finish_model_training_run(
             **updates,
         }
     )
-    updated = AIModelTrainingRun.objects.filter(
+    run = AIModelTrainingRun.objects.select_for_update().get(run_id=fence.run_id)
+    owned = _owns_training_run(run, fence, _model_training_database_now(fence.run_id))
+    updated = owned and AIModelTrainingRun.objects.filter(
         run_id=fence.run_id,
         attempt_id=fence.attempt_id,
         owner_id=fence.owner_id,
@@ -260,39 +274,25 @@ def _finish_model_training_run(
         lease_expires_at__gt=Now(),
     ).update(**normalized)
     if updated != 1:
+        if status == AIModelTrainingRun.STATUS_COMPLETED:
+            training_metrics.record("stale")
         raise RuntimeError("model-training completion rejected by ownership fence")
 
 
-class ModelTrainingFenceHeartbeat:
+class ModelTrainingFenceHeartbeat(LeaseHeartbeat):
     def __init__(self, fence: ModelTrainingFence) -> None:
-        self._fence = fence
-        self._stop = threading.Event()
-        self._failure: BaseException | None = None
-        self._thread = threading.Thread(target=self._run, daemon=True)
-
-    def __enter__(self) -> "ModelTrainingFenceHeartbeat":
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_args: object) -> None:
-        self._stop.set()
-        self._thread.join(timeout=MODEL_TRAINING_HEARTBEAT_SECONDS + 5)
-        if self._failure is not None:
-            raise RuntimeError("model-training heartbeat failed") from self._failure
-
-    def _run(self) -> None:
-        close_old_connections()
-        try:
-            while not self._stop.wait(MODEL_TRAINING_HEARTBEAT_SECONDS):
-                _renew_model_training_fence(self._fence)
-        except BaseException as exc:
-            self._failure = exc
-            self._stop.set()
-        finally:
-            close_old_connections()
+        super().__init__(
+            renew=lambda: _renew_model_training_fence(fence),
+            name=f"model-training-heartbeat-{fence.run_id}",
+            interval_seconds=heartbeat_interval(MODEL_TRAINING_LEASE_SECONDS),
+            lost_error=RuntimeError,
+            failure_message="model-training heartbeat failed",
+            require_committed_claim=False,
+        )
 
 
 class _TrainingResult(TypedDict, total=False):
+    status: str
     artifacts: list[object]
 
 
@@ -352,17 +352,48 @@ def _model_training_artifact_paths(result: dict[str, Any] | None) -> dict[str, s
     return paths
 
 
-def _require_model_training_artifacts(artifact_paths: Mapping[str, str]) -> None:
-    if not artifact_paths:
-        raise RuntimeError("Model training completed without an artifact manifest.")
+class _ArtifactLoss(RuntimeError):
+    """Missing or corrupt bytes, distinct from an unavailable verifier."""
+
+
+def _require_model_training_artifacts(
+    artifact_paths: Mapping[str, str], result: dict[str, Any] | None
+) -> None:
+    if not artifact_paths.get("model_path"):
+        raise _ArtifactLoss("Model training completed without an artifact manifest.")
     missing = sorted(
-        path for path in artifact_paths.values() if not Path(path).is_file()
+        path
+        for path in artifact_paths.values()
+        if not Path(path).is_file() or not Path(path).stat().st_size
     )
     if missing:
-        raise RuntimeError(
+        raise _ArtifactLoss(
             "Model training artifact verification failed before publication: "
             f"missing_count={len(missing)}"
         )
+
+    summary = cast(_TrainingResult | None, (result or {}).get("training_result"))
+    if summary is None:
+        return  # Legacy commands only returned paths.
+    from lx_ai_core.training import TrainingArtifact, TrainingStatus
+
+    if summary.get("status") != TrainingStatus.SUCCESS:
+        raise RuntimeError("Training did not report success")
+    verified: set[Path] = set()
+    for entry in summary.get("artifacts", []):
+        artifact = TrainingArtifact.model_validate(entry)
+        if (
+            artifact.path.stat().st_size != artifact.bytes
+            or get_file_hash(artifact.path) != artifact.checksum_sha256
+        ):
+            raise _ArtifactLoss("Training artifact integrity check failed")
+        verified.add(artifact.path)
+    if (
+        Path(artifact_paths["model_path"]) not in verified
+        or not result
+        or result.get("model_path") != artifact_paths["model_path"]
+    ):
+        raise RuntimeError("Training manifest does not cover the model")
 
 
 def _model_training_staging_root() -> Path:
@@ -522,10 +553,7 @@ def _mark_lost_model_training_runs() -> None:
             run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
             database_now = _model_training_database_now(run_uuid)
             if run.status == AIModelTrainingRun.STATUS_RUNNING:
-                if (
-                    run.lease_expires_at is not None
-                    and run.lease_expires_at > database_now
-                ):
+                if lease_phase(run.lease_expires_at, database_now) == LeaseVerdict.LIVE:
                     continue
                 _validate_model_training_status_transition(
                     current_status=run.status,
@@ -552,15 +580,31 @@ def _mark_lost_model_training_runs() -> None:
                 )
                 continue
             if run.status == AIModelTrainingRun.STATUS_LOST:
+                if run.retry_count >= run.max_retries:
+                    continue
                 _validate_model_training_status_transition(
                     current_status=run.status,
                     target_status=AIModelTrainingRun.STATUS_RETRY_WAIT,
                 )
                 run.status = AIModelTrainingRun.STATUS_RETRY_WAIT
+                run.retry_count += 1
                 run.next_retry_at = database_now
-                run.save(update_fields=["status", "next_retry_at", "updated_at"])
+                run.save(
+                    update_fields=[
+                        "status",
+                        "retry_count",
+                        "next_retry_at",
+                        "updated_at",
+                    ]
+                )
+                transaction.on_commit(
+                    lambda: training_metrics.record("retry"), robust=True
+                )
                 continue
-            if run.status == AIModelTrainingRun.STATUS_QUEUED:
+            if (
+                run.status == AIModelTrainingRun.STATUS_QUEUED
+                and run.updated_at < database_now - MODEL_TRAINING_DISPATCH_TIMEOUT
+            ):
                 _schedule_model_training_dispatch_retry(
                     run_uuid,
                     error="Training dispatch was not acknowledged before timeout.",
@@ -635,7 +679,7 @@ def _isoformat(value: datetime | None) -> str | None:
 def _execute_model_training_run(
     run_id: str,
     *,
-    command_kwargs: dict[str, Any],
+    command_kwargs: dict[str, Any] | None = None,
     raise_on_error: bool = False,
 ) -> None:
     run_uuid = _coerce_uuid(run_id)
@@ -645,11 +689,14 @@ def _execute_model_training_run(
     fence = _claim_model_training_run(run_uuid)
     if fence is None:
         return
+    # Old producers may send options. Only the claimed database snapshot is authoritative.
+    command_kwargs = fence.command_kwargs
     staging_dir: Path | None = None
     stdout = StringIO()
     stderr = StringIO()
+    heartbeat = ModelTrainingFenceHeartbeat(fence)
     try:
-        with ModelTrainingFenceHeartbeat(fence):
+        with heartbeat:
             staging_dir = _create_run_staging_dir(run_id)
             preparation = prepare_model_training_inputs(
                 command_kwargs,
@@ -665,6 +712,12 @@ def _execute_model_training_run(
                 for key, value in command_kwargs.items()
                 if not key.startswith("_")
             }
+            if command_name == "train_phi_region_detector":
+                command_options["output_dir"] = str(
+                    Path(command_options["output_dir"]) / fence.attempt_id.hex
+                )
+            elif command_name != "train_image_multilabel_model":
+                raise ValueError("Unsupported model training command")
             call_command(
                 command_name,
                 stdout=stdout,
@@ -674,22 +727,28 @@ def _execute_model_training_run(
             output = stdout.getvalue()
             error_output = stderr.getvalue()
             result = _parse_model_training_result(output)
-            validated_result = validate_ai_model_training_result_payload(result)
-            artifact_paths = validate_ai_model_training_artifact_paths(
-                _model_training_artifact_paths(validated_result)
-            )
-            _require_model_training_artifacts(artifact_paths)
-            _finish_model_training_run(
-                fence,
-                status=AIModelTrainingRun.STATUS_COMPLETED,
-                finished_at=timezone.now(),
-                stdout=output,
-                stderr=error_output,
-                result=validated_result,
-                artifact_paths=artifact_paths,
-                error="",
-            )
+            try:
+                validated_result = validate_ai_model_training_result_payload(result)
+                artifact_paths = validate_ai_model_training_artifact_paths(
+                    _model_training_artifact_paths(validated_result)
+                )
+                _require_model_training_artifacts(artifact_paths, validated_result)
+            except (ValueError, RuntimeError, OSError):
+                training_metrics.record("failure")
+                raise
+        heartbeat.check()
+        _finish_model_training_run(
+            fence,
+            status=AIModelTrainingRun.STATUS_COMPLETED,
+            finished_at=timezone.now(),
+            stdout=output,
+            stderr=error_output,
+            result=validated_result,
+            artifact_paths=artifact_paths,
+            error="",
+        )
     except Exception as exc:
+        heartbeat.check()
         output = stdout.getvalue()
         error_output = stderr.getvalue()
         trace = traceback.format_exc()
@@ -722,14 +781,18 @@ def _launch_model_training_run(
     *,
     command_kwargs: dict[str, Any],
 ) -> None:
+    transaction.on_commit(lambda: _dispatch_model_training_run(run_id))
+
+
+def _dispatch_model_training_run(run_id: str) -> None:
     mode = str(getattr(settings, "MODEL_TRAINING_JOB_MODE", "celery")).lower()
     if mode == "celery":
         from endoreg_db.tasks import run_model_training_task
 
-        ensure_secure_transport_for_job_kind(HeavyJobKind.MODEL_TRAINING)
         try:
+            ensure_secure_transport_for_job_kind(HeavyJobKind.MODEL_TRAINING)
             run_model_training_task.apply_async(
-                args=(run_id, command_kwargs),
+                args=(run_id,),
                 queue=getattr(settings, "CELERY_TRAINING_QUEUE", "model_training"),
                 routing_key=getattr(
                     settings, "CELERY_TRAINING_QUEUE", "model_training"
@@ -742,14 +805,14 @@ def _launch_model_training_run(
             raise
         return
     if mode == "inline":
-        _execute_model_training_run(run_id, command_kwargs=command_kwargs)
+        _execute_model_training_run(run_id)
         return
     if mode != "thread":
         mode = "thread"
 
     thread = threading.Thread(
         target=_execute_model_training_run,
-        kwargs={"run_id": run_id, "command_kwargs": command_kwargs},
+        kwargs={"run_id": run_id},
         daemon=True,
     )
     thread.start()
@@ -783,6 +846,8 @@ def _schedule_model_training_dispatch_retry(run_uuid: UUID, *, error: str) -> No
                 "updated_at",
             ]
         )
+        if retry is not None:
+            transaction.on_commit(lambda: training_metrics.record("retry"), robust=True)
 
 
 def dispatch_due_model_training_retries(*, limit: int = 25) -> int:
@@ -827,14 +892,31 @@ def reconcile_model_training_artifacts(*, limit: int = 100) -> int:
     if limit < 1:
         raise ValueError("limit must be positive")
     lost = 0
-    runs = AIModelTrainingRun.objects.filter(
-        status=AIModelTrainingRun.STATUS_COMPLETED
-    ).order_by("updated_at")[:limit]
-    for run in runs:
-        artifact_paths = validate_ai_model_training_artifact_paths(run.artifact_paths)
-        if artifact_paths and all(
-            Path(path).is_file() for path in artifact_paths.values()
-        ):
+    # The periodic worker has a bounded I/O budget. Cache eviction restarts
+    # the sweep without changing publication timestamps or recording approval.
+    cursor_key = "endoreg_db:training:artifact_cursor"
+    after = cache.get(cursor_key, 0)
+    runs = list(
+        AIModelTrainingRun.objects.filter(
+            status=AIModelTrainingRun.STATUS_COMPLETED, pk__gt=after
+        )
+        .order_by("pk")
+        .only("status", "fencing_token", "artifact_paths", "result")[: limit + 1]
+    )
+    for run in runs[:limit]:
+        try:
+            artifact_paths = validate_ai_model_training_artifact_paths(
+                run.artifact_paths
+            )
+            result = validate_ai_model_training_result_payload(run.result)
+            _require_model_training_artifacts(artifact_paths, result)
+        except _ArtifactLoss:
+            pass
+        except (OSError, RuntimeError, ValueError):
+            # A broken verifier must neither declare loss nor starve later runs.
+            cache.set(cursor_key, run.pk, timeout=None)
+            raise
+        else:
             continue
         _validate_model_training_status_transition(
             current_status=run.status,
@@ -842,6 +924,7 @@ def reconcile_model_training_artifacts(*, limit: int = 100) -> int:
         )
         updated = AIModelTrainingRun.objects.filter(
             pk=run.pk,
+            fencing_token=run.fencing_token,
             status=AIModelTrainingRun.STATUS_COMPLETED,
         ).update(
             status=AIModelTrainingRun.STATUS_LOST,
@@ -849,5 +932,10 @@ def reconcile_model_training_artifacts(*, limit: int = 100) -> int:
             finished_at=Now(),
             updated_at=Now(),
         )
-        lost += int(updated == 1)
+        if updated == 1:
+            transaction.on_commit(
+                lambda: training_metrics.record("failure"), robust=True
+            )
+            lost += 1
+    cache.set(cursor_key, runs[limit - 1].pk if len(runs) > limit else 0, timeout=None)
     return lost

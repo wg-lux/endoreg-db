@@ -26,6 +26,7 @@ from lx_dtypes.study_exchange import parse_study_exchange
 from lx_dtypes.terminology import get_terminology_service
 from lx_dtypes.terminology.terminology_service import TerminologyError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
 from endoreg_db.models.other.study import Study
@@ -166,42 +167,9 @@ def export_study_exchange(
     )
 
 
-@transaction.atomic
-def import_study_exchange(
-    *,
-    owner: User,
-    bundle: StudyExchangeBundle,
-    examination_scope: QuerySet[PatientExamination],
-    migrate_to_active: bool = False,
-) -> list[StudyCollectionEntry]:
-    """Accept evidence explicitly as a local owner, without granting source access.
-
-    Patient identities must already exist locally. The workbook caller can use
-    a compatible active release when the exact package receipt is missing.
-    Current definitions conflict rather than overwrite; repeated identical imports
-    are no-ops. Historical evaluations are verified by the shared bundle contract.
-    Imported cohorts deliberately receive no live dataset or examination links.
-    """
-    if not owner.is_active or owner.pk is None:
-        raise PermissionDenied("An active local owner is required")
-    bundle = parse_study_exchange(bundle)
-    examinations = {
-        item.uuid: item
-        for item in PatientExamination.objects.filter(
-            pk__in=examination_scope.values("pk")
-        )
-        .select_for_update(of=("self",))
-        .select_related("patient")
-        .filter(
-            uuid__in=[item.patient_examination_uuid for item in bundle.patients],
-        )
-    }
-    for link in bundle.patients:
-        examination = examinations.get(link.patient_examination_uuid)
-        if examination is None or examination.patient.uuid != link.patient_uuid:
-            raise PermissionDenied(
-                "Study exchange examination identity is unavailable in the authorized scope"
-            )
+def _lock_exchange_packages(
+    bundle: StudyExchangeBundle, migrate_to_active: bool
+) -> tuple[StudyExchangeBundle, dict[str, ClinicalReferenceImport]]:
     receipts: dict[str, ClinicalReferenceImport] = {}
     replacements: dict[str, PackageSnapshot] = {}
     active_package: tuple[ClinicalReferenceImport, PackageSnapshot] | None = None
@@ -223,8 +191,13 @@ def import_study_exchange(
                 raise missing from error
             if (
                 active is None
-                or active[0] != module
-                or not is_newer_release(version, active[1])
+                or native.study_package_action(
+                    snapshot.snapshot_id,
+                    module,
+                    None,
+                    (active[0], is_newer_release(version, active[1])),
+                )
+                != "substitute"
             ):
                 raise
             if active_package is None:
@@ -233,8 +206,9 @@ def import_study_exchange(
             replacements[snapshot.snapshot_id] = installed
             receipts[installed.snapshot_id] = receipt
             continue
-        if installed.snapshot_id != snapshot.snapshot_id:
-            raise ValueError("Installed package differs from study exchange snapshot")
+        native.study_package_action(
+            snapshot.snapshot_id, module, installed.snapshot_id, None
+        )
         receipts[snapshot.snapshot_id] = receipt
     # Requests can mention the same packages in different orders. Lock the
     # immutable receipts in one order, including substituted active receipts.
@@ -263,6 +237,53 @@ def import_study_exchange(
                 collection_count=len(bundle.collections),
             )
         )
+    return bundle, receipts
+
+
+def _lock_exchange_examinations(
+    bundle: StudyExchangeBundle, examination_scope: QuerySet[PatientExamination]
+) -> dict[UUID, PatientExamination]:
+    examinations = {
+        item.uuid: item
+        for item in PatientExamination.objects.filter(
+            pk__in=examination_scope.values("pk")
+        )
+        .select_for_update(of=("self",))
+        .select_related("patient")
+        .filter(
+            uuid__in=[item.patient_examination_uuid for item in bundle.patients],
+        )
+    }
+    for link in bundle.patients:
+        examination = examinations.get(link.patient_examination_uuid)
+        if examination is None or examination.patient.uuid != link.patient_uuid:
+            raise PermissionDenied(
+                "Study exchange examination identity is unavailable in the authorized scope"
+            )
+    return examinations
+
+
+@transaction.atomic
+def import_study_exchange(
+    *,
+    owner: User,
+    bundle: StudyExchangeBundle,
+    examination_scope: QuerySet[PatientExamination],
+    migrate_to_active: bool = False,
+) -> list[StudyCollectionEntry]:
+    """Accept evidence explicitly as a local owner, without granting source access.
+
+    Patient identities must already exist locally. The workbook caller can use
+    a compatible active release when the exact package receipt is missing.
+    Current definitions conflict rather than overwrite; repeated identical imports
+    are no-ops. Historical evaluations are verified by the shared bundle contract.
+    Imported cohorts deliberately receive no live dataset or examination links.
+    """
+    if not owner.is_active or owner.pk is None:
+        raise PermissionDenied("An active local owner is required")
+    bundle = parse_study_exchange(bundle)
+    examinations = _lock_exchange_examinations(bundle, examination_scope)
+    bundle, receipts = _lock_exchange_packages(bundle, migrate_to_active)
     studies: dict[UUID, Study] = {}
     for item in bundle.studies:
         study, created = Study.objects.select_for_update().get_or_create(
@@ -337,31 +358,13 @@ def import_study_workbook(
     )
 
 
-@transaction.atomic
-def capture_study_examinations(
-    *,
+def _lock_capture_scope(
     owner: User,
-    study: Study | None = None,
+    study: Study | None,
+    cohort: StudyCohort | None,
     examination_scope: QuerySet[PatientExamination],
-    cohort: StudyCohort | None = None,
-    cohort_examination_scope: QuerySet[PatientExamination] | None = None,
-) -> list[StudyCollectionEntry]:
-    """Explicitly capture current dataset ledgers; unchanged evidence is replayed.
-
-    Callers supply the complete authorized selection and, for a cohort, its
-    resolved membership. Missing ledgers or installed packages fail atomically.
-    This is an authoring action; exports never invoke it implicitly.
-    """
-
-    from lx_dtypes.models.contracts.dtypes_record_persistence import (
-        DtypesRecordPersistencePayload,
-    )
-
-    from endoreg_db.services.studies.collections import (
-        collect_study_examination,
-        study_record_sources,
-    )
-
+    cohort_examination_scope: QuerySet[PatientExamination] | None,
+) -> tuple[Study, StudyCohort | None]:
     if not owner.is_active:
         raise PermissionDenied("An active local owner is required")
     if cohort is not None:
@@ -391,6 +394,38 @@ def capture_study_examinations(
     study = Study.objects.select_for_update().get(pk=study.pk)
     if study.created_by_id != owner.pk:
         raise PermissionDenied("Study belongs to another owner")
+    return study, cohort
+
+
+@transaction.atomic
+def capture_study_examinations(
+    *,
+    owner: User,
+    study: Study | None = None,
+    examination_scope: QuerySet[PatientExamination],
+    cohort: StudyCohort | None = None,
+    cohort_examination_scope: QuerySet[PatientExamination] | None = None,
+) -> list[StudyCollectionEntry]:
+    """Explicitly capture current dataset ledgers; unchanged evidence is replayed.
+
+    Callers supply the complete authorized selection and, for a cohort, its
+    resolved membership. Missing ledgers or installed packages fail atomically.
+    This is an authoring action; exports never invoke it implicitly.
+    """
+
+    from lx_dtypes.models.contracts.dtypes_record_persistence import (
+        DtypesRecordPersistencePayload,
+    )
+
+    from endoreg_db.services.studies.collections import (
+        capture_definition,
+        collect_study_examination,
+        study_record_sources,
+    )
+
+    study, cohort = _lock_capture_scope(
+        owner, study, cohort, examination_scope, cohort_examination_scope
+    )
     prepared: list[
         tuple[
             PatientExamination,
@@ -405,11 +440,8 @@ def capture_study_examinations(
     examination_scope = PatientExamination.objects.filter(
         pk__in=examination_scope.values("pk")
     )
-    metadata = (
-        StudyMetadata.model_validate(cohort.study_metadata)
-        if cohort
-        else StudyMetadata()
-    )
+    definition = capture_definition(cohort) if cohort else None
+    metadata = definition.study_metadata if definition else StudyMetadata()
     for examination, record, source in study_record_sources(
         examination_scope.select_for_update(of=("self",)), metadata
     ):
@@ -444,7 +476,7 @@ def capture_study_examinations(
                             exclude={"study_id", "dataset_ids"}
                         )
                     )
-                    == _cohort_definition(cohort)
+                    == definition
                     and sorted(prior.cohort_definition.dataset_ids)
                     == sorted(cohort.datasets.values_list("pk", flat=True))
                 )

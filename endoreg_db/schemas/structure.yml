@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Shared clinical contracts belong in lx_dtypes; local schemas do not own ORM queries or workflows.
 files:
+- file: study_vocabulary_publication.py
+  role: Node-authenticated publication and response contracts limited to cohort choices and provenance.
 - file: classification_choice.py
   role: Shared classification-choice validation with native shape inspection and patient payload projection.
 - file: electrosurgical_activation.py

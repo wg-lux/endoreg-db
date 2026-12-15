@@ -34,6 +34,7 @@ from endoreg_db.services.runtime.deployment_setup import (
     validate_deployment,
 )
 from endoreg_db.services.reference_data.catalog_export import export_reference_catalog
+from endoreg_db.utils.file_operations import atomic_write_file
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -171,17 +172,30 @@ def test_failure_in_later_package_rolls_back_everything(
     assert not ApplicationSettings.objects.exists()
 
 
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("green_endoscopy", "package sources differ from the reviewed lock"),
+        # Retained ColoReg pins its own copy, so resolution detects the split first.
+        ("coloreg", "incompatible shared dependency endoreg_reference"),
+    ],
+)
 def test_dependency_edit_invalidates_reviewed_lock(
     registry: TerminologyService,
+    name: str,
+    expected: str,
 ) -> None:
-    setup = template("coloreg")
+    setup = template(name)
     resolved = validate_deployment(setup, registry)
     root = registry.source_paths("endoreg_reference", "2.0.0")[0]
-    source = root / "terminology" / "endoreg_reference" / "catalogues.yml"
-    source.write_text(source.read_text() + "\n# changed after plan\n")
-    with pytest.raises(ValueError, match="sources differ"):
+    source = root / "reference_data" / "endoreg_reference" / "catalogues.yml"
+    atomic_write_file(
+        destination=source, content=[source.read_bytes(), b"\n# changed after plan\n"]
+    )
+    with pytest.raises(ValueError, match=expected):
         apply_deployment(setup, resolved.lock, registry)
     assert not Center.objects.exists()
+    assert not ReferenceCatalogImport.objects.exists()
 
 
 def test_manifest_edit_invalidates_reviewed_lock(registry: TerminologyService) -> None:

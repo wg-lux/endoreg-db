@@ -1,16 +1,7 @@
-"""Freeze which modules may write lifecycle status and state fields.
+"""Check lifecycle, lease, retry and publication writers against reviewed policy.
 
-Every write in ``endoreg_db`` to a field named ``status``, ``state``,
-``*_status``, ``*_state`` or ``failure_class`` must be listed in
-``quality/state_mutation_owners.yml`` with its state machine and a reviewed
-writer kind. A write counts when it is an attribute assignment, a
-``setattr`` with a literal name, a keyword of an ``update(...)`` call, or a
-literal field of ``bulk_update(...)``. Row creation is not a mutation and is
-not scanned.
-
-The check fails on unlisted writers, on listed writers that no longer exist,
-and on a second writer of a field that has a native single writer. See
-``docs/state_mutation_ownership.md``.
+Literal ORM and SQL writes, including saves through simple local aliases,
+are subject to review. See docs/state_mutation_ownership.md for limitations.
 """
 
 from __future__ import annotations
@@ -32,7 +23,42 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OWNERS = PROJECT_ROOT / "quality" / "state_mutation_owners.yml"
 SCANNED_PACKAGE = "endoreg_db"
-WATCHED_FIELD = re.compile(r"^(?:\w+_)?(?:status|state)$|^failure_class$")
+MEDIA_FLAGS = frozenset(
+    [
+        "anonymization_validated",
+        "anonymized",
+        "frame_annotations_generated",
+        "frames_extracted",
+        "frames_initialized",
+        "initial_prediction_completed",
+        "lvs_created",
+        "outside_segments_removed",
+        "pdf_meta_extracted",
+        "processing_error",
+        "processing_started",
+        "ready_for_export",
+        "segment_annotations_created",
+        "segment_annotations_validated",
+        "sensitive_meta_processed",
+        "text_meta_extracted",
+        "video_meta_extracted",
+        "was_created",
+    ]
+)
+AUTHORITY_FIELDS = frozenset(
+    """
+    owner owner_id attempt_id claim_token fencing_token heartbeat_at lease_expires_at
+    operation_owner operation_fencing_token operation_heartbeat_at operation_lease_expires_at
+    processing_lease_owner processing_fencing_token processing_heartbeat_at processing_lease_expires_at
+    cleanup_fencing_token attempt_count retry_count next_retry_at finished_at completed_at cancelled_at
+    artifact_paths artifact_reference artifact_key
+""".split()
+)
+WATCHED_FIELD = re.compile(
+    r"^(?:(?:\w+_)?(?:status|state)|failure_class|"
+    + "|".join(sorted(MEDIA_FLAGS | AUTHORITY_FIELDS))
+    + r")$"
+)
 
 
 class WriterKind(StrEnum):
@@ -64,6 +90,8 @@ class StateWriter(BaseModel):
     # For native single writers: the only functions allowed to write the fields.
     functions: tuple[str, ...] = ()
     note: str = ""
+    save_only: bool = False
+    decision: str = ""
 
     @model_validator(mode="after")
     def _fields_are_watched(self) -> StateWriter:
@@ -73,6 +101,12 @@ class StateWriter(BaseModel):
         if (self.kind is WriterKind.NATIVE_SINGLE_WRITER) != bool(self.functions):
             raise ValueError(
                 f"{self.path}: native single writers, and only they, name their functions"
+            )
+        if (
+            self.save_only or AUTHORITY_FIELDS.intersection(self.fields)
+        ) and not self.decision.strip():
+            raise ValueError(
+                f"{self.path}: name the decision responsible for these writes"
             )
         return self
 
@@ -108,6 +142,7 @@ class StateWrite:
     field: str
     line: int
     function: str = "<module>"
+    save: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +179,23 @@ def _target_fields(target: ast.expr) -> Iterator[str]:
             return
 
 
-def _written_fields(node: ast.AST) -> Iterator[str]:
+def _literals(node: ast.expr, aliases: dict[str, ast.expr]) -> Iterator[str]:
+    if isinstance(node, ast.Name) and node.id in aliases:
+        yield from _literals(
+            aliases[node.id], {k: v for k, v in aliases.items() if k != node.id}
+        )
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        for item in node.elts:
+            yield from _literals(item, aliases)
+    elif isinstance(node, ast.Dict):
+        for key in node.keys:
+            if key is not None:
+                yield from _literals(key, aliases)
+
+
+def _written_fields(node: ast.AST, aliases: dict[str, ast.expr]) -> Iterator[str]:
     match node:
         case ast.Assign(targets=targets):
             for target in targets:
@@ -153,19 +204,40 @@ def _written_fields(node: ast.AST) -> Iterator[str]:
             yield from _target_fields(target)
         case ast.AugAssign(target=target):
             yield from _target_fields(target)
+        case ast.Call(func=ast.Name(id="setattr"), args=[_, name, *_]):
+            yield from _literals(name, aliases)
         case ast.Call(
-            func=ast.Name(id="setattr"), args=[_, ast.Constant(value=str(name)), *_]
+            func=ast.Name(
+                id="_finish_model_training_run" | "_update_model_training_run"
+            ),
+            keywords=keywords,
         ):
-            yield name
-        case ast.Call(func=ast.Attribute(attr="update"), keywords=keywords):
             yield from (keyword.arg for keyword in keywords if keyword.arg)
-        case ast.Call(
-            func=ast.Attribute(attr="bulk_update"),
-            args=[_, ast.List(elts=names) | ast.Tuple(elts=names), *_],
-        ):
-            for name in names:
-                if isinstance(name, ast.Constant) and isinstance(name.value, str):
-                    yield name.value
+        case ast.Call(func=ast.Attribute(attr=method), args=args, keywords=keywords):
+            if method == "update":
+                for keyword in keywords:
+                    if keyword.arg:
+                        yield keyword.arg
+                    else:
+                        yield from _literals(keyword.value, aliases)
+            elif method in {"save", "bulk_update"}:
+                if method == "bulk_update" and len(args) > 1:
+                    yield from _literals(args[1], aliases)
+                for keyword in keywords:
+                    if keyword.arg == (
+                        "fields" if method == "bulk_update" else "update_fields"
+                    ):
+                        yield from _literals(keyword.value, aliases)
+            elif method in {"execute", "executemany", "raw"} and args:
+                for sql in _literals(args[0], aliases):
+                    for clause in re.findall(
+                        r"(?is)\bupdate\b[^;]*?\bset\b(.*?)(?=\bwhere\b|\breturning\b|;|$)",
+                        sql,
+                    ):
+                        yield from re.findall(
+                            r'(?i)(?:^|,)\s*"?([a-z_]\w*)"?\s*=', clause.lower()
+                        )
+
         case _:
             return
 
@@ -174,23 +246,49 @@ def scan_source(path: str, source: str) -> list[StateWrite]:
     """Return every watched field write in one module's source."""
     writes: list[StateWrite] = []
 
-    def visit(node: ast.AST, function: str) -> None:
+    def visit(node: ast.AST, function: str, aliases: dict[str, ast.expr]) -> None:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             function = node.name
+            aliases = aliases.copy()
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            ):
+                if isinstance(target, ast.Name):
+                    aliases[target.id] = node.value
+        # The guarded service iterates a validated mapping. Attribute names are
+        # dynamic only here. Literal flag writes elsewhere are always scanned.
+        if (
+            path == "endoreg_db/services/media/state.py"
+            and function == "_apply_media_state"
+            and isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "setattr"
+            and len(node.args) == 3
+            and isinstance(node.args[1], ast.Name)
+            and node.args[1].id == "name"
+        ):
+            writes.extend(
+                StateWrite(path=path, field=name, line=node.lineno, function=function)
+                for name in sorted(MEDIA_FLAGS)
+            )
         writes.extend(
             StateWrite(
                 path=path,
                 field=field,
                 line=getattr(node, "lineno", 0),
                 function=function,
+                save=isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "save",
             )
-            for field in _written_fields(node)
+            for field in _written_fields(node, aliases)
             if WATCHED_FIELD.match(field)
         )
         for child in ast.iter_child_nodes(node):
-            visit(child, function)
+            visit(child, function, aliases)
 
-    visit(ast.parse(source, filename=path), "<module>")
+    visit(ast.parse(source, filename=path), "<module>", {})
     return writes
 
 
@@ -217,8 +315,10 @@ def compare_ownership(
         write
         for write in writes
         if (owner := owner_of.get((write.path, write.field))) is not None
-        and owner.functions
-        and write.function not in owner.functions
+        and (
+            (owner.functions and write.function not in owner.functions)
+            or (owner.save_only and not write.save)
+        )
     )
     return OwnershipReport(
         unlisted=unlisted,
@@ -241,7 +341,8 @@ def _single_writer_conflicts(
         others = [
             w.path
             for w in writers
-            if w.kind
+            if not w.save_only
+            and w.kind
             not in {WriterKind.NATIVE_SINGLE_WRITER, WriterKind.MODEL_TRANSITION_METHOD}
         ]
         if singles and (len(singles) > 1 or others):
@@ -272,7 +373,7 @@ def main() -> int:
     for write in report.outside_writer_function:
         print(
             f"{write.path}:{write.line}: '{write.field}' written in "
-            f"{write.function}, outside its native single writer functions"
+            f"{write.function}, outside its authorized write mechanism or functions"
         )
     if not report.clean:
         return 1

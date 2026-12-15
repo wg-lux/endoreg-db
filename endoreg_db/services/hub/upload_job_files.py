@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -398,7 +399,11 @@ def upload_job_owns_active_attempt(job: UploadJob) -> bool:
         or job.retryable
         or (
             job.processing_lease_expires_at is not None
-            and job.processing_lease_expires_at > timezone.now()
+            and lease_phase(
+                job.processing_lease_expires_at,
+                database_now(UploadJob.objects.filter(pk=job.pk)),
+            )
+            == LeaseVerdict.LIVE
         )
     )
 

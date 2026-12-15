@@ -272,3 +272,60 @@ mod tests {
         assert_eq!(classify(facts), InventoryDisposition::Unsafe);
     }
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn upload_disposition_action(disposition: &str) -> &'static str {
+    use InventoryDisposition::*;
+    match InventoryDisposition::parse(disposition) {
+        Some(Ignore | RemovedAbsent | Missing | PrimarySource) => "ignore",
+        Some(Symlink) => "source_symlink",
+        Some(NonRegular) => "source_not_regular",
+        Some(ExistingRegistered) => "registered",
+        Some(ExistingLegacy) => "legacy",
+        _ => "source_path_unsafe",
+    }
+}
+
+/// Explicit deletion also covers intermediate replacements. Routine retirement
+/// only accepts committed receipts pointing to the current processed master.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn retirement_sources(
+    current: (Option<String>, Option<String>, Option<String>),
+    receipts: Vec<(String, String, String, bool)>,
+    explicit: bool,
+) -> Option<Vec<(usize, bool)>> {
+    let (raw, processed, hash) = current;
+    let mut plan = Vec::new();
+    for (i, (source, replacement, digest, committed)) in receipts.into_iter().enumerate() {
+        if !explicit {
+            if !committed
+                || processed.as_ref() != Some(&replacement)
+                || hash.as_ref() != Some(&digest)
+            {
+                return None;
+            }
+            plan.push((i, false));
+        } else {
+            for (name, is_replacement) in [(&source, false), (&replacement, true)] {
+                if Some(name) != raw.as_ref() && Some(name) != processed.as_ref() {
+                    plan.push((i, is_replacement));
+                }
+            }
+        }
+    }
+    Some(plan)
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn retirement_playback_matches(
+    expected: (Option<String>, Option<String>),
+    digest: &str,
+    playback: (String, String),
+) -> bool {
+    expected.0.as_ref() == Some(&playback.0)
+        && expected.1.as_deref() == Some(digest)
+        && playback.1 == digest
+}

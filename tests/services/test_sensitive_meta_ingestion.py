@@ -109,6 +109,20 @@ def center() -> Center:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("value", ["other", "unknown", "male", "female"])
+def test_review_gender_survives_create_and_update(center: Center, value: str) -> None:
+    meta = SensitiveMeta.create_from_dict(_payload(center, patient_gender=value))
+    meta.refresh_from_db()
+    assert meta.patient_gender and meta.patient_gender.name == value
+    replacement = "unknown" if value == "other" else "other"
+    sensitive_meta_ingestion.update_or_create_sensitive_meta_from_dict(
+        SensitiveMeta, _payload(center, patient_gender=replacement), instance=meta
+    )
+    meta.refresh_from_db()
+    assert meta.patient_gender and meta.patient_gender.name == replacement
+
+
+@pytest.mark.django_db
 def test_model_facade_create_produces_canonical_identity_hashes(
     center: Center,
 ) -> None:

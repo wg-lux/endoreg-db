@@ -45,6 +45,32 @@ pyo3_stub_gen::create_exception!(
     "An internal native invariant was broken; this is a defect, never a caller error."
 );
 
+/// Expose the native exception classes on the extension module.
+pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = module.py();
+    module.add(
+        "NativeValidationError",
+        py.get_type_bound::<NativeValidationError>(),
+    )?;
+    module.add(
+        "NativeIntegrityError",
+        py.get_type_bound::<NativeIntegrityError>(),
+    )?;
+    module.add(
+        "NativeStateTransitionError",
+        py.get_type_bound::<NativeStateTransitionError>(),
+    )?;
+    module.add(
+        "NativeTimelineError",
+        py.get_type_bound::<NativeTimelineError>(),
+    )?;
+    module.add(
+        "NativeInvariantError",
+        py.get_type_bound::<NativeInvariantError>(),
+    )?;
+    Ok(())
+}
+
 /// Exhaustive failure taxonomy shared by pure Rust code and the bindings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ErrorKind {

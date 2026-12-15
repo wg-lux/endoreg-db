@@ -2,18 +2,22 @@ from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 
-from unittest.mock import Mock, patch
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from unittest.mock import patch
+from django.db import OperationalError, connection, transaction
+from django.utils import timezone
 from typing import Any, cast
 
 import pytest
 from django.conf import settings
-from django.core.cache import cache
 
-from endoreg_db.models.state.audit_ledger import AuditLedger, LedgerHead
-from endoreg_db.services.audit import integrity as audit_integrity
+from endoreg_db.models.state.audit_ledger import (
+    AuditIntegrityStatus,
+    AuditLedger,
+    LedgerHead,
+)
 from endoreg_db.services.audit.integrity import (
-    AUDIT_LEDGER_INTEGRITY_CACHE_KEY,
-    AUDIT_LEDGER_INTEGRITY_LOCK_KEY,
     get_audit_ledger_integrity_status,
     refresh_audit_ledger_integrity_status,
     refresh_audit_ledger_integrity_status_once,
@@ -25,15 +29,6 @@ from endoreg_db.tasks import (
     run_video_post_validation_rebuild_task,
     run_video_temporal_inference_task,
 )
-
-
-@pytest.fixture(autouse=True)
-def clear_integrity_cache() -> object:
-    cache.delete(AUDIT_LEDGER_INTEGRITY_CACHE_KEY)
-    cache.delete(AUDIT_LEDGER_INTEGRITY_LOCK_KEY)
-    yield
-    cache.delete(AUDIT_LEDGER_INTEGRITY_CACHE_KEY)
-    cache.delete(AUDIT_LEDGER_INTEGRITY_LOCK_KEY)
 
 
 def test_celery_beat_routes_integrity_to_separate_queue():
@@ -71,7 +66,7 @@ def test_celery_beat_routes_integrity_to_separate_queue():
 
 
 @pytest.mark.django_db
-def test_status_defaults_to_unknown_without_cache_or_head():
+def test_status_defaults_to_unknown_without_scan_or_head():
     LedgerHead.objects.all().delete()
 
     payload = get_audit_ledger_integrity_status()
@@ -89,13 +84,26 @@ def test_status_defaults_to_unknown_without_cache_or_head():
 
 
 @pytest.mark.django_db
-def test_status_ignores_malformed_cache_value():
-    cache.set(AUDIT_LEDGER_INTEGRITY_CACHE_KEY, "not-a-status-payload", timeout=None)
-
+@pytest.mark.parametrize("offset", [-86400, 86400])
+def test_outdated_or_future_success_is_unknown(offset: int):
+    refresh_audit_ledger_integrity_status()
+    AuditIntegrityStatus.objects.update(
+        checked_at=timezone.now() + timedelta(seconds=offset)
+    )
     payload = get_audit_ledger_integrity_status()
+    assert payload["source"] == "stale"
+    assert payload["status"] == "unknown" and not payload["verified"]
 
-    assert payload["status"] == "unknown"
-    assert payload["source"] == "default"
+
+@pytest.mark.django_db
+def test_append_invalidates_previous_success():
+    refresh_audit_ledger_integrity_status()
+    AuditLedger.append_identity_commit(
+        object_type="SensitiveMeta", object_pk="1", data={}
+    )
+    payload = get_audit_ledger_integrity_status()
+    assert payload["source"] == "head_changed"
+    assert payload["status"] == "unknown" and not payload["verified"]
 
 
 @pytest.mark.django_db
@@ -115,11 +123,16 @@ def test_status_default_includes_current_ledger_head_snapshot():
 
 
 @pytest.mark.django_db
-def test_refresh_caches_bad_status_when_verify_returns_false():
-    with patch.object(AuditLedger, "verify_chain", return_value=False):
-        payload = refresh_audit_ledger_integrity_status()
+def test_refresh_persists_bad_status_when_verify_returns_false():
+    entry = AuditLedger.append_identity_commit(
+        object_type="SensitiveMeta", object_pk="1", data={}
+    )
+    AuditLedger.objects.filter(pk=entry.pk).update(data={"tampered": True})
+    payload = refresh_audit_ledger_integrity_status()
+    assert payload["ledger_head_hash"] == entry.hash
+    assert payload["last_entry_id"] == str(entry.pk)
 
-    cached = cache.get(AUDIT_LEDGER_INTEGRITY_CACHE_KEY)
+    cached = get_audit_ledger_integrity_status()
     assert payload["status"] == "failed"
     assert payload["verified"] is False
     assert payload["source"] == "refresh"
@@ -128,67 +141,43 @@ def test_refresh_caches_bad_status_when_verify_returns_false():
 
 
 @pytest.mark.django_db
-def test_refresh_caches_error_status_when_verify_errors():
-    with patch.object(AuditLedger, "verify_chain", side_effect=RuntimeError("boom")):
+def test_refresh_persists_error_status_when_verify_errors():
+    with patch.object(AuditLedger, "verify_snapshot", side_effect=RuntimeError("boom")):
         payload = refresh_audit_ledger_integrity_status()
 
-    cached = cache.get(AUDIT_LEDGER_INTEGRITY_CACHE_KEY)
+    cached = get_audit_ledger_integrity_status()
     assert payload["status"] == "error"
     assert payload["verified"] is False
-    assert payload["error"] == "boom"
+    assert payload["error"] == "RuntimeError"
+    assert "boom" not in repr(cached)
+    assert payload["ledger_head_hash"] is None
     assert cached["status"] == "error"
 
 
-def test_refresh_once_skips_when_lock_exists():
-    cache.set(
-        AUDIT_LEDGER_INTEGRITY_CACHE_KEY,
-        {
-            "status": "verified",
-            "verified": True,
-            "checked_at": "2026-01-01T00:00:00+00:00",
-            "entry_count": 1,
-            "error": None,
-            "ledger_head_hash": "c" * 64,
-            "last_entry_id": "entry-3",
-        },
-        timeout=None,
-    )
-    cache.set(AUDIT_LEDGER_INTEGRITY_LOCK_KEY, "locked", timeout=60)
+@pytest.mark.django_db(transaction=True)
+def test_independent_worker_observes_committed_result_and_skips_locked_scan():
+    refresh_audit_ledger_integrity_status()
 
-    with patch.object(
-        audit_integrity,
-        "refresh_audit_ledger_integrity_status",
-        side_effect=AssertionError("locked refresh must not run"),
-    ):
-        payload = refresh_audit_ledger_integrity_status_once()
+    def worker() -> dict[str, Any]:
+        try:
+            return refresh_audit_ledger_integrity_status_once()
+        finally:
+            connection.close()
 
-    assert payload["status"] == "verified"
-    assert payload["source"] == "skipped_locked"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            AuditIntegrityStatus.objects.select_for_update().get(pk=1)
+            result = pool.submit(worker).result(timeout=10)
+            assert result["source"] == "skipped_locked" and result["verified"]
+        assert pool.submit(worker).result(timeout=10)["source"] == "refresh"
 
 
-def test_refresh_once_releases_lock_after_success():
-    refresh = Mock(return_value={"status": "verified", "source": "refresh"})
-
-    with patch.object(
-        audit_integrity, "refresh_audit_ledger_integrity_status", refresh
-    ):
-        payload = refresh_audit_ledger_integrity_status_once()
-
-    assert payload == {"status": "verified", "source": "refresh"}
-    assert refresh.call_count == 1
-    assert cache.get(AUDIT_LEDGER_INTEGRITY_LOCK_KEY) is None
-
-
-def test_refresh_once_releases_lock_after_exception():
-    refresh = Mock(side_effect=RuntimeError("scan failed"))
-
-    with (
-        patch.object(audit_integrity, "refresh_audit_ledger_integrity_status", refresh),
-        pytest.raises(RuntimeError, match="scan failed"),
-    ):
-        refresh_audit_ledger_integrity_status_once()
-
-    assert cache.get(AUDIT_LEDGER_INTEGRITY_LOCK_KEY) is None
+@pytest.mark.django_db
+def test_rollback_does_not_publish_verification():
+    with transaction.atomic():
+        refresh_audit_ledger_integrity_status()
+        transaction.set_rollback(True)
+    assert get_audit_ledger_integrity_status()["status"] == "unknown"
 
 
 def test_refresh_task_delegates_to_locked_refresh():
@@ -282,3 +271,15 @@ def test_upload_processing_task_delegates_to_hub_service():
 
     assert result is True
     processor.assert_called_once_with("123")
+
+
+def test_database_read_failure_never_discloses_sql(caplog: pytest.LogCaptureFixture):
+    with patch.object(
+        AuditIntegrityStatus.objects,
+        "filter",
+        side_effect=OperationalError("sensitive SQL"),
+    ):
+        result = get_audit_ledger_integrity_status()
+    assert result["status"] == "error" and not result["verified"]
+    assert result["error"] == "OperationalError"
+    assert "sensitive SQL" not in repr(result) + caplog.text

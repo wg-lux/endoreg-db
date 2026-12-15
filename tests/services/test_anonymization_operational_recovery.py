@@ -33,6 +33,7 @@ from endoreg_db.services.jobs.video_reimport_budget import (
 )
 from endoreg_db.services.jobs.video_reimport_jobs import (
     RESERVATION_CREATED,
+    _VideoReimportHistoryConfig,
     _reserve_reimport_history,
     _reset_reimport_state,
     _video_has_integrity_loss,
@@ -116,7 +117,7 @@ def test_recoverable_video_failure_can_be_retried_without_erasing_evidence(
     assert failed_stats["failed_videos"] == 1
     assert failed_stats["stale_video_histories"] == 1
 
-    retry_config = VideoReimportHistoryConfig(queue="ffmpeg_media")
+    retry_config = _VideoReimportHistoryConfig(queue="ffmpeg_media")
     retry_history, reservation_status = _reserve_reimport_history(
         video=video,
         task_id="replacement-anonymization-retry",

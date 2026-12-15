@@ -2159,3 +2159,54 @@ def test_segment_frame_selector_exposes_german_label_name(
     unnamed = _get_segment_item(data, segment_id=unnamed_segment.pk)
     assert unnamed["label_name"] == "selector_unnamed_label"
     assert unnamed["label_name_de"] is None
+
+
+@pytest.mark.django_db
+def test_standalone_intervention_snapshot_and_clear(
+    logged_in_client: Client,
+    patient_examination: PatientExamination,
+    packaged_registry: Path,
+) -> None:
+    examination = patient_examination.examination_safe
+    examination.name = "colonoscopy"
+    examination.save(update_fields=["name"])
+    patient_examination.knowledge_base_module = "dgvs_reporting"
+    patient_examination.knowledge_base_version = "0.1.0"
+    patient_examination.save(
+        update_fields=["knowledge_base_module", "knowledge_base_version"]
+    )
+    submission = {
+        "patient_examination_id": patient_examination.pk,
+        "template_name": "colonoscopy",
+        "knowledge_base_module": "dgvs_reporting",
+        "knowledge_base_version": "0.1.0",
+    }
+
+    def submit(**changes: object):
+        return logged_in_client.post(
+            f"{API_PREFIX}/save-submission",
+            data={**submission, **changes},
+            content_type="application/json",
+        )
+
+    selected = ["endoscopy_biopsy_grasper_generic"]
+    assert submit(patient_interventions=["unknown"]).status_code == 422
+    assert submit(patient_interventions=selected * 2).status_code == 422
+    first = submit(patient_interventions=selected)
+    assert first.status_code == 201, first.content
+    snapshot = first.json()["persisted_dtypes_record"]
+    assert snapshot["patient_findings"] == []
+    assert snapshot["patient_interventions"] == selected
+    detail = logged_in_client.get(
+        f"/api/patient-examinations/{patient_examination.pk}/"
+    )
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["patient_interventions"] == selected
+    assert (
+        submit().json()["persisted_dtypes_record"]["patient_interventions"] == selected
+    )
+    cleared = submit(patient_interventions=[])
+    assert cleared.status_code == 201
+    assert not cleared.json()["persisted_dtypes_record"].get("patient_interventions")
+    report = PatientExaminationReport.objects.get(pk=first.json()["report"]["id"])
+    assert report.dtypes_record == snapshot

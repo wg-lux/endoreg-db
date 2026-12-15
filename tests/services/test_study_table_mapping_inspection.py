@@ -319,6 +319,9 @@ def test_inspection_view_returns_columns_values_and_vocabulary(
 ) -> None:
     del packaged_registry
     Gender.objects.get_or_create(name="female")
+    Gender.objects.create(name="outside-vocabulary")
+    Gender.objects.create(name="male")
+    Gender.objects.create(name="male")
     client = APIClient()
     client.force_authenticate(
         User.objects.create_user(username="mapper", is_superuser=True)
@@ -340,6 +343,8 @@ def test_inspection_view_returns_columns_values_and_vocabulary(
         {"column": "sex", "values": ["m", "w"], "truncated": False}
     ]
     assert "female" in body["vocabulary"]["genders"]
+    assert "outside-vocabulary" not in body["vocabulary"]["genders"]
+    assert "male" not in body["vocabulary"]["genders"]
     assert any(
         term["kind"] == "Finding" and term["name"] == "colon_polyp"
         for term in body["vocabulary"]["terms"]

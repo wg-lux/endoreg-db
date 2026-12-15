@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Follow shared terminology and package version registry; do not place patient data or secrets here.
 files:
+- file: ai_model_meta/default_multilabel_classification.yaml
+  role: RegNet metadata template and compatible versioned colonoscopy labels.
 - file: spacy/manifest.yml
   role: Provenance and SHA-256 inventory for the deployment-provisioned German model and licenses.
 - file: study_import/colonoscopy.yml

@@ -29,6 +29,7 @@ class PatientExaminationDraftSerializer(serializers.Serializer[dict[str, object]
     report_text_mode = serializers.ChoiceField(
         choices=("generated", "manual"), required=False, default="generated"
     )
+    report_ai_model = serializers.CharField(required=False, max_length=200)
     rendered_text = serializers.CharField(
         required=False, allow_blank=True, trim_whitespace=False, default=""
     )

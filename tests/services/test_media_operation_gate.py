@@ -505,3 +505,41 @@ def test_failed_transcode_heartbeat_cannot_extend_its_lease() -> None:
         renew_video_transcode_lease(claim)
     lease.refresh_from_db()
     assert lease.expires_at == before
+
+
+@pytest.mark.parametrize("requested", list(MediaOperationLeaseType))
+@pytest.mark.parametrize("held", list(MediaOperationLeaseType))
+@pytest.mark.parametrize("expired", [False, True])
+def test_native_gate_matches_operation_matrix(
+    requested: MediaOperationLeaseType, held: MediaOperationLeaseType, expired: bool
+) -> None:
+    from endoreg_db import endoreg_rust_backend as native
+
+    exclusive = {
+        MediaOperationLeaseType.TRANSCODE,
+        MediaOperationLeaseType.ARTIFACT_WRITE,
+    }
+    conflicts, barriers, renewable = native.media_lease_policy(requested.value)
+    active = not expired or held.value in barriers
+    assert (active and held.value in conflicts) == (
+        (not expired or held == MediaOperationLeaseType.ARTIFACT_WRITE)
+        and (requested in exclusive or held in exclusive)
+    )
+    assert renewable == (requested not in exclusive)
+
+
+@pytest.mark.django_db
+def test_conflicting_writer_blocks_matching_playback_renewal() -> None:
+    video = _create_video()
+    stream = create_video_stream_lease(video, file_type="processed")
+    assert stream is not None
+    original = stream.expires_at
+    MediaOperationLease.objects.create(
+        video=video,
+        lease_type=MediaOperationLease.LEASE_ARTIFACT_WRITE,
+        expires_at=timezone.now() - timedelta(seconds=1),
+    )
+    with pytest.raises(MediaOperationDeferred):
+        create_video_stream_lease(video, file_type="processed", ttl_seconds=900)
+    stream.refresh_from_db()
+    assert stream.expires_at == original

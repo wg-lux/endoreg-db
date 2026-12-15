@@ -16,6 +16,7 @@ from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.services.media.operation_gate import video_artifact_mutation
 from endoreg_db.services.video_storage.canonical_timelines import (
     capture_canonical_timeline,
+    canonical_evidence,
 )
 from endoreg_db.services.video_storage.frame_provenance import provenance_chain
 from endoreg_db.services.video_storage.probes import probe_video_artifact
@@ -25,6 +26,49 @@ from endoreg_db.utils.storage import ensure_local_file
 
 class ActiveVideoProcessing(ValueError):
     """Recovery must wait for an existing processing job to finish."""
+
+
+def _require_recoverable_provenance(
+    video: VideoFile, meta: VideoFileMetaPayload
+) -> None:
+    state = video.state
+    if state is None or not state.anonymized or state.processing_error:
+        raise ValueError(
+            "Processed media must exist without a processing integrity error"
+        )
+    if meta.integrity_status == "lost":
+        raise ValueError("Media integrity must be restored before provenance recovery")
+    if VideoProcessingHistory.objects.filter(
+        video=video, status__in=["pending", "running"]
+    ).exists():
+        raise ActiveVideoProcessing(
+            "Wait for active video processing before provenance recovery"
+        )
+    # Verified mappings remain authoritative. A stale or incomplete mapping is
+    # retained in metadata, but the separate acknowledgment governs this generation.
+    existing = meta.video_frame_provenance
+    if (
+        existing is not None
+        and existing.transformations[0].source.content_hash == video.raw_video_hash
+        and existing.transformations[-1].output.content_hash
+        == video.processed_video_hash
+    ):
+        raise ValueError("Verified frame provenance already exists for this generation")
+    try:
+        provenance_chain(
+            source_hash=video.raw_video_hash, output_hash=video.processed_video_hash
+        )
+    except ValueError:
+        pass  # Explicit operator-selected unresolved recovery, never an automatic fallback.
+    else:
+        raise ValueError("Verified frame provenance already exists for this generation")
+    if (
+        not video.processed_file
+        or get_file_hash(video.processed_file) != video.processed_video_hash
+    ):
+        raise ValueError(
+            "Processed media hash does not match; provenance recovery cannot approve changed bytes"
+        )
 
 
 def recover_video_provenance(
@@ -46,7 +90,6 @@ def recover_video_provenance(
             .select_related("state")
             .get(pk=video_id)
         )
-        state = video.state
         meta = VideoFileMetaPayload.model_validate(video.meta or {})
         previous = meta.video_provenance_recovery
         recording_times = RecordingTimeRange(
@@ -55,66 +98,17 @@ def recover_video_provenance(
             recording_ended_at=recording_ended_at
             or (previous.recording_ended_at if previous else None),
         )
-        if state is None or not state.anonymized or state.processing_error:
-            raise ValueError(
-                "Processed media must exist without a processing integrity error"
-            )
-        if meta.integrity_status == "lost":
-            raise ValueError(
-                "Media integrity must be restored before provenance recovery"
-            )
-        if VideoProcessingHistory.objects.filter(
-            video=video, status__in=["pending", "running"]
-        ).exists():
-            raise ActiveVideoProcessing(
-                "Wait for active video processing before provenance recovery"
-            )
-        # Verified mappings remain authoritative. A stale or incomplete mapping is
-        # retained in metadata, but the separate acknowledgment governs this generation.
-        existing = meta.video_frame_provenance
-        if (
-            existing is not None
-            and existing.transformations[0].source.content_hash == video.raw_video_hash
-            and existing.transformations[-1].output.content_hash
-            == video.processed_video_hash
-        ):
-            raise ValueError(
-                "Verified frame provenance already exists for this generation"
-            )
-        try:
-            provenance_chain(
-                source_hash=video.raw_video_hash, output_hash=video.processed_video_hash
-            )
-        except ValueError:
-            pass  # Explicit operator-selected unresolved recovery, never an automatic fallback.
-        else:
-            raise ValueError(
-                "Verified frame provenance already exists for this generation"
-            )
-        if (
-            not video.processed_file
-            or get_file_hash(video.processed_file) != video.processed_video_hash
-        ):
-            raise ValueError(
-                "Processed media hash does not match; provenance recovery cannot approve changed bytes"
-            )
+        _require_recoverable_provenance(video, meta)
         with ensure_local_file(video.processed_file) as path:
             processed = capture_canonical_timeline(
                 path, probe_video_artifact(path), require_original_pts=True
             )
         if processed.content_hash != video.processed_video_hash:
             raise ValueError("Processed media changed during provenance recovery")
-        original: VideoFrameTimeline | None = None
-        for entry in meta.canonical_timeline_history or []:
-            if entry.before.content_hash == video.raw_video_hash:
-                original = entry.before
-                break
-        if (
-            original is None
-            and existing is not None
-            and existing.transformations[0].source.content_hash == video.raw_video_hash
-        ):
-            original = existing.transformations[0].source
+        originals = canonical_evidence(
+            meta, "original", "raw", video.raw_video_hash, None
+        )
+        original: VideoFrameTimeline | None = next(iter(originals), None)
         if (
             original is None
             and video.raw_file

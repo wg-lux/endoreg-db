@@ -14,6 +14,11 @@ from endoreg_db.services.imports.lease import (
     ImportLeaseHeartbeat,
     database_now,
     owns_live_lease,
+    lease_owner_present,
+    LeaseVerdict,
+    claim_lease,
+    lease_phase,
+    heartbeat_interval,
 )
 
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -139,20 +144,14 @@ def acquire_upload_job_import_lease(
                     1, int((job.next_retry_at - database_now).total_seconds())
                 ),
             )
-        current_expiry = job.processing_lease_expires_at
-        has_live_owner = (
-            bool(job.processing_lease_owner)
-            and current_expiry is not None
-            and current_expiry > database_now
+        admission = claim_lease(
+            job.processing_lease_owner,
+            job.processing_fencing_token,
+            job.processing_lease_expires_at,
+            database_now,
+            reservation_owner,
         )
-        # A live lease is not reacquired, even by a redelivery with the same
-        # task ID. Only the first execution may consume a queued reservation;
-        # subsequent renewal uses heartbeat_upload_job_import_lease instead.
-        claims_reservation = (
-            reservation_owner is not None
-            and job.processing_lease_owner == reservation_owner
-        )
-        if has_live_owner and not claims_reservation:
+        if admission == LeaseVerdict.BUSY:
             emit_structured_event(
                 logger,
                 "video_import.lease_busy",
@@ -162,16 +161,14 @@ def acquire_upload_job_import_lease(
             )
             raise UploadJobImportLeaseBusy(
                 f"Upload job {job.pk} has another active import owner",
-                retry_after_seconds=max(
-                    10, min(60, int(_lease_duration().total_seconds() / 3))
+                retry_after_seconds=int(
+                    heartbeat_interval(_lease_duration().total_seconds())
                 ),
             )
 
-        if job.processing_lease_owner and not has_live_owner:
+        if admission == LeaseVerdict.TAKEOVER:
             validate_upload_job_interrupted_retry(current_status=job.status)
-
-        if job.processing_lease_owner != normalized_owner or not has_live_owner:
-            job.processing_fencing_token += 1
+        job.processing_fencing_token += 1
 
         expires_at = database_now + _lease_duration()
         job.processing_lease_owner = normalized_owner
@@ -304,9 +301,7 @@ class UploadJobImportLeaseHeartbeat(ImportLeaseHeartbeat):
             renew=self._renew_lease,
             lost_error=UploadJobImportLeaseLost,
             name=f"upload-import-heartbeat-{lease.upload_job_id}",
-            interval_seconds=max(
-                10.0, min(60.0, _lease_duration().total_seconds() / 3)
-            ),
+            interval_seconds=heartbeat_interval(_lease_duration().total_seconds()),
             on_failure=self._record_failure,
         )
 
@@ -368,9 +363,11 @@ def reconcile_expired_upload_job_import_leases(*, limit: int = 100) -> int:
             # have committed since candidate selection.
             if (
                 job.status not in active_statuses
-                or not job.processing_lease_owner
-                or job.processing_lease_expires_at is None
-                or job.processing_lease_expires_at > _database_now(str(job_id))
+                or not lease_owner_present(job.processing_lease_owner)
+                or lease_phase(
+                    job.processing_lease_expires_at, _database_now(str(job_id))
+                )
+                != LeaseVerdict.EXPIRED
                 or job.cleanup_status == UploadJob.CleanupStatus.DELETING
             ):
                 continue

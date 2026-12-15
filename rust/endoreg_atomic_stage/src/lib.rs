@@ -57,12 +57,11 @@ impl StageDirectory {
                 let entry = entry?;
                 if entry.file_type()?.is_file()
                     && entry.file_name().to_string_lossy().starts_with(FILE_PREFIX)
+                    && !remove(&entry.path())
                 {
-                    if !remove(&entry.path()) {
-                        return Err(io::Error::other(
-                            "could not remove orphaned gateway staging",
-                        ));
-                    }
+                    return Err(io::Error::other(
+                        "could not remove orphaned gateway staging",
+                    ));
                 }
             }
         }

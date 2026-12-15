@@ -1111,18 +1111,22 @@ def test_run_video_post_validation_rebuild_queues_deferred_temporal_inference(
         operation=VideoProcessingHistory.OPERATION_AI_TEMPORAL_INFERENCE,
         status=VideoProcessingHistory.STATUS_PENDING,
         task_id="",
-        config=temporal_jobs._temporal_history_config(
+        config=temporal_jobs.TemporalInferenceHistoryConfig(
+            test_run=False,
+            n_test_frames=10,
             model_meta_id=123,
             replace_prediction_segments=True,
             delete_frames_after=True,
             ocr_frame_fraction=0.001,
             ocr_cap=10,
-            temporal_options={"temporal_model": "markov"},
+            temporal_options=temporal_jobs.normalize_temporal_options(
+                {"temporal_model": "markov"}
+            ),
             queue="inference",
             frame_source_mode="stream",
             deferred_reason=temporal_jobs.TEMPORAL_INFERENCE_DEFERRED_REASON_REPROCESSING,
             blocked_by_history_id=rebuild_history.pk,
-        ),
+        ).to_dict(),
     )
 
     assert (
@@ -1181,18 +1185,20 @@ def test_run_video_post_validation_rebuild_failure_fails_deferred_temporal_infer
         operation=VideoProcessingHistory.OPERATION_AI_TEMPORAL_INFERENCE,
         status=VideoProcessingHistory.STATUS_PENDING,
         task_id="",
-        config=temporal_jobs._temporal_history_config(
+        config=temporal_jobs.TemporalInferenceHistoryConfig(
+            test_run=False,
+            n_test_frames=10,
             model_meta_id=123,
             replace_prediction_segments=True,
             delete_frames_after=True,
             ocr_frame_fraction=0.001,
             ocr_cap=10,
-            temporal_options={},
+            temporal_options=temporal_jobs.normalize_temporal_options({}),
             queue="inference",
             frame_source_mode="stream",
             deferred_reason=temporal_jobs.TEMPORAL_INFERENCE_DEFERRED_REASON_REPROCESSING,
             blocked_by_history_id=rebuild_history.pk,
-        ),
+        ).to_dict(),
     )
 
     assert (

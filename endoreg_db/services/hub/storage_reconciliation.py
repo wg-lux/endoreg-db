@@ -108,14 +108,7 @@ class StorageArtifactObservation:
     remote_sha256: str
     observed_at: datetime
 
-    def __post_init__(self) -> None:
-        if self.storage_node_id <= 0:
-            raise ValueError("storage_node_id must be positive")
-        if not self.artifact_key.strip() or len(self.artifact_key) > 255:
-            raise ValueError(
-                "artifact_key must be non-blank and at most 255 characters"
-            )
-        normalized_hash = self.remote_sha256.lower()
+    def _validate_remote_evidence(self, normalized_hash: str) -> None:
         if self.remote_present:
             if not self.reachable:
                 raise ValueError("unreachable evidence cannot assert remote presence")
@@ -138,6 +131,16 @@ class StorageArtifactObservation:
             or self.remote_sha256 != ""
         ):
             raise ValueError("absent remote evidence must not carry payload metadata")
+
+    def __post_init__(self) -> None:
+        if self.storage_node_id <= 0:
+            raise ValueError("storage_node_id must be positive")
+        if not self.artifact_key.strip() or len(self.artifact_key) > 255:
+            raise ValueError(
+                "artifact_key must be non-blank and at most 255 characters"
+            )
+        normalized_hash = self.remote_sha256.lower()
+        self._validate_remote_evidence(normalized_hash)
         if self.placement_id is None and not self.remote_present:
             raise ValueError(
                 "storage-only evidence must identify at least one remote copy"

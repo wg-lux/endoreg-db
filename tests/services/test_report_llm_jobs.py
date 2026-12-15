@@ -8,6 +8,7 @@ from endoreg_db.services.hub.upload_job_state_machine import (
 # pyright: reportPrivateUsage=false
 
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -575,3 +576,160 @@ def test_reimport_metadata_reset_is_owned_and_transactional(
     assert report.sensitive_meta_id == meta.pk
     assert SensitiveMeta.objects.filter(pk=meta.pk).exists()
     assert job.status == ReportLlmInferenceJob.STATUS_QUEUED
+
+
+@pytest.mark.parametrize("reimport", [False, True])
+def test_identity_review_preserves_report_source_and_blocks_recovery(
+    center: Center, reimport: bool, tmp_path: Path
+) -> None:
+    from endoreg_db.services.hub.ingest import (
+        _handle_watcher_handoff_failure,
+        _reuse_watcher_upload_job,
+        _run_watcher_upload_job_inline,
+        start_upload_job_processing,
+    )
+    from endoreg_db.services.hub.upload_job_state_machine import (
+        admit_upload_job_recovery,
+    )
+    from endoreg_db.services.jobs.report_llm_jobs import _ReportJobLifecycle
+    from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
+
+    report = _make_report(center)
+    upload = _make_upload_job(center)
+    upload.content_hash = report.pdf_hash
+    upload.save(update_fields=["content_hash"])
+    job = ReportLlmInferenceJob.objects.create(
+        pdf=report if reimport else None,
+        upload_job=None if reimport else upload,
+        operation=ReportLlmInferenceJob.OPERATION_REIMPORT
+        if reimport
+        else ReportLlmInferenceJob.OPERATION_IMPORT,
+        config={
+            "kind": "report_llm_reimport" if reimport else "report_llm_import",
+            "queue": "pipeline",
+        },
+    )
+    lifecycle = _ReportJobLifecycle(job, reimport=reimport)
+    lifecycle.started(report)
+    error = IdentityReviewRequired("Identity evidence requires review")
+    lifecycle.failed(report, error)
+    upload.refresh_from_db()
+    assert upload.error_code == UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED
+    assert upload.status == UploadJob.Status.ERROR
+    assert not upload.retryable and upload.next_retry_at is None
+    assert not admit_upload_job_recovery(upload, "retry", delay_seconds=1)
+    with pytest.raises(RuntimeError, match="Identity evidence requires review"):
+        start_upload_job_processing(upload_job=upload)
+    upload.refresh_from_db()
+    assert upload.error_code == UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED
+    watched_path = tmp_path / "report.pdf"
+    assert (
+        _reuse_watcher_upload_job(
+            upload_job=upload, created=False, watched_path=watched_path
+        )
+        == upload
+    )
+    assert (
+        _run_watcher_upload_job_inline(
+            upload_job=upload,
+            watched_path=watched_path,
+            normalized_type="report",
+            source_center=center,
+        )
+        == upload
+    )
+    assert (
+        _handle_watcher_handoff_failure(
+            upload_job=upload,
+            watched_path=watched_path,
+            normalized_type="report",
+            source_center=center,
+            effective_processor_name=None,
+            exc=error,
+        )
+        == upload
+    )
+    upload.refresh_from_db()
+    assert upload.retry_count == 0
+    assert upload.file.name and upload.file.storage.exists(upload.file.name)
+
+
+@pytest.mark.parametrize(
+    ("change", "tampered"),
+    [
+        ({}, False),
+        ({"last_name": "Other"}, False),
+        ({"examination_date": "2026-09-22"}, False),
+        ({}, True),
+    ],
+)
+def test_reimport_keeps_identity_evidence_through_rotation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: dict[str, str],
+    tampered: bool,
+) -> None:
+    from django.test import override_settings
+    from endoreg_db.models import SensitiveMeta
+    from endoreg_db.services.jobs.report_llm_jobs import _ReportJobLifecycle
+    from tests.import_files.test_report_anonymization_contract import (
+        _persistence_result,
+    )
+    from endoreg_db.import_files.processing.report_processing.report_anonymization import (
+        persist_report_anonymization_result,
+    )
+    from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
+    from tests.conftest import gen_salt_pair
+    from tests.services.test_identity_salt_rotation import make_identity
+    from tests.services.test_secret_rotation import write_ring
+
+    _, old = gen_salt_pair()
+    _, new = gen_salt_pair()
+    with override_settings(DJANGO_SALT=old.decode()):
+        original = make_identity()
+    assert original.center is not None
+    report = _make_report(original.center)
+    report.sensitive_meta = original
+    report.save(update_fields=["sensitive_meta"])
+    job = ReportLlmInferenceJob.objects.create(
+        pdf=report,
+        operation=ReportLlmInferenceJob.OPERATION_REIMPORT,
+        config={"kind": "report_llm_reimport", "queue": "pipeline"},
+    )
+    before = report.text
+    if tampered:
+        SensitiveMeta.objects.filter(pk=original.pk).update(
+            identity_fingerprint="0" * 64
+        )
+        old, new = new, old
+    ring = write_ring(tmp_path, new, (old,), kind="identity")
+    monkeypatch.setenv("DJANGO_IDENTITY_SALT_KEYRING_FILE", str(ring))
+    _ReportJobLifecycle(job, reimport=True).started(report)
+    report.refresh_from_db()
+    assert report.sensitive_meta_id == original.pk
+    result = _persistence_result(
+        original_text="new",
+        anonymized_text="new-anon",
+        extracted_metadata={
+            "first_name": "Ada",
+            "last_name": "Lovelace",
+            "dob": "1980-01-02",
+            "examination_date": "2026-09-21",
+            **change,
+        },
+    )
+    rejected = bool(change) or tampered
+    if rejected:
+        with pytest.raises(IdentityReviewRequired):
+            persist_report_anonymization_result(report_id=report.pk, result=result)
+    else:
+        persist_report_anonymization_result(report_id=report.pk, result=result)
+    report.refresh_from_db()
+    current = SensitiveMeta.objects.get(pk=original.pk)
+    assert report.sensitive_meta_id == original.pk
+    assert current.pseudo_patient_id == original.pseudo_patient_id
+    assert current.pseudo_examination_id == original.pseudo_examination_id
+    assert (current.patient_hash == original.patient_hash) == rejected
+    if tampered:
+        assert current.identity_fingerprint == "0" * 64
+    assert report.text == (before if rejected else "new")

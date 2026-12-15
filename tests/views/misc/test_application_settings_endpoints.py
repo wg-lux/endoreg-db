@@ -954,6 +954,7 @@ class ApplicationSettingsEndpointTests(TestCase):
             option["value"] == "phi_region_detector"
             for option in payload["training_targets"]
         )
+        assert payload["defaults"]["treat_unlabeled_as_negative"] is False
         assert payload["phi_region_detector"]["defaults"]["input_size"] == 640
         assert any(option["value"] == "gastro_rn50" for option in payload["backbones"])
         assert any(
@@ -1012,7 +1013,7 @@ class ApplicationSettingsEndpointTests(TestCase):
                     "labelset_version": 2,
                     "device": "cpu",
                     "annotation_source_scope": "segment_only",
-                    "treat_unlabeled_as_negative": False,
+                    "treat_unlabeled_as_negative": True,
                 },
                 content_type="application/json",
             )
@@ -1026,6 +1027,8 @@ class ApplicationSettingsEndpointTests(TestCase):
         assert created_payload["feature_mode"] == "fine_tune_backbone"
         assert created_payload["freeze_backbone"] is False
         assert created_payload["annotation_source_scope"] == "segment_only"
+        assert created_payload["treat_unlabeled_as_negative"] is True
+        assert captured_kwargs["treat_unlabeled_as_negative"] is True
         assert captured_kwargs["device"] == "cpu"
         assert captured_kwargs["annotation_source_scope"] == "segment_only"
         assert AIModelTrainingRun.objects.filter(
@@ -1039,6 +1042,7 @@ class ApplicationSettingsEndpointTests(TestCase):
         detail_payload = detail_response.json()
         assert detail_payload["status"] == "completed"
         assert detail_payload["annotation_source_scope"] == "segment_only"
+        assert detail_payload["treat_unlabeled_as_negative"] is True
         assert detail_payload["result"]["model_path"] == "/tmp/model.pth"
         assert detail_payload["artifact_paths"]["meta_path"] == "/tmp/meta.json"
         assert "training finished" in detail_payload["stdout"]
@@ -1089,6 +1093,8 @@ class ApplicationSettingsEndpointTests(TestCase):
         assert create_response.status_code == 202, create_response.content
         created_payload = create_response.json()
         assert created_payload["annotation_source_scope"] == "all"
+        assert created_payload["treat_unlabeled_as_negative"] is False
+        assert captured_kwargs["treat_unlabeled_as_negative"] is False
         assert captured_kwargs["annotation_source_scope"] == "all"
 
         detail_response = self.client.get(
@@ -1345,7 +1351,6 @@ class ApplicationSettingsEndpointTests(TestCase):
                 labelset_version=3,
                 device="cpu",
                 annotation_source_scope="frame_only",
-                treat_unlabeled_as_negative=False,
             )
 
         config = mocked_trainer.call_args.args[0]

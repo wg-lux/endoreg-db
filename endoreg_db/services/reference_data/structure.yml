@@ -22,6 +22,10 @@ entrypoints:
   file: clinical_projection.py
   purpose: Validate and transactionally project the resolved clinical knowledge graph, including composition inside the shared catalogue transaction.
 files:
+- file: migration_review.py
+  role: Bind blocked catalogue and terminology changes to a reviewed digest, decisions and data migration.
+- file: terminology_review.py
+  role: Compare incoming terminology and preserve clinical provenance during approved mappings or re-edit requests.
 - file: package_deployment.py
   role: Publish validated package archives and folders atomically through protected host filesystem operations.
 - file: __init__.py

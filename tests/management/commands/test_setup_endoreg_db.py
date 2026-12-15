@@ -7,6 +7,7 @@ from typing import Any, cast
 from collections.abc import Callable
 
 import pytest
+from django.core.management.base import CommandError
 from django.test import override_settings
 from pydantic import ValidationError
 from pytest import MonkeyPatch
@@ -38,18 +39,15 @@ def test_setup_command_preserves_skip_ai_stage_and_output_order(
     def fake_call_command(command_name: str, **_kwargs: object) -> None:
         events.append(command_name)
 
-    def fake_verify(_command: setup_command.Command) -> None:
-        events.append("verify")
-
     monkeypatch.setattr(setup_command, "call_command", fake_call_command)
-    monkeypatch.setattr(setup_command.Command, "_verify_setup", fake_verify)
 
     output = StringIO()
     setup_command.Command(stdout=output).handle(
         **_options(skip_ai_setup=True, yaml_only=True)
     )
 
-    assert events == ["load_base_db_data", "verify"]
+    assert events == ["load_base_db_data"]
+    assert "Setup verification passed" in output.getvalue()
     rendered = output.getvalue()
     assert rendered.index("Starting EndoReg DB") < rendered.index("YAML-only mode")
     assert rendered.index("Step 1") < rendered.index("Step 2")
@@ -59,7 +57,28 @@ def test_setup_command_preserves_skip_ai_stage_and_output_order(
 
 
 @override_settings(
-    CACHES={"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache"}}
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "missing_setup_cache",
+        }
+    }
+)
+def test_setup_rejects_missing_configured_cache_table(monkeypatch: MonkeyPatch) -> None:
+    commands: list[str] = []
+    monkeypatch.setattr(setup_command, "call_command", commands.append)
+    with pytest.raises(CommandError, match="missing_setup_cache"):
+        setup_command.Command(stdout=StringIO()).handle(**_options(skip_ai_setup=True))
+    assert commands == ["load_base_db_data", "createcachetable"]
+
+
+@override_settings(
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "django_cache_table",
+        }
+    }
 )
 def test_setup_command_preserves_full_stage_order_and_flags(
     monkeypatch: MonkeyPatch,
@@ -341,3 +360,36 @@ def test_latest_metadata_failure_preserves_output_and_exception_context() -> Non
     assert exc_info.value.__context__ is source_error
     assert exc_info.value.__cause__ is None
     assert "  ❌ broken-model: weights missing" in output.getvalue()
+
+
+@pytest.mark.django_db
+def test_metadata_repair_resolves_only_the_configured_labelset() -> None:
+    from endoreg_db.models.label.label_set import LabelSet
+    from endoreg_db.utils.setup_config import setup_config
+
+    resolve = cast(
+        Callable[[str], LabelSet],
+        getattr(setup_command.Command, "_resolve_generation_labelset"),
+    )
+    name = setup_config.get_primary_labelset_name()
+    LabelSet.objects.create(name=name, version=1)
+    current = LabelSet.objects.create(name=name, version=2)
+    assert resolve(name) == current
+    with pytest.raises(LabelSet.DoesNotExist):
+        resolve("missing-labelset")
+    assert not LabelSet.objects.filter(name="missing-labelset").exists()
+
+
+@pytest.mark.no_db
+def test_regnet_template_uses_supported_labelset() -> None:
+    from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+    from endoreg_db.data import AI_MODEL_META_DATA_DIR
+    from endoreg_db.utils.setup_config import setup_config
+
+    path = AI_MODEL_META_DATA_DIR / "default_multilabel_classification.yaml"
+    entries = cast(
+        list[dict[str, dict[str, object]]], parse_setup_yaml(path.read_text())
+    )
+    fields = entries[0]["fields"]
+    assert fields["labelset"] == setup_config.get_primary_labelset_name()
+    assert fields["labelset_version"] == 2

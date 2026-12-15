@@ -130,6 +130,9 @@ def safe_import_error_detail(error_code: str) -> str:
         UploadJob.ErrorCode.INVALID_CONFIGURATION.value: (
             "Import configuration is incomplete. Operator action is required."
         ),
+        UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED.value: (
+            "Review patient and examination identity evidence before retrying the import."
+        ),
         UploadJob.ErrorCode.INVALID_INPUT.value: (
             "The source does not satisfy the supported import contract."
         ),

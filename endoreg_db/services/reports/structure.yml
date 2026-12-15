@@ -15,6 +15,10 @@ entrypoints:
   file: persistence.py
   purpose: Persist an edited report and its clinical snapshot in one transaction.
 files:
+- file: finding_recommendations.py
+  role: Resolve pinned suggestions from saved notes and eligible imported reports, and record explicit feedback.
+- file: finding_ner.py
+  role: Generate source-validated, partial finding NER examples and separate review candidates.
 - file: concept_embeddings.py
   role: Validated anonymized span capture, deployment-provisioned German model inference and scoped similarity export.
 - file: completion.py
@@ -26,7 +30,7 @@ files:
 - file: text_finding_approval.py
   role: Persist an approved report-text finding with server-derived provenance and refresh the ledger.
 - file: finding_review.py
-  role: Resolve reviewable evidence without creating clinical findings.
+  role: Resolve reviewable evidence with native modality matching and presence aggregation.
 - file: finding_sync.py
   role: Exports parse_report_date, sync_report_findings.
 - file: frame_export.py
@@ -36,7 +40,7 @@ files:
 - file: history.py
   role: Load scoped clinical history facts and group and project ordered history with Rust.
 - file: import_fencing.py
-  role: Exports acquire_report_import_fence, renew_report_import_fence, report_import_finalization_guard.
+  role: Report-content claims, renewal and finalization under native ownership checks and the shared heartbeat.
 - file: import_lifecycle.py
   role: Read-only admission checks and job mutations owned by the report content fence.
 - file: import_state_machine.py

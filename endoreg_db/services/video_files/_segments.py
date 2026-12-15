@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from collections.abc import Mapping, Sequence
 
 from django.db import transaction
-from django.db.models import Q  # Import Q for complex queries
-from icecream import ic
+from django.db.models import Q
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -41,33 +39,7 @@ class _LabelManagerLike(Protocol):
     ) -> "Label | None": ...
 
 
-def get_outside_frames(
-    video: "VideoFile",
-    outside_label_name: str = "outside",
-    only_validated: bool = False,
-) -> "QuerySet[Frame]":
-    """Public wrapper for frame filtering of outside segments."""
-    return _get_outside_frames(
-        video,
-        outside_label_name=outside_label_name,
-        only_validated=only_validated,
-    )
-
-
-def get_outside_segments(
-    video: "VideoFile",
-    outside_label_name: str = "outside",
-    only_validated: bool = False,
-) -> "QuerySet[LabelVideoSegment]":
-    """Public wrapper for outside segment query."""
-    return _get_outside_segments(
-        video,
-        outside_label_name=outside_label_name,
-        only_validated=only_validated,
-    )
-
-
-def _convert_sequences_to_db_segments(
+def convert_sequences_to_db_segments(
     video: "VideoFile",
     sequences: Mapping[str, Sequence[tuple[int, int]]],
     video_prediction_meta: "VideoPredictionMeta",
@@ -201,20 +173,7 @@ def _convert_sequences_to_db_segments(
     )
 
 
-def convert_sequences_to_db_segments(
-    video: "VideoFile",
-    sequences: Mapping[str, Sequence[tuple[int, int]]],
-    video_prediction_meta: "VideoPredictionMeta",
-) -> None:
-    """Public service wrapper for temporal prediction segment materialization."""
-    _convert_sequences_to_db_segments(
-        video=video,
-        sequences=sequences,
-        video_prediction_meta=video_prediction_meta,
-    )
-
-
-def _get_outside_segments(
+def get_outside_segments(
     video: "VideoFile",
     outside_label_name: str = "outside",
     only_validated: bool = False,
@@ -224,62 +183,14 @@ def _get_outside_segments(
         LabelVideoSegment,
     )
 
-    try:
-        # FIX: Use direct filter instead of relying on 'label_video_segments' related name
-        # which might not exist or might be named differently (e.g. labelvideosegment_set)
-        segments = LabelVideoSegment.objects.filter(
-            video_file=video,
-            label__name__iexact=outside_label_name,
-        )
-        if only_validated:
-            segments = segments.filter(state__is_validated=True)
-        return segments
-    except Exception as e:
-        logger.exception(
-            "Error getting '%s' segments for video %s: %s",
-            outside_label_name,
-            video.raw_video_hash,
-            e,
-            exc_info=True,
-        )
-        return LabelVideoSegment.objects.none()
-
-
-def _get_outside_frame_numbers(
-    video: "VideoFile",
-    outside_label_name: str = "outside",
-    only_validated: bool = False,
-) -> set[int]:
-    """
-    Gets a set of frame numbers corresponding to segments labeled as 'outside'.
-    """
-    outside_segments = _get_outside_segments(
-        video,
-        outside_label_name,
-        only_validated=only_validated,
+    segments = LabelVideoSegment.objects.filter(
+        video_file=video,
+        label__name__iexact=outside_label_name,
     )
-    frame_numbers: set[int] = set()
-    for segment in outside_segments:
-        frame_numbers.update(
-            range(segment.start_frame_number, segment.end_frame_number + 1)
-        )
-    if frame_numbers:
-        logger.info(
-            "Found %d frame numbers marked as '%s' for video %s.",
-            len(frame_numbers),
-            outside_label_name,
-            video.raw_video_hash,
-        )
-    else:
-        logger.info(
-            "No frame numbers marked as '%s' found for video %s.",
-            outside_label_name,
-            video.raw_video_hash,
-        )
-    return frame_numbers
+    return segments.filter(state__is_validated=True) if only_validated else segments
 
 
-def _get_outside_frames(
+def get_outside_frames(
     video: "VideoFile",
     outside_label_name: str = "outside",
     only_validated: bool = False,
@@ -288,77 +199,20 @@ def _get_outside_frames(
     Gets a QuerySet of all unique Frame objects that fall within any segment
     labeled with the specified 'outside_label_name'.
     """
-    from endoreg_db.models.media.frame.frame import Frame  # Local import
-
-    outside_segments = _get_outside_segments(
+    outside_segments = get_outside_segments(
         video,
         outside_label_name,
         only_validated=only_validated,
     )
 
-    segment_clauses: list[Q] = []
+    q_objects = Q(
+        image_classification_annotations__label__name__iexact=outside_label_name,
+        image_classification_annotations__value=True,
+    )
     for segment in outside_segments:
-        # FIX: Use __lte for end_frame_number to include the last frame of the segment
-        clause = Q(
+        q_objects |= Q(
             frame_number__gte=segment.start_frame_number,
             frame_number__lte=segment.end_frame_number,
         )
-        segment_clauses.append(clause)
 
-    if not segment_clauses:
-        q_objects = Q(
-            image_classification_annotations__label__name__iexact=outside_label_name,
-            image_classification_annotations__value=True,
-        )
-    else:
-        q_objects = segment_clauses[0]
-        for clause in segment_clauses[1:]:
-            q_objects = q_objects | clause
-        q_objects = q_objects | Q(
-            image_classification_annotations__label__name__iexact=outside_label_name,
-            image_classification_annotations__value=True,
-        )
-
-    try:
-        return video.frames.filter(q_objects).distinct().order_by("frame_number")
-    except Exception as e:
-        logger.exception(
-            "Error filtering outside frames for video %s: %s",
-            video.raw_video_hash,
-            e,
-            exc_info=True,
-        )
-        return Frame.objects.none()
-
-
-def _get_outside_frame_paths(
-    video: "VideoFile",
-    outside_label_name: str = "outside",
-    only_validated: bool = False,
-) -> list[Path]:
-    """Gets the file paths of frames that fall within 'outside' segments."""
-    frames = _get_outside_frames(
-        video,
-        outside_label_name=outside_label_name,
-        only_validated=only_validated,
-    )
-    frame_paths: list[Path] = []
-    for frame in frames:
-        try:
-            frame_paths.append(Path(frame.relative_path))
-        except Exception as e:
-            logger.warning(
-                "Could not get path for frame %s (Number: %d): %s",
-                frame.pk,
-                frame.frame_number,
-                e,
-            )
-            ic(f"Could not get path for frame {frame.pk}: {e}")
-
-    logger.info(
-        "Found %d frame paths within '%s' segments for video %s",
-        len(frame_paths),
-        outside_label_name,
-        video.raw_video_hash,
-    )
-    return frame_paths
+    return video.frames.filter(q_objects).distinct().order_by("frame_number")

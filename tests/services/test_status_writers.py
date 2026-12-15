@@ -128,3 +128,21 @@ def test_ignored_transition_resyncs_the_instance() -> None:
             stale, QuarantineItem.Status.MISSING.value
         )
     assert stale.status == QuarantineItem.Status.MISSING.value
+
+
+@pytest.mark.django_db
+def test_late_report_failure_resyncs_success_without_overwriting_it() -> None:
+    from endoreg_db.models import ReportLlmInferenceJob
+
+    job = ReportLlmInferenceJob.objects.create(
+        operation=ReportLlmInferenceJob.OPERATION_IMPORT,
+        queue="llm_inference",
+        config={"kind": "report_llm_import", "queue": "llm_inference"},
+    )
+    stale = ReportLlmInferenceJob.objects.get(pk=job.pk)
+    job.mark_success()
+    stale.mark_failure("late delivery")
+    assert stale.status == job.STATUS_SUCCESS
+    job.refresh_from_db()
+    assert job.status == job.STATUS_SUCCESS
+    assert not job.error

@@ -228,9 +228,20 @@ class _SelectedIndicationSerializer(serializers.Serializer[dict[str, object]]):
 class PatientExaminationDetailSerializer(PatientExaminationSerializer):
     indications = _SelectedIndicationSerializer(many=True, read_only=True)
     examiners = serializers.SerializerMethodField()
+    patient_interventions = serializers.ListField(
+        source="dtypes_record.patient_interventions",
+        child=serializers.CharField(),
+        read_only=True,
+        default=list,
+    )
 
     class Meta(PatientExaminationSerializer.Meta):
-        fields = [*PatientExaminationSerializer.Meta.fields, "indications", "examiners"]
+        fields = [
+            *PatientExaminationSerializer.Meta.fields,
+            "indications",
+            "examiners",
+            "patient_interventions",
+        ]
 
     def get_examiners(self, obj: PatientExamination) -> list[str]:
         if obj.dtypes_record == {}:

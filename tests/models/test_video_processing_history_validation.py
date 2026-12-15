@@ -55,3 +55,17 @@ def test_video_processing_history_rejects_invalid_config_at_model_boundary(
         )
 
     assert "config" in exc_info.value.message_dict
+
+
+@pytest.mark.django_db
+def test_late_processing_failure_preserves_success() -> None:
+    history = VideoProcessingHistory.objects.create(
+        video=_video(), operation=VideoProcessingHistory.OPERATION_ANALYSIS
+    )
+    stale = VideoProcessingHistory.objects.get(pk=history.pk)
+    history.mark_success(details="published")
+    stale.mark_failure("late delivery")
+    assert stale.status == history.STATUS_SUCCESS
+    history.refresh_from_db()
+    assert history.status == history.STATUS_SUCCESS
+    assert history.details == "published"

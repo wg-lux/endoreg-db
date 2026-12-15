@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 from django.db import connection
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     SegmentTimelineReference,
@@ -14,39 +14,48 @@ from endoreg_db.schemas.video_storage import (
     VideoSourceTimelineEvidence,
 )
 from endoreg_db.utils.video.timeline import VideoTimelineMappingError
-from endoreg_db.services.video_storage.processed_timelines import nearest_boundary
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.media.video.video_file import VideoFile
 
-MAX_ANNOTATION_ERROR_SECONDS = 2.0
-
 
 def _check_error(before: float, after: float) -> None:
-    error = abs(after - before)
-    if not math.isfinite(before) or (
-        error > MAX_ANNOTATION_ERROR_SECONDS
-        and not math.isclose(
-            error, MAX_ANNOTATION_ERROR_SECONDS, rel_tol=0.0, abs_tol=1e-9
-        )
-    ):
-        raise VideoTimelineMappingError("Annotation correction exceeds two seconds")
+    try:
+        native.check_annotation_correction(before, after)
+    except native.NativeTimelineError as exc:
+        raise VideoTimelineMappingError(str(exc)) from exc
 
 
 def _unambiguous_boundary(boundaries: list[float], target: float) -> int:
-    if not math.isfinite(target) or not boundaries[0] <= target <= boundaries[-1]:
-        raise VideoTimelineMappingError("Annotation lies outside the legacy timeline")
-    index = nearest_boundary(boundaries, target)
-    for neighbor in (index - 1, index + 1):
-        if 0 <= neighbor < len(boundaries) and math.isclose(
-            abs(boundaries[index] - target),
-            abs(boundaries[neighbor] - target),
-            rel_tol=0.0,
-            abs_tol=1e-12,
-        ):
-            raise VideoTimelineMappingError("Annotation boundary mapping is ambiguous")
-    return index
+    try:
+        return native.legacy_annotation_boundary((boundaries, target))
+    except native.NativeTimelineError as exc:
+        raise VideoTimelineMappingError(str(exc)) from exc
+
+
+def _complete_legacy_boundaries(
+    rows: list[Frame],
+    has_annotations: bool,
+    duration: float | None,
+    before: list[float],
+    after: list[float],
+) -> None:
+    if has_annotations and (
+        any(
+            row.timestamp is None and row.presentation_timestamp is None for row in rows
+        )
+        or duration is None
+        or duration <= 0
+    ):
+        raise VideoTimelineMappingError(
+            "Time annotations require a complete legacy timeline and duration"
+        )
+    before.append(before[0] + duration if duration is not None else after[-1])
+    if any(a >= b for a, b in zip(before, before[1:])):
+        raise VideoTimelineMappingError(
+            "Legacy annotation timeline is not strictly increasing"
+        )
 
 
 def remap_processed_annotations(
@@ -71,49 +80,24 @@ def remap_processed_annotations(
 
     if not connection.in_atomic_block:
         raise RuntimeError("Annotation recovery requires the backfill transaction")
-    if len(rows) != len(after) - 1 or any(
-        row.frame_number != i for i, row in enumerate(rows)
-    ):
-        raise VideoTimelineMappingError(
-            "Annotation remapping requires complete unchanged frame ordinals"
+    timeline = source.source.timeline if source is not None else None
+    clock = (
+        (timeline.time_base_num, timeline.time_base_den)
+        if timeline is not None
+        else (None, None)
+    )
+    try:
+        before, changed = native.legacy_frame_coordinates(
+            (
+                (row.frame_number, row.presentation_timestamp, row.timestamp)
+                for row in rows
+            ),
+            captured.presentation_timestamps,
+            after,
+            clock,
         )
-    before: list[float] = []
-    changed = False
-    for index, row in enumerate(rows):
-        old = row.timestamp
-        if (
-            old is None
-            and row.presentation_timestamp == captured.presentation_timestamps[index]
-        ):
-            old = after[index]
-        if row.presentation_timestamp is not None and (
-            old is None
-            or row.presentation_timestamp != captured.presentation_timestamps[index]
-        ):
-            timeline = source.source.timeline if source is not None else None
-            if (
-                timeline is None
-                or timeline.time_base_num is None
-                or timeline.time_base_den is None
-            ):
-                raise VideoTimelineMappingError(
-                    "Existing integer timestamps require their original time base"
-                )
-            tick_seconds = (
-                row.presentation_timestamp
-                * timeline.time_base_num
-                / timeline.time_base_den
-            )
-            _check_error(tick_seconds, after[index])
-            if old is None:
-                old = tick_seconds
-        if old is not None:
-            _check_error(old, after[index])
-        changed |= (old is not None and old != after[index]) or (
-            row.presentation_timestamp is not None
-            and row.presentation_timestamp != captured.presentation_timestamps[index]
-        )
-        before.append(after[index] if old is None else old)
+    except native.NativeTimelineError as exc:
+        raise VideoTimelineMappingError(str(exc)) from exc
 
     annotations = list(
         VideoSegmentationAnnotation.objects.select_for_update().filter(video_file=video)
@@ -123,21 +107,7 @@ def remap_processed_annotations(
         if source is not None
         else video.duration
     )
-    if annotations and (
-        any(
-            row.timestamp is None and row.presentation_timestamp is None for row in rows
-        )
-        or duration is None
-        or duration <= 0
-    ):
-        raise VideoTimelineMappingError(
-            "Time annotations require a complete legacy timeline and duration"
-        )
-    before.append(before[0] + duration if duration is not None else after[-1])
-    if any(a >= b for a, b in zip(before, before[1:])):
-        raise VideoTimelineMappingError(
-            "Legacy annotation timeline is not strictly increasing"
-        )
+    _complete_legacy_boundaries(rows, bool(annotations), duration, before, after)
     mappings: list[SegmentTimelineRemapping] = []
     for annotation in annotations:
         start = _unambiguous_boundary(before, annotation.start_time)

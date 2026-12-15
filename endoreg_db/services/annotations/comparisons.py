@@ -1,6 +1,5 @@
 """Read-only comparisons of existing practitioner tracks, never shared edits."""
 
-from collections import defaultdict
 from collections.abc import Mapping
 from typing import cast
 
@@ -8,9 +7,10 @@ from django.db.models import Q, QuerySet
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     parse_dtypes_record_persistence_payload,
 )
-from lx_dtypes.models.contracts.finding_review import AnnotationFindingMappings
-from lx_dtypes.terminology.terminology_loader import resolve_module_path
-from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+from endoreg_db.services.reports.finding_review import (
+    annotation_mapping as _mapping,
+    segment_label_hints,
+)
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.label.annotation.image_classification import (
@@ -24,6 +24,7 @@ from endoreg_db.models.report.patient_examination_report import PatientExaminati
 from endoreg_db.schemas.annotation_comparisons import (
     AnnotationComparison,
     FindingComparison,
+    SegmentLabelHint,
     VideoComparison,
 )
 from endoreg_db.services.video_files._time import (
@@ -111,116 +112,29 @@ def _durations(video: VideoFile) -> dict[int, float]:
     return frame_durations(timestamps)
 
 
-def _mapping(module: str, version: str) -> AnnotationFindingMappings | None:
-    path = resolve_module_path(module, version=version) / "annotation_mappings.yml"
-    if not path.exists():
-        return None
-    mapping = AnnotationFindingMappings.model_validate(
-        parse_setup_yaml(path.read_text())
-    )
-    if (mapping.knowledge_base_module, mapping.knowledge_base_version) != (
-        module,
-        version,
-    ):
-        raise ValueError("Annotation mapping terminology identity mismatch")
-    return mapping
+def _compare_peers(
+    principal: str, finding_sets: dict[str, set[str]], result: VideoComparison
+) -> set[str]:
+    own = finding_sets.get(principal, set())
+    if not own:
+        result.unavailable.append("no_mapped_positive_findings")
+        return own
+    for author in sorted(finding_sets.keys() - {principal}):
+        if peers := finding_sets[author]:
+            result.findings.append(compare_findings(author, "annotations", own, peers))
+        else:
+            result.unavailable.append("peer_without_mapped_positive_findings")
+    return own
 
 
-def video_comparisons(
+def _compare_clinical_findings(
     video: VideoFile,
-    *,
     principal: str,
     reports: QuerySet[PatientExaminationReport],
+    tracks: dict[str, dict[tuple[int, str], bool]],
+    modalities: dict[str, set[tuple[str, str]]],
+    result: VideoComparison,
 ) -> VideoComparison:
-    result = VideoComparison(video=int(video.pk))
-    # Collapsing identical observations avoids weighting duplicate sources twice.
-    observations: dict[str, dict[tuple[int, str], set[bool]]] = defaultdict(
-        lambda: defaultdict(set)
-    )
-    modalities: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for author, number, label, value, external in (
-        human_annotations()
-        .filter(frame__video=video)
-        .values_list(
-            "annotator",
-            "frame__frame_number",
-            "label__name",
-            "value",
-            "external_annotation_id",
-        )
-    ):
-        if not str(author).strip():
-            continue
-        observations[str(author)][(int(number), str(label))].add(bool(value))
-        if value:
-            modalities[str(author)].add(
-                (
-                    str(label),
-                    "segment"
-                    if is_segment_derived_external_annotation_id(external)
-                    else "frame",
-                )
-            )
-    tracks = {
-        author: {
-            key: next(iter(values)) for key, values in track.items() if len(values) == 1
-        }
-        for author, track in observations.items()
-    }
-    result.conflicts = sum(
-        len(values) > 1 for track in observations.values() for values in track.values()
-    )
-    own = tracks.get(principal, {})
-    durations = _durations(video)
-    for author in sorted(tracks.keys() - {principal}):
-        ambiguous = {
-            key
-            for person in (principal, author)
-            for key, values in observations[person].items()
-            if len(values) > 1
-        }
-        result.annotations.append(
-            compare_annotations(
-                author,
-                {key: value for key, value in own.items() if key not in ambiguous},
-                {
-                    key: value
-                    for key, value in tracks[author].items()
-                    if key not in ambiguous
-                },
-                durations,
-            )
-        )
-
-    # Keep prediction runs separate and reuse the same positive label-time metric.
-    predictions: dict[int | None, dict[tuple[int, str], bool]] = defaultdict(dict)
-    ambiguous_own = {
-        key for key, values in observations[principal].items() if len(values) > 1
-    }
-    for run, label, start, end in LabelVideoSegment.objects.filter(
-        Q(prediction_meta__isnull=False) | Q(source__name="prediction"),
-        video_file=video,
-    ).values_list(
-        "prediction_meta_id", "label__name", "start_frame_number", "end_frame_number"
-    ):
-        if label is None:
-            result.unavailable.append("prediction_missing_label")
-            continue
-        track = predictions[run]
-        for number in range(start, end):
-            key = (number, str(label))
-            if key not in ambiguous_own:
-                track[key] = True
-    for run, track in sorted(predictions.items(), key=lambda item: item[0] or 0):
-        result.predictions.append(
-            compare_annotations(
-                f"KI-Lauf {run}" if run is not None else "KI ohne Laufzuordnung",
-                own,
-                track,
-                durations,
-            )
-        )
-
     examination = video.examination
     if examination is None and video.sensitive_meta is not None:
         examination = video.sensitive_meta.pseudo_examination
@@ -247,17 +161,7 @@ def video_comparisons(
         ],
         principal,
     )
-    own_findings = finding_sets.get(principal, set())
-    if not own_findings:
-        result.unavailable.append("no_mapped_positive_findings")
-        return result
-    for author in sorted(finding_sets.keys() - {principal}):
-        if not finding_sets[author]:
-            result.unavailable.append("peer_without_mapped_positive_findings")
-            continue
-        result.findings.append(
-            compare_findings(author, "annotations", own_findings, finding_sets[author])
-        )
+    own_findings = _compare_peers(principal, finding_sets, result)
     for report in (
         reports.filter(
             patient_examination=examination,
@@ -271,14 +175,22 @@ def video_comparisons(
             result.unavailable.append("report_missing_attribution_or_snapshot")
             continue
         author = str(report.finalized_by.username)
-        if author == principal:
-            continue
         snapshot = parse_dtypes_record_persistence_payload(report.dtypes_record)
         if (snapshot.knowledge_base_module, snapshot.knowledge_base_version) != (
             module,
             version,
         ):
             result.unavailable.append("report_terminology_mismatch")
+            continue
+        for index, finding in enumerate(snapshot.patient_findings):
+            labels = segment_label_hints(mapping, finding)
+            if labels:
+                result.segment_label_hints.append(
+                    SegmentLabelHint(
+                        cast(int, report.pk), index, finding.finding, labels
+                    )
+                )
+        if author == principal or not own_findings:
             continue
         result.findings.append(
             compare_findings(
@@ -291,3 +203,83 @@ def video_comparisons(
         )
     result.unavailable = sorted(set(result.unavailable))
     return result
+
+
+def video_comparisons(
+    video: VideoFile,
+    *,
+    principal: str,
+    reports: QuerySet[PatientExaminationReport],
+) -> VideoComparison:
+    result = VideoComparison(video=int(video.pk))
+    observations: list[tuple[str, int, str, bool, bool]] = []
+    for author, number, label, value, external in (
+        human_annotations()
+        .filter(frame__video=video)
+        .values_list(
+            "annotator",
+            "frame__frame_number",
+            "label__name",
+            "value",
+            "external_annotation_id",
+        )
+    ):
+        if not str(author).strip():
+            continue
+        observations.append(
+            (
+                str(author),
+                int(number),
+                str(label),
+                bool(value),
+                bool(value) and is_segment_derived_external_annotation_id(external),
+            )
+        )
+    tracks, conflicts, modalities, result.conflicts = native.annotation_tracks(
+        observations
+    )
+    del observations
+    own = tracks.get(principal, {})
+    durations = _durations(video)
+    for author in sorted(tracks.keys() - {principal}):
+        ambiguous = conflicts.get(principal, set()) | conflicts[author]
+        result.annotations.append(
+            compare_annotations(
+                author,
+                {key: value for key, value in own.items() if key not in ambiguous},
+                {
+                    key: value
+                    for key, value in tracks[author].items()
+                    if key not in ambiguous
+                },
+                durations,
+            )
+        )
+
+    # Keep prediction runs separate and reuse the same positive label-time metric.
+    predictions: list[tuple[int | None, str, int, int]] = []
+    for run, label, start, end in LabelVideoSegment.objects.filter(
+        Q(prediction_meta__isnull=False) | Q(source__name="prediction"),
+        video_file=video,
+    ).values_list(
+        "prediction_meta_id", "label__name", "start_frame_number", "end_frame_number"
+    ):
+        if label is None:
+            result.unavailable.append("prediction_missing_label")
+            continue
+        predictions.append((run, str(label), start, end))
+    for run, track in native.annotation_predictions(
+        predictions, conflicts.get(principal, set())
+    ):
+        result.predictions.append(
+            compare_annotations(
+                f"KI-Lauf {run}" if run is not None else "KI ohne Laufzuordnung",
+                own,
+                track,
+                durations,
+            )
+        )
+
+    return _compare_clinical_findings(
+        video, principal, reports, tracks, modalities, result
+    )

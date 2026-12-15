@@ -167,6 +167,43 @@ def _candidate_from_placement(
     )
 
 
+def _order_balance_candidates(
+    candidates: list[StorageBalanceCandidate],
+    policy: BalancingPolicy,
+    remaining_work_budget: int,
+) -> tuple[StorageBalanceCandidate, ...]:
+    facts = [
+        (
+            item.reason == StorageBalanceReason.DRAIN,
+            item.source_node_key,
+            item.expected_size_bytes,
+            item.artifact_kind.value,
+            item.artifact_key,
+            item.placement_generation,
+            str(item.source_placement_id),
+            _work_fingerprint(candidate=item, policy=policy)
+            if item.retry_receipt_id is not None
+            else None,
+        )
+        for item in candidates
+    ]
+    retry_fingerprints = {row[-1] for row in facts if row[-1] is not None}
+    consumed_retry_fingerprints = set(
+        StorageBalanceWorkItem.objects.filter(
+            request_fingerprint__in=retry_fingerprints
+        )
+        .filter(
+            Q(status=StorageBalanceWorkStatus.BLOCKED)
+            | Q(rotation__state=StorageRotation.State.FAILED)
+        )
+        .values_list("request_fingerprint", flat=True)
+    )
+    order = native.balance_work_order(
+        facts, consumed_retry_fingerprints, remaining_work_budget
+    )
+    return tuple(candidates[index] for index in order)
+
+
 def plan_storage_balancing(
     *,
     policy: BalancingPolicy,
@@ -246,80 +283,35 @@ def plan_storage_balancing(
                 f"Storage node {storage_node.node.node_key} requires fresh telemetry before planning.",
             )
 
-        selected: list[StorageArtifactPlacement]
-        if storage_node.is_draining:
-            selected = sorted(
-                node_placements,
-                key=lambda item: (
+        selected = native.balance_node_order(
+            [
+                (
+                    item.expected_size_bytes,
                     item.artifact_kind,
                     item.artifact_key,
                     item.generation,
                     str(item.pk),
-                ),
-            )
-            reason = StorageBalanceReason.DRAIN
-        else:
-            ranked = sorted(
-                node_placements,
-                key=lambda item: (
-                    -item.expected_size_bytes,
-                    item.artifact_kind,
-                    item.artifact_key,
-                    item.generation,
-                    str(item.pk),
-                ),
-            )
-            selected_count = native.storage_balance_prefix_count(
-                [item.expected_size_bytes for item in ranked], required_relief
-            )
-            selected = ranked[:selected_count]
-            reason = StorageBalanceReason.CAPACITY_PRESSURE
-
+                )
+                for item in node_placements
+            ],
+            storage_node.is_draining,
+            required_relief,
+        )
+        reason = (
+            StorageBalanceReason.DRAIN
+            if storage_node.is_draining
+            else StorageBalanceReason.CAPACITY_PRESSURE
+        )
         candidates.extend(
             _candidate_from_placement(
                 placement,
                 reason=reason,
                 retry_receipt_id=retry_receipt_by_source.get(placement.pk),
             )
-            for placement in selected
+            for placement in (node_placements[index] for index in selected)
         )
 
-    candidates.sort(
-        key=lambda item: (
-            0 if item.reason == StorageBalanceReason.DRAIN else 1,
-            item.source_node_key,
-            -item.expected_size_bytes
-            if item.reason == StorageBalanceReason.CAPACITY_PRESSURE
-            else 0,
-            item.artifact_kind.value,
-            item.artifact_key,
-            item.placement_generation,
-            str(item.source_placement_id),
-        )
-    )
-    retry_fingerprints = {
-        _work_fingerprint(candidate=candidate, policy=policy)
-        for candidate in candidates
-        if candidate.retry_receipt_id is not None
-    }
-    consumed_retry_fingerprints = set(
-        StorageBalanceWorkItem.objects.filter(
-            request_fingerprint__in=retry_fingerprints
-        )
-        .filter(
-            Q(status=StorageBalanceWorkStatus.BLOCKED)
-            | Q(rotation__state=StorageRotation.State.FAILED)
-        )
-        .values_list("request_fingerprint", flat=True)
-    )
-    candidates = [
-        candidate
-        for candidate in candidates
-        if candidate.retry_receipt_id is None
-        or _work_fingerprint(candidate=candidate, policy=policy)
-        not in consumed_retry_fingerprints
-    ]
-    return tuple(candidates[:remaining_work_budget])
+    return _order_balance_candidates(candidates, policy, remaining_work_budget)
 
 
 def _work_fingerprint(

@@ -255,3 +255,15 @@ def test_unknown_segment_rebuild_cannot_authorize_export() -> None:
 
     with pytest.raises(ValueError, match="history status"):
         native.segment_status_with_history(True, True, True, "unknown")
+
+
+def test_startup_rejects_missing_workflow_ownership(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unavailable(name: str, contract: str) -> bool:
+        assert (name, contract) == ("workflow_ownership", "workflow_ownership_v1")
+        return False
+
+    monkeypatch.setattr(native_state_vocabulary, "has_native_capability", unavailable)
+    with pytest.raises(ImproperlyConfigured, match="workflow_ownership_v1"):
+        verify_native_state_vocabularies()

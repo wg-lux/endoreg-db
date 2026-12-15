@@ -291,8 +291,15 @@ in
     "agent:sync" = {
       description = "Sync the Python environment for Codex/agent workflows";
       exec = ''
+        set -e
         sync_cmd="${SYNC_CMD}"
         $sync_cmd
+        # CUDA 12 and 13 wheels share nvidia/cudnn and nvidia/nccl. Uninstalling the
+        # old wheel deletes the new one's libraries, and uv sync checks metadata only.
+        nvidia="$UV_PROJECT_ENVIRONMENT/${python.sitePackages}/nvidia"
+        if [ ! -e "$nvidia/cudnn/lib/libcudnn.so.9" ] || [ ! -e "$nvidia/nccl/lib/libnccl.so.2" ]; then
+          $sync_cmd --reinstall-package nvidia-cudnn-cu13 --reinstall-package nvidia-nccl-cu13
+        fi
       '';
     };
     "agent:format" = {

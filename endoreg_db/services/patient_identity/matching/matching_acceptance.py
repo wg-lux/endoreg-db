@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol
 
 from cryptography.exceptions import InvalidSignature
@@ -16,6 +17,7 @@ from django.db.models import F
 from django.utils import timezone
 from pydantic import TypeAdapter
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.patient_matching import (
     PatientMatchingBudget,
     PatientMatchingRelationship,
@@ -28,6 +30,25 @@ from endoreg_db.schemas.patient_matching import (
     MatchingSignature,
     matching_result_bytes,
 )
+
+
+class MatchingEvent(StrEnum):
+    CLAIM = "claim"
+    SOURCE_SUCCESS = "source_success"
+    COUNTERSIGN = "countersign"
+    RECEIVER_COMPLETE = "receiver_complete"
+    COMPLETE = "complete"
+    CONSUME = "consume"
+
+
+def validate_session(session: PatientMatchingSession, event: MatchingEvent) -> None:
+    native.validate_matching_session(
+        event.value,
+        session.execution_started,
+        session.worker_succeeded,
+        bool(session.completion_json),
+        session.consumed,
+    )
 
 
 class MatchingRecords(Protocol):
@@ -139,8 +160,6 @@ def _expected(
     policy: MatchingPolicy,
     records: MatchingRecords,
 ) -> MatchingRequest:
-    if session.consumed:
-        raise ValueError("Matching session already consumed")
     request = MatchingRequest.model_validate_json(session.request_json)
     validate_matching_request(
         request,
@@ -166,6 +185,7 @@ def record_completion(
     worker: MatchingOperator,
     policy: MatchingPolicy,
     records: MatchingRecords,
+    receiver_claim: MatchingRequest | None = None,
 ) -> None:
     """Only trusted orchestration calls this after actual local worker execution.
 
@@ -175,9 +195,17 @@ def record_completion(
     session = PatientMatchingSession.objects.select_for_update().get(
         session_id=result.metadata.session_id
     )
-    _expected(result, session, policy, records)
-    if session.completion_json:
-        raise ValueError("Matching completion already recorded")
+    validate_session(
+        session,
+        MatchingEvent.RECEIVER_COMPLETE
+        if receiver_claim is not None
+        else MatchingEvent.COMPLETE,
+    )
+    request = _expected(result, session, policy, records)
+    if receiver_claim is not None and (
+        session.completed_by != actor or request != receiver_claim
+    ):
+        raise ValueError("Matching receiver claim no longer current")
     session.completion_json = result.model_dump_json()
     session.completed_by = actor
     session.save(update_fields=("completion_json", "completed_by"))
@@ -217,11 +245,9 @@ def accept_result(
     session = PatientMatchingSession.objects.select_for_update().get(
         session_id=result.metadata.session_id
     )
+    validate_session(session, MatchingEvent.CONSUME)
     _expected(result, session, policy, records)
-    if (
-        not session.completion_json
-        or MatchingResult.model_validate_json(session.completion_json) != result
-    ):
+    if MatchingResult.model_validate_json(session.completion_json) != result:
         raise ValueError("Result does not match the local worker completion")
     verify_signatures(result, signatures, policy)
     encoded = (
@@ -230,7 +256,9 @@ def accept_result(
     # Conditional update fences concurrent acceptors; rollback preserves atomic linkage.
     if (
         PatientMatchingSession.objects.filter(
-            session_id=session.pk, consumed=False
+            session_id=session.pk,
+            consumed=False,
+            completion_json=session.completion_json,
         ).update(consumed=True, signatures_json=encoded)
         != 1
     ):

@@ -1,11 +1,12 @@
 """AAA regression checks for observed timeout and integrity failure states."""
 
 from datetime import timedelta
+from importlib import import_module
+from typing import cast
 
 import pytest
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.utils import timezone
-from rapidocr.inference_engine.onnxruntime.main import ONNXRuntimeError
 
 from endoreg_db.models import UploadJob
 from endoreg_db.services.hub.upload_job_import_lease import (
@@ -21,6 +22,11 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     schedule_upload_job_retry,
 )
 from endoreg_db.services.jobs.timeouts import is_processing_timeout
+
+ONNXRuntimeError = cast(
+    type[Exception],
+    import_module("rapidocr.inference_engine.onnxruntime.main").ONNXRuntimeError,
+)
 
 
 def test_rapidocr_wrapped_soft_timeout_is_classified_from_its_cause() -> None:

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import current_identity_keyring
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.administration.person.examiner.examiner import Examiner
@@ -40,6 +41,27 @@ class IdentityMigrationResult:
         )
 
 
+def _rotate_examiners(
+    examiners: tuple[ReviewedExaminer, ...], apply: bool
+) -> tuple[int, set[int]]:
+    examiner_failures = 0
+    previewed_examiners: set[int] = set()
+    for examiner in examiners:
+        try:
+            migrate_reviewed_examiner(examiner, apply=apply)
+            previewed_examiners.add(examiner.examiner_id)
+        except (ValueError, Examiner.DoesNotExist) as exc:
+            examiner_failures += 1
+            emit_structured_event(
+                logger,
+                "examiner_rotation_blocked",
+                level=logging.ERROR,
+                examiner_id=examiner.examiner_id,
+                detail=str(exc),
+            )
+    return examiner_failures, previewed_examiners
+
+
 @identity_rotation_transaction
 def rotate_identity_salt(
     *,
@@ -55,26 +77,25 @@ def rotate_identity_salt(
     Compromised recovery requires independently reviewed originals for every row,
     since matching a compromised hash alone does not establish patient identity.
     """
-    if allow_partial and (not apply or compromised):
-        raise ValueError(
-            "Partial migration requires apply and is forbidden in compromised mode"
-        )
     ring = current_identity_keyring()
-    if ring is None:
+    active = salt_fingerprint(ring.active) if ring is not None else None
+    native.validate_identity_rotation(
+        apply,
+        allow_partial,
+        compromised,
+        ring is not None,
+        (
+            expected_active_fingerprint is not None,
+            expected_active_fingerprint == active,
+        ),
+    )
+    if ring is None or active is None:
         raise ValueError("An identity salt manifest must be explicitly configured")
-    if compromised and expected_active_fingerprint is None:
-        raise ValueError("Compromised recovery requires an expected active fingerprint")
-    if (
-        expected_active_fingerprint is not None
-        and expected_active_fingerprint != salt_fingerprint(ring.active)
-    ):
-        raise ValueError("Active identity salt does not match the expected generation")
     reviewed = reviewed or {}
     if any(pk != item.sensitive_meta_id for pk, item in reviewed.items()):
         raise ValueError("Reviewed identity identifiers must match their mapping keys")
     if len({item.examiner_id for item in examiners}) != len(examiners):
         raise ValueError("Reviewed examiner records must be unique")
-    active = salt_fingerprint(ring.active)
     migrated = blocked = rows = 0
     groups: set[tuple[int | None, str]] = set()
     metadata = SensitiveMeta.objects.all()
@@ -122,28 +143,15 @@ def rotate_identity_salt(
                 sensitive_meta_id=int(row.pk),
                 detail=str(exc),
             )
-    examiner_failures = 0
-    previewed_examiners: set[int] = set()
-    for examiner in examiners:
-        try:
-            migrate_reviewed_examiner(examiner, apply=apply)
-            previewed_examiners.add(examiner.examiner_id)
-        except (ValueError, Examiner.DoesNotExist) as exc:
-            examiner_failures += 1
-            emit_structured_event(
-                logger,
-                "examiner_rotation_blocked",
-                level=logging.ERROR,
-                examiner_id=examiner.examiner_id,
-                detail=str(exc),
-            )
+    examiner_failures, previewed_examiners = _rotate_examiners(examiners, apply)
     pending_examiners = (
         examiner_inventory.exclude(identity_salt_fingerprint=active)
         .exclude(pk__in=previewed_examiners)
         .count()
     )
-    incomplete = bool(blocked or examiner_failures or pending_examiners)
-    rollback = apply and not allow_partial and incomplete
+    rollback = native.identity_rotation_rollback(
+        apply, allow_partial, blocked, examiner_failures, pending_examiners
+    )
     if rollback:
         transaction.set_rollback(True)
     return IdentityMigrationResult(

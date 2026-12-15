@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from django.db import models
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+from endoreg_db.models.other.tag import Tag
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import User
     from endoreg_db.models import (
         FindingClassification,
         FindingIntervention,
@@ -103,3 +108,57 @@ class Finding(models.Model):
         return self.finding_classifications.filter(
             classification_types__name__iexact="morphology"
         )
+
+
+class FindingTagAssignment(models.Model):
+    """One source's assertion that a vocabulary tag describes a finding."""
+
+    class Source(models.TextChoices):
+        SYSTEM = "system", "System"
+        HUMAN = "human", "Human"
+
+    finding: models.ForeignKey[Finding, Finding] = models.ForeignKey(
+        Finding, on_delete=models.CASCADE, related_name="tag_assignments"
+    )
+    tag: models.ForeignKey[Tag, Tag] = models.ForeignKey(
+        Tag, on_delete=models.PROTECT, related_name="finding_assignments"
+    )
+    source: models.CharField[str, str] = models.CharField(
+        max_length=6, choices=Source.choices
+    )
+    created_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True
+    )
+    created_at: models.DateTimeField[datetime, datetime] = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    class Meta:
+        ordering = ["tag__name", "source"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["finding", "tag", "source"], name="unique_finding_tag_source"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(source="system", created_by__isnull=True)
+                | models.Q(source="human", created_by__isnull=False),
+                name="finding_tag_source_actor",
+            ),
+        ]
+
+    @classmethod
+    @transaction.atomic
+    def assign(
+        cls, finding: Finding, name: str, *, actor_id: int | None = None
+    ) -> "FindingTagAssignment":
+        name = name.strip()
+        if not name or len(name) > Tag.NAME_MAX_LENGTH:
+            raise ValidationError("A finding tag must contain 1 to 100 characters.")
+        tag, _ = Tag.objects.get_or_create(name=name)
+        assignment, _ = cls.objects.get_or_create(
+            finding=finding,
+            tag=tag,
+            source=cls.Source.SYSTEM if actor_id is None else cls.Source.HUMAN,
+            defaults={"created_by_id": actor_id},
+        )
+        return assignment

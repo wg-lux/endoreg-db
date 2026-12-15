@@ -2,10 +2,16 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date
+from pathlib import Path
 from uuid import uuid4
 
+import pytest
+from django.contrib.auth.models import User
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient, APIRequestFactory
+from rest_framework.views import APIView
 
 from endoreg_db.models import (
     Center,
@@ -24,15 +30,111 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
+from endoreg_db.models.other.gender import Gender
+from endoreg_db.models.other.study_cohort import StudyCohort
+from endoreg_db.serializers.patient.patient import PatientSerializer
 from endoreg_db.services.studies.cohort import (
     StudyCohortFilters,
     build_study_cohort_payload,
 )
+from endoreg_db.services.studies.vocabulary import host_study_vocabulary
+from endoreg_db.utils.file_operations import atomic_write_file
+from endoreg_db.utils.hashs import get_bytes_hash
 from tests.helpers.media_states import create_media_state
 
 
 PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 VIDEO_BYTES = b"anonymized-video-study-fixture"
+
+
+@pytest.mark.no_db
+def test_pinned_vocabulary_rechecks_deployment_identity(tmp_path: Path) -> None:
+    raw = b"schema_version: '1.0'\ngroups:\n  gender: [{value: other, de: Lokal, aliases: [host-code]}]\n"
+    path = tmp_path / f"lux-{get_bytes_hash(raw)}.yml"
+    atomic_write_file(destination=path, content=[raw])
+    with override_settings(
+        LX_DTYPES_TERMINOLOGY_IMPORT_ROOT=tmp_path,
+        LX_DTYPES_STUDY_VOCABULARY_PATH=path,
+    ):
+        assert host_study_vocabulary().label("gender", "other") == "Lokal"
+        cohort = StudyCohort(
+            name="Collision",
+            hypothesis="Reject ambiguous aliases",
+            study_metadata={
+                "vocabulary": {"gender": [{"value": "male", "aliases": ["host-code"]}]}
+            },
+        )
+        with pytest.raises(ValidationError, match="conflicts with host"):
+            cohort.clean()
+        with override_settings(LX_DTYPES_TERMINOLOGY_IMPORT_ROOT=tmp_path.parent):
+            with pytest.raises(ImproperlyConfigured):
+                host_study_vocabulary()
+        atomic_write_file(destination=path, content=[raw + b"\n"])
+        with pytest.raises(ImproperlyConfigured):
+            host_study_vocabulary()
+
+
+@pytest.mark.django_db
+def test_vocabulary_requires_authorized_cohort_and_real_gender_rows() -> None:
+    client = APIClient()
+    url = "/api/media/studies/vocabulary/"
+    assert client.get(url).status_code in {401, 403}
+    owner = User.objects.create_user(username="vocabulary", is_superuser=True)
+    client.force_authenticate(owner)
+    custom = Gender.objects.create(name="study-local")
+    cohort = StudyCohort.objects.create(
+        name="Vocabulary test",
+        hypothesis="Confirm configured labels",
+        created_by=owner,
+        study_metadata={
+            "vocabulary": {
+                "gender": [
+                    {
+                        "value": "study-local",
+                        "de": "Lokal",
+                        "en": "Local",
+                        "aliases": ["local-alias"],
+                    },
+                    {"value": "unavailable", "de": "Fehlt", "en": "Missing"},
+                ]
+            }
+        },
+    )
+    scoped = {"cohort_id": cohort.pk}
+    shared = client.get(url)
+    assert shared.status_code == 200
+    assert b"study-local" not in shared.content
+    response = client.get(url, scoped)
+    assert response.status_code == 200
+    groups = {item["group"]: item["options"] for item in response.json()}
+    genders = {item["value"]: item for item in groups["gender"]}
+    assert genders["study-local"]["selectable"]
+    assert not genders["unavailable"]["selectable"]
+    assert not Gender.objects.filter(name="unavailable").exists()
+    assert client.get(url, {"cohort_id": ""}).status_code == 400
+    assert client.get(url + "?cohort_id=1&cohort_id=2").status_code == 400
+    rows = client.get("/api/genders/", scoped).json()
+    assert any(item["id"] == custom.pk and item["name_de"] == "Lokal" for item in rows)
+    assert not any(
+        item["id"] == custom.pk for item in client.get("/api/genders/").json()
+    )
+    request = APIView().initialize_request(
+        APIRequestFactory().post(f"/api/patients/?cohort_id={cohort.pk}")
+    )
+    request.user = owner
+    serializer = PatientSerializer(
+        data={"gender": "local-alias"}, partial=True, context={"request": request}
+    )
+    assert serializer.is_valid(raise_exception=True)
+    assert serializer.validated_data["gender"] == custom
+    assert not PatientSerializer(
+        data={"gender": "study-local"}, partial=True
+    ).is_valid()
+    client.force_authenticate(
+        User.objects.create_user(username="other", is_superuser=True)
+    )
+    assert client.get(url, scoped).status_code == 403
+    assert client.get("/api/genders/", scoped).status_code == 403
 
 
 class StudyCohortPreviewViewTests(TestCase):

@@ -360,3 +360,34 @@ pub(crate) fn normalize_legacy_temporal_options<'py>(
     canonical.set_item("lx_options", lx_options)?;
     Ok(LegacyTemporalOptions(canonical.unbind()))
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn temporal_reservation_action(
+    status: &str,
+    same_intent: bool,
+) -> PyResult<Option<&'static str>> {
+    if !same_intent {
+        return Err(crate::errors::validation_error(
+            "Automatic prediction intent changed after reservation.",
+        ));
+    }
+    Ok(match status {
+        "success" => Some("completed"),
+        "running" => Some("already_queued"),
+        "pending" => Some("redispatch"),
+        _ => None,
+    })
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn temporal_rebuild_blocker(
+    outside: Vec<bool>,
+    automatic: bool,
+) -> (Option<usize>, bool) {
+    if let Some(i) = outside.iter().position(|v| !*v) {
+        return (Some(i), true);
+    }
+    ((!outside.is_empty()).then_some(0), automatic)
+}

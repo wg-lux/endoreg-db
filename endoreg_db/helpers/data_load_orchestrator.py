@@ -1,7 +1,7 @@
 """Canonical data-load orchestration module.
 
-This module provides the preferred import path for command-sequencing helpers.
-Implementation remains in ``endoreg_db.helpers.data_loader`` for compatibility.
+Import command wrappers here. The application bootstrap excludes clinical
+package selection. Test fixtures own their package choice and execution order.
 """
 
 from endoreg_db.helpers.data_loader import (
@@ -34,7 +34,7 @@ from endoreg_db.helpers.data_loader import (
 )
 
 
-def load_all_reference_data():
+def load_all_reference_data() -> None:
     """Preferred explicit name for loading application data without choosing clinical terminology."""
     return load_data()
 

@@ -36,7 +36,10 @@ from lx_dtypes.models.contracts.study_collection import (
 )
 from lx_dtypes.models.contracts.study_metadata import StudyMetadata
 from lx_dtypes.models.contracts.study import StudyDefinition
-from lx_dtypes.models.contracts.cohort_definition import CohortDefinition
+from lx_dtypes.models.contracts.cohort_definition import (
+    CohortDefinition,
+    CohortDefinitionFields,
+)
 from lx_dtypes.evaluation import assess_examination
 
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
@@ -51,6 +54,18 @@ from endoreg_db.services.reports.persistence import authored_final_reports
 from endoreg_db.models.other.study import Study
 from endoreg_db.models.other.study_cohort import StudyCohort
 from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
+
+
+def capture_definition(cohort: StudyCohort) -> CohortDefinitionFields:
+    """New evidence uses approved local choices; past exchange payloads remain pinned."""
+    from .vocabulary import cohort_metadata, effective_cohort_filters
+
+    return CohortDefinitionFields(
+        name=cohort.name,
+        hypothesis=cohort.hypothesis,
+        filters=effective_cohort_filters(cohort),
+        study_metadata=cohort_metadata(cohort),
+    )
 
 
 def _ranked_reports(
@@ -213,10 +228,7 @@ def collect_study_examination(
         ),
         cohort_definition=CohortDefinition.model_validate(
             {
-                "name": cohort.name,
-                "hypothesis": cohort.hypothesis,
-                "filters": cohort.filters,
-                "study_metadata": cohort.study_metadata,
+                **capture_definition(cohort).model_dump(),
                 "study_id": study.pk,
                 "dataset_ids": list(cohort.datasets.values_list("pk", flat=True)),
             }

@@ -250,7 +250,7 @@ def _get_or_create_gender(name: str) -> Gender:
 
 
 def _resolve_create_gender(value: object, first_name: str) -> Gender:
-    supplied_gender = _resolve_supplied_create_gender(value)
+    supplied_gender = _resolve_supplied_gender(value)
     if supplied_gender is not None:
         return supplied_gender
 
@@ -264,7 +264,7 @@ def _resolve_create_gender(value: object, first_name: str) -> Gender:
     return _get_or_create_gender(gender_name)
 
 
-def _resolve_supplied_create_gender(value: object) -> Gender | None:
+def _resolve_supplied_gender(value: object) -> Gender | None:
     if isinstance(value, Gender):
         return value
     if not isinstance(value, str):
@@ -272,16 +272,11 @@ def _resolve_supplied_create_gender(value: object) -> Gender | None:
     gender_obj = cast(GenderManager, Gender.objects).resolve_by_name(value)
     if gender_obj is not None:
         return gender_obj
-    logger.warning(
-        "Gender with name '%s' provided but not found. Attempting to guess or use default.",
-        value,
-    )
-    normalized = value.lower()
-    return (
-        _get_or_create_gender(normalized)
-        if normalized in {"male", "female", "unknown"}
-        else None
-    )
+    # Avoid loading the study service graph during model initialization.
+    from endoreg_db.services.studies.vocabulary import host_study_vocabulary
+
+    normalized = host_study_vocabulary().resolve("gender", value)
+    return _get_or_create_gender(normalized) if normalized else None
 
 
 def _set_create_examination_time(
@@ -470,47 +465,13 @@ def _update_center(
         )
 
 
-def _unknown_gender_for_update(
-    input_value: str, *, mapped: str | None
-) -> Gender | None:
+def _unknown_gender_for_update() -> Gender | None:
     unknown_gender = Gender.objects.filter(name__iexact="unknown").first()
     if unknown_gender is not None:
-        suffix = "" if mapped else " (no mapping)"
-        logger.warning(
-            "Using 'unknown' gender as fallback for '%s'%s", input_value, suffix
-        )
+        logger.warning("Using 'unknown' gender for an unmapped value")
         return unknown_gender
-    logger.error(
-        "No 'unknown' gender found in database. Cannot handle gender '%s'. Skipping gender update.",
-        input_value,
-    )
+    logger.error("No 'unknown' gender found in database. Skipping gender update.")
     return None
-
-
-def _resolve_update_gender_string(input_value: str) -> Gender | None:
-    cleaned_value = input_value.strip()
-    gender_obj = Gender.objects.filter(name__iexact=cleaned_value).first()
-    if gender_obj is not None:
-        logger.debug(
-            "Successfully matched gender string '%s' to Gender object via iexact lookup",
-            input_value,
-        )
-        return gender_obj
-
-    mapped = _map_gender_string_to_standard(cleaned_value)
-    if mapped:
-        gender_obj = Gender.objects.filter(name__iexact=mapped).first()
-        if gender_obj is not None:
-            logger.info(
-                "Mapped gender '%s' to '%s' via fallback mapping", input_value, mapped
-            )
-            return gender_obj
-        logger.warning(
-            "Mapped gender '%s' to '%s', but no such Gender in DB. Trying 'unknown'.",
-            input_value,
-            mapped,
-        )
-    return _unknown_gender_for_update(input_value, mapped=mapped)
 
 
 def _update_selected_gender(
@@ -520,7 +481,9 @@ def _update_selected_gender(
         selected_data["patient_gender"] = input_value
         return
     if isinstance(input_value, str):
-        gender_obj = _resolve_update_gender_string(input_value)
+        gender_obj = (
+            _resolve_supplied_gender(input_value) or _unknown_gender_for_update()
+        )
         if gender_obj is not None:
             selected_data["patient_gender"] = gender_obj
             return
@@ -797,17 +760,3 @@ def update_or_create_sensitive_meta_from_dict(
         sensitive_meta = create_sensitive_meta_from_dict(cls, data)
         _created = True
     return sensitive_meta, _created
-
-
-def _map_gender_string_to_standard(gender_str: str) -> Optional[str]:
-    """Maps various gender string inputs to standard gender names used in the DB."""
-    mapping = {
-        "male": ["male", "m", "männlich", "man"],
-        "female": ["female", "f", "weiblich", "woman"],
-        "unknown": ["unknown", "unbekannt", "other", "diverse", ""],
-    }
-    gender_lower = gender_str.strip().lower()
-    for standard, variants in mapping.items():
-        if gender_lower in variants:
-            return standard
-    return None

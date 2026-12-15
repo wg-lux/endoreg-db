@@ -7,6 +7,16 @@ responsibilities:
 boundaries:
 - Workflow implementations belong in the service layer; validate persisted payloads at the model boundary.
 files:
+- file: study_collection_vocabulary.py
+  role: Record immutable projections and individual review corrections for captured study entries.
+- file: study_vocabulary_clinical.py
+  role: Preserve clinical migration actions and attributable follow-up corrections by record and scope.
+- file: reference_review.py
+  role: Persist reviewable global reference changes and dataset migration links.
+- file: terminology_review.py
+  role: Track terminology changes requiring manual correction.
+- file: study_vocabulary_publication.py
+  role: Validate the identity, digest and typed payload of a received study vocabulary.
 - file: study_collection_entry.py
   role: Immutable shared typed study ledger snapshots and server-computed evaluations linked to existing examinations.
 - file: unit.py
@@ -14,7 +24,7 @@ files:
 - file: study.py
   role: Study definition.
 - file: study_cohort.py
-  role: Study cohort persistence.
+  role: Study cohort persistence and validation against the host study vocabulary.
 - file: study_report_text_extraction.py
   role: Immutable cohort-definition-bound text rule matches against one linked anonymized report.
 - file: study_setup_import.py

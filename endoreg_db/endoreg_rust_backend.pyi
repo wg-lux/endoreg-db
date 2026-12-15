@@ -33,6 +33,33 @@ class ActivationWorksheetRow:
     def __new__(cls, expected_row: int, declared_row: str): ...
     def reserve_column(self, coordinate: str) -> int: ...
 
+class AnnotationIdentityIndex:
+    r"""
+    Per-import identity index. No table rows or media are retained.
+    """
+    def __new__(
+        cls,
+    ): ...
+    def annotation(
+        self,
+        line: int,
+        id: int,
+        video: int,
+        hash: str,
+        source: tuple[int, str],
+        label: tuple[int, str],
+        expected: tuple[str, int, int],
+        actual: tuple[str, int, int],
+    ) -> None: ...
+    def segment(
+        self,
+        id: int,
+        label: tuple[int, str],
+        expected: tuple[int, int],
+        actual: tuple[int, int],
+    ) -> None: ...
+    def finish(self) -> tuple[dict[int, str], dict[int, str]]: ...
+
 class BatchProcessor:
     worker_count: int
     def __new__(cls, worker_count: int): ...
@@ -328,6 +355,53 @@ class WatcherSettleState:
         ...
 
 def activation_workbook_worksheet(members: typing.Sequence[tuple[str, int]]) -> str: ...
+def admit_hls_claim(
+    owner: tuple[bool, bool, bool], source: tuple[bool, bool, bool]
+) -> bool: ...
+def admit_import_checkpoint(
+    foreign_stack: bool,
+    stored: tuple[str, str, int, typing.Optional[str]],
+    requested: tuple[
+        typing.Optional[str], str, typing.Optional[int], typing.Optional[str]
+    ],
+) -> None: ...
+def admit_matching_worker(
+    enrollment: tuple[bool, bool, bool],
+    source: bool,
+    party: int,
+    centre_matches: bool,
+    dimensions_match: bool,
+) -> None: ...
+def admit_processed_segments(
+    current: typing.Sequence[tuple[int, int, int, bool]],
+    mappings: typing.Sequence[tuple[int, int, int, int, int]],
+) -> list[tuple[int, int]]: ...
+def admit_transcode_generation(
+    name: str, hash: str, expected: tuple[typing.Optional[str], typing.Optional[str]]
+) -> bool: ...
+def admit_video_anonymization(identity: str, raw: bool, verified: bool) -> None: ...
+def annotation_predictions(
+    segments: typing.Sequence[tuple[typing.Optional[int], str, int, int]],
+    excluded: set[tuple[int, str]],
+) -> list[tuple[typing.Optional[int], dict[tuple[int, str], bool]]]:
+    r"""
+    Preserve run order even for a run whose entire prediction is ambiguous.
+    """
+    ...
+
+def annotation_tracks(
+    rows: typing.Sequence[tuple[str, int, str, bool, bool]],
+) -> tuple[
+    dict[str, dict[tuple[int, str], bool]],
+    dict[str, set[tuple[int, str]]],
+    dict[str, set[tuple[str, str]]],
+    int,
+]:
+    r"""
+    A contradictory observation is absorbing, including when a later row repeats a value.
+    """
+    ...
+
 def anonymization_status_phase(status: str) -> str: ...
 def anonymization_status_rules(
     report: bool,
@@ -389,6 +463,26 @@ def authz_select_needed_role(
     """
     ...
 
+def balance_node_order(
+    rows: typing.Sequence[tuple[int, str, str, int, str]],
+    draining: bool,
+    required_relief: int,
+) -> list[int]:
+    r"""
+    Order only row indices. The loaded placement objects stay in the transaction.
+    """
+    ...
+
+def balance_work_order(
+    candidates: typing.Sequence[
+        tuple[bool, str, int, str, str, int, str, typing.Optional[str]]
+    ],
+    consumed: set[str],
+    budget: int,
+) -> list[int]: ...
+def blackening_retry_cap(
+    attempt: int, previous: int, maximum: int, observed: int
+) -> typing.Optional[int]: ...
 def build_blackening_filter_expression(
     intervals: typing.Sequence[tuple[int, int]],
 ) -> str:
@@ -426,6 +520,17 @@ def build_region_mask_filters(x: int, y: int, width: int, height: int) -> list[s
     """
     ...
 
+def canonical_evidence_indices(
+    purpose: str,
+    kind: str,
+    digest: str,
+    sources: typing.Sequence[tuple[str, str, str, bool]],
+) -> list[int]:
+    r"""
+    Return positions in the adapter's borrowed evidence list. Never copy timestamp vectors.
+    """
+    ...
+
 def canonical_medical_ledger_request_json(
     candidate: dict[str, lx_dtypes.models.contracts.json_types.JsonValue],
 ) -> bytes:
@@ -446,6 +551,7 @@ def celery_strict_default(settings_module: str, deployment_role: str) -> bool:
     """
     ...
 
+def check_annotation_correction(before: float, after: float) -> None: ...
 def classify_inventory_reference(
     path: bytes,
     runtime_root: bytes,
@@ -592,10 +698,57 @@ def count_phi_region_matches(
     """
     ...
 
+def count_watched_queue_tasks(
+    routing_keys: typing.Sequence[typing.Optional[str]],
+    watched_queues: typing.Sequence[str],
+) -> int:
+    r"""
+    Count tasks whose routing key is one of the watched heavy queues.
+    """
+    ...
+
 def database_retry_delay_seconds(retry_count: int) -> int: ...
 def decide_hls_artifact_transition(current_status: str, target_status: str) -> bool:
     r"""
     True applies the target status, False ignores it; illegal transitions raise ValueError.
+    """
+    ...
+
+def decide_idle_retraining(
+    *,
+    runs_queued_this_tick: int,
+    open_training_runs: int,
+    busy_queue_jobs: typing.Optional[int],
+    quiet_seconds: int,
+    gpu_utilization_percent: typing.Optional[float],
+    gpu_free_memory_fraction: typing.Optional[float],
+    reviewed_segment_count: int,
+    previous_reviewed_segment_count: typing.Optional[int],
+    last_run_epoch: typing.Optional[float],
+    now_epoch: float,
+    min_quiet_seconds: int,
+    max_gpu_utilization_percent: float,
+    min_gpu_free_memory_fraction: float,
+    min_new_reviewed_segments: int,
+    cooldown_seconds: int,
+    max_runs_per_tick: int,
+    require_gpu: bool,
+) -> str:
+    r"""
+    Decide whether idle active-learning retraining may start for one dataset.
+    """
+    ...
+
+def decide_lease(
+    remaining_us: typing.Optional[int],
+    current: typing.Optional[tuple[str, typing.Optional[int], str]],
+    expected: typing.Optional[tuple[str, typing.Optional[int], str]],
+    reservation: typing.Optional[str],
+    snapshot: bool,
+) -> str:
+    r"""
+    Claim when a persisted identity is supplied alone, fence when both are supplied.
+    A snapshot comparison deliberately omits time for cancellation and cleanup.
     """
     ...
 
@@ -827,6 +980,7 @@ def encrypted_record_geometry(
     ...
 
 def encryption_status(path: pathlib.Path) -> str: ...
+def envelope_mismatches(fields: typing.Sequence[tuple[str, str, str]]) -> list[str]: ...
 def evaluate_processed_transcode_candidate(
     old_size: int,
     new_size: int,
@@ -875,6 +1029,10 @@ def evaluation_manifest_unsafe_path(
     """
     ...
 
+def exact_envelope_replay(
+    metadata_matches: bool, receipt: tuple[str, int], received: tuple[str, int]
+) -> bool: ...
+def existing_hls_attempt(status: str, error_code: str) -> str: ...
 def export_file_stem_contains_patient_name(
     stem: str, first_name: str | None, last_name: str | None
 ) -> bool:
@@ -1055,6 +1213,7 @@ def find_environment_choice(
     """
     ...
 
+def finding_presence(statuses: set[str]) -> str: ...
 def finish_deployment_plan(
     conflicts: list[str],
     existing_center_name: str | None,
@@ -1148,6 +1307,13 @@ def hash_legacy_identity(
     """
     ...
 
+def heartbeat_failure(failed: bool, database_error: bool) -> typing.Optional[bool]:
+    r"""
+    None continues, true propagates a database outage, false signals ownership loss.
+    """
+    ...
+
+def heartbeat_interval(seconds: float, from_lifetime: bool) -> float: ...
 def hls_ffmpeg_command(
     executable: str,
     input: str,
@@ -1212,7 +1378,21 @@ def identity_payload_is_blocked(
     """
     ...
 
+def identity_reader_candidates(
+    readers: typing.Sequence[tuple[str, str]], legacy_inventory: bool
+) -> list[tuple[str, int, bool]]:
+    r"""
+    Only the offline legacy inventory admits a SHA-256 digest of a modern hash.
+    """
+    ...
+
+def identity_rotation_rollback(
+    apply: bool, partial: bool, blocked: int, failures: int, pending: int
+) -> bool: ...
 def import_checkpoint_pending(status: str) -> bool: ...
+def inbound_processed_video(
+    kind: str, mode: str, role: str, inconsistent: bool, rejected: bool
+) -> bool: ...
 def index_annotation_export_members(
     entries: typing.Iterator[tuple[str, zipfile.ZipInfo]], manifest_name: str
 ) -> tuple[dict[str, zipfile.ZipInfo], str]:
@@ -1268,6 +1448,24 @@ def keyring_material_is_unique(values: typing.Sequence[bytes]) -> bool:
     """
     ...
 
+def lease_owner_present(owner: str, execution_only: bool) -> bool: ...
+def legacy_annotation_boundary(search: tuple[list[float], float]) -> int: ...
+def legacy_frame_coordinates(
+    rows: typing.Iterable[tuple[int, int | None, float | None]],
+    decoded: typing.Sequence[int],
+    after: typing.Sequence[float],
+    clock: tuple[typing.Optional[int], typing.Optional[int]],
+) -> tuple[list[float], bool]:
+    r"""
+    Resolve legacy frame coordinates without inferring an origin from the nominal rate.
+    """
+    ...
+
+def matched_finding_labels(
+    segments: set[str],
+    frames: set[str],
+    rules: typing.Sequence[tuple[str, typing.Sequence[str], str]],
+) -> list[tuple[str, str]]: ...
 def matched_residual_identifier_fields(
     corpus: str, identifier_fields: list[tuple[str, list[str]]]
 ) -> set[str]:
@@ -1276,7 +1474,16 @@ def matched_residual_identifier_fields(
     """
     ...
 
+def matching_completion(
+    party: int, outcome: str, count: int, index: typing.Optional[int]
+) -> tuple[str, typing.Optional[int]]: ...
 def matching_worker_output_limit() -> int: ...
+def media_lease_policy(kind: str) -> tuple[list[str], list[str], bool]:
+    r"""
+    Return conflicting kinds, persistent barriers and matching-renewal permission.
+    """
+    ...
+
 def media_recovery_apply_admission(expected_digest: str, facts_json: str) -> str:
     r"""
     Recheck an approved digest, distinguishing busy media from stale review evidence.
@@ -1400,6 +1607,19 @@ def normalize_tabular_patient_gender(value: object) -> str | None:
     ...
 
 def normalize_transcode_quality_mode(value: str) -> str: ...
+def observe_idle_quiet(
+    *,
+    busy_queue_jobs: typing.Optional[int],
+    gpu_utilization_percent: typing.Optional[float],
+    last_busy_epoch: typing.Optional[float],
+    now_epoch: float,
+    max_gpu_utilization_percent: float,
+) -> tuple[int, bool]:
+    r"""
+    Return (quiet_seconds, busy_now); the caller stores `now` as last busy when busy.
+    """
+    ...
+
 def observed_adjacent_frame_durations(
     timestamps: dict[int, float], terminal: dict[int, float]
 ) -> dict[int, float]:
@@ -1441,6 +1661,12 @@ def ordered_staging_names(directory: str | os.PathLike[str]) -> list[str]:
     """
     ...
 
+def outbound_destination_error(
+    kind: str, role: str, mode: str
+) -> typing.Optional[tuple[str, str]]: ...
+def outbound_resource_error(
+    kind: str, video: bool, report: bool
+) -> typing.Optional[tuple[str, str]]: ...
 def parse_encrypted_header(data: bytes) -> tuple[int, str, int, bytes, bytes, bytes]:
     r"""
     Validate the shared encrypted header contract.
@@ -1668,6 +1894,12 @@ def polling_cooldown_remaining(
 ) -> typing.Optional[tuple[float, int]]:
     r"""
     Return the log and retry durations while the inclusive cooldown is active.
+    """
+    ...
+
+def preanonymized_report_events(approved: bool) -> list[str]:
+    r"""
+    Bind the authenticated artifact before accepting approval for this generation.
     """
     ...
 
@@ -2054,6 +2286,7 @@ def report_completion_is_verified(
     """
     ...
 
+def report_dispatch_outcome(status: str) -> str: ...
 def report_runtime_terminology_matches(
     module_name: str,
     version: str,
@@ -2092,6 +2325,9 @@ def report_text_matches_extracted(source: str, extracted: str) -> bool:
     """
     ...
 
+def require_external_identity(
+    patient: tuple[bool, bool, bool, bool], exam: tuple[bool, bool, bool]
+) -> None: ...
 def required_disk_capacity(size: int, margin: float) -> int: ...
 def resolve_activation_excel_timestamp(
     days: decimal.Decimal, date_1904: bool
@@ -2135,6 +2371,42 @@ def resolve_temporal_score_timestamps(
     observations: tuple[typing.Optional[typing.Any], typing.Optional[typing.Any]],
     error_types: tuple[type, type],
 ) -> tuple[list[float], tuple[int, float]]: ...
+def retirement_playback_matches(
+    expected: tuple[typing.Optional[str], typing.Optional[str]],
+    digest: str,
+    playback: tuple[str, str],
+) -> bool: ...
+def retirement_sources(
+    current: tuple[typing.Optional[str], typing.Optional[str], typing.Optional[str]],
+    receipts: typing.Sequence[tuple[str, str, str, bool]],
+    explicit: bool,
+) -> typing.Optional[list[tuple[int, bool]]]:
+    r"""
+    Explicit deletion also covers intermediate replacements. Routine retirement
+    only accepts committed receipts pointing to the current processed master.
+    """
+    ...
+
+def review_candidate_weight(
+    candidate: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract,
+    spacing: int,
+    labels: int,
+    persisted: tuple[
+        int, int, typing.Optional[float], typing.Optional[int], bool, bool
+    ],
+) -> float: ...
+def rotation_ciphertext_action(
+    encrypted: bool, owners: typing.Optional[int]
+) -> str: ...
+def rotation_evidence_matches(
+    submitted: tuple[int, str, str, str, int],
+    committed: tuple[int, str, str, str, int],
+    in_window: typing.Sequence[bool],
+) -> bool: ...
+def rotation_lease_subject_required(kind: str) -> bool: ...
+def rotation_path_action(
+    name: str, lock: bool, symlink: bool, regular: bool
+) -> str: ...
 def runtime_directory_access_issues(path: bytes) -> list[tuple[str, str]]:
     r"""
     Check an already resolved directory with the process's real-user access rules.
@@ -2172,6 +2444,12 @@ def sanitize_export_video_file_stem(base_name: str) -> str:
 def sanitize_runtime_manifest_token(value: str) -> str:
     r"""
     Produce one manifest path token with Python's per-character Unicode rules.
+    """
+    ...
+
+def sap_case_start_indices(rows: typing.Sequence[tuple[int, str, int]]) -> list[int]:
+    r"""
+    Choose the earliest clinical row per resolved patient and case, retaining input order on ties.
     """
     ...
 
@@ -2334,6 +2612,13 @@ def snapshot_runtime_staging_tree(
     """
     ...
 
+def source_coordinate_admission(
+    unpublished_raw: bool,
+    prior: tuple[bool, bool, bool],
+    frozen: bool,
+    decoded: int,
+    rows: typing.Sequence[tuple[int, bool, bool]],
+) -> tuple[bool, bool]: ...
 def stable_file_identity(
     path: pathlib.Path,
     chunk_size: int = ...,
@@ -2427,6 +2712,17 @@ def structured_log_sensitive_key(key: str, key_parts: tuple[str, ...]) -> bool:
     """
     ...
 
+def study_package_action(
+    requested: str,
+    module: str,
+    installed: typing.Optional[str],
+    active: typing.Optional[tuple[str, bool]],
+) -> str:
+    r"""
+    Version precedence is supplied by the packaging.version parser.
+    """
+    ...
+
 def study_preset_identity_collision(
     natural_names: typing.Sequence[typing.Sequence[bytes]],
     label_set_keys: typing.Sequence[tuple[bytes, bytes]],
@@ -2472,6 +2768,25 @@ def summarize_dataset_frame_buckets(
 def summarize_processed_transcode_statuses(
     statuses: typing.Sequence[str],
 ) -> tuple[int, int, int, int, int]: ...
+def temporal_rebuild_blocker(
+    outside: typing.Sequence[bool], automatic: bool
+) -> tuple[typing.Optional[int], bool]: ...
+def temporal_reservation_action(
+    status: str, same_intent: bool
+) -> typing.Optional[str]: ...
+def timestamp_recovery_plan(
+    rows: typing.Iterable[tuple[int, int | None, float | None]],
+    ticks: typing.Sequence[int],
+    boundaries: typing.Sequence[float],
+    remap: bool,
+    confirmed: bool,
+    receipt: bool,
+) -> tuple[int, bool]:
+    r"""
+    Ordered unique frame numbers permit a linear merge without two sets of ordinals.
+    """
+    ...
+
 def training_label_frequencies(
     label_count: int,
     samples: typing.Sequence[tuple[typing.Sequence[float], typing.Sequence[int]]],
@@ -2481,6 +2796,7 @@ def training_label_frequencies(
     """
     ...
 
+def transcode_stage(current: str, next: str) -> str: ...
 def transfer_log_hashes_key(key: object) -> bool:
     r"""
     Detect transfer identifier keys whose scalar representation must be hashed.
@@ -2518,6 +2834,11 @@ def transition_media_recovery_run(state: str, event: str) -> str:
 
 def transition_operation_lifecycle(current_state: str, event: str) -> str: ...
 def transition_service_lifecycle(current_state: str, event: str) -> str: ...
+def unique_identity_reader(
+    candidates: typing.Sequence[tuple[str, int, bool]],
+    examiner: bool,
+    stored: typing.Optional[str],
+) -> int: ...
 def unwrap_encrypted_file_data_key(
     header_bytes: bytes, master_key: bytes
 ) -> typing.Optional[bytes]:
@@ -2526,6 +2847,7 @@ def unwrap_encrypted_file_data_key(
     """
     ...
 
+def upload_disposition_action(disposition: str) -> str: ...
 def upload_job_retry_delay_seconds(retry_count: int) -> int: ...
 def uuid8_int_from_digest(digest: bytes) -> int:
     r"""
@@ -2563,6 +2885,9 @@ def validate_encrypted_partial_record(
     """
     ...
 
+def validate_frame_batch(
+    processing_error: bool, extracted: bool, requested: int, matched: int
+) -> None: ...
 def validate_hub_transfer_resource_fields(
     resource_rows: typing.Mapping[str, object],
 ) -> None:
@@ -2583,6 +2908,13 @@ def validate_identity_keyring_binding(
     ...
 
 def validate_identity_keyring_delivery(delivery: str, has_bundle: bool) -> None: ...
+def validate_identity_rotation(
+    apply: bool,
+    partial: bool,
+    compromised: bool,
+    configured: bool,
+    expected: tuple[bool, bool],
+) -> None: ...
 def validate_identity_salt_strength(value: str) -> None:
     r"""
     Validate salt strength without replacing the supplied key text.
@@ -2608,6 +2940,19 @@ def validate_keyring_secret_line(value: str) -> None:
     ...
 
 def validate_keyring_signing_key(value: str) -> None: ...
+def validate_matching_session(
+    event: str, started: bool, succeeded: bool, completed: bool, consumed: bool
+) -> None: ...
+def validate_media_advance(processing_error: bool) -> None: ...
+def validate_media_flags(
+    video: bool, failed: bool, changes: typing.Sequence[tuple[str, bool]]
+) -> None:
+    r"""
+    A reset may clear evidence on a failed generation. A fresh import may clear
+    failure explicitly before starting. Never use that reset to approve evidence.
+    """
+    ...
+
 def validate_processed_relative_drift(
     before: typing.Sequence[float],
     after: typing.Sequence[float],
@@ -2619,6 +2964,16 @@ def validate_processed_relative_drift(
     """
     ...
 
+def validate_recovery_bounds(
+    count: int,
+    first: float,
+    terminal: float,
+    segments: typing.Sequence[tuple[int, int]],
+    annotations: typing.Sequence[tuple[float, float]],
+) -> None: ...
+def validate_recovery_operator(
+    remap: bool, preview: bool, operator: typing.Optional[str]
+) -> None: ...
 def validate_report_history_limit(limit: int) -> None:
     r"""
     Require an exact integer history depth from one through fifty.
@@ -2706,6 +3061,14 @@ def validate_timeline_frame_bounds(
     terminal_boundary: tuple[typing.Optional[float], bool],
 ) -> float: ...
 def validate_timeline_timestamp(timestamp: float, field_name: str) -> float: ...
+def validate_video_export_evidence(
+    failed: bool,
+    validated: bool,
+    cleaned: bool,
+    segments_validated: bool,
+    digest: str,
+    actor: str,
+) -> None: ...
 def validate_workflow_batch_id(value: str | None) -> None:
     r"""
     Validate the optional filesystem-safe batch identifier.
@@ -2776,6 +3139,14 @@ def validated_processed_duration_tolerance(
 ) -> float:
     r"""
     Validate frame count and duration before checking per-frame drift.
+    """
+    ...
+
+def verify_matching_schedule(
+    schedule: str, pins: dict[str, str], arguments: str
+) -> None:
+    r"""
+    Verify the enrolled worker tape inventory and exact compiler arguments.
     """
     ...
 

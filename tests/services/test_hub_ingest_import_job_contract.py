@@ -17,6 +17,7 @@ from django.utils import timezone
 from endoreg_db import tasks
 from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.models import AiModel, Center, LabelSet, ModelMeta, UploadJob
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.report_llm import ReportLlmDispatchResult
 from endoreg_db.services.hub.ingest import (
     _VideoUploadImportAttempt,
@@ -149,6 +150,11 @@ class TestReportImportJobHandoff:
 
         # Assert
         assert processed is True
+        upload_job.refresh_from_db()
+        assert (
+            upload_job.processing_provenance["stored_upload_path"]
+            == upload_job.file.name
+        )
         dispatch.assert_called_once_with(
             upload_job_id=str(upload_job.pk),
             payload={"source": "upload_job"},
@@ -508,10 +514,17 @@ class TestVideoImportJobHandoff:
             lease=lease,
             owner=owner,
         )
-        heartbeat = Mock()
+        heartbeat = Mock(spec=["guard", "mutation_guard"])
         source_path = tmp_path / "fenced.mp4"
         atomic_write_file(destination=source_path, content=(b"video",))
         expected_attempt_id = uuid.uuid5(uuid.NAMESPACE_URL, owner).hex
+        imported_video = VideoFile(center=ingest_center)
+        import_kwargs: dict[str, object] = {}
+
+        class ImportService:
+            def import_and_anonymize_fenced(self, **kwargs: object) -> VideoFile:
+                import_kwargs.update(kwargs)
+                return imported_video
 
         # Act
         with (
@@ -520,8 +533,9 @@ class TestVideoImportJobHandoff:
                 return_value="processor",
             ),
             patch(
-                "endoreg_db.services.video_files.direct_import.VideoImportService"
-            ) as service_class,
+                "endoreg_db.services.video_files.direct_import.VideoImportService",
+                ImportService,
+            ),
         ):
             result = _import_fenced_video_upload(
                 attempt=attempt,
@@ -532,19 +546,14 @@ class TestVideoImportJobHandoff:
             )
 
         # Assert
-        assert (
-            result
-            is service_class.return_value.import_and_anonymize_fenced.return_value
-        )
-        service_class.return_value.import_and_anonymize_fenced.assert_called_once()
-        call_kwargs = (
-            service_class.return_value.import_and_anonymize_fenced.call_args.kwargs
-        )
-        assert call_kwargs["file_path"] == source_path
-        assert call_kwargs["center_name"] == ingest_center.name
-        assert call_kwargs["processor_name"] == "processor"
-        assert call_kwargs["retry"] is False
-        execution_fence = call_kwargs["execution_fence"]
+        assert result is imported_video
+        assert import_kwargs["file_path"] == source_path
+        assert import_kwargs["center_name"] == ingest_center.name
+        assert import_kwargs["center_key"] == ingest_center.center_key
+        assert import_kwargs["processor_name"] == "processor"
+        assert import_kwargs["retry"] is False
+        assert len(import_kwargs) == 6
+        execution_fence = import_kwargs["execution_fence"]
         assert isinstance(execution_fence, ImportExecutionFence)
         assert execution_fence.attempt_id == expected_attempt_id
         assert execution_fence.guard == heartbeat.guard

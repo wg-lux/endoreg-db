@@ -1,6 +1,4 @@
-"""
-Data Loader Helpers and others
-"""
+"""Management-command wrappers exposed through data_load_orchestrator."""
 
 from pathlib import Path
 
@@ -10,16 +8,16 @@ from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
-def load_default_ai_model():
-    """
-    Loads the default AI model into the database using a predefined checkpoint file.
-
-    This function constructs the path to the default AI model checkpoint and invokes the
-    Django management command `create_multilabel_model_meta` to register the model.
-    """
-    model_path = f"{ASSET_DIR.as_posix()}/colo_segmentation_RegNetX800MF_6.safetensors"
-    # Pass arguments individually to call_command
-    call_command("create_multilabel_model_meta", "--model_path", model_path)
+def load_default_ai_model(
+    *,
+    model_path: Path = ASSET_DIR / "colo_segmentation_RegNetX800MF_6.safetensors",
+    bump_version: bool = False,
+) -> None:
+    """Register a checkpoint, requesting a new version only when explicitly selected."""
+    flags = ["--bump_version"] if bump_version else []
+    call_command(
+        "create_multilabel_model_meta", "--model_path", model_path.as_posix(), *flags
+    )
 
 
 def load_qualification_data():

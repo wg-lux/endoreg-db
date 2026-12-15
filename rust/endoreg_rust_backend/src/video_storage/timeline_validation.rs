@@ -302,3 +302,24 @@ pub(crate) fn video_annotation_resample_violation(
     }
     Ok(None)
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn source_coordinate_admission(
+    unpublished_raw: bool,
+    prior: (bool, bool, bool),
+    frozen: bool,
+    decoded: usize,
+    rows: Vec<(i64, bool, bool)>,
+) -> (bool, bool) {
+    let (missing, estimated, compatible) = prior;
+    let repair = unpublished_raw && (missing || (estimated && compatible)) && !frozen;
+    let extend = repair
+        && !rows.is_empty()
+        && rows.len() < decoded
+        && rows
+            .iter()
+            .enumerate()
+            .all(|(i, &(n, seconds, tick))| n == i as i64 && !seconds && !tick);
+    (repair, extend)
+}

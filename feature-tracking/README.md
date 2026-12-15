@@ -25,6 +25,11 @@ checks pass. Criteria show their verification state. `check` exits `1` when a
 selected feature has unmet readiness criteria. Invalid YAML, policy violations,
 or unsafe commands exit `2`.
 
+Historical test commands preserve the environment used at the time. When
+repeating them, omit `TEST_DB_*`. Today's pytest fixture starts an isolated
+PostgreSQL server and ignores those variables. See the [configuration guide](../setup/CONFIGURATION_GUIDE.md#settings-modules)
+for development and test database selection.
+
 ## Feature locks and messages
 
 Local coordination messages live in `feature-tracking/.messages/`. Record

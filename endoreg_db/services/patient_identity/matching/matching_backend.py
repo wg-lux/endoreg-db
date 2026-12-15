@@ -119,23 +119,15 @@ def _verify_artifacts(job: BackendJob) -> None:
     schedule = resolve_runtime_path(
         f"{job.runtime_directory}/Programs/Schedules/{job.program}.sch"
     )
-    lines = schedule.read_text(encoding="utf-8").splitlines()
-    if len(lines) < 6 or not lines[1].isdigit():
-        raise MatchingBackendError("Invalid backend schedule")
-    tapes = lines[2].split()
-    if len(tapes) != int(lines[1]) or not tapes:
-        raise MatchingBackendError("Invalid backend tape inventory")
-    for tape in tapes:
-        name = tape.split(":", 1)[0]
-        if "/" in name or "\\" in name or f"Programs/Bytecode/{name}.bc" not in pins:
-            raise MatchingBackendError("Unpinned backend bytecode")
     arguments = (
         f"{job.key_size} {','.join(map(str, job.payload_sizes))} {job.public_epoch}"
     )
-    if lines[5] != f"compile.py -M -X patient_matching_resolver {arguments}":
-        raise MatchingBackendError(
-            "Backend schedule does not match approved dimensions"
+    try:
+        native.verify_matching_schedule(
+            schedule.read_text(encoding="utf-8"), pins, arguments
         )
+    except native.NativeValidationError as exc:
+        raise MatchingBackendError(str(exc)) from None
     # Each worker must have only its own TLS private key, and both pinned public certificates.
     for party in (0, 1):
         cert = f"Player-Data/P{party}.pem"

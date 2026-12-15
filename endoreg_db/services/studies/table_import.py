@@ -190,6 +190,31 @@ def _match_media(
     return counts[0], counts[1]
 
 
+def _apply_examination_metadata(
+    examination: PatientExamination,
+    examination_type: Examination,
+    spec: TableMapping,
+    row: TableRecord,
+) -> None:
+    if examination.examination_id not in (None, examination_type.pk):
+        raise ValueError("Existing examination has a different clinical type")
+    identity = spec.knowledge_base
+    if examination.knowledge_base_module and (
+        examination.knowledge_base_module != identity.knowledge_base_module
+        or examination.knowledge_base_version != identity.knowledge_base_version
+    ):
+        raise ValueError("Existing examination uses a different knowledge base")
+    examination.examination = examination_type
+    examination.knowledge_base_module = identity.knowledge_base_module
+    examination.knowledge_base_version = identity.knowledge_base_version
+    existing_date: date | None = examination.date_start
+    if existing_date is None:
+        examination.date_start = row.examination_date
+    elif existing_date != row.examination_date:
+        raise ValueError("Existing examination date conflicts with source")
+    examination.save()
+
+
 def _persist_row(
     row: TableRecord,
     spec: TableMapping,
@@ -265,23 +290,7 @@ def _persist_row(
             "Complete sensitive metadata did not resolve a patient examination"
         )
     examination = PatientExamination.objects.select_for_update().get(pk=examination.pk)
-    if examination.examination_id not in (None, examination_type.pk):
-        raise ValueError("Existing examination has a different clinical type")
-    identity = spec.knowledge_base
-    if examination.knowledge_base_module and (
-        examination.knowledge_base_module != identity.knowledge_base_module
-        or examination.knowledge_base_version != identity.knowledge_base_version
-    ):
-        raise ValueError("Existing examination uses a different knowledge base")
-    examination.examination = examination_type
-    examination.knowledge_base_module = identity.knowledge_base_module
-    examination.knowledge_base_version = identity.knowledge_base_version
-    existing_date: date | None = examination.date_start
-    if existing_date is None:
-        examination.date_start = row.examination_date
-    elif existing_date != row.examination_date:
-        raise ValueError("Existing examination date conflicts with source")
-    examination.save()
+    _apply_examination_metadata(examination, examination_type, spec, row)
     record.patient = str(examination.patient_id)
     sync_report_findings(
         examination, _finding_payload(record), user=owner, replace=False

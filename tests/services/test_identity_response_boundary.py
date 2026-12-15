@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from datetime import date
 from io import BytesIO
 from sys import getrecursionlimit
 from typing import SupportsIndex, cast
@@ -13,7 +14,11 @@ from django.conf import settings
 from django.db import connection
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 
-from endoreg_db.models import Patient, PatientExamination
+from rest_framework.request import Request
+
+from endoreg_db.models import Center, Patient, PatientExamination
+from endoreg_db.services.privacy.patient_pseudonyms import generate_patient_pseudonym
+from endoreg_db.views.patient.patient import PatientViewSet
 from endoreg_db.serializers.patient.patient import PatientSerializer
 from endoreg_db.serializers.patient.patient_dropdown import PatientDropdownSerializer
 from endoreg_db.serializers.patient_examination.patient_examination import (
@@ -384,3 +389,33 @@ def test_application_installs_response_guard() -> None:
 @pytest.mark.parametrize("body", [b"not-json", b"[" * 2000 + b"0" + b"]" * 2000])
 def test_uninspectable_json_is_withheld(body: bytes) -> None:
     assert_withheld(guarded(HttpResponse(body, content_type="application/json")))
+
+
+def test_reused_pseudonym_is_absent_from_logs(caplog: pytest.LogCaptureFixture) -> None:
+    patient = Patient(
+        pk=1, center=Center(pk=1), dob=date(2000, 1, 1), patient_hash=HASH
+    )
+    with caplog.at_level("INFO", logger=generate_patient_pseudonym.__module__):
+        assert generate_patient_pseudonym(patient) == (HASH, True)
+    assert HASH not in caplog.text
+
+
+@pytest.mark.parametrize("failure,expected", [(ValueError, 400), (RuntimeError, 500)])
+def test_pseudonym_failure_withholds_exception_text(
+    failure: type[Exception], expected: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    patient = Patient(pk=1, center=Center(pk=1), dob=date(2000, 1, 1))
+    view = PatientViewSet()
+    with (
+        patch.object(view, "get_object", return_value=patient),
+        patch(
+            "endoreg_db.services.privacy.patient_pseudonyms.sensitive_meta_logic.calculate_patient_hash",
+            side_effect=failure(HASH),
+        ),
+    ):
+        response = PatientViewSet.generate_pseudonym(
+            view, cast(Request, HttpRequest()), pk=1
+        )
+    assert response.status_code == expected
+    assert HASH not in str(response.data)
+    assert HASH not in caplog.text

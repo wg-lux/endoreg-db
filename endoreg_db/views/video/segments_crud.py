@@ -357,14 +357,9 @@ def _dispatch_segment_annotation_expansion(
 
 
 def _has_outside_cleanup_targets(video: VideoFile) -> bool:
-    from importlib import import_module
+    from endoreg_db.services.video_files._segments import get_outside_frames
 
-    segment_services = import_module("endoreg_db.services.video_files._segments")
-    return bool(
-        cast(Any, segment_services)
-        ._get_outside_frames(video, only_validated=False)
-        .exists()
-    )
+    return get_outside_frames(video).exists()
 
 
 def _bulk_validation_response_status(post_processing_status: str | None) -> int:

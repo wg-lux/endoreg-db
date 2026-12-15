@@ -179,19 +179,25 @@ callers enforce explicit lower bounds. Floating-point values must be finite.
 `env_choice` normalizes closed sets of mode values. Unknown or empty modes do
 not silently become `celery`, `inline`, or another default.
 
-Python loads `.env` only for the repository's `dev` and `case_gen` settings,
-always with `override=False`. Test, production, and embedded-consumer settings
-do not load it as a library import side effect. Devenv, Secretspec, or the
-process supervisor supplies their environment before Python starts. An
-explicitly blank path variable is invalid; only an absent variable may use its
-documented default.
+The development shell exports variables from `.env` before Python starts.
+Python reads the process environment. Tests override the settings module and
+runtime root in `tests/plugins/runtime_paths.py` before Celery starts. A blank
+path is invalid. Only an absent variable may use its documented default.
 
 The debug snapshot redacts broker addresses, database names, storage and staging
-paths, and the repository path. `DOTENV_LOADED` means a development file was
-actually loaded. Configuration exceptions contain only the variable name and
+paths, and the repository path. Configuration exceptions contain only the variable name and
 expected type, never the raw configured value.
 
-The first migrated exception cohort is DICOM/FHIR interoperability:
+## Exception rollout and rollback
+
+Keep public imports, task names and arguments, command options and exit codes,
+response fields and persisted error states compatible throughout a rolling
+upgrade and its rollback window. Retain readers and aliases until every
+deployment has upgraded, old queued jobs have drained and the last supported
+rollback version can read the stored state. Longer contract-specific windows
+still apply, including the [DICOM manifest policy](dicom_interoperability.md#rollout-compatibility-period-and-rollback).
+
+The first migrated exception cohort covers DICOM/FHIR interoperability.
 
 - `endoreg_db.exceptions` owns domain error codes, safe messages, audit reasons,
   and retry classifications.
@@ -216,6 +222,19 @@ The second migrated cohort covers command and job boundaries:
   only job name, hashed object identity, error code, and retry parameters.
 - Other or unknown job failures are not retried automatically and propagate to
   Celery unchanged.
+
+Before enabling new workers, exercise the manifest dry run and one busy
+media job. Stop rollout on changed exit codes, retries of unknown errors,
+missing audit events or sensitive log fields. Restore the previous command and
+worker adapters together. Preserve queued arguments and persisted failures.
+
+For frame reads, the video service owner checks ordered results, inclusive
+ranges and outside selections against a known video before enabling workers.
+A failed query must stop processing. Monitor failed jobs and compare selection
+counts for the same source generation. Pause workers on a mismatch or a
+failure reported as an empty selection. Restore the previous application and
+native module together, keeping affected jobs paused until a successful read
+confirms the selection. No schema or coordinate conversion is involved.
 
 For every further cohort, name the owner, affected public contracts, metrics and
 logs, abort criteria, and reversible rollback before deployment. Baseline

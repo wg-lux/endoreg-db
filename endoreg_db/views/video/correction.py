@@ -294,6 +294,24 @@ class VideoAnonymizationCorrectionView(APIView):
             status=status.HTTP_202_ACCEPTED,
         )
 
+    @staticmethod
+    def _custom_region(roi_value: object) -> dict[str, int]:
+        if not isinstance(roi_value, Mapping):
+            raise ValueError("region.roi is required for a custom processor region")
+        roi_mapping = cast(Mapping[str, object], roi_value)
+        try:
+            roi = {
+                key: _coerce_frame_number(roi_mapping[key])
+                for key in ("x", "y", "width", "height")
+            }
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                "region.roi requires integer x, y, width, and height"
+            ) from exc
+        if roi["x"] < 0 or roi["y"] < 0 or roi["width"] <= 0 or roi["height"] <= 0:
+            raise ValueError("region.roi coordinates must define a positive rectangle")
+        return roi
+
     @classmethod
     def validate_payload(cls, data: Mapping[str, Any]) -> dict[str, object]:
         strategy = str(data.get("strategy") or "").strip()
@@ -335,23 +353,7 @@ class VideoAnonymizationCorrectionView(APIView):
             raise ValueError("region.mode must be device or custom")
         roi_value = region.get("roi")
         if normalized_region["mode"] == "custom":
-            if not isinstance(roi_value, Mapping):
-                raise ValueError("region.roi is required for a custom processor region")
-            roi_mapping = cast(Mapping[str, object], roi_value)
-            try:
-                roi = {
-                    key: _coerce_frame_number(roi_mapping[key])
-                    for key in ("x", "y", "width", "height")
-                }
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError(
-                    "region.roi requires integer x, y, width, and height"
-                ) from exc
-            if roi["x"] < 0 or roi["y"] < 0 or roi["width"] <= 0 or roi["height"] <= 0:
-                raise ValueError(
-                    "region.roi coordinates must define a positive rectangle"
-                )
-            normalized_region["roi"] = roi
+            normalized_region["roi"] = cls._custom_region(roi_value)
 
         return {
             "strategy": strategy,

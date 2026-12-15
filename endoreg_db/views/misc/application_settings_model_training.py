@@ -23,6 +23,7 @@ from endoreg_db.services.jobs.model_training_jobs import (
 )
 from endoreg_db.utils.ai.model_training.config import (
     DEFAULT_LABELSET_VERSION_TO_TRAIN,
+    DEFAULT_TREAT_UNLABELED_AS_NEGATIVE,
     TRAINING_ROOT,
 )
 from endoreg_db.utils.ai.multilabel_dataset_builder import (
@@ -433,7 +434,9 @@ def _raw_image_training_run_request(
         device=_normalized_payload_string(
             payload, "device", default="auto", empty_value="auto"
         ),
-        treat_unlabeled_as_negative=payload.get("treat_unlabeled_as_negative", True),
+        treat_unlabeled_as_negative=payload.get(
+            "treat_unlabeled_as_negative", DEFAULT_TREAT_UNLABELED_AS_NEGATIVE
+        ),
     )
 
 
@@ -660,7 +663,7 @@ def application_settings_model_training_options(request: Request) -> Response:
                 "backbone_name": "gastro_rn50",
                 "feature_mode": "freeze_backbone",
                 "device": "auto",
-                "treat_unlabeled_as_negative": True,
+                "treat_unlabeled_as_negative": DEFAULT_TREAT_UNLABELED_AS_NEGATIVE,
                 "backbone_checkpoint": None,
             },
         },

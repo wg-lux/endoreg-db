@@ -88,12 +88,18 @@ def load_video_timeline_index(video: VideoFile) -> VideoTimelineIndex:
     """Load one generation-bound index; invalid coordinates fail loudly."""
     video_id, processed_video_hash = _timeline_index_key(video)
     mapping = resolve_video_timeline_mapping(video)
-    rows = list(
+    numbers: list[int] = []
+    timestamps: list[float] = []
+    # Stream into the two columns expected by Rust without caching ORM row tuples.
+    for number, timestamp in (
         video.frames.filter(timestamp__isnull=False)
         .order_by("frame_number")
         .values_list("frame_number", "timestamp")
-    )
-    if not rows and mapping.requires_persisted_pts:
+        .iterator()
+    ):
+        numbers.append(int(number))
+        timestamps.append(float(timestamp))
+    if not numbers and mapping.requires_persisted_pts:
         from endoreg_db.services.video_files.timestamp_backfill import (
             backfill_missing_video_timestamps,
         )
@@ -104,8 +110,8 @@ def load_video_timeline_index(video: VideoFile) -> VideoTimelineIndex:
             return load_video_timeline_index(video)
     try:
         native = build_timeline_index(
-            [int(frame_number) for frame_number, _ in rows],
-            [float(timestamp) for _, timestamp in rows],
+            numbers,
+            timestamps,
             fps=mapping.fps,
             frame_count=mapping.frame_count,
             duration_seconds=mapping.duration_seconds,
@@ -121,10 +127,10 @@ def load_video_timeline_index(video: VideoFile) -> VideoTimelineIndex:
         native=native,
         frame_count=mapping.frame_count,
         last_persisted_timestamp=(
-            float(rows[-1][1])
-            if rows
+            timestamps[-1]
+            if numbers
             and mapping.frame_count is not None
-            and rows[-1][0] == mapping.frame_count - 1
+            and numbers[-1] == mapping.frame_count - 1
             else None
         ),
     )

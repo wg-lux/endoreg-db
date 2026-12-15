@@ -56,6 +56,7 @@ dependencies:
   - rust/endoreg_rust_backend/src/streaming/hls_playlist.rs
   - rust/endoreg_rust_backend/src/streaming/hls_progress.rs
   - rust/endoreg_rust_backend/src/streaming/derivative_policy.rs
+  - rust/endoreg_rust_backend/src/streaming/hls_state.rs
   external:
   - cryptography
   - django

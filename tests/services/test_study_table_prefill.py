@@ -8,6 +8,8 @@ import pytest
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
+from lx_dtypes.models.contracts.study_metadata import StudyMetadata
+from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 from lx_dtypes.models.contracts.table_import import TableSource
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from rest_framework.test import APIClient
@@ -215,6 +217,20 @@ def test_unrecognized_or_unavailable_extraction_keeps_header_prefill() -> None:
             "row_id": ("id", None, None),
             "examination_date": ("Datum", None, None),
         }
+
+
+def test_prefill_only_suggests_available_study_gender_spellings() -> None:
+    metadata = StudyMetadata.model_validate(
+        {
+            "vocabulary": {
+                "gender": [{"value": "other", "aliases": ["local-code"]}],
+                "date_format": [{"value": "%d.%m.%y", "selectable": False}],
+            }
+        }
+    )
+    rules = default_prefill_rules(load_study_vocabulary(metadata.vocabulary), ["other"])
+    assert rules.gender_values == {"other": ["other", "local-code"]}
+    assert "%d.%m.%y" not in rules.date_formats
 
 
 def test_default_rules_are_packaged_and_valid() -> None:

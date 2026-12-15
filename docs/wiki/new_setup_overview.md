@@ -33,30 +33,19 @@ Typical concerns:
 - auth configuration
 - proxy deployment (`/api/` prefix added by proxy/project routing)
 
-### 2. Base Data Bootstrap
-Load required reference data before normal use.
+### 2. Site and reference data
 
-Preferred bootstrap reference:
-- `endoreg_db.helpers.data_load_orchestrator.load_base_db_data`
+Follow the [data loading guide](dataloader_yaml_authoring.md) to plan site
+provisioning with `setup_deployment`. The compatibility command
+`load_base_db_data` imports the pinned application catalogue and its dependencies.
+Python callers use `endoreg_db.helpers.data_load_orchestrator.load_base_db_data`.
 
-Operationally this maps to the Django management command:
-- `load_base_db_data`
+### 3. Clinical packages and study choices
 
-This should be part of:
-- developer setup
-- test setup (where relevant)
-- staging/prod initialization (with review)
-
-### 3. Domain Data Extensions (YAML)
-Additional or custom domain entries should be authored in YAML and loaded through the existing dataloader commands.
-
-Examples:
-- findings
-- requirements
-- tags
-- medications
-- units
-- organ/examination-related metadata
+Select the clinical terminology module and version for examinations, findings
+and indications. Configure translated dropdowns through the shared study
+vocabulary and reviewed overrides. A selectable database reference also needs
+a matching provisioned row.
 
 ### 4. Reporting Workflow Integration
 The new reporting flow depends on:
@@ -68,8 +57,8 @@ The new reporting flow depends on:
 ## Setup Order (Recommended)
 1. Configure backend runtime and database.
 2. Run migrations.
-3. Load base DB data (`load_base_db_data`).
-4. Load/validate custom YAML domain data (if any).
+3. Validate, plan and apply the reviewed site and package configuration.
+4. Verify the clinical terminology selection and effective study choices.
 5. Start backend and verify health/API access.
 6. Validate reporting flow (lookup init, recompute, draft save, final save).
 
@@ -83,4 +72,4 @@ The new reporting flow depends on:
 ## Documentation Boundaries
 - Use this page for architecture/setup flow.
 - Use `docs/wiki/new_setup_general_purpose.md` for why the setup exists and operational intent.
-- Use `docs/wiki/dataloader_yaml_authoring.md` for YAML authoring rules and examples.
+- Use the [data loading guide](dataloader_yaml_authoring.md) for YAML authoring rules and examples.

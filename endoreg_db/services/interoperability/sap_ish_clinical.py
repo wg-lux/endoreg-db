@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.hashs import get_bytes_hash
 
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from django.db import transaction
@@ -358,6 +359,63 @@ def _get_or_create_case(
     )
 
 
+def _resolve_clinical_rows(
+    rows: tuple[SapIshNormalizedRow, ...] | list[SapIshNormalizedRow],
+    external_id_origin: str,
+    counts: _MutableCounts,
+) -> tuple[
+    list[tuple[SapIshNormalizedRow, PatientExternalID, int | None]],
+    list[tuple[int, str, int]],
+    list[datetime],
+]:
+    locked_patients: dict[str, PatientExternalID] = {}
+    resolved: list[tuple[SapIshNormalizedRow, PatientExternalID, int | None]] = []
+    case_rows: list[tuple[int, str, int]] = []
+    dates: list[datetime] = []
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+
+    for row in rows:
+        if row.document_type not in _SUPPORTED_DOCUMENT_TYPES:
+            continue
+        counts.rows_seen += 1
+        number = _patient_number(row)
+        if number is None:
+            counts.rows_skipped += 1
+            continue
+        external_id = locked_patients.get(number)
+        if external_id is None:
+            external_id = _patient_external_id(
+                row=row, external_id_origin=external_id_origin
+            )
+            if external_id is None:
+                counts.rows_skipped += 1
+                continue
+            locked_patients[number] = external_id
+
+        case_number = _text(row, "fall_nr")
+        row_timestamp = _timestamp(
+            row,
+            "diagnosezeit",
+            "dokumentzeit",
+            "apply_date",
+            "prepare_date",
+            "creation_date",
+        )
+        index = None
+        if case_number is not None and row_timestamp is not None:
+            index = len(dates)
+            dates.append(row_timestamp)
+            case_rows.append(
+                (
+                    cast(int, external_id.patient.pk),
+                    case_number,
+                    (row_timestamp - epoch) // timedelta(microseconds=1),
+                )
+            )
+        resolved.append((row, external_id, index))
+    return resolved, case_rows, dates
+
+
 @transaction.atomic
 def persist_sap_ish_clinical_rows(
     *,
@@ -371,50 +429,29 @@ def persist_sap_ish_clinical_rows(
         source_system=source_system,
         center_key=str(center.center_key),
     )
-    cases: dict[tuple[int, str], Case] = {}
+    cases: dict[int, Case] = {}
+    resolved, case_rows, dates = _resolve_clinical_rows(
+        rows, external_id_origin, counts
+    )
 
-    for row in rows:
-        if row.document_type not in _SUPPORTED_DOCUMENT_TYPES:
-            continue
-        counts.rows_seen += 1
-        external_id = _patient_external_id(
-            row=row,
-            external_id_origin=external_id_origin,
-        )
-        if external_id is None:
-            counts.rows_skipped += 1
-            continue
-
-        case_number = _text(row, "fall_nr")
-        row_timestamp = _timestamp(
-            row,
-            "diagnosezeit",
-            "dokumentzeit",
-            "apply_date",
-            "prepare_date",
-            "creation_date",
-        )
+    starts = native.sap_case_start_indices(case_rows)
+    for row, external_id, index in resolved:
         case: Case | None = None
-        if case_number is not None and row_timestamp is not None:
-            case_key = (cast(int, external_id.patient.pk), case_number)
-            case = cases.get(case_key)
+        if index is not None:
+            key = starts[index]
+            case = cases.get(key)
             if case is None:
-                case_result = _get_or_create_case(
+                result = _get_or_create_case(
                     row=row,
                     external_id=external_id,
                     external_id_origin=external_id_origin,
-                    start_date=row_timestamp,
+                    start_date=dates[key],
                 )
-                if case_result is not None:
-                    case, case_created = case_result
-                    cases[case_key] = case
-                    if case_created:
-                        counts.cases_created += 1
-                    else:
-                        counts.cases_reused += 1
-            elif row_timestamp < case.start_date:
-                case.start_date = row_timestamp
-                case.save(update_fields=["start_date", "updated_at"])
+                if result is not None:
+                    case, created_case = result
+                    cases[key] = case
+                    counts.cases_created += int(created_case)
+                    counts.cases_reused += int(not created_case)
 
         if row.document_type == "diagnosen":
             created = _persist_diagnosis(row=row, external_id=external_id)
@@ -455,10 +492,11 @@ def persist_sap_ish_clinical_rows(
                 counts.medications_created += 1
             else:
                 counts.medications_reused += 1
-            if case_number is None:
+            if _text(row, "fall_nr") is None:
                 counts.patient_level_medications += 1
 
-    for (patient_id, case_number), case in cases.items():
+    for key, case in cases.items():
+        patient_id, case_number, _ = case_rows[key]
         examinations = SensitiveMeta.objects.filter(
             pseudo_patient_id=patient_id,
             external_id__origin=external_id_origin,

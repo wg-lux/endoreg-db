@@ -256,3 +256,70 @@ pub(crate) fn compare_annotation_findings(
         (matching, own_only, other.into_values().collect(), overlap)
     }))
 }
+
+use std::collections::{HashMap, HashSet};
+type LabelKey = (i64, String);
+type AuthorTracks = HashMap<String, HashMap<LabelKey, bool>>;
+type AmbiguousKeys = HashMap<String, HashSet<LabelKey>>;
+type Modalities = HashMap<String, HashSet<(String, String)>>;
+
+/// A contradictory observation is absorbing, including when a later row repeats a value.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn annotation_tracks(
+    rows: Vec<(String, i64, String, bool, bool)>,
+) -> (AuthorTracks, AmbiguousKeys, Modalities, usize) {
+    let mut tracks = AuthorTracks::new();
+    let mut ambiguous = AmbiguousKeys::new();
+    let mut modalities = Modalities::new();
+    let mut conflicts = 0;
+    for (author, number, label, value, segment) in rows {
+        if value {
+            modalities.entry(author.clone()).or_default().insert((
+                label.clone(),
+                if segment { "segment" } else { "frame" }.to_owned(),
+            ));
+        }
+        let key = (number, label);
+        let excluded = ambiguous.entry(author.clone()).or_default();
+        let track = tracks.entry(author).or_default();
+        if excluded.contains(&key) {
+            continue;
+        }
+        if track
+            .insert(key.clone(), value)
+            .is_some_and(|prior| prior != value)
+        {
+            track.remove(&key);
+            excluded.insert(key);
+            conflicts += 1;
+        }
+    }
+    (tracks, ambiguous, modalities, conflicts)
+}
+
+/// Preserve run order even for a run whose entire prediction is ambiguous.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn annotation_predictions(
+    segments: Vec<(Option<i64>, String, i64, i64)>,
+    excluded: HashSet<LabelKey>,
+) -> Vec<(Option<i64>, HashMap<LabelKey, bool>)> {
+    let mut positions = HashMap::new();
+    let mut runs: Vec<(Option<i64>, HashMap<LabelKey, bool>)> = Vec::new();
+    for (run, label, start, end) in segments {
+        let i = *positions.entry(run).or_insert_with(|| {
+            runs.push((run, HashMap::new()));
+            runs.len() - 1
+        });
+        let track = &mut runs[i].1;
+        for number in start..end {
+            let key = (number, label.clone());
+            if !excluded.contains(&key) {
+                track.insert(key, true);
+            }
+        }
+    }
+    runs.sort_by_key(|row| row.0.unwrap_or(0));
+    runs
+}

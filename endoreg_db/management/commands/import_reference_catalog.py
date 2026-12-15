@@ -66,6 +66,12 @@ class Command(ReconciliationCommand):
             )
             if not plan.can_import:
                 self.render_plan(plan, as_yaml=options["format"] == "yml")
+                if options["dry_run"] is not True:
+                    from endoreg_db.services.reference_data.migration_review import (
+                        queue_catalogue,
+                    )
+
+                    queue_catalogue(snapshot)
                 raise CommandError(
                     "Reference catalogue reconciliation has conflicts; no rows were changed"
                 )

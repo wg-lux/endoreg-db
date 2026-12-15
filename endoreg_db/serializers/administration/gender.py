@@ -14,7 +14,9 @@ from endoreg_db.models.other.gender import Gender
 class GenderSerializer(serializers.ModelSerializer[Gender]):
     """Serializer für Gender-Modell"""
 
+    name_de = serializers.CharField(source="localized_name", read_only=True)
+
     class Meta(_ModelSerializerMeta):
         model = Gender  # pyright: ignore[reportAssignmentType]
-        fields = ["id", "name", "abbreviation", "description"]
+        fields = ["id", "name", "name_de", "abbreviation", "description"]
         read_only_fields = ["id"]

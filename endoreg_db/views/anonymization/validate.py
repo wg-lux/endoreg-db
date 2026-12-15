@@ -55,10 +55,10 @@ from endoreg_db.services.raw_pdf_files import (
 from endoreg_db.services.reports.materialization import (
     DOCUMENT_TYPE_VALUES,
     build_report_context_from_validation,
-    ensure_document_types,
     upsert_anonym_examination_report_from_pdf,
 )
 from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
+from endoreg_db.services.studies.vocabulary import request_study_vocabulary
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.utils.operation_log import (
     ACTION_ANONYMIZATION_VALIDATED,
@@ -149,10 +149,17 @@ class ValidationOperationMetaPayload(TypedDict):
 
 @api_view(["GET"])
 @permission_classes([EnvironmentAwarePermission])
-def anonymization_document_types_dropdown(_request: Request):
-    ensure_document_types()
+def anonymization_document_types_dropdown(request: Request):
+    vocabulary = request_study_vocabulary(request)
+    language = request.query_params.get("language", "de")
+    if language not in ("de", "en"):
+        return Response({"language": "Unsupported language."}, status=400)
     return Response(
-        [{"value": value, "label": value} for value in DOCUMENT_TYPE_VALUES],
+        [
+            {"value": item.value, "label": item.en if language == "en" else item.de}
+            for item in vocabulary.groups["document_type"]
+            if item.selectable
+        ],
         status=status.HTTP_200_OK,
     )
 
@@ -236,7 +243,8 @@ def _prepare_validation_payload(
     prepared.pop("file_type", None)
     prepared.pop("no_more_names_confirmed", None)
     _apply_payload_center_name(prepared=prepared, file_obj=file_obj)
-    _apply_payload_gender(prepared=prepared, base_payload=base_payload)
+    if not prepared.get("patient_gender"):
+        prepared.pop("patient_gender", None)
     return prepared
 
 
@@ -249,29 +257,6 @@ def _apply_payload_center_name(
     center_name = getattr(center, "name", None)
     if center_name and not prepared.get("center_name"):
         prepared["center_name"] = center_name
-
-
-def _apply_payload_gender(
-    *,
-    prepared: PdfFileMetaJsonObject,
-    base_payload: PdfFileMetaJsonObject,
-) -> None:
-    raw_gender = base_payload.get("patient_gender")
-    if raw_gender is None:
-        return
-    gender = str(raw_gender).strip().lower()
-    if not gender:
-        return
-    if gender in {"m", "male", "männlich"}:
-        prepared["patient_gender"] = "male"
-    elif gender in {"w", "f", "female", "weiblich"}:
-        prepared["patient_gender"] = "female"
-    else:
-        logger.warning(
-            "Unsupported patient_gender value %r; leaving value unchanged",
-            raw_gender,
-        )
-        prepared.pop("patient_gender", None)
 
 
 def _prepare_video_validation_payload(
@@ -451,21 +436,23 @@ def _apply_validation_tags(
 
 def _validated_pdf_document_type(
     payload: PdfFileMetaJsonObject,
+    request: Request,
 ) -> tuple[str, DocumentTypeContract] | Response:
     document_type_name = payload.get("document_type")
-    if not isinstance(document_type_name, str) or not document_type_name:
+    if (
+        not isinstance(document_type_name, str)
+        or document_type_name not in DOCUMENT_TYPE_VALUES
+    ):
         return Response(
             {
                 "error": "document_type is required for pdf validation.",
-                "allowed_document_types": DOCUMENT_TYPE_VALUES,
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if document_type_name not in DOCUMENT_TYPE_VALUES:
-        return Response(
-            {
-                "error": f"Unsupported document_type '{document_type_name}'.",
-                "allowed_document_types": DOCUMENT_TYPE_VALUES,
+                "allowed_document_types": [
+                    item.value
+                    for item in request_study_vocabulary(request).groups[
+                        "document_type"
+                    ]
+                    if item.selectable
+                ],
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -888,7 +875,7 @@ def _validate_pdf(
 ) -> Response:
     assert_center_scope_allowed(request=request, obj=pdf)
     pdf_obj = cast(_PdfValidationLike, pdf)
-    document_type_result = _validated_pdf_document_type(payload)
+    document_type_result = _validated_pdf_document_type(payload, request)
     if isinstance(document_type_result, Response):
         return document_type_result
     document_type_name, document_type = document_type_result
@@ -1056,9 +1043,16 @@ class AnonymizationValidateView(APIView):
                     VideoRevalidationConflict().model_dump(mode="json"),
                     status=status.HTTP_409_CONFLICT,
                 )
-        serializer = SensitiveMetaValidateSerializer(data=data or {})
+        vocabulary = request_study_vocabulary(request)
+        serializer = SensitiveMetaValidateSerializer(
+            data=data or {}, context={"vocabulary": vocabulary}
+        )
         serializer.is_valid(raise_exception=True)
         payload: PdfFileMetaJsonObject = dict(serializer.validated_data)
+        if file_type is None and not vocabulary.resolve(
+            "media_type", "video" if video else "pdf"
+        ):
+            return Response({"file_type": "Unsupported study choice."}, status=400)
         payload.setdefault("is_verified", True)
         operation_meta = _validation_operation_meta(payload)
 

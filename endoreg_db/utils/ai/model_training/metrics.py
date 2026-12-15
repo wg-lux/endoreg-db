@@ -23,6 +23,18 @@ class MetricsResult(TypedDict):
     per_label: list[PerLabelStats]
 
 
+def known_targets(targets: torch.Tensor, masks: torch.Tensor) -> torch.Tensor:
+    """Validate binary supervision and zero masked values before any arithmetic."""
+    if targets.ndim != 2 or targets.shape != masks.shape:
+        raise ValueError("Expected aligned sample-by-label targets and masks")
+    if not ((masks == 0) | (masks == 1)).all() or not masks.any():
+        raise ValueError("Expected binary masks and at least one known label")
+    if not ((masks == 0) | (targets == 0) | (targets == 1)).all():
+        raise ValueError("Known targets must be binary")
+
+    return targets.masked_fill(masks == 0, 0)
+
+
 def compute_metrics(
     logits: torch.Tensor,
     targets: torch.Tensor,
@@ -34,19 +46,26 @@ def compute_metrics(
       - Global Precision/Recall/F1
       - Per-label Precision/Recall/F1
     """
+    if logits.shape != targets.shape:
+        raise ValueError("Expected aligned sample-by-label logits, targets and masks")
+    if isinstance(threshold, bool) or not 0 <= threshold <= 1:
+        raise ValueError("Probability threshold must be between zero and one")
+    if not torch.isfinite(logits).all():
+        raise ValueError("Evaluation logits must be finite")
+    targets = known_targets(targets, masks).int()
+
     probs = torch.sigmoid(logits)
-    preds = (probs >= threshold).int()
-    targets = targets.int()
+    preds = (probs > threshold).int()
     masks = masks.int()
 
     # Only evaluate where mask == 1
     preds = preds * masks
-    targets = targets * masks
 
     tp = (preds * targets).sum().item()
     fp = (preds * (1 - targets)).sum().item()
     fn = ((1 - preds) * targets).sum().item()
-    tn = ((1 - preds) * (1 - targets)).sum().item()
+    # Zeroing both values above would otherwise count unknowns as true negatives.
+    tn = ((1 - preds) * (1 - targets) * masks).sum().item()
 
     precision = tp / (tp + fp + 1e-6)
     recall = tp / (tp + fn + 1e-6)

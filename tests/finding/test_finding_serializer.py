@@ -38,7 +38,6 @@ class FindingSerializerTest(TestCase):
         load_examination_data()
 
     def setUp(self):
-
         self.colonoscopy = Examination.objects.get(name="colonoscopy")
 
         self.colo_examination_indications = self.colonoscopy.indications.all()

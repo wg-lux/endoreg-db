@@ -36,7 +36,7 @@ def generate_patient_pseudonym(patient: Patient) -> tuple[str, bool]:
 
     # Use existing patient_hash if it exists and is valid
     if patient.patient_hash and len(patient.patient_hash.strip()) > 0:
-        logger.info(f"Patient {patient.pk} already has a hash: {patient.patient_hash}")
+        logger.info("Reused persisted patient pseudonym")
         return patient.patient_hash, True
 
     # Create a transient SensitiveMeta instance to calculate the hash
@@ -58,22 +58,12 @@ def generate_patient_pseudonym(patient: Patient) -> tuple[str, bool]:
             patient.patient_hash = patient_hash
             patient.save(update_fields=["patient_hash"])
 
-        logger.info(f"Generated and persisted pseudonym for patient {patient.pk}")
+        logger.info("Persisted patient pseudonym")
 
         return patient_hash, True
 
-    except ValueError:
-        # Known / expected error → client error (400)
-        logger.exception(
-            f"Validation error while generating pseudonym for patient {patient.pk}"
-        )
-        raise
-
-    except Exception:
-        # Unexpected error → server error (500)
-        logger.exception(
-            f"Unexpected error while generating pseudonym for patient {patient.pk}"
-        )
+    except Exception as exc:
+        logger.error("Patient pseudonym generation failed (%s)", type(exc).__name__)
         raise
 
 

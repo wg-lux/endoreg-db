@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -17,7 +16,6 @@ from django.core.files.uploadedfile import UploadedFile
 from django.db import (
     DatabaseError,
     IntegrityError,
-    close_old_connections,
     connection,
     models,
     transaction,
@@ -31,6 +29,13 @@ from lx_dtypes.models.contracts.hub_media_envelope import (
 )
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    LeaseVerdict,
+    owns_live_lease,
+    claim_lease,
+    heartbeat_interval,
+)
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.network_node import NetworkNode
@@ -111,6 +116,7 @@ from .hub_record_identity import (
 )
 from .transfer_envelope import (
     HubMediaEnvelopeReplayConflict,
+    PreparedInboundHubEnvelope,
     prepare_inbound_hub_envelope,
 )
 
@@ -165,9 +171,13 @@ def _claim_transfer_operation(
         now = _transfer_database_now(transfer_job_id)
         orphaned_candidate_name = transfer_job.operation_candidate_name
         if (
-            transfer_job.transfer_status == TransferJob.TransferStatus.RUNNING.value
-            and transfer_job.operation_lease_expires_at is not None
-            and transfer_job.operation_lease_expires_at > now
+            claim_lease(
+                transfer_job.operation_owner,
+                transfer_job.operation_fencing_token,
+                transfer_job.operation_lease_expires_at,
+                now,
+            )
+            == LeaseVerdict.BUSY
         ):
             raise TransferOperationBusy("transfer operation already has a live owner")
         # The native hub_inbound_transfer table decides which statuses may claim.
@@ -202,16 +212,11 @@ def _claim_transfer_operation(
         )
 
 
+@transaction.atomic
 def _renew_transfer_operation(fence: TransferOperationFence) -> None:
+    jobs = _fenced_transfer(fence)
     now = _transfer_database_now(fence.transfer_job_id)
-    updated = TransferJob.objects.filter(
-        pk=fence.transfer_job_id,
-        transfer_status=TransferJob.TransferStatus.RUNNING,
-        attempt_id=fence.attempt_id,
-        operation_owner=fence.owner_id,
-        operation_fencing_token=fence.fencing_token,
-        operation_lease_expires_at__gt=now,
-    ).update(
+    updated = jobs.filter(transfer_status=TransferJob.TransferStatus.RUNNING).update(
         operation_heartbeat_at=now,
         operation_lease_expires_at=now
         + timedelta(seconds=TRANSFER_OPERATION_LEASE_SECONDS),
@@ -221,52 +226,31 @@ def _renew_transfer_operation(fence: TransferOperationFence) -> None:
         raise RuntimeError("transfer operation ownership fence is no longer current")
 
 
+@transaction.atomic
 def _record_transfer_candidate(
     fence: TransferOperationFence,
     *,
     candidate_name: str,
 ) -> None:
-    updated = TransferJob.objects.filter(
-        pk=fence.transfer_job_id,
-        transfer_status=TransferJob.TransferStatus.RUNNING,
-        attempt_id=fence.attempt_id,
-        operation_owner=fence.owner_id,
-        operation_fencing_token=fence.fencing_token,
-        operation_lease_expires_at__gt=Now(),
-    ).update(operation_candidate_name=candidate_name, updated_at=Now())
+    updated = (
+        _fenced_transfer(fence)
+        .filter(transfer_status=TransferJob.TransferStatus.RUNNING)
+        .update(operation_candidate_name=candidate_name, updated_at=Now())
+    )
     if updated != 1:
         raise RuntimeError("transfer candidate rejected by ownership fence")
 
 
-class TransferOperationHeartbeat:
+class TransferOperationHeartbeat(LeaseHeartbeat):
     def __init__(self, fence: TransferOperationFence) -> None:
-        self._fence = fence
-        self._stop = threading.Event()
-        self._failure: BaseException | None = None
-        self._thread = threading.Thread(target=self._run, daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-        self._thread.join(timeout=65)
-
-    def guard(self) -> None:
-        if self._failure is not None:
-            raise RuntimeError("transfer operation heartbeat failed") from self._failure
-        _renew_transfer_operation(self._fence)
-
-    def _run(self) -> None:
-        close_old_connections()
-        try:
-            while not self._stop.wait(60):
-                _renew_transfer_operation(self._fence)
-        except BaseException as exc:
-            self._failure = exc
-            self._stop.set()
-        finally:
-            close_old_connections()
+        super().__init__(
+            renew=lambda: _renew_transfer_operation(fence),
+            name=f"transfer-heartbeat-{fence.transfer_job_id}",
+            interval_seconds=heartbeat_interval(TRANSFER_OPERATION_LEASE_SECONDS),
+            lost_error=RuntimeError,
+            failure_message="transfer operation heartbeat failed",
+            require_committed_claim=False,
+        )
 
 
 def _is_transfer_key_unique_violation(error: IntegrityError) -> bool:
@@ -824,6 +808,125 @@ def attach_transfer_media(
     )
 
 
+def _handle_envelope_failure(
+    transfer_job: TransferJob,
+    operation_fence: TransferOperationFence | None,
+    target: VideoFile | RawPdfFile,
+    candidate_name: str,
+    original_name: str,
+    exc: Exception,
+) -> None:
+    if candidate_name and candidate_name != original_name:
+        # Leaving the envelope context can fail after the transaction committed.
+        # A persisted reference, not this exception, decides candidate ownership.
+        published = (
+            VideoFile.objects.filter(pk=target.pk, processed_file=candidate_name)
+            if isinstance(target, VideoFile)
+            else RawPdfFile.objects.filter(pk=target.pk, processed_file=candidate_name)
+        ).exists()
+        if published:
+            emit_hub_audit_event(
+                "hub.transfer_post_publication_cleanup_failed",
+                transfer_id=str(transfer_job.pk),
+                exception_type=type(exc).__name__,
+            )
+            return
+        if operation_fence is None:
+            raise RuntimeError("Candidate cleanup requires transfer ownership") from exc
+        _delete_unpublished_transfer_candidate(
+            target=target,
+            fence=operation_fence,
+            candidate_name=candidate_name,
+        )
+    if operation_fence is not None:
+        try:
+            _fail_transfer_operation(
+                transfer_job=transfer_job,
+                operation_fence=operation_fence,
+                target_object_id=target.pk,
+                processing_decision=transfer_job.processing_decision,
+                status_detail=str(exc),
+                retryable=isinstance(exc, TransferOperationBusy),
+            )
+        except RuntimeError:
+            logger.warning(
+                "Transfer failure was rejected by an expired or replaced fence: %s",
+                transfer_job.transfer_key,
+            )
+
+
+def _resolve_applied_replay(
+    transfer_job: TransferJob, prepared: PreparedInboundHubEnvelope
+) -> TransferJob:
+    existing_receipt = get_media_envelope_receipt(transfer_job)
+    exact_replay = existing_receipt is not None
+    if existing_receipt is not None:
+        try:
+            validate_hub_media_receipt_matches_envelope(
+                envelope=prepared.metadata,
+                receipt=existing_receipt,
+            )
+        except ValueError:
+            exact_replay = False
+        exact_replay = native.exact_envelope_replay(
+            exact_replay,
+            (
+                existing_receipt.ciphertext_sha256,
+                existing_receipt.ciphertext_size,
+            ),
+            (prepared.ciphertext_sha256, prepared.ciphertext_size),
+        )
+    prepared.accept_exact_replay()
+    if exact_replay:
+        return transfer_job
+    with transaction.atomic():
+        set_transfer_status(transfer_job, TransferJob.TransferStatus.INCONSISTENT)
+        transfer_job.processing_decision = (
+            TransferJob.ProcessingDecision.MARK_INCONSISTENT
+        )
+        transfer_job.status_detail = (
+            "Applied Hub media transfer received a conflicting envelope replay; "
+            "the previously authenticated artifact was preserved"
+        )
+        transfer_job.save(
+            update_fields=[
+                "transfer_status",
+                "processing_decision",
+                "status_detail",
+                "updated_at",
+            ]
+        )
+    raise HubMediaEnvelopeReplayConflict(transfer_job.status_detail)
+
+
+def _inbound_target(
+    transfer_job: TransferJob, media_role: str
+) -> tuple[VideoFile | RawPdfFile, str, str]:
+    is_video = native.inbound_processed_video(
+        transfer_job.resource_kind,
+        transfer_job.transfer_mode,
+        media_role,
+        transfer_job.transfer_status == TransferJob.TransferStatus.INCONSISTENT.value,
+        transfer_job.processing_decision
+        == TransferJob.ProcessingDecision.REJECT_TRANSFER.value,
+    )
+    target: VideoFile | RawPdfFile
+    if is_video:
+        target = _get_transfer_video(transfer_job)
+        expected_hash = _expected_processed_video_hash(
+            transfer_job=transfer_job,
+            video=target,
+        )
+        suffix = ".mp4"
+    else:
+        target = _get_transfer_report(transfer_job)
+        expected_hash = _expected_processed_report_hash(transfer_job=transfer_job)
+        suffix = ".pdf"
+    if not expected_hash:
+        raise ValueError("Processed media hash is missing from transfer metadata")
+    return target, expected_hash, suffix
+
+
 def attach_enveloped_transfer_media(
     *,
     transfer_job: TransferJob,
@@ -835,53 +938,17 @@ def attach_enveloped_transfer_media(
 ) -> TransferJob:
     """Authenticate and atomically publish one processed-media envelope."""
 
-    if (
-        transfer_job.transfer_status == TransferJob.TransferStatus.INCONSISTENT.value
-        or transfer_job.processing_decision
-        == TransferJob.ProcessingDecision.REJECT_TRANSFER.value
-    ):
-        raise ValueError(
-            "Media cannot be attached to an inconsistent or rejected transfer."
-        )
-    if media_role != "processed":
-        raise ValueError(
-            "Only anonymized processed media may be attached to a transfer."
-        )
-    if (
-        transfer_job.transfer_mode
-        != TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value
-    ):
-        raise ValueError(
-            "Processed media upload requires metadata_and_processed_media transfer mode."
-        )
-
-    target: VideoFile | RawPdfFile
+    target, expected_hash, suffix = _inbound_target(transfer_job, media_role)
     field_name = "processed_file"
-    if transfer_job.resource_kind == TransferJob.ResourceKind.VIDEO.value:
-        target = _get_transfer_video(transfer_job)
-        expected_hash = _expected_processed_video_hash(
-            transfer_job=transfer_job,
-            video=target,
-        )
-        suffix = ".mp4"
-    elif transfer_job.resource_kind == TransferJob.ResourceKind.REPORT.value:
-        target = _get_transfer_report(transfer_job)
-        expected_hash = _expected_processed_report_hash(transfer_job=transfer_job)
-        suffix = ".pdf"
-    else:
-        raise ValueError(f"Unsupported resource_kind: {transfer_job.resource_kind}")
-    if not expected_hash:
-        raise ValueError("Processed media hash is missing from transfer metadata")
 
     operation_fence: TransferOperationFence | None = None
     operation_heartbeat: TransferOperationHeartbeat | None = None
+    field_file = getattr(target, field_name)
+    original_name = str(getattr(field_file, "name", "") or "")
     if transfer_job.transfer_status != TransferJob.TransferStatus.APPLIED.value:
         transfer_job, operation_fence = _claim_transfer_operation(transfer_job.pk)
         operation_heartbeat = TransferOperationHeartbeat(operation_fence)
         operation_heartbeat.start()
-
-    field_file = getattr(target, field_name)
-    original_name = str(getattr(field_file, "name", "") or "")
     candidate_name = ""
     try:
         if operation_fence is not None and operation_fence.orphaned_candidate_name:
@@ -901,43 +968,7 @@ def attach_enveloped_transfer_media(
             staged_ciphertext_sha256=staged_ciphertext_sha256,
         ) as prepared:
             if transfer_job.transfer_status == TransferJob.TransferStatus.APPLIED.value:
-                existing_receipt = get_media_envelope_receipt(transfer_job)
-                exact_replay = existing_receipt is not None
-                if existing_receipt is not None:
-                    try:
-                        validate_hub_media_receipt_matches_envelope(
-                            envelope=prepared.metadata,
-                            receipt=existing_receipt,
-                        )
-                    except ValueError:
-                        exact_replay = False
-                    exact_replay = exact_replay and (
-                        existing_receipt.ciphertext_sha256 == prepared.ciphertext_sha256
-                        and existing_receipt.ciphertext_size == prepared.ciphertext_size
-                    )
-                prepared.accept_exact_replay()
-                if exact_replay:
-                    return transfer_job
-                with transaction.atomic():
-                    set_transfer_status(
-                        transfer_job, TransferJob.TransferStatus.INCONSISTENT
-                    )
-                    transfer_job.processing_decision = (
-                        TransferJob.ProcessingDecision.MARK_INCONSISTENT
-                    )
-                    transfer_job.status_detail = (
-                        "Applied Hub media transfer received a conflicting envelope replay; "
-                        "the previously authenticated artifact was preserved"
-                    )
-                    transfer_job.save(
-                        update_fields=[
-                            "transfer_status",
-                            "processing_decision",
-                            "status_detail",
-                            "updated_at",
-                        ]
-                    )
-                raise HubMediaEnvelopeReplayConflict(transfer_job.status_detail)
+                return _resolve_applied_replay(transfer_job, prepared)
 
             if operation_fence is None:
                 raise RuntimeError("non-replay transfer upload has no operation fence")
@@ -945,9 +976,11 @@ def attach_enveloped_transfer_media(
                 raise RuntimeError("transfer operation heartbeat was not started")
             operation_heartbeat.guard()
 
+            heartbeat = operation_heartbeat
+
             def record_candidate(name: str) -> None:
                 nonlocal candidate_name
-                assert operation_fence is not None
+                heartbeat.check()
                 _record_transfer_candidate(operation_fence, candidate_name=name)
                 candidate_name = name
 
@@ -961,6 +994,7 @@ def attach_enveloped_transfer_media(
                 before_write=record_candidate,
             )
             prepared.require_verified()
+            operation_heartbeat.stop()
             operation_heartbeat.guard()
             with transaction.atomic():
                 target = (
@@ -1065,47 +1099,12 @@ def attach_enveloped_transfer_media(
                     )
                 return applied_transfer_job
     except Exception as exc:
-        if candidate_name and candidate_name != original_name:
-            # Leaving the envelope context can fail after the transaction committed.
-            # A persisted reference, not this exception, decides candidate ownership.
-            published = (
-                VideoFile.objects.filter(pk=target.pk, processed_file=candidate_name)
-                if isinstance(target, VideoFile)
-                else RawPdfFile.objects.filter(
-                    pk=target.pk, processed_file=candidate_name
-                )
-            ).exists()
-            if published:
-                emit_hub_audit_event(
-                    "hub.transfer_post_publication_cleanup_failed",
-                    transfer_id=str(transfer_job.pk),
-                    exception_type=type(exc).__name__,
-                )
-                raise
-            if operation_fence is None:
-                raise RuntimeError(
-                    "Candidate cleanup requires transfer ownership"
-                ) from exc
-            _delete_unpublished_transfer_candidate(
-                target=target,
-                fence=operation_fence,
-                candidate_name=candidate_name,
-            )
-        if operation_fence is not None:
-            try:
-                _fail_transfer_operation(
-                    transfer_job=transfer_job,
-                    operation_fence=operation_fence,
-                    target_object_id=target.pk,
-                    processing_decision=transfer_job.processing_decision,
-                    status_detail=str(exc),
-                    retryable=isinstance(exc, TransferOperationBusy),
-                )
-            except RuntimeError:
-                logger.warning(
-                    "Transfer failure was rejected by an expired or replaced fence: %s",
-                    transfer_job.transfer_key,
-                )
+        if operation_heartbeat is not None:
+            operation_heartbeat.stop()
+            operation_heartbeat.check()
+        _handle_envelope_failure(
+            transfer_job, operation_fence, target, candidate_name, original_name, exc
+        )
         raise
     finally:
         if operation_heartbeat is not None:
@@ -1410,6 +1409,20 @@ def _apply_report_transfer_metadata(
 
 def _fenced_transfer(fence: TransferOperationFence) -> QuerySet[TransferJob]:
     """The transfer row while the fenced operation still owns a live lease."""
+    job = (
+        TransferJob.objects.select_for_update().filter(pk=fence.transfer_job_id).first()
+    )
+    if job is None or not owns_live_lease(
+        current_owner=job.operation_owner,
+        expected_owner=fence.owner_id,
+        current_token=job.operation_fencing_token,
+        expected_token=fence.fencing_token,
+        current_attempt=job.attempt_id,
+        expected_attempt=fence.attempt_id,
+        expires_at=job.operation_lease_expires_at,
+        now=_transfer_database_now(fence.transfer_job_id),
+    ):
+        return TransferJob.objects.none()
     return TransferJob.objects.filter(
         pk=fence.transfer_job_id,
         attempt_id=fence.attempt_id,
@@ -1419,6 +1432,7 @@ def _fenced_transfer(fence: TransferOperationFence) -> QuerySet[TransferJob]:
     )
 
 
+@transaction.atomic
 def _save_transfer_job_state(
     *,
     transfer_job: TransferJob,
@@ -1475,6 +1489,7 @@ def _save_transfer_job_state(
     return transfer_job
 
 
+@transaction.atomic
 def _fail_transfer_operation(
     *,
     transfer_job: TransferJob,
@@ -2444,17 +2459,3 @@ def _await_transfer_media(transfer_job: TransferJob) -> tuple[str, str, str]:
         TransferJob.TransferStatus.AWAITING_MEDIA,
         f"Metadata synchronized; awaiting authenticated {transfer_job.resource_kind} media",
     )
-
-
-def _coerce_optional_bool(value: Any) -> bool | None:
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"true", "1", "yes"}:
-            return True
-        if normalized in {"false", "0", "no"}:
-            return False
-    return bool(value)

@@ -194,3 +194,97 @@ pub(crate) fn hash_legacy_identity<'py>(
         Ok(digest)
     }
 }
+
+/// Only the offline legacy inventory admits a SHA-256 digest of a modern hash.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn identity_reader_candidates(
+    readers: Vec<(String, String)>,
+    legacy_inventory: bool,
+) -> Vec<(String, usize, bool)> {
+    let mut candidates = Vec::with_capacity(readers.len() * if legacy_inventory { 3 } else { 2 });
+    for (index, (legacy, modern)) in readers.into_iter().enumerate() {
+        candidates.push((legacy, index, false));
+        if legacy_inventory {
+            candidates.push((endoreg_crypto::sha256_hex(modern.as_bytes()), index, false));
+        }
+        candidates.push((modern, index, true));
+    }
+    candidates
+}
+
+type StoredIdentityHash = Option<String>;
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn unique_identity_reader(
+    candidates: Vec<(String, usize, bool)>,
+    examiner: bool,
+    stored: StoredIdentityHash,
+) -> PyResult<usize> {
+    let mut matching = candidates
+        .iter()
+        .filter(|(hash, _, _)| Some(hash.as_str()) == stored.as_deref())
+        .map(|row| row.1);
+    if let Some(index) = matching.next() {
+        if matching.all(|other| other == index) {
+            return Ok(index);
+        }
+    }
+    Err(validation_error(if examiner {
+        "Examiner requires reviewed original names matching its stored hash"
+    } else {
+        "Source does not uniquely authenticate the stored patient hash"
+    }))
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validate_identity_rotation(
+    apply: bool,
+    partial: bool,
+    compromised: bool,
+    configured: bool,
+    expected: (bool, bool),
+) -> PyResult<()> {
+    let error = match () {
+        _ if partial && (!apply || compromised) => {
+            "Partial migration requires apply and is forbidden in compromised mode"
+        }
+        _ if !configured => "An identity salt manifest must be explicitly configured",
+        _ if compromised && !expected.0 => {
+            "Compromised recovery requires an expected active fingerprint"
+        }
+        _ if expected.0 && !expected.1 => {
+            "Active identity salt does not match the expected generation"
+        }
+        _ => return Ok(()),
+    };
+    Err(validation_error(error))
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn identity_rotation_rollback(
+    apply: bool,
+    partial: bool,
+    blocked: usize,
+    failures: usize,
+    pending: usize,
+) -> bool {
+    apply && !partial && (blocked != 0 || failures != 0 || pending != 0)
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn require_external_identity(
+    patient: (bool, bool, bool, bool),
+    exam: (bool, bool, bool),
+) -> PyResult<()> {
+    if patient != (true, true, true, true) || (exam.0 && !(exam.1 && exam.2)) {
+        return Err(validation_error(
+            "External patient identity links are inconsistent",
+        ));
+    }
+    Ok(())
+}

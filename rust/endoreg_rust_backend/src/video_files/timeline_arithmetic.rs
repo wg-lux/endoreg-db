@@ -119,6 +119,10 @@ pub(crate) fn validate_timeline_decoder_seconds(
     tick: PresentationTick,
 ) -> PyResult<f64> {
     let expected = py.allow_threads(move || tick.seconds())?;
+    check_decoder_seconds(actual, expected)
+}
+
+pub(super) fn check_decoder_seconds(actual: f64, expected: f64) -> PyResult<f64> {
     if (actual - expected).abs() <= DECODER_TOLERANCE_SECONDS {
         Ok(actual)
     } else {

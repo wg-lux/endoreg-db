@@ -97,6 +97,15 @@ class StudyCohort(models.Model):
                 ).model_dump(mode="json")
         except SchemaError as error:
             raise ValidationError("Invalid study cohort definition.") from error
+        if definition.study_metadata.vocabulary:
+            from endoreg_db.services.studies.vocabulary import host_study_vocabulary
+
+            try:
+                host_study_vocabulary(definition.study_metadata.vocabulary)
+            except ValueError as error:
+                raise ValidationError(
+                    {"study_metadata": "Study vocabulary conflicts with host settings."}
+                ) from error
         self.name = definition.name
         self.hypothesis = definition.hypothesis
         self.filters = definition.filters.model_dump(mode="json")

@@ -695,3 +695,24 @@ def test_table_cannot_alias_another_run(
         jobs.prepare_frame_annotation_export(
             _payload(run_name, center_key=center.center_key), user=center_staff
         )
+
+
+def test_export_cannot_publish_after_heartbeat_expiry(
+    center: Center, center_staff: User, run_name: str
+) -> None:
+    job = _job(center_staff, center, run_name)
+
+    def expire(_config: export_config) -> None:
+        FrameAnnotationExportJob.objects.filter(pk=job.pk).update(
+            heartbeat_at=timezone.now()
+            - jobs.FRAME_ANNOTATION_EXPORT_RUNNING_STALE_AFTER
+        )
+
+    result = jobs.run_frame_annotation_export_job(
+        job.pk, client=_RecordingClient(on_run=expire)
+    )
+    assert result.status == Status.RUNNING.value
+    assert result.result is None
+    assert jobs.recover_stale_frame_annotation_export_jobs() == 1
+    result.refresh_from_db()
+    assert result.status == Status.LOST.value

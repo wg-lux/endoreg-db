@@ -72,3 +72,25 @@ impl StudyReleaseProjection {
             .collect()
     }
 }
+
+type InstalledSnapshot = Option<String>;
+type ActiveRelease = Option<(String, bool)>;
+
+/// Version precedence is supplied by the packaging.version parser.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn study_package_action(
+    requested: &str,
+    module: &str,
+    installed: InstalledSnapshot,
+    active: ActiveRelease,
+) -> PyResult<&'static str> {
+    match (installed, active) {
+        (Some(id), _) if id == requested => Ok("exact"),
+        (Some(_), _) => Err(crate::errors::validation_error(
+            "Installed package differs from study exchange snapshot",
+        )),
+        (None, Some((name, true))) if name == module => Ok("substitute"),
+        _ => Ok("missing"),
+    }
+}

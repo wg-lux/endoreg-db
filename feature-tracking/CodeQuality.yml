@@ -283,21 +283,14 @@ definition_of_done:
         offene authentifizierte Loopback-Bereichsleser während eines Report-Snapshots, verschlüsselte
         Snapshot-Byteparität, Quellmutation, TXT-Konvertierung, konkurrierende Berichts- und Videoidentität,
         Wiederholungen und HTTP-Download-Verträge.'
-    note: 'Weitere produktive Fachlogik nach Rust verlagert: Tabellenzellen, Berichtabschluss, Workflow-Zielquittungen,
-      Offline-Prozessfristen, Zuordnung von Annotationen zu Befunden, strukturierte Protokollierung und
-      Freigabe von Bezeichnungen und Messwerten für Auswertungsmanifeste. Die gemeinsame Erweiterung enthält
-      auch die Projektion von Segmentgrenzen, die Konvertierung von Tabellenwerten und Geschlechtsangaben,
-      das begrenzte Lesen privater Dateien und die Fortschrittserfassung für HTTP Live Streaming.  Diese
-      Fortsetzung verlagert Beobachtungs- und Kapazitätsregeln des Hub-Speichers, die begrenzte Reparatursuche
-      für K-Pseudonymität, die Suche nach Restidentifikatoren, die Prüfung verschachtelter Antwortdaten,
-      die SAP-Feldprojektion, die Schlüsselringprüfung sowie die Gruppierung und Ergebniszulassung für
-      Active Learning. Die vollständige Funktionsprüfung bleibt offen. Diese Fortsetzung verlagert Speicherrotation,
-      Quittungs- und Wiederholungsregeln, Inventarisierung der Upload- und Medien-Stagingverzeichnisse,
-      Lesen des privaten Hub-Empfängerschlüssels, Freigabeeingaben, Verteilungsmaße, Reparaturbewertungen,
-      Auswertungsmanifest-Prüfung, klinische Arbeitslisten, Hub-Metadatenprüfung und sequenzielle LXENC-Datensatzrahmung
-      nach Rust.'
-    assessed_by: codex-rust-143dbe90
-    assessed_at: '2026-12-01T11:34:44.094318Z'
+    - kind: command
+      reference: '2026-12-14: scripts/inventory_rust_migration.py --summary erfasst 7754 Funktionen in
+        992 Produktionsdateien, 5514 ohne direktes Signal und 4229 mit dynamischen Aufrufen (überlappende
+        Mengen). scripts/run_rust_tests.sh --locked, 174 bestanden.'
+    note: Die statische Erhebung ersetzt keine vollständige Einzelprüfung der produktiven Aufrufpfade.
+      Der Abschluss der Radon-Kohorten allein genügt nicht.
+    assessed_by: codex-rust-7b31
+    assessed_at: '2026-12-14T12:32:37.194017Z'
 - id: devenv_precommit_runner
   category: testing
   title: Entwicklungsumgebung installiert und startet die konfigurierten Pre-Commit-Hooks
@@ -641,9 +634,15 @@ definition_of_done:
     - kind: test
       reference: '2026-12-03, codex-rust-perf-7c31: HTTP Live Streaming plaintext-leak test passed with
         one worker in 114.2 s total, including setup and teardown. The call took 0.25 s; earlier concurrent
-        suite runs recorded 83.36 s and 93.58 s. The test scans its isolated temporary directory,
-        protected staging, and published output for the selected video. Scoped Pyright reported no
-        errors or warnings. The timings are from different load conditions.'
+        suite runs recorded 83.36 s and 93.58 s. The test scans its isolated temporary directory, protected
+        staging, and published output for the selected video. Scoped Pyright reported no errors or warnings.
+        The timings are from different load conditions.'
+    - kind: test
+      reference: '2026-12-03, codex-rust-perf-7c31: Case persistence and reference-catalogue upgrade migration
+        tests reuse the project state returned by Django instead of reconstructing it. All 8 PostgreSQL
+        cases passed across two runs. The first recorded 3 passes before SIGTERM; the 5 remaining cases
+        passed in 573.7 s with one worker. Historical schema isolation, leaf restoration, legacy links,
+        conflicts, and receipt rollback were exercised.'
     note: Gezielte Fixture- und Protokolloptimierung verifiziert. Originale Testkörper und Transaktionsmarker
       der betroffenen Prüfungen wurden erhalten. Die Messwerte summieren Setup, Ausführung und Teardown
       ausgewählter identischer Fälle unter paralleler Last. Ein kontrollierter Laufzeitvergleich der Gesamtsuite
@@ -965,20 +964,15 @@ definition_of_done:
         fokussierte Typprüfungen fehlerfrei. Dead-code baseline clean: 29 reviewed, keine neuen/stale/expired
         Einträge, 0 Kandidaten. Quality-boundary baseline clean: 344 geprüfte breite Handler, 73 Typunterdrückungen.
         Ruff, Diffprüfung und 67 Strukturmanifeste bestanden.'
-    note: 'Die Python-Baseline für endoreg_db und scripts ist nach Einzelprüfung von fünf neuen Protokollparametern
-      und vier veralteten Einträgen wieder grün (34 Funde). Es wurde kein Laufzeitcode entfernt. Die drei
-      früheren Report-Parameter wurden bereits durch den typisierten Request-Vertrag ersetzt; die beiden
-      Django-sender-Parameter bleiben erhalten und werden aufgrund globaler Namensverwendung von Vulture
-      nicht mehr gemeldet. Der Guard prüft nur konfigurierte Python-Funde und accepted_findings-Reviewdaten.
-      Die fünf unverändert offenen öffentlichen Kompatibilitätskandidaten besitzen das überfällige Reviewdatum
-      2026-08-31; deren externe Consumer-Prüfung sowie vollständige sprachübergreifende Inventarisierung
-      wurden in dieser Kohorte nicht erneuert. Deshalb ist das Gesamtkriterium nicht erneut verifiziert.
-
-      2026-11-02: Fristen werden nun auch für Löschkandidaten durchgesetzt; vier Grenz-/CLI-Regressionen
-      bestanden. Die zuständige parallele Kohorte entfernte die beiden freigegebenen Kandidaten nach Review;
-      keine bloße Fristverlängerung.'
-    assessed_by: codex-storage-review-20261102
-    assessed_at: '2026-11-02T14:11:41.508288Z'
+    - kind: command
+      reference: '2026-12-14: devenv tasks run quality:dead-code quality:boundaries, Exit 0. scripts/check_dead_code.py
+        meldet 24 geprüfte Funde, 0 neue, veraltete oder abgelaufene Einträge. Review von calculate_metrics
+        und _detect_mime_type in quality/dead_code_baseline.yml bis 2027-01-22.'
+    note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
+      readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
+      run. See quality_regression_guards.
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:22:15.079613Z'
 - id: dead_code_reduction
   category: functionality
   title: Bestätigter toter Code ist sicher entfernt oder kontrolliert deprecatet
@@ -1130,8 +1124,17 @@ definition_of_done:
         echter Netzwerkdownload nicht ausgeführt. Ruff und git diff --check für die Teständerungen bestanden;
         devenv tasks run quality:dead-code Exit 0; lint_structure.py 68 Manifeste gültig; tracker validate
         41 Definitionen gültig. Kein Gesamtlauf; code_quality bleibt insgesamt nicht produktionsreif (18/25).'
-    assessed_by: codex-test-prune-20261124
-    assessed_at: '2026-11-24T15:02:12.371045Z'
+    - kind: review
+      reference: '2026-12-14: endoreg_db/services/video_files/_frames/__init__.py und frames.py gegen
+        entfernte Module, Paketexporte, String-Imports und Modellinventar geprüft. Keine Referenz auf
+        _frames._get_frame* in Python. 684 Tests im vorherigen Lauf bestanden. Aktuell bestätigen test_frame_reads_keep_order_and_inclusive_range
+        und test_get_outside_frames_respects_validation_and_endpoints die Leseverträge. quality:dead-code
+        bestanden.'
+    note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
+      readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
+      run. See quality_regression_guards.
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:22:22.110263Z'
 - id: helper_class_boundaries
   category: maintainability
   title: Helper-, Klassen-, Modell- und Servicegrenzen sind konsistent
@@ -1145,18 +1148,18 @@ definition_of_done:
   - Ausschließlich von Tests konsumierte PDF-Fixture-Erzeugung liegt in einem gemeinsamen Testhelper statt
     im produktiven Reportimport; eine unabhängige Referenz prüft weiterhin die native PDF-Parität.
   - safe_log_value verwendet eine gemeinsame Collection-Konvertierung und safe_log_payload als einzige
-    Mapping-Konvertierung; Dispatcher und skalarer Helper erreichen Radon-Komplexität höchstens B. Direkte
-    Unit-Tests erhalten Redaktionspriorität, verschachtelte Schlüssel, Skalartypen und die Grenze von
-    100 Elementen für list, tuple, set und frozenset ohne Mutation der Eingabe.
+    Mapping-Konvertierung. Der Dispatcher erreicht höchstens Radon B und delegiert Skalare an die native
+    Funktion redact_structured_log_leaf. Direkte Unit-Tests erhalten Redaktionspriorität, verschachtelte
+    Schlüssel, Skalartypen und die Grenze von 100 Elementen für list, tuple, set und frozenset ohne Mutation
+    der Eingabe.
   - Die sechs Radon-E/F-Funktionen der Kohorte radon_function_consolidation erreichen höchstens C; gemeinsame
     Entscheidungen werden zentralisiert, Transaktions- und Sperrgrenzen bleiben erhalten, Pyright sowie
     positive, negative und konkurrierende Regressionen werden dokumentiert.
   - Die Service-Wurzel enthält ausschließlich die Paketinitialisierung und eine YAML-Strukturübersicht;
     jedes Unterpaket hat eine beschriebene fachliche Zuständigkeit. Alle verschobenen Service-Module sind
     über ihren kanonischen neuen Pfad importierbar; interne Aufrufer und aktive Qualitätsinventare verwenden
-    diese Pfade. Die bisherigen Service-Modulpfade bleiben über zentrale, verzögert geladene Aliase importierbar;
-    Modulidentität und bestehende cases-Symbole bleiben erhalten. Typprüfung und Import-/Service-Regressionen
-    werden dokumentiert.
+    diese Pfade. module_moves dokumentiert die Zielmodule der seit b7ea39aa entfernten Aliase. Das Paket
+    cases erhält die bisherigen Lifecycle-Symbole. Typprüfung und Importregressionen werden dokumentiert.
   - Standalone root examples and diagnostic utilities have explicit folders; their launcher references
     remain valid and relocation introduces no missing Python imports.
   - Reine Transformationen leben in typisierten, seiteneffektfreien Funktionen; Datenbank-, Dateisystem-
@@ -1339,8 +1342,16 @@ definition_of_done:
         Fehlereingaben und Mutation. stdlib trace nur während relevanter pytest_runtest_call-Aufrufe:
         97 Anwendungszeilen, Artefakte /tmp/codex-opt-20261118-round2-trace. Beide Qualitätsguards und
         67 Strukturmanifeste bestanden; keine globale Coverage-Aussage.'
-    assessed_by: codex-opt-20261118-root
-    assessed_at: '2026-11-18T15:33:37.528014Z'
+    - kind: test
+      reference: '2026-12-14: Pyright 0 Fehler und Warnungen. 101 Service-Strukturtests, 4 Architekturtests,
+        18 SensitiveMeta-, 47 Logging-, 16 Videoservice- und 6 Segmenttests bestanden. test_repeated_reanonymization_retires_transcoded_and_previous_generations
+        und test_cleanup_raw_assets_deletes_raw_paths_and_updates_state bestanden. Gesamt 322 bestanden,
+        1 Fehler im separaten lx-dtypes-Tagvertrag.'
+    note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
+      readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
+      run. See quality_regression_guards.
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:22:06.600130Z'
 - id: centralized_exception_contracts
   category: functionality
   title: Exception-Verträge und Boundary-Übersetzung sind zentralisiert
@@ -1438,14 +1449,14 @@ definition_of_done:
       reference: /endoreg-db/.devenv/state/venv/bin/python scripts/check_quality_boundaries.py after frame-annotation
         write-boundary cohort (broad-handler debt reduced from current-tree 411 to 410; reviewed baseline
         remains 406 and was not rewritten)
-    note: Der zentrale Environment-Adapter validiert geschlossene, literal-typisierte Job- und Frame-Source-Modi
-      sowie explizite numerische Untergrenzen. Der Boundary-Guard erkennt parameterlose except:-Klauseln.
-      Der Frame-Annotation-Bulk-Upsert übersetzt Datenbankfehler nun an der HTTP-Grenze in stabile, datensparsame
-      Codes mit retryable und write_committed=false; Annotation und optionale Dataset-Verknüpfung bleiben
-      atomar, während unerwartete Programmierfehler sichtbar propagieren. Weitere Altbestandsgrenzen bleiben
-      zu migrieren.
-    assessed_by: codex-root-quality-gold
-    assessed_at: '2026-08-13T08:53:54.704545Z'
+    - kind: review
+      reference: '2026-12-14: Signaturvergleich mit e6eac943 reproduziert beide Ausgangsfingerprints.
+        340 auf 329 breite Handler und 74 auf 76 Typunterdrückungen. Einzelne Verschiebungen und neue
+        Grenzen in quality/quality_boundary_baseline.yml dokumentiert. quality:boundaries bestanden.'
+    note: Frame- und Außensegmentabfragen reichen Fehler weiter. Die geprüfte Baseline schützt gegen neue
+      Abweichungen, belegt aber keine vollständige Ablösung breiter interner Fehlerbehandlung.
+    assessed_by: codex-rust-7b31
+    assessed_at: '2026-12-14T12:32:40.240786Z'
 - id: quality_regression_guards
   category: testing
   title: Automatisierte Guards verhindern neue Qualitätsregressionen
@@ -1654,8 +1665,32 @@ definition_of_done:
         Bestehende Warnungen: 2 Pyright, 5 Deployment-Warnungen des Testprofils und nicht erreichbare
         Testdatenbank bei Historienprüfung; keine Modelländerungen erkannt. tracker check code_quality
         bleibt wegen bereits offener Gesamtkriterien nicht produktionsreif (18/25).'
-    assessed_by: codex-report-validation-20261118
-    assessed_at: '2026-11-18T15:10:30.285604Z'
+    - kind: test
+      reference: '2026-12-14: devenv tasks run quality:code-regression nach reproduziertem Fehler bei
+        Speicherdruck unterbrochen. 3483 bestanden, 65 Subtests bestanden, 34 übersprungen, 1 fehlgeschlagen.
+        tests/services/test_clinical_reference_data.py::test_finding_tags_from_study_and_human_share_vocabulary
+        mit PYTHONPATH=../lx-data-models separat 1 bestanden, 1 Warnung. Der lokale Stand enthält Änderungen
+        an lx_dtypes/django/api/findings_routes.py.'
+    - kind: command
+      reference: 2026-12-14 UTC, working tree based on 0cc7945b. 14:19 devenv tasks run quality:dead-code
+        quality:boundaries passed dead code but failed broad_exception (325 vs 329). Reinstating four
+        deleted heartbeat handlers and reverting LeaseHeartbeat._run to ImportLeaseHeartbeat._run in the
+        scan reproduced 0a04f095262c603f331be007d04b6770b1f0d36006108b5fbd5f3f5b4d67d309 exactly. 14:22
+        after reviewed baseline update both tasks passed, exit 0 (325 handlers, 76 suppressions).
+    - kind: command
+      reference: 2026-12-15. scripts/check_quality_boundaries.py passed with 324 broad handlers and 77
+        suppressions. Restoring _infer_output_classes and excluding the new torch.load suppression under
+        file-only scope reproduced both prior fingerprints exactly. Qualified scope now covers 70 suppressions.
+        Seven remain at file level.
+    - kind: test
+      reference: 2026-12-15. Repository Pyright clean. After marking the pure module no_db, focused Pyright
+        clean and tests/scripts/test_check_quality_boundaries.py passed 5 tests with one plugin warning.
+        Covered scope moves, nested functions, async decorators and line stability. Ruff passed and 68
+        structure manifests validated.
+    note: Scoped boundary guard verified. Published dependency and frozen environment checks and the full
+      quality:code-regression run remain open.
+    assessed_by: codex-cq-7c19
+    assessed_at: '2026-12-15T08:53:29.122272Z'
 - id: secure_failure_semantics
   category: security
   title: Zentralisierte Fehlerbehandlung bleibt fail-closed und datensparsam
@@ -1751,20 +1786,16 @@ definition_of_done:
         fokussierte Typprüfungen fehlerfrei. Dead-code baseline clean: 29 reviewed, keine neuen/stale/expired
         Einträge, 0 Kandidaten. Quality-boundary baseline clean: 344 geprüfte breite Handler, 73 Typunterdrückungen.
         Ruff, Diffprüfung und 67 Strukturmanifeste bestanden.'
-    note: 'Die zentrale Pfadkonfiguration unterscheidet nun strikt zwischen nicht gesetzten und explizit
-      leeren Werten. Ein fehlender geschützter Runtime-Root wird deterministisch als <base>/data abgeleitet;
-      leere oder nur aus Leerzeichen bestehende Werte für Runtime-, Storage-, Daten-, Medien-, Asset-,
-      Static- oder Staging-Pfade schlagen mit einem datensparsamen EnvironmentValueError fehl und können
-      weder den Repository-Root noch einen aus None abgeleiteten Pfad aktivieren. EndoReg-, lx-annotate-
-      und Nix-Verträge sind grün; weitere Security- und Storage-Grenzen bleiben zu prüfen.
-
-      2026-11-02: Audit-Schreibfehler propagieren und rollen klinische Datenbankmutationen zurück. Start
-      verlangt Autocommit und persistiert Versuch vor externer Arbeit; Rohvideo-Cleanup wird bei Auditrollback
-      verworfen und erst nach äußerstem Commit ausgeführt. Report-PDFs haben keinen verlustbehafteten
-      Ersatzrenderer. No-op-Methoden scheitern ausdrücklich; Schichtanteile durch Validatoren/DB-Constraint
-      begrenzt.'
-    assessed_by: codex-storage-review-20261102
-    assessed_at: '2026-11-02T14:11:48.120965Z'
+    - kind: test
+      reference: '2026-12-14: tests/utils/test_operation_log.py (10), tests/services/test_video_metadata_validation.py
+        (10), tests/views/test_interoperability_errors.py (3), tests/utils/test_structured_logging.py
+        (47) sowie ausgewählte Worker-, Frame- und Außensegmentfehler bestanden. Der Fehler beim Lesen
+        von tag_assignments in der gepinnten Distribution ist unter quality_regression_guards dokumentiert.'
+    note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
+      readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
+      run. See quality_regression_guards.
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:22:11.544348Z'
 - id: incremental_rollout
   category: operations
   title: Qualitätsrefactorings besitzen einen kontrollierten Rollout- und Rollbackpfad
@@ -1782,7 +1813,7 @@ definition_of_done:
       Rollbackentscheidung nachvollziehen.
     timeout_seconds: 600
   assessment:
-    status: in_progress
+    status: verified
     evidence:
     - kind: document
       reference: docs/code_quality.md#exception-grenzen
@@ -1792,11 +1823,16 @@ definition_of_done:
       reference: quality/quality_boundary_baseline.yml
     - kind: test
       reference: tests/test_tasks.py::test_media_tasks_share_retry_contract_when_media_busy
-    note: Die zweite Kohorte dokumentiert Command-Exitcode, zentralisierte Retry-Parameter, Kompatibilitätsimporte,
-      Auditfelder, Abbruchkriterien und Adapter-Rollback; Produktionsbeobachtung und weitere Domänenkohorten
-      bleiben offen.
-    assessed_by: Codex
-    assessed_at: '2026-07-17T14:33:57.477090Z'
+    - kind: document
+      reference: '2026-12-14: docs/code_quality.md#exception-rollout-and-rollback, docs/dicom_interoperability.md
+        und quality/quality_boundary_baseline.yml. Fünf breite Handler aus den Frame- und Außensegmentabfragen
+        entfernt. Bei abweichenden Selektionen Worker anhalten und beide Anwendungskomponenten gemeinsam
+        zurücksetzen.'
+    note: Kompatibilität bis zum Ende des Rollbackfensters, vollständiger Umstellung und Abbau alter Jobs
+      dokumentiert. Abbruch, Überwachung und Rückkehr zur vorherigen Version für Interoperabilität, Worker
+      und Frame-Abfragen geprüft. Keine Produktionsausführung.
+    assessed_by: codex-rust-7b31
+    assessed_at: '2026-12-14T12:32:43.766188Z'
 - id: contributor_guidance
   category: documentation
   title: Entwickler können Qualitätsgrenzen konsistent anwenden
@@ -2053,23 +2089,287 @@ definition_of_done:
     status: in_progress
     evidence:
     - kind: test
-      reference: '2026-12-02: Gesamtsuite mit Laufzeit-Audit nie aufgerufener Patches (8877 bestanden, 33
-        fehlgeschlagen ausserhalb der geänderten Dateien; 16 davon nur durch den Audit-Wrapper). 152 nie
-        aufgerufene Patchziele, 29 am definierenden Modul; davon 5 wirkungslose Guards und 1 toter Patch
-        behoben, die übrigen über Modulglobale oder funktionslokale Importe erreichbar.'
+      reference: '2026-12-02: Gesamtsuite mit Laufzeit-Audit nie aufgerufener Patches (8877 bestanden,
+        33 fehlgeschlagen ausserhalb der geänderten Dateien; 16 davon nur durch den Audit-Wrapper). 152
+        nie aufgerufene Patchziele, 29 am definierenden Modul; davon 5 wirkungslose Guards und 1 toter
+        Patch behoben, die übrigen über Modulglobale oder funktionslokale Importe erreichbar.'
     - kind: test
       reference: '2026-12-02: pytest tests/services/test_hub_transfer_unit_decisions.py tests/services/test_hub_transfer_envelope.py
         tests/test_tasks.py: bestanden. Pyright auf diesen Dateien: 0 Fehler, 0 Warnungen.'
     - kind: test
-      reference: '2026-12-02: Gefälschte Rückgabeobjekte in 25 Testdateien ersetzt: echte Zeilen statt ORM-Ketten
-        in DB-Tests, echte typisierte Rückgaben (ReportLlmDispatchResult, TemporalInferenceDispatchResult,
+      reference: '2026-12-02: Gefälschte Rückgabeobjekte in 25 Testdateien ersetzt: echte Zeilen statt
+        ORM-Ketten in DB-Tests, echte typisierte Rückgaben (ReportLlmDispatchResult, TemporalInferenceDispatchResult,
         AsyncResult, KnowledgeBase, HlsMaterializationResult, MediaIntegrityResult, VideoState, lx_ai_core.InferenceResult,
-        ungespeicherte Modelle) in no_db-Tests, reine Funktionen statt Plumbing. Gemeinsamer Lauf: 398 bestanden,
-        6 bestehende AES-GCM-Fehler in test_central_hub_training_access unverändert. Pyright 0 Fehler, Ruff
-        bestanden.'
+        ungespeicherte Modelle) in no_db-Tests, reine Funktionen statt Plumbing. Gemeinsamer Lauf: 398
+        bestanden, 6 bestehende AES-GCM-Fehler in test_central_hub_training_access unverändert. Pyright
+        0 Fehler, Ruff bestanden.'
     note: Laufzeit-Audit vom 2026-12-02 fand fünf wirkungslose Staging-Guards in den Hub-Transfer-Tests
       und einen toten Patch der Dispatch-Verzögerung in tests/test_tasks.py. Offen sind bewusst behaltene
       ORM-Ketten in no_db-Modulen mit echten Modellrückgaben sowie der Cleanup-Receipt-Fake in test_video_timestamp_backfill.py,
       für den keine kleine reale Fixture existiert.
     assessed_by: claude-review-endoreg
     assessed_at: '2026-12-02T15:50:00Z'
+- id: rust_complexity_extraction
+  category: maintainability
+  title: Komplexe, fehleranfällige Python-Entscheidungen wandern nach Radon-Priorität nach Rust
+  acceptance:
+  - feature-tracking/reports/rust_complexity_backlog.yml ordnet jeder produktiven Funktion mit Radon-Grad
+    D oder schlechter nach vollständiger Lektüre genau eine Entscheidung zu (consolidate_native, split_native_policy
+    oder python_boundary). Eine neue Messung mit einer Funktion ohne Entscheidung blockiert die Verifikation.
+  - Jedes Wave-Element besitzt eine native Implementierung im genannten Domänenmodul, registriert über
+    dessen register-Funktion. Python behält nur Transaktionen, Sperren, ORM-, Dateisystem- und Ereignisarbeit;
+    jede betroffene Python-Funktion erreicht Radon-Grad C oder besser (zyklomatische Komplexität höchstens
+    20).
+  - Jedes consolidate_native-Element hat genau eine produktive Implementierung, die alle bisherigen Aufrufer
+    nutzen. Abweichungen der bisherigen Kopien (Zeitachsen-Evidenz, Kandidaten-Hashes der Patientenidentität,
+    Transferzulassung, Generationsbereinigung) sind vor der Zusammenführung fachlich entschieden und durch
+    Regressionen belegt.
+  - Tick-zu-Sekunden-Umrechnung, nächste Bildgrenze und Fehlergrenzen der wave_1-Funktionen verwenden
+    die exakte native Zeitachsenarithmetik. Positive, negative, Grenz- und Fälle mit variabler Bildrate
+    sowie bestehende Fehlerklassen und Meldungen bleiben erhalten.
+  - Laufzeit-asserts in migrierten Funktionen sind durch explizite typisierte Fehler ersetzt.
+  - python_boundary-Einträge werden nicht nach Rust verschoben; ihre Python-Korrektur wird unter dem zuständigen
+    Kriterium verfolgt.
+  required: false
+  verification:
+    kind: manual
+    instructions: Radon wie in der Methode des Berichts messen und mit dem Bericht abgleichen. Pro Wave-Element
+      Rust-Tests, Pyright und die fokussierten Python-Integrationstests der Aufrufer ausführen; Typstubs
+      und Native-API-Snapshot aktualisieren.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: review
+      reference: 'feature-tracking/reports/rust_complexity_backlog.yml: 400 produktive Funktionen mit
+        Radon-Grad C oder schlechter gemessen, alle 57 mit Grad D bis F vollständig gelesen; 36 auf 23
+        Rust-Arbeitspakete in vier Wellen verteilt, 21 als Python-Grenze begründet.'
+    - kind: command
+      reference: '2026-12-14: .devenv/state/venv/bin/pyright: 6 errors, 0 warnings; scripts/check_lx_dtypes_model_inventory.py:
+        failed with 2 NEW and 15 CHANGED model records; devenv tasks run quality:dead-code quality:boundaries:
+        failed (broad_exception 334 vs 340, type_suppression 76 vs 74, 2 stale and 4 expired records).'
+    - kind: test
+      reference: '2026-12-14: requested focused pytest set: 684 passed, 3 warnings, exit 0. Structure
+        lint: 68 manifests passed; tracker validate: 44 definitions passed. Current Radon scan: 2 production
+        D(21) findings; memory measurement not run.'
+    - kind: command
+      reference: '2026-12-14: scripts/run_rust_tests.sh --locked 174 bestanden, tests/rust_backend/test_native_api_surface.py
+        3 bestanden, Pyright 0 Fehler und Warnungen, beide Qualitätsguards und Modellinventar bestanden.
+        Radon C(17) für _compare_clinical_findings und C(19) für plan_clinical_reference_import. Siehe
+        feature-tracking/reports/rust_complexity_backlog.yml.'
+    note: Keine produktiven Radon-D-F-Funde. Alle 23 Arbeitspakete haben vorhandene Zielmodule und die
+      gelisteten Python-Funktionen enthalten keine assert-Anweisung. Einzelnachweise aller Wellen bleiben
+      von der vollständigen Funktionsinventur getrennt. Keine Speichermessung.
+    assessed_by: codex-rust-7b31
+    assessed_at: '2026-12-14T12:48:30.954483Z'
+- id: dependency_vulnerability_upgrades
+  category: security
+  title: Bekannte Schwachstellen in Python-Abhängigkeiten werden behoben
+  acceptance:
+  - pyproject.toml und uv.lock verlangen Django ab 6.0.11, Django REST Framework ab 3.18.2 und PyJWT ab
+    2.14.0. Pyright zeigt keine neuen Fehler, und die Authentifizierungs-, Berechtigungs- und API-Tests
+    bestehen.
+  - Pillow, torch und transformers liegen auf Versionen ohne bekannte kritische Schwachstellen. Einschränkungen
+    durch moviepy, torchvision und torchaudio sind aufgelöst.
+  - Modellartefakte werden mit weights_only=True oder als safetensors geladen.
+  required: false
+  verification:
+    kind: manual
+    instructions: uv lock --check und uv pip check ausführen, gesperrte Versionen mit den Sicherheitshinweisen
+      der Hersteller vergleichen, danach Pyright und pytest tests/authz tests/keycloak tests/api tests/deployment/test_prod_settings_contract.py.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: command
+      reference: '2026-12-15: uv lock --check und uv pip check bestanden. Gesperrt und installiert: Django
+        6.0.11, djangorestframework 3.18.3, PyJWT 2.15.1. Pyright vorher und nachher identisch mit 430
+        bestehenden Fehlern.'
+    - kind: test
+      reference: '2026-12-15: pytest tests/authz tests/keycloak tests/deployment/test_prod_settings_contract.py
+        tests/api: 171 bestanden vor und nach dem Upgrade, mit PYTHONPATH auf den lokalen lx-data-models-Checkout,
+        weil lx-dtypes 0.9.0 das Modul study_vocabulary nicht enthält.'
+    - kind: test
+      reference: '2026-12-15: pytest -n 0 tests/ai/test_multilabel_classification_net.py mit isoliertem
+        PyTorch 2.11.0+cpu, torchvision 0.26.0+cpu, torchaudio 2.11.0+cpu und lokalem lx-data-models:
+        14 bestanden. Pyright und Ruff für die vier geänderten Python-Dateien fehlerfrei.'
+    note: Erster Akzeptanzpunkt mit lokalem lx-data-models belegt. Lightning und GastroNet laden mit weights_only=True
+      und sperren PyTorch vor 2.6.0 (CVE-2025-32434). Das lokale PyTorch 2.5.1 muss vor dem Laden dieser
+      Checkpoints aktualisiert werden. Die Prüfung kritischer Schwachstellen in Pillow, torch und transformers
+      bleibt offen.
+    assessed_by: codex-load-74fa
+    assessed_at: '2026-12-15T08:10:25.473405Z'
+- id: multilabel_evaluation_integrity
+  category: data_integrity
+  title: Getrennte Trainings- und Auswertungsdaten für die Mehrfachklassifikation
+  acceptance:
+  - Klassengewichte werden ausschließlich aus bekannten Trainingslabels berechnet. Geänderte Validierungs-
+    oder Testlabels beeinflussen sie nicht.
+  - Die Zuordnung pro Video ist bei gleichem Startwert unabhängig von der Eingabereihenfolge. Doppelte
+    Frame-Identitäten, fehlende Videoidentitäten und leere oder vollständig maskierte Partitionen stoppen
+    das Training.
+  - Die Auswertung weist unvereinbare Dimensionen, nicht endliche Logits, ungültige Schwellenwerte und
+    nicht binäre Masken oder bekannte Zielwerte zurück. Unbekannte Labels tragen zu keiner Zählung bei.
+  required: true
+  verification:
+    kind: manual
+    instructions: pytest tests/ai/test_training_media_boundary.py tests/ai/test_trainer_multilabel_unit.py
+      tests/ai/test_training_split_validation.py
+    timeout_seconds: 900
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-15: pytest -n 0 tests/ai/{test_training_media_boundary,test_trainer_multilabel_unit,test_training_split_validation,test_multilabel_classification_net,test_segmentation_retraining_lx_ai_core}.py
+        mit isoliertem PyTorch 2.11.0+cpu und lx-ai-core 0.0.6: 94 bestanden. Ruff und Pyright für die
+        geänderten Dateien erfolgreich.'
+    note: Geprüft sind die Trennung nach Video, die ausschließliche Gewichtung aus Trainingsdaten und
+      die Eingabeprüfung der Metriken. Keine Aussage über Patiententrennung, klinische Güte oder externe
+      Validierung. Die lokale CUDA-Installation konnte libcudnn.so.9 nicht laden.
+    assessed_by: codex-load-74fa
+    assessed_at: '2026-12-15T08:27:50.088084Z'
+- id: clinical_inference_integrity
+  category: data_integrity
+  title: Inferenz setzt vollständige Modellparameter und eine belegte Labelzuordnung voraus
+  acceptance:
+  - Fehlende Ausgaben, unbekannte Architekturen, leere Gewichte und Testattrappen erzeugen keine negativen
+    Befunde.
+  - Vollständige kompatible Modelle laden. Unvollständige oder unerwartete Gewichte werden abgewiesen.
+    Nur der ersetzte Klassifikationskopf darf beim Transferlernen entfallen.
+  - Tests prüfen gültige und ungültige Zuordnungen einschließlich unterstützter historischer Modelle.
+  - Die RegNet-Vorlage verwendet die unterstützte Labelversion. Fehlende konfigurierte Labelsets werden
+    nicht durch fremde ersetzt.
+  - Zwei aufeinanderfolgende Lightning-Validierungen laufen mit isolierten Epochenwerten.
+  required: true
+  verification:
+    kind: manual
+    instructions: pytest tests/ai/test_multilabel_classification_net.py tests/media/video/test_video_file_ai_stream.py
+      tests/media/video/test_video_inference_weights.py
+    timeout_seconds: 900
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-15: tests/ai/test_multilabel_classification_net.py 30 bestanden mit PyTorch
+        2.11.0+cpu, einschließlich 321 RegNet-Tensoren und zwei Lightning-Validierungen. tests/media/video/test_video_file_ai_stream.py
+        und lokales RegNet-Video 25 bestanden, nach zusätzlicher Werteprüfung 25 ohne Datenbank bestanden
+        (Überlappung).'
+    - kind: test
+      reference: '2026-12-15: tests/management/commands/test_setup_endoreg_db.py einschließlich Vorlagenversion
+        und Auswahl der benannten Labelmenge im gemeinsamen Lauf mit 29 bestandenen Tests und 13 bestandenen
+        Untertests. Pyright im gesamten Repository ohne Fehler und Warnungen.'
+    note: Geprüft mit lokaler 14-Klassen-RegNet-Datei und Labelversion 2. Keine Prüfung entfernter Gewichte.
+      Ohne eingebettete Labelnamen bleibt die semantische Reihenfolge von der Modellfreigabe abhängig.
+    assessed_by: codex-load-74fa
+    assessed_at: '2026-12-15T08:44:23.938359Z'
+- id: prediction_array_integrity
+  category: security
+  title: Gespeicherte Vorhersagen werden ohne ausführbare Deserialisierung gelesen
+  acceptance:
+  - Gültige Vorhersagematrizen überstehen einen Schreib- und Lesezyklus ohne Wertänderungen.
+  - Fremdformate einschließlich Pickle, ungültige Dimensionen, Werte und übergroße Daten werden ohne Ausführung
+    abgewiesen.
+  - Die sichere Neuerzeugung alter Vorhersagen ist beschrieben und wird nicht automatisch destruktiv ausgeführt.
+  required: true
+  verification:
+    kind: manual
+    instructions: Gezielte Tests der Vorhersagematrizen und ihrer Modellaufrufer ausführen.
+    timeout_seconds: 900
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-15: pytest -n 0 tests/models/metadata/test_video_prediction_meta.py tests/models/video/test_video_file_segments_unit.py
+        mit PyTorch 2.11.0+cpu, 20 bestanden. Pyright und Ruff für die betroffenen Dateien erfolgreich.'
+    - kind: document
+      reference: docs/ai_model_configuration.md#legacy-prediction-arrays
+    note: Geprüft sind binäre Matrizen mit Versionskennung und Prüfsumme, Größenlimit, vollständige Werte
+      und explizite Neuerzeugung. Bestehende Datensätze wurden nicht umgeschrieben.
+    assessed_by: codex-load-74fa
+    assessed_at: '2026-12-15T08:39:24.207489Z'
+- id: patient_disjoint_training
+  category: data_integrity
+  title: Patientengrenzen und Gewichtung beim GastroNet-Training
+  acceptance:
+  - Videos derselben aufgelösten Person bleiben in derselben Partition. Fehlende und widersprüchliche
+    Identitäten stoppen den Lauf. Keine Patientenkennungen in Artefakten oder Protokollen.
+  - Die Zuordnung ist reproduzierbar und vor Veröffentlichung anhand der Datenbank überprüfbar.
+  - Klassen ohne bekannte positive Trainingsbeispiele dominieren die Gewichtung nicht. Ohne verwertbare
+    positive Beispiele scheitert der Lauf sichtbar.
+  - Die Verlustaggregation berücksichtigt die Anzahl bekannter, verwendbarer Zielwerte je Stapel.
+  - Nicht annotierte Labels bleiben bei neuen Trainingsläufen ohne ausdrückliche Umwertung maskiert.
+  - Bei exakt erreichtem Schwellenwert melden GastroNet und der Videoklassifikator keine positive Klasse.
+  required: true
+  verification:
+    kind: manual
+    instructions: pytest tests/ai/test_training_media_boundary.py tests/ai/test_trainer_multilabel_unit.py
+      tests/ai/test_segmentation_retraining_lx_ai_core.py
+    timeout_seconds: 1200
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-15: pytest -n 0 mit PyTorch 2.11.0+cpu. Tests unter tests/ai für Trainingsmedien
+        und lx-ai-core-Artefakte 50 bestanden, test_trainer_multilabel_unit.py 30 bestanden. Trainingskonfiguration,
+        Endpunkte, Migration und Modellzustand 12 bestanden.'
+    - kind: test
+      reference: '2026-12-15: pytest -n 0 tests/ai/test_training_epoch_loss.py tests/ai/test_aidataset_training_manifest.py
+        tests/management/commands/test_setup_endoreg_db.py mit PyTorch 2.11.0+cu130, 29 bestanden und
+        13 Untertests bestanden.'
+    note: Geprüft sind lokale Patientenverknüpfungen, erneute Prüfung vor Veröffentlichung, explizite
+      Umwertung unbekannter Labels, Gewichtung und Schwellwertvergleich. Keine standortübergreifende Identitätsauflösung
+      oder klinische Validierung.
+    assessed_by: codex-load-74fa
+    assessed_at: '2026-12-15T08:43:02.779456Z'
+- id: clinical_model_release_evidence
+  category: operations
+  title: Freigabe und Rücknahme klinischer Modelle sind überprüfbar
+  acceptance:
+  - Aktivierung und Rücknahme verlangen geprüfte Artefakthashes, geordnete Labels, Konfiguration, Freigabe
+    und protokollierte Entscheidung. Bei Widerruf oder fehlenden Dateien erfolgt keine automatische Aktivierung.
+  - Jeder Trainingslauf ist an einen unveränderlichen Datensatz mit Masken, Mediengenerationen und Partitionen
+    gebunden. Geänderte Eingaben oder entfallene Berechtigungen verhindern die Veröffentlichung.
+  - Wiederholte Läufe auf identischer Referenzhardware reproduzieren Initialisierung und Datenreihenfolge.
+    Abgleich und Wiederherstellung erkennen auch gleich große beschädigte Artefakte außerhalb der ersten
+    Ergebnisseite.
+  required: false
+  verification:
+    kind: manual
+    instructions: Parallele Freigabe, Widerruf, Rücknahme, nachträglich veränderte Trainingsdaten und
+      Wiederholung auf Referenzhardware prüfen.
+    timeout_seconds: 3600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: 2026-12-15. PostgreSQL pytest -n 0 tests/services/test_model_training_jobs.py tests/services/test_model_training_jobs_unit.py
+        tests/test_tasks.py::test_training_recovery_respects_artifact_visibility passed 108 tests with
+        one plugin warning. Final rerun with --nomigrations after adding verifier failure coverage passed
+        108 tests with one plugin warning. Same-size mutation on the second page, sweep restart, empty
+        legacy file, loss idempotence and shared storage visibility covered. Focused Pyright and Ruff
+        passed.
+    note: Reconciliation checks published manifest sizes and hashes in bounded batches. Django cache eviction
+      or worker restart with local memory restarts the scan. Files without recorded hashes only receive
+      presence and nonempty checks. Immutable dataset releases, approval, rollback, restore verification
+      and reference hardware reproducibility remain open. No clinical validation.
+    assessed_by: codex-cq-7c19
+    assessed_at: '2026-12-15T09:02:57.900756Z'
+- id: clinical_model_evaluation_evidence
+  category: testing
+  title: Klinische Auswertung und Überwachung pro Modellversion
+  acceptance:
+  - Unabhängige Testkohorten belegen getrennte Patienten, Standorte und Zeiträume. Kalibrierung und Schwellenwerte
+    werden vor der Testauswertung eingefroren.
+  - Berichte enthalten positive und negative Fallzahlen, nicht definierte Kennzahlen, Kalibrierungsfehler
+    und patientenbezogene Konfidenzintervalle je freigegebener Gruppe.
+  - Unsichere Ausgaben lösen eine Prüfung aus. Überwachung erkennt Verteilungsänderungen, unterdrückt
+    zu kleine Gruppen und prüft Alarmierung und Wiederherstellung mit verzögerten Referenzwerten.
+  required: false
+  verification:
+    kind: manual
+    instructions: Unabhängige Kohorten und Prüfberichte je Modellversion vorlegen. Überlappungen, Ein-Klassen-Gruppen
+      und verzögerte Referenzwerte separat testen.
+    timeout_seconds: 3600
+  assessment:
+    status: not_assessed
+    evidence: []

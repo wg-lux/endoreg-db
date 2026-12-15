@@ -13,6 +13,17 @@ Start with your task below. Guides describe operation; the
 | Interpret a migration result | [Result guide](secret_rotation.md#read-the-media-migration-result): counts and next actions. |
 | Review or implement the format | [Format contract](secret_rotation.md#format-versions) and [review evidence](../feature-tracking/reports/lxenc_v2_review.md). |
 
+## Research use
+
+| Your task | Start here |
+| --- | --- |
+| Build a study cohort from study tables | [Study table import](study_table_import.md) |
+| Release a de-identified table | [Controlled k-anonymity release view](guides/k_pseudonymity_release.md) |
+| Export annotations or frames | [Annotation export](annotation_export_guide.md), [processed frame streams](training-streams.md) |
+| Assemble training datasets | [Reviewed annotation selection](annotation_training_selection.md), [AI dataset attachment](ai_dataset_attachment_contract.md) |
+| Export examinations as Fast Healthcare Interoperability Resources (FHIR) | [FHIR R4 export](fhir_r4_export.md) |
+| Learn what is anonymized | [Data privacy guide](../setup/HOW_WE_KEEP_DATA_PRIVATE.md) |
+
 ## Deployment and Operations
 
 | Task | Runbook |
@@ -52,10 +63,12 @@ Start with your task below. Guides describe operation; the
 - [Use APIs or manage access](#api-access-and-security)
 - [Load data or configure reports and AI](#data-loading-and-reporting)
 - [Work with media and annotations](#media-and-annotation)
-- [Explore design history](#historical-and-migrated-planning-documents)
+- [Use data for research](#research-use)
+- [Explore design history](#design-references)
 
 ## Architecture and Domain Contracts
 
+- [Native Rust backend](rust_backend.md)
 - [Case graph persistence](case_graph_persistence.md)
 - [Medical ledger integration](medical_ledger_contract.md)
 - [LXDM host integration and persistence](dtypes_lookup_module_entrypoint.md)
@@ -69,6 +82,7 @@ Start with your task below. Guides describe operation; the
 ## API, Access, and Security
 
 - [Data privacy and storage overview](../setup/HOW_WE_KEEP_DATA_PRIVATE.md)
+- [Sensitive metadata lifecycle (implementation reference)](sensitive_meta_lifecycle.md)
 - [Key rotation and recovery](key_rotation.md)
 - [Online secret rotation contracts](secret_rotation.md)
 - [API route test matrix](api_route_test_matrix.md)

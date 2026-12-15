@@ -155,9 +155,7 @@ class PatientExaminationReport(models.Model):
             f"template={self.template_name} status={self.status} v{self.version}"
         )
 
-    def clean(self) -> None:
-        super().clean()
-        errors: dict[str, str] = {}
+    def _clean_author_and_record(self, errors: dict[str, str]) -> None:
         try:
             self.author_academic_titles = validated_annotation_academic_titles(
                 self.author_academic_titles
@@ -176,6 +174,11 @@ class PatientExaminationReport(models.Model):
                 )
             except ValueError as exc:
                 errors["dtypes_record"] = str(exc)
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        self._clean_author_and_record(errors)
         if not str(self.template_name).strip():
             errors["template_name"] = "template_name must not be blank"
         if self.status not in self.Status.values:

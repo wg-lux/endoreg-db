@@ -155,6 +155,9 @@ def test_build_lx_sensitive_meta_maps_django_fields(
     assert lx_sensitive_meta.pseudo_examiners == [
         str(examiner.pk) for examiner in sensitive_meta.examiners.all()
     ]
+    sensitive_meta.patient_gender = Gender.objects.create(name="study-specific")
+    updated = build_lx_sensitive_meta(sensitive_meta)
+    assert updated is not None and updated.gender == "study-specific"
 
 
 @pytest.mark.django_db

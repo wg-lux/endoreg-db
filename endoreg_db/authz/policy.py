@@ -88,6 +88,7 @@ ROUTE_RESOURCE: RouteResourceMap = {
     "patientexamination-list": "patient",
     "patientexamination-detail": "patient",
     "patientexamination-recent": "patient",
+    "patientexamination-finding-recommendations": "patient",
     "patientexamination-details": "patient",
     "patientexamination-patients-dropdown": "patient",
     "patient-medical-ledger": "patient",

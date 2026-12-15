@@ -30,7 +30,7 @@ files:
 - file: identity.py
   role: Transactional identity rotation with legacy and HMAC source resolution and canonical targets using shared native identity encoding.
 - file: storage.py
-  role: Exports rotate_storage.
+  role: Rotate eligible encrypted files under leases using native staging and ownership classification.
 dependencies:
   internal:
   - endoreg_db/config
@@ -38,6 +38,8 @@ dependencies:
   - endoreg_db/services/media
   - endoreg_db/services/streaming
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/storage/identity_encoding.rs
+  - rust/endoreg_rust_backend/src/runtime/staging_inventory.rs
   external:
   - cryptography
   - django

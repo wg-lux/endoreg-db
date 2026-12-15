@@ -10,6 +10,54 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: scripts/test_check_quality_boundaries.py
+  role: Check scope changes, line stability and expiry of quality baselines.
+- file: ai/test_training_epoch_loss.py
+  role: Verify masked epoch loss across uneven training and evaluation batches.
+- file: ai/test_aidataset_training_manifest.py
+  role: Verify manifest eligibility, missing labels and clinical state gates.
+- file: ai/test_segmentation_retraining_lx_ai_core.py
+  role: Exercise published training artifacts and patient separation with the installed training contracts.
+- file: ai/test_model_training_config.py
+  role: Verify training configuration and explicit negative imputation.
+- file: views/misc/test_application_settings_endpoints.py
+  role: Verify application settings, dataset and training request semantics.
+- file: media/video/test_video_file_ai_stream.py
+  role: Validate inference coverage, label mapping and streaming frame scores.
+- file: media/video/test_video_inference_weights.py
+  role: Reject incompatible weights and exercise supported inference checkpoints.
+- file: models/metadata/test_video_prediction_meta.py
+  role: Verify bounded prediction matrix storage and complete score coverage.
+- file: management/commands/test_setup_endoreg_db.py
+  role: Verify setup orchestration and label set selection during metadata repair.
+- file: ai/test_training_media_boundary.py
+  role: Verify processed frame access, patient separation and isolation of training weights from evaluation labels.
+- file: ai/test_trainer_multilabel_unit.py
+  role: Verify grouped splitting, masked loss and multilabel evaluation contracts.
+- file: ai/test_multilabel_classification_net.py
+  role: Verify classifier and GastroNet checkpoint compatibility and restricted deserialization.
+- file: services/test_reference_review.py
+  role: Verify conflicting catalogue import review, identity, authorization and atomic resolution.
+- file: services/test_vocabulary_datasets.py
+  role: Verify study-specific dataset copies, replacement links and rollback.
+- file: services/test_terminology_review.py
+  role: Verify review before changing active terminology with existing records.
+- file: services/test_study_vocabulary_impact.py
+  role: Immutable study snapshot impact, mapping and review authorization.
+- file: services/test_study_vocabulary_clinical.py
+  role: Clinical vocabulary impact and controlled migration regressions.
+- file: views/media/test_study_vocabulary_sender.py
+  role: Verify publication ownership, bounded peer selection, authenticated transport and digest-bound acknowledgments.
+- file: services/test_study_vocabulary_publication.py
+  role: Verify source authentication, revision handling, replay and digest validation of received study vocabularies.
+- file: services/test_finding_recommendations.py
+  role: Recommendation identity, provenance, source isolation and review feedback regressions.
+- file: rust_backend/test_lease_safety.py
+  role: Differential lease verdicts, numeric boundaries and repeated threaded PyO3 calls.
+- file: services/test_model_training_jobs.py
+  role: Training lifecycle, publication and paginated artifact integrity checks.
+- file: services/test_training_concurrency.py
+  role: PostgreSQL barrier races for training claims, renewal, recovery and publication.
 - file: openapi_schema_settings.py
   role: Test settings selecting drf-spectacular before view import, as lx-annotate does, for subprocess schema generation.
 - file: hub/intake_gateway/envelope_cases.py
@@ -53,7 +101,7 @@ files:
 - file: services/test_media_csv_export.py
   role: Native spreadsheet-safe CSV wire parity, text conversion and row-by-row streaming regressions.
 - file: environment/test_env.py
-  role: Native environment parser parity for defaults, strict configuration errors and Python Unicode and numeric grammar.
+  role: Development PostgreSQL settings isolation and native environment parser parity for defaults, strict configuration errors and Python Unicode and numeric grammar.
 - file: views/report/test_report_openapi_contract.py
   role: Check report mutation request and response schemas and resolve OpenAPI component references.
 - file: dataloader/test_dataloader.py
@@ -78,6 +126,8 @@ files:
   role: Central package selection, explicit clinical command identity and bootstrap forwarding regressions.
 - file: services/test_ingest_idempotency_quarantine.py
   role: Ingest idempotency and quarantine with per-test protected storage and thread-owned database connection cleanup.
+- file: services/test_hub_media_integrity_unit.py
+  role: Verify center-scoped upload lookup, review and replay gates, protected artifact readability and report digests with persisted media.
 - file: services/test_electrosurgical_activation_storage.py
   role: Encrypted activation imports, explicit wall-clock PTS bindings, rollback and access controls.
 - file: services/electrical_activation_export.yml
@@ -112,6 +162,8 @@ files:
   role: Central exact tick conversion, decoder-second identity, display/terminal bounds and read-only source evidence.
 - file: rust_backend/test_native_exceptions.py
   role: Native failure classes keep their built-in base and each taxonomy kind is raised by a representative binding.
+- file: rust_backend/test_service_decisions.py
+  role: Native service policy regressions for publication, identity, transfer, storage and annotation decisions.
 - file: rust_backend/test_timeline_index.py
   role: Native/scalar timeline parity for irregular coordinates, origins, missing boundaries and exclusive terminal invariants.
 - file: services/test_video_owned_deletion.py
@@ -244,7 +296,7 @@ files:
 - file: conftest.py
   role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and explicit full-video mode uses real media operations. Paths whose tests the active flags always skip are not collected, keeping torch and spaCy out of xdist processes.
 - file: plugins/runtime_paths.py
-  role: Process-owned runtime path isolation; removes its run root after a clean exit and sweeps roots of exited processes
+  role: Select test settings before Celery imports, isolate process-owned runtime paths, remove its run root after a clean exit and sweep roots of exited processes
 - file: plugins/run_log.py
   role: Controller-owned result logs, atomic latest-log link, and signal-aware interruption reporting.
 - file: environment/test_pytest_run_log.py

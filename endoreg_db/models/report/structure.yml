@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Workflow implementations belong in the service layer; validate persisted payloads at the model boundary.
 files:
+- file: finding_feedback.py
+  role: Validate immutable source-bound feedback without retaining evidence text.
 - file: concept_embedding.py
   role: Source-bound anonymized report span vectors linked to persisted clinical annotations.
 - file: patient_examination_report.py

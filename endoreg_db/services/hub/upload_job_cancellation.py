@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
+from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLease
@@ -75,7 +76,7 @@ def request_upload_job_cancellation(*, job_id: str, actor_id: int) -> UploadJob:
             or job.storage_tier == UploadJob.StorageTier.UPLOAD_PREANONYMIZED.value
             or (
                 job.status == UploadJob.Status.PROCESSING.value
-                and not job.processing_lease_owner
+                and not lease_owner_present(job.processing_lease_owner)
             )
             or not job.source_file_persisted
             or not job.file
@@ -85,9 +86,9 @@ def request_upload_job_cancellation(*, job_id: str, actor_id: int) -> UploadJob:
             raise UploadJobCancellationConflict(
                 "This import cannot safely be interrupted."
             )
-        active_execution = bool(
-            job.processing_lease_owner
-        ) and not job.processing_lease_owner.startswith("queued-task:")
+        active_execution = lease_owner_present(
+            job.processing_lease_owner, execution_only=True
+        )
         target_status = (
             UploadJob.Status.CANCEL_REQUESTED
             if active_execution
@@ -137,10 +138,11 @@ def finalize_upload_job_cancellation(lease: UploadJobImportLease) -> bool:
     """Acknowledge after unwinding; never release another worker's ownership."""
     with transaction.atomic():
         job = UploadJob.objects.select_for_update().get(pk=lease.upload_job_id)
-        if (
-            job.status != UploadJob.Status.CANCEL_REQUESTED.value
-            or job.processing_lease_owner != lease.owner
-            or job.processing_fencing_token != lease.fencing_epoch
+        if job.status != UploadJob.Status.CANCEL_REQUESTED.value or not fence_matches(
+            job.processing_fencing_token,
+            lease.fencing_epoch,
+            job.processing_lease_owner,
+            lease.owner,
         ):
             return False
         validate_upload_job_status_transition(

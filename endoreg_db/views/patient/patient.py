@@ -613,16 +613,13 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
                 payload.model_dump(mode="python"), status=status.HTTP_200_OK
             )
 
-        except ValueError as e:
+        except ValueError:
             return Response(
-                {"error": "Pseudonym generation failed", "detail": str(e)},
+                {"error": "Pseudonym generation failed"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except Exception as e:
+        except Exception:
             return Response(
-                {
-                    "error": "Internal server error during pseudonym generation",
-                    "detail": str(e),
-                },
+                {"error": "Internal server error during pseudonym generation"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )

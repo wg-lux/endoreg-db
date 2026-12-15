@@ -571,37 +571,6 @@ def _segments_to_sequences(
     )
 
 
-def _temporal_history_config(  # pyright: ignore[reportUnusedFunction]
-    *,
-    model_meta_id: int,
-    replace_prediction_segments: bool,
-    delete_frames_after: bool,
-    ocr_frame_fraction: float,
-    ocr_cap: int,
-    temporal_options: Mapping[str, Any] | CanonicalTemporalOptions,
-    queue: str,
-    frame_source_mode: str = "stream",
-    test_run: bool = False,
-    n_test_frames: int = 10,
-    deferred_reason: str | None = None,
-    blocked_by_history_id: int | None = None,
-) -> dict[str, Any]:
-    return TemporalInferenceHistoryConfig(
-        model_meta_id=int(model_meta_id),
-        replace_prediction_segments=bool(replace_prediction_segments),
-        delete_frames_after=bool(delete_frames_after),
-        ocr_frame_fraction=float(ocr_frame_fraction),
-        ocr_cap=int(ocr_cap),
-        temporal_options=normalize_temporal_options(temporal_options),
-        queue=str(queue),
-        frame_source_mode=_normalize_temporal_frame_source_mode(frame_source_mode),
-        test_run=bool(test_run),
-        n_test_frames=int(n_test_frames),
-        deferred_reason=deferred_reason,
-        blocked_by_history_id=blocked_by_history_id,
-    ).to_dict()
-
-
 def _coerce_int_config(value: Any, *, name: str, default: int | None = None) -> int:
     if value is None:
         if default is None:
@@ -872,18 +841,17 @@ def _reserve_temporal_inference_history(
             )
             for previous in histories:
                 previous_config = _parse_temporal_history_config(previous.config)
-                if previous_config is None or _temporal_request_signature(
-                    previous_config
-                ) != _temporal_request_signature(dispatch_config):
-                    raise TemporalInferenceConfigError(
-                        "Automatic prediction intent changed after reservation."
+                try:
+                    action = native.temporal_reservation_action(
+                        previous.status,
+                        previous_config is not None
+                        and _temporal_request_signature(previous_config)
+                        == _temporal_request_signature(dispatch_config),
                     )
-                if previous.status == VideoProcessingHistory.STATUS_SUCCESS:
-                    return previous, "completed"
-                if previous.status == VideoProcessingHistory.STATUS_RUNNING:
-                    return previous, "already_queued"
-                if previous.status == VideoProcessingHistory.STATUS_PENDING:
-                    return previous, "redispatch"
+                except native.NativeValidationError as exc:
+                    raise TemporalInferenceConfigError(str(exc)) from exc
+                if action is not None:
+                    return previous, action
 
         outside_rebuild_history: VideoProcessingHistory | None = None
         active_reprocessing = (
@@ -895,15 +863,14 @@ def _reserve_temporal_inference_history(
             .order_by("created_at")
             .select_for_update()
         )
-        for history in active_reprocessing:
-            if is_outside_frame_blackening_history(history):
-                if outside_rebuild_history is None:
-                    outside_rebuild_history = history
-                continue
-            return history, "busy"
-
-        if outside_rebuild_history is not None:
-            if dispatch_config.upload_prediction is not None:
+        rebuilds = list(active_reprocessing)
+        index, busy = native.temporal_rebuild_blocker(
+            [is_outside_frame_blackening_history(row) for row in rebuilds],
+            dispatch_config.upload_prediction is not None,
+        )
+        if index is not None:
+            outside_rebuild_history = rebuilds[index]
+            if busy:
                 return outside_rebuild_history, "busy"
             active_inference = (
                 VideoProcessingHistory.objects.filter(

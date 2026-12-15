@@ -526,6 +526,26 @@ class HubTransferMediaUploadView(APIView):
     permission_classes = [AllowAny]
     parser_classes: Sequence[type[BaseParser]] = ()
 
+    @staticmethod
+    def _ciphertext_length(request: Request) -> int:
+        content_type = str(request.content_type or "").partition(";")[0].strip().lower()
+        if content_type != _HUB_MEDIA_CONTENT_TYPE:
+            error("Media upload did not use the raw ciphertext contract")
+            raise UnsupportedMediaType(content_type or "missing")
+
+        content_length_value = str(request.META.get("CONTENT_LENGTH", "") or "").strip()
+        try:
+            ciphertext_size = int(content_length_value)
+        except ValueError as exc:
+            raise ValidationError(
+                {"content_length": "A positive fixed ciphertext length is required."}
+            ) from exc
+        if ciphertext_size <= 0:
+            raise ValidationError(
+                {"content_length": "A positive fixed ciphertext length is required."}
+            )
+        return ciphertext_size
+
     def post(
         self,
         request: Request,
@@ -563,22 +583,7 @@ class HubTransferMediaUploadView(APIView):
         source_center_id = cast(int | None, getattr(source_center, "id", None))
         _assert_transfer_center_scope(authenticated_node, source_center_id)
 
-        content_type = str(request.content_type or "").partition(";")[0].strip().lower()
-        if content_type != _HUB_MEDIA_CONTENT_TYPE:
-            error("Media upload did not use the raw ciphertext contract")
-            raise UnsupportedMediaType(content_type or "missing")
-
-        content_length_value = str(request.META.get("CONTENT_LENGTH", "") or "").strip()
-        try:
-            ciphertext_size = int(content_length_value)
-        except ValueError as exc:
-            raise ValidationError(
-                {"content_length": "A positive fixed ciphertext length is required."}
-            ) from exc
-        if ciphertext_size <= 0:
-            raise ValidationError(
-                {"content_length": "A positive fixed ciphertext length is required."}
-            )
+        ciphertext_size = self._ciphertext_length(request)
 
         media_role = _node_header(request, _HUB_MEDIA_ROLE_HEADER).lower()
         if media_role not in {"processed"}:

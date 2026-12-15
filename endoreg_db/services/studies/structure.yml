@@ -19,6 +19,20 @@ entrypoints:
   file: cohort.py
   purpose: Reuse canonical cohort eligibility and filters without a preview limit for dataset analysis.
 files:
+- file: vocabulary_datasets.py
+  role: Verify membership snapshots and implement per-study copies, in-place changes and complete dataset replacement.
+- file: vocabulary_impact.py
+  role: Assess live cohorts and immutable study snapshots and apply local vocabulary projections while preserving exchange provenance.
+- file: vocabulary_clinical.py
+  role: Assess and migrate eligible clinical records and track re-edit decisions.
+- file: vocabulary_review.py
+  role: Validate conflict decisions and coordinate atomic vocabulary migration.
+- file: vocabulary_sender.py
+  role: Send only the owned vocabulary revision to deployment-pinned HTTPS peers and verify bounded, authenticated acknowledgments.
+- file: vocabulary_publication.py
+  role: Validate received study vocabulary publications, enforce source and revision identity, and compare effective vocabulary digests.
+- file: vocabulary.py
+  role: Resolve shared or owned cohort choice data and restrict patient and mapping selections to unique local gender references.
 - file: exchange.py
   role: Explicit idempotent ledger capture, authorized study evidence export and transactional owner-bound import with Excel-only terminology upgrade admission.
 - file: exchange_migration.py
@@ -43,8 +57,10 @@ files:
   role: Adapt bounded native table documents, selection, grouped members and inspection to LX records and mapping authoring.
 dependencies:
   internal:
+  - endoreg_db/authz
   - endoreg_db/helpers
   - endoreg_db/models
+  - endoreg_db/schemas
   - endoreg_db/services/cases
   - endoreg_db/services/centers
   - endoreg_db/services/reference_data
@@ -59,6 +75,8 @@ dependencies:
   - rust/endoreg_rust_backend/src/imports/study_projection.rs
   - rust/endoreg_rust_backend/src/imports/table_blocks
   external:
+  - rest_framework
+  - requests
   - django
   - lx_anonymizer
   - lx_dtypes

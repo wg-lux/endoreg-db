@@ -72,9 +72,6 @@ from endoreg_db.services.video_files.frames import initialize_video_frames
 from endoreg_db.services.video_files.metadata import (
     initialize_video_specs as initialize_video_file_specs,
 )
-from endoreg_db.services.video_files.processor_resolution import (
-    resolve_processor_name_for_import,
-)
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.services.video_files.temporal_inference import (
     TemporalInferenceConfigError,
@@ -561,14 +558,6 @@ def _mark_history_failure(
         history.mark_failure(error_detail)
 
 
-def _processor_name(video: VideoFile) -> str:
-    processor = getattr(video, "processor", None)
-    if processor is None:
-        video_meta = getattr(video, "video_meta", None)
-        processor = getattr(video_meta, "processor", None)
-    return resolve_processor_name_for_import(getattr(processor, "name", None)) or ""
-
-
 def _prediction_refresh_payload(
     *,
     status: Literal["skipped", "not_queued", "failed"],
@@ -697,6 +686,85 @@ def _run_video_reimport_job(
         return _execute_video_reimport_job(video_id, history, recovery_history=True)
 
 
+def _record_reimport_failure(
+    video_id: int,
+    video: VideoFile | None,
+    history: VideoProcessingHistory | None,
+    recovery: VideoRecoveryReimportPayload | None,
+    exc: Exception,
+) -> None:
+    if recovery is not None and isinstance(exc, UploadJobImportLeaseBusy):
+        raise MediaOperationDeferred(
+            "An active import owns the recovery source"
+        ) from exc
+    _restore_detached_recovery_metadata(video, recovery)
+    if is_insufficient_storage(exc):
+        # Source materialization and encrypted upload creation can fail
+        # before the processing service enters its failure finalizer.
+        # Persist all visible failure states together; retain valid media.
+        _finalize_reimport_storage_failure(video, history)
+        if recovery is not None:
+            raise RuntimeError("insufficient_storage") from None
+        logger.exception(
+            "Insufficient storage during video re-import for video %s.",
+            video_id,
+        )
+        return
+    if is_processing_timeout(exc):
+        error_detail = "processing_timeout"
+    else:
+        error_detail = (
+            "recovery_reprocessing_failed" if recovery is not None else str(exc)
+        )
+    if video is not None:
+        _mark_upload_jobs_error(video, error_detail)
+    _mark_history_failure(history, error_detail)
+    if recovery is not None:
+        raise RuntimeError(error_detail) from None
+    logger.exception(
+        "Asynchronous video re-import failed for video %s: %s",
+        video_id,
+        exc,
+    )
+
+
+def _record_missing_reimport_source(
+    video_id: int,
+    video: VideoFile | None,
+    history: VideoProcessingHistory | None,
+    recovery: VideoRecoveryReimportPayload | None,
+    exc: Exception,
+) -> None:
+    _restore_detached_recovery_metadata(video, recovery)
+    error_detail = (
+        "recovery_source_unavailable"
+        if recovery is not None
+        else f"Raw video source could not be materialized from storage. {exc}"
+    )
+    if video is not None:
+        _mark_upload_jobs_lost(video, error_detail)
+    _mark_history_failure(history, error_detail)
+    if recovery is not None:
+        raise FileNotFoundError(error_detail) from None
+    logger.exception(
+        "Raw source missing during asynchronous video re-import for %s.",
+        video_id,
+    )
+
+
+def _reimport_config(
+    history: VideoProcessingHistory | None, recovery_history: bool
+) -> _VideoReimportHistoryConfig:
+    stored_config = _config_from_history(history)
+    if recovery_history:
+        if stored_config is None or stored_config.recovery is None:
+            raise RuntimeError("Invalid persisted recovery reimport configuration.")
+    config = stored_config or _VideoReimportHistoryConfig(
+        queue=get_celery_ffmpeg_media_queue(),
+    )
+    return config
+
+
 def _execute_video_reimport_job(
     video_id: int,
     history: VideoProcessingHistory | None,
@@ -718,13 +786,7 @@ def _execute_video_reimport_job(
             "processor",
             "video_meta__processor",
         ).get(pk=video_id)
-        stored_config = _config_from_history(history)
-        if recovery_history:
-            if stored_config is None or stored_config.recovery is None:
-                raise RuntimeError("Invalid persisted recovery reimport configuration.")
-        config = stored_config or _VideoReimportHistoryConfig(
-            queue=get_celery_ffmpeg_media_queue(),
-        )
+        config = _reimport_config(history, recovery_history)
         recovery = config.recovery if recovery_history else None
         generation = (
             config.missing_processed_generation if recovery is not None else None
@@ -812,56 +874,10 @@ def _execute_video_reimport_job(
     except MediaOperationDeferred:
         raise
     except FileNotFoundError as exc:
-        _restore_detached_recovery_metadata(video, recovery)
-        error_detail = (
-            "recovery_source_unavailable"
-            if recovery is not None
-            else f"Raw video source could not be materialized from storage. {exc}"
-        )
-        if video is not None:
-            _mark_upload_jobs_lost(video, error_detail)
-        _mark_history_failure(history, error_detail)
-        if recovery is not None:
-            raise FileNotFoundError(error_detail) from None
-        logger.exception(
-            "Raw source missing during asynchronous video re-import for %s.",
-            video_id,
-        )
+        _record_missing_reimport_source(video_id, video, history, recovery, exc)
         raise
     except Exception as exc:
-        if recovery is not None and isinstance(exc, UploadJobImportLeaseBusy):
-            raise MediaOperationDeferred(
-                "An active import owns the recovery source"
-            ) from exc
-        _restore_detached_recovery_metadata(video, recovery)
-        if is_insufficient_storage(exc):
-            # Source materialization and encrypted upload creation can fail
-            # before the processing service enters its failure finalizer.
-            # Persist all visible failure states together; retain valid media.
-            _finalize_reimport_storage_failure(video, history)
-            if recovery is not None:
-                raise RuntimeError("insufficient_storage") from None
-            logger.exception(
-                "Insufficient storage during video re-import for video %s.",
-                video_id,
-            )
-            raise
-        if is_processing_timeout(exc):
-            error_detail = "processing_timeout"
-        else:
-            error_detail = (
-                "recovery_reprocessing_failed" if recovery is not None else str(exc)
-            )
-        if video is not None:
-            _mark_upload_jobs_error(video, error_detail)
-        _mark_history_failure(history, error_detail)
-        if recovery is not None:
-            raise RuntimeError(error_detail) from None
-        logger.exception(
-            "Asynchronous video re-import failed for video %s: %s",
-            video_id,
-            exc,
-        )
+        _record_reimport_failure(video_id, video, history, recovery, exc)
         raise
 
 

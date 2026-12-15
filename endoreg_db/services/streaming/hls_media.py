@@ -2013,6 +2013,58 @@ def delete_video_hls_artifacts(
     return removed
 
 
+def _existing_attempt_result(prepared: _PreparedArtifact) -> HlsMaterializationResult:
+    artifact = VideoHlsArtifact.objects.get(pk=prepared.artifact_id)
+    status = native.existing_hls_attempt(artifact.status, artifact.error_code or "")
+    if status == "already_ready":
+        return _result_from_ready_artifact(artifact, status="already_ready")
+    if status == "failed_validation":
+        return HlsMaterializationResult(
+            video_id=int(artifact.video_id),
+            artifact_kind=cast(HlsArtifactKind, str(artifact.artifact_kind)),
+            status="failed_validation",
+            key_id=str(artifact.key_id),
+            playlist_relative_path="",
+            segment_directory_relative_path="",
+            segment_count=0,
+            detail="Deterministic HLS validation previously failed.",
+        )
+    return HlsMaterializationResult(
+        video_id=int(artifact.video_id),
+        artifact_kind=cast(HlsArtifactKind, str(artifact.artifact_kind)),
+        status="already_materializing",
+        key_id=str(artifact.key_id),
+        playlist_relative_path="",
+        segment_directory_relative_path="",
+        segment_count=0,
+        detail="An HLS materialization task is already active.",
+    )
+
+
+def _reservation_key(
+    reserved_artifact_id: int | None, reservation_key_id: UUID | str | None
+) -> UUID | None:
+    if (reserved_artifact_id is None) != (reservation_key_id is None):
+        raise ValueError(
+            "HLS reservation artifact ID and attempt key must be supplied together"
+        )
+    expected_reservation_key_id = (
+        UUID(str(reservation_key_id)) if reservation_key_id is not None else None
+    )
+    return expected_reservation_key_id
+
+
+def _ready_for_request(
+    video_id: int,
+    parsed_kind: VideoArtifactKind,
+    force: bool,
+    reserved_artifact_id: int | None,
+) -> HlsMaterializationResult | None:
+    if not force and reserved_artifact_id is None:
+        return _existing_ready_result(video_id=video_id, artifact_kind=parsed_kind)
+    return None
+
+
 def _materialize_video_hls_impl(
     video_id: int,
     *,
@@ -2022,22 +2074,14 @@ def _materialize_video_hls_impl(
     reservation_key_id: UUID | str | None = None,
     claim_queued: bool = False,
 ) -> HlsMaterializationResult:
-    if (reserved_artifact_id is None) != (reservation_key_id is None):
-        raise ValueError(
-            "HLS reservation artifact ID and attempt key must be supplied together"
-        )
-    expected_reservation_key_id = (
-        UUID(str(reservation_key_id)) if reservation_key_id is not None else None
+    expected_reservation_key_id = _reservation_key(
+        reserved_artifact_id, reservation_key_id
     )
     parsed_kind = coerce_hls_artifact_kind(artifact_kind)
     requested_encoding_profile = configured_hls_encoding_profile()
-    if not force and reserved_artifact_id is None:
-        existing = _existing_ready_result(
-            video_id=video_id,
-            artifact_kind=parsed_kind,
-        )
-        if existing is not None:
-            return existing
+    existing = _ready_for_request(video_id, parsed_kind, force, reserved_artifact_id)
+    if existing is not None:
+        return existing
 
     _retry_failed_hls_cleanup(video_id=int(video_id), artifact_kind=parsed_kind)
     _retry_superseded_hls_cleanup(video_id=int(video_id), artifact_kind=parsed_kind)
@@ -2058,16 +2102,18 @@ def _materialize_video_hls_impl(
 
     if reserved_artifact_id is not None:
         reserved = VideoHlsArtifact.objects.get(pk=reserved_artifact_id)
-        if (
-            int(reserved.video_id) != int(video.pk)
-            or reserved.artifact_kind != parsed_kind.value
-            or reserved.key_id != expected_reservation_key_id
-        ):
-            raise RuntimeError("HLS task does not own the reserved attempt")
-        if (
-            reserved.source_file_name != source_file_name
-            or reserved.source_generation_id != timeline_validation.source_generation_id
-            or reserved.source_content_hash != source_content_hash
+        if not native.admit_hls_claim(
+            (
+                int(reserved.video_id) == int(video.pk),
+                reserved.artifact_kind == parsed_kind.value,
+                reserved.key_id == expected_reservation_key_id,
+            ),
+            (
+                reserved.source_file_name == source_file_name,
+                reserved.source_generation_id
+                == timeline_validation.source_generation_id,
+                reserved.source_content_hash == source_content_hash,
+            ),
         ):
             _mark_artifact_failed(
                 artifact_id=int(reserved.pk),
@@ -2114,34 +2160,7 @@ def _materialize_video_hls_impl(
     )
 
     if not prepared.should_materialize and not prepared.publish_only:
-        artifact = VideoHlsArtifact.objects.get(pk=prepared.artifact_id)
-        if artifact.status == VideoHlsArtifact.Status.READY.value:
-            return _result_from_ready_artifact(artifact, status="already_ready")
-        if (
-            artifact.status == VideoHlsArtifact.Status.FAILED.value
-            and artifact.error_code
-            == VideoHlsArtifact.ErrorCode.VALIDATION_FAILED.value
-        ):
-            return HlsMaterializationResult(
-                video_id=int(artifact.video_id),
-                artifact_kind=cast(HlsArtifactKind, str(artifact.artifact_kind)),
-                status="failed_validation",
-                key_id=str(artifact.key_id),
-                playlist_relative_path="",
-                segment_directory_relative_path="",
-                segment_count=0,
-                detail="Deterministic HLS validation previously failed.",
-            )
-        return HlsMaterializationResult(
-            video_id=int(artifact.video_id),
-            artifact_kind=cast(HlsArtifactKind, str(artifact.artifact_kind)),
-            status="already_materializing",
-            key_id=str(artifact.key_id),
-            playlist_relative_path="",
-            segment_directory_relative_path="",
-            segment_count=0,
-            detail="An HLS materialization task is already active.",
-        )
+        return _existing_attempt_result(prepared)
 
     encoding_profile = hls_encoding_profile_by_name(prepared.encoding_profile_name)
     key_id = prepared.key_id

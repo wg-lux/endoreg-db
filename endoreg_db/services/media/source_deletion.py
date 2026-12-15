@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from django.db import transaction
 
+from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
@@ -46,7 +47,6 @@ def recorded_upload_sources(
 ) -> set[Path]:
     paths = get_runtime_paths()
     originals: set[Path] = set()
-    now = timezone.now()
     for job in jobs:
         if (
             job.status
@@ -60,7 +60,11 @@ def recorded_upload_sources(
             or job.cleanup_status == UploadJob.CleanupStatus.DELETING
             or (
                 job.processing_lease_expires_at is not None
-                and job.processing_lease_expires_at > now
+                and lease_phase(
+                    job.processing_lease_expires_at,
+                    database_now(UploadJob.objects.filter(pk=job.pk)),
+                )
+                == LeaseVerdict.LIVE
             )
         ):
             raise ValueError("Media source still has an active or retryable import")

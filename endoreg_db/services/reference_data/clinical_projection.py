@@ -39,7 +39,7 @@ from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndicationClassification,
     ExaminationIndicationClassificationChoice,
 )
-from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.medical.finding.finding import Finding, FindingTagAssignment
 from endoreg_db.models.medical.finding.finding_type import FindingType
 from endoreg_db.models.medical.finding.finding_intervention import (
     FindingIntervention,
@@ -207,6 +207,11 @@ def _preserves_semantics(
             return False
         old_fields = old.model_dump(mode="json", exclude=display_fields)
         new_fields = new.model_dump(mode="json", exclude=display_fields)
+        # Later packages may add search labels to a shared finding. Keep the
+        # remaining semantic checks, including removal of an existing label.
+        if key[0] == "finding" and set(old_fields["tags"]).issubset(new_fields["tags"]):
+            old_fields.pop("tags")
+            new_fields.pop("tags")
         if old_fields.keys() != new_fields.keys():
             return False
         differences = [
@@ -228,6 +233,32 @@ def _preserves_semantics(
 
 def _references(model: ReferenceModel, names: list[str]) -> list[ReferenceKey]:
     return [ReferenceKey(model=model, name=name) for name in names]
+
+
+def _indication_names(
+    snapshot: KnowledgeBaseGraphSnapshot,
+) -> tuple[set[str], set[str]]:
+    concepts = snapshot.concepts
+    indication_classifications = {
+        name for item in concepts.indication for name in item.classifications
+    }
+    indication_choices = {
+        name
+        for item in concepts.classification
+        if item.name in indication_classifications
+        for name in item.classification_choices
+    }
+    return indication_classifications, indication_choices
+
+
+def _validate_projection(definitions: list[ReferenceDefinition]) -> None:
+    keys = {d.identity for d in definitions}
+    if len(keys) != len(definitions):
+        raise ValueError("Clinical graph has conflicting host projection identities")
+    for definition in definitions:
+        for refs in definition.relations.values():
+            if any(ref.identity not in keys for ref in refs):
+                raise ValueError("Clinical projection has unresolved references")
 
 
 def compile_clinical_references(
@@ -337,15 +368,7 @@ def compile_clinical_references(
         )
     for record in concepts.indication_type:
         add(ReferenceModel.INDICATION_CLASSIFICATION, record)
-    indication_classifications = {
-        name for item in concepts.indication for name in item.classifications
-    }
-    indication_choices = {
-        name
-        for item in concepts.classification
-        if item.name in indication_classifications
-        for name in item.classification_choices
-    }
+    indication_classifications, indication_choices = _indication_names(snapshot)
     for record in concepts.classification_choice:
         if record.name in indication_choices:
             add(ReferenceModel.INDICATION_CHOICE, record, description=False)
@@ -392,13 +415,7 @@ def compile_clinical_references(
                 "findings": _references(ReferenceModel.FINDING, record.findings),
             },
         )
-    keys = {d.identity for d in definitions}
-    if len(keys) != len(definitions):
-        raise ValueError("Clinical graph has conflicting host projection identities")
-    for definition in definitions:
-        for refs in definition.relations.values():
-            if any(ref.identity not in keys for ref in refs):
-                raise ValueError("Clinical projection has unresolved references")
+    _validate_projection(definitions)
     return definitions
 
 
@@ -412,11 +429,8 @@ def clinical_snapshot(knowledge_base: KnowledgeBase) -> KnowledgeBaseGraphSnapsh
     )
 
 
-def _difference(
-    row: models.Model,
-    definition: ReferenceDefinition,
-    *,
-    allow_finding_extensions: bool,
+def _attribute_differences(
+    row: models.Model, definition: ReferenceDefinition
 ) -> list[ReferenceDifference]:
     differences: list[ReferenceDifference] = []
     for name, value in definition.attributes.items():
@@ -431,6 +445,16 @@ def _difference(
         differences.append(
             ReferenceDifference(field=name, existing=existing, proposed=value)
         )
+    return differences
+
+
+def _difference(
+    row: models.Model,
+    definition: ReferenceDefinition,
+    *,
+    allow_finding_extensions: bool,
+) -> list[ReferenceDifference]:
+    differences = _attribute_differences(row, definition)
     for field, refs in definition.relations.items():
         manager = cast(ReferenceRelation, getattr(row, field))
         existing = [str(getattr(related, "name")) for related in manager.all()]
@@ -503,6 +527,74 @@ def reuse_clinical_package(package: PackageSnapshot) -> ClinicalReferencePlan | 
     )
 
 
+def _classify_clinical_fields(
+    row: models.Model,
+    definition: ReferenceDefinition,
+    existing_receipt: ClinicalReferenceReceipt | None,
+    migration_target: ReferenceMigrationTarget,
+) -> tuple[list[ReferenceDifference], ReferenceRowMigration | None]:
+    migration: ReferenceRowMigration | None = None
+    details = _difference(
+        row, definition, allow_finding_extensions=existing_receipt is None
+    )
+    if existing_receipt is not None and existing_receipt.schema_version == "1.0":
+        details = [detail for detail in details if detail.field not in DISPLAY_FIELDS]
+    projected_differences = [
+        detail for detail in details if detail.field in definition.attributes
+    ]
+    if existing_receipt is None and projected_differences:
+        classified = _plan_fields(definition, projected_differences, migration_target)
+        if classified.automatic:
+            migration = classified if classified.updates else None
+            details = [
+                detail
+                for detail in details
+                if detail.field not in definition.attributes
+            ]
+        else:
+            conflicts_in_fields = {
+                change.field
+                for change in classified.changes
+                if change.decision == ReferenceFieldDecision.CONFLICT
+            }
+            details = [
+                detail
+                for detail in details
+                if detail.field not in definition.attributes
+                or detail.field in conflicts_in_fields
+            ]
+    return details, migration
+
+
+def _index_graph_definitions(
+    definitions: list[ReferenceDefinition],
+) -> dict[tuple[GraphNodeKind, str], list[ReferenceDefinition]]:
+    projected: dict[tuple[GraphNodeKind, str], list[ReferenceDefinition]] = {}
+    for definition in definitions:
+        for kind in _GRAPH_KINDS[definition.model]:
+            projected.setdefault((kind, definition.name), []).append(definition)
+    return projected
+
+
+def _load_reference_rows(
+    definitions: list[ReferenceDefinition],
+) -> dict[ReferenceModel, dict[str, list[models.Model]]]:
+    names: dict[ReferenceModel, set[str]] = {}
+    relation_fields: dict[ReferenceModel, set[str]] = {}
+    for definition in definitions:
+        names.setdefault(definition.model, set()).add(definition.name)
+        relation_fields.setdefault(definition.model, set()).update(definition.relations)
+    return {
+        model: index_reference_rows_by_name(
+            MODEL_TYPES[model]._default_manager.prefetch_related(
+                *sorted(relation_fields[model])
+            ),
+            requested_names,
+        )
+        for model, requested_names in names.items()
+    }
+
+
 def plan_clinical_reference_import(
     snapshot: KnowledgeBaseGraphSnapshot,
     *,
@@ -525,10 +617,7 @@ def plan_clinical_reference_import(
         migration_target.version,
     ) != (module, version):
         raise ValueError("Clinical migration target differs from the package identity")
-    projected: dict[tuple[GraphNodeKind, str], list[ReferenceDefinition]] = {}
-    for definition in definitions:
-        for kind in _GRAPH_KINDS[definition.model]:
-            projected.setdefault((kind, definition.name), []).append(definition)
+    projected = _index_graph_definitions(definitions)
     receipts = ClinicalReferenceImport.objects.order_by("pk")
     imported: dict[tuple[ReferenceModel, str], set[int]] = {}
     previous_meanings: dict[tuple[ReferenceModel, str], KnowledgeBaseGraphSnapshot] = {}
@@ -550,27 +639,14 @@ def plan_clinical_reference_import(
         for binding in receipt.bindings:
             imported.setdefault(binding.identity, set()).add(binding.row_id)
             previous_meanings[binding.identity] = receipt.snapshot
-    changes: list[ReferenceChange] = []
     bound = (
         {b.identity: b.row_id for b in existing_receipt.bindings}
         if existing_receipt
         else {}
     )
-    names: dict[ReferenceModel, set[str]] = {}
-    relation_fields: dict[ReferenceModel, set[str]] = {}
-    for definition in definitions:
-        names.setdefault(definition.model, set()).add(definition.name)
-        relation_fields.setdefault(definition.model, set()).update(definition.relations)
-    named_rows = {
-        model: index_reference_rows_by_name(
-            MODEL_TYPES[model]._default_manager.prefetch_related(
-                *sorted(relation_fields[model])
-            ),
-            requested_names,
-        )
-        for model, requested_names in names.items()
-    }
-    for definition in definitions:
+    named_rows = _load_reference_rows(definitions)
+
+    def plan_definition(definition: ReferenceDefinition) -> ReferenceChange:
         candidates = named_rows[definition.model].get(definition.name, [])
         action: Literal["create", "reuse", "adopt", "migrate", "conflict"]
         row_id: int | None = None
@@ -586,42 +662,9 @@ def plan_clinical_reference_import(
         else:
             row = candidates[0]
             row_id = cast(int, row.pk)
-            details = _difference(
-                row, definition, allow_finding_extensions=existing_receipt is None
+            details, migration = _classify_clinical_fields(
+                row, definition, existing_receipt, migration_target
             )
-            if (
-                existing_receipt is not None
-                and existing_receipt.schema_version == "1.0"
-            ):
-                details = [
-                    detail for detail in details if detail.field not in DISPLAY_FIELDS
-                ]
-            projected_differences = [
-                detail for detail in details if detail.field in definition.attributes
-            ]
-            if existing_receipt is None and projected_differences:
-                classified = _plan_fields(
-                    definition, projected_differences, migration_target
-                )
-                if classified.automatic:
-                    migration = classified if classified.updates else None
-                    details = [
-                        detail
-                        for detail in details
-                        if detail.field not in definition.attributes
-                    ]
-                else:
-                    conflicts_in_fields = {
-                        change.field
-                        for change in classified.changes
-                        if change.decision == ReferenceFieldDecision.CONFLICT
-                    }
-                    details = [
-                        detail
-                        for detail in details
-                        if detail.field not in definition.attributes
-                        or detail.field in conflicts_in_fields
-                    ]
             differences = [detail.field for detail in details]
             if definition.identity in bound and bound[definition.identity] != row_id:
                 differences.append("row_identity_changed")
@@ -646,17 +689,17 @@ def plan_clinical_reference_import(
                 action = "adopt"
             else:
                 action, differences = "conflict", ["explicit_legacy_adoption_required"]
-        changes.append(
-            ReferenceChange(
-                model=definition.model,
-                name=definition.name,
-                action=action,
-                row_id=row_id,
-                differing_fields=differences,
-                differences=details,
-                migration=migration if action != "conflict" else None,
-            )
+        return ReferenceChange(
+            model=definition.model,
+            name=definition.name,
+            action=action,
+            row_id=row_id,
+            differing_fields=differences,
+            differences=details,
+            migration=migration if action != "conflict" else None,
         )
+
+    changes = [plan_definition(definition) for definition in definitions]
     return ClinicalReferencePlan(
         module=module,
         version=version,
@@ -689,6 +732,33 @@ def import_clinical_references(
         return import_clinical_references_in_transaction(
             snapshot, adopt_existing=adopt_existing, package_snapshot=package_snapshot
         )
+
+
+def _link_clinical_references(
+    definitions: list[ReferenceDefinition],
+    plan: ClinicalReferencePlan,
+    rows: dict[tuple[ReferenceModel, str], models.Model],
+    snapshot: KnowledgeBaseGraphSnapshot,
+) -> None:
+    for definition, change in zip(definitions, plan.changes, strict=True):
+        if definition.model == ReferenceModel.EXAMINATION and change.action != "create":
+            m2m_add_relation(getattr(rows[definition.identity], "findings")).add(
+                *(
+                    rows[ref.identity]
+                    for ref in definition.relations.get("findings", [])
+                )
+            )
+        if change.action != "create":
+            continue
+        row = rows[definition.identity]
+        for field, refs in definition.relations.items():
+            cast(ReferenceRelation, getattr(row, field)).set(
+                rows[ref.identity] for ref in refs
+            )
+    for concept in snapshot.concepts.finding:
+        finding = cast(Finding, rows[(ReferenceModel.FINDING, concept.name)])
+        for tag in concept.tags:
+            FindingTagAssignment.assign(finding, tag)
 
 
 def import_clinical_references_in_transaction(
@@ -748,21 +818,7 @@ def import_clinical_references_in_transaction(
                 else "shared_import",
             )
         )
-    for definition, change in zip(definitions, plan.changes, strict=True):
-        if definition.model == ReferenceModel.EXAMINATION and change.action != "create":
-            m2m_add_relation(getattr(rows[definition.identity], "findings")).add(
-                *(
-                    rows[ref.identity]
-                    for ref in definition.relations.get("findings", [])
-                )
-            )
-        if change.action != "create":
-            continue
-        row = rows[definition.identity]
-        for field, refs in definition.relations.items():
-            cast(ReferenceRelation, getattr(row, field)).set(
-                rows[ref.identity] for ref in refs
-            )
+    _link_clinical_references(definitions, plan, rows, snapshot)
     receipt = ClinicalReferenceReceipt(
         schema_version="1.1",
         snapshot=snapshot,

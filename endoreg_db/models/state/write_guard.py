@@ -119,6 +119,41 @@ class GuardedStateModel(models.Model):
                 "State methods require the owning lifecycle service"
             )
 
+    def _check_initial_write(self, permit: _WritePermit | None) -> None:
+        if not self._state.adding:
+            raise StateWriteForbidden("Persisted state row disappeared")
+        if permit is None:
+            self.require_initial_state_defaults()
+        elif any(
+            getattr(self, name) != _field_default(self, name)
+            and (
+                name not in permit.changes
+                or getattr(self, name) != permit.changes[name]
+            )
+            for name in self.guarded_state_fields
+        ):
+            raise StateWriteForbidden("Initial state exceeds authorized targets")
+
+    def _check_write_permit(
+        self,
+        permit: _WritePermit | None,
+        using: str,
+        current: dict[str, object] | None,
+        written: frozenset[str],
+    ) -> None:
+        if permit is not None:
+            if (
+                permit.instance is not self
+                or permit.primary_key != self.pk
+                or permit.using != using
+                or permit.expected != current
+                or not permit.changes.keys() <= written
+                or _field_values(self, permit.changes) != permit.changes
+            ):
+                raise StateWriteForbidden(
+                    "State write authorization is stale or mismatched"
+                )
+
     def save(self, *args: object, **kwargs: Unpack[DjangoModelSaveKwargs]) -> None:
         if args:
             raise TypeError("Guarded state saves require keyword arguments")
@@ -147,34 +182,9 @@ class GuardedStateModel(models.Model):
                 .values(*self.guarded_state_fields)
                 .first()
             )
-            if permit is not None:
-                if (
-                    permit.instance is not self
-                    or permit.primary_key != self.pk
-                    or permit.using != using
-                    or permit.expected != current
-                    or not permit.changes.keys() <= written
-                    or _field_values(self, permit.changes) != permit.changes
-                ):
-                    raise StateWriteForbidden(
-                        "State write authorization is stale or mismatched"
-                    )
+            self._check_write_permit(permit, using, current, written)
             if current is None:
-                if not self._state.adding:
-                    raise StateWriteForbidden("Persisted state row disappeared")
-                if permit is None:
-                    self.require_initial_state_defaults()
-                elif any(
-                    getattr(self, name) != _field_default(self, name)
-                    and (
-                        name not in permit.changes
-                        or getattr(self, name) != permit.changes[name]
-                    )
-                    for name in self.guarded_state_fields
-                ):
-                    raise StateWriteForbidden(
-                        "Initial state exceeds authorized targets"
-                    )
+                self._check_initial_write(permit)
                 if not kwargs.get("force_update"):
                     # A concurrent insert must conflict, never become an UPDATE.
                     kwargs["force_insert"] = True

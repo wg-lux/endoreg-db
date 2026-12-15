@@ -28,6 +28,8 @@ from django.db.models.fields.files import FieldFile
 from kombu.exceptions import OperationalError as KombuOperationalError
 
 # Explicit re-exports preserve historical helper imports and object identity.
+from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.hub import ingest_provenance, preanonymized_metadata
 from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
@@ -710,7 +712,7 @@ def _reserve_video_upload_import_handoff(
         if (
             job.status == UploadJob.Status.PROCESSING.value
             and job.retry_count == 0
-            and not job.processing_lease_owner
+            and not lease_owner_present(job.processing_lease_owner)
             and isinstance(existing_task_id, str)
             and existing_task_id.strip()
             and timezone.now() - job.updated_at <= STALE_UPLOAD_JOB_AGE
@@ -1696,6 +1698,43 @@ def _preanonymized_approval_matches(
     )
 
 
+def _bind_preanonymized_report(
+    report: RawPdfFile, center: Center, payload: PreanonymizedIngestPayload | None
+) -> SensitiveMeta | None:
+    sensitive_meta = _apply_preanonymized_metadata(
+        sensitive_meta=report.sensitive_meta,
+        center=center,
+        payload=payload,
+    )
+    update_fields: list[str] = []
+    sensitive_meta_patient_id = cast(
+        int | None, getattr(sensitive_meta, "pseudo_patient_id", None)
+    )
+    sensitive_meta_examination_id = cast(
+        int | None, getattr(sensitive_meta, "pseudo_examination_id", None)
+    )
+    if sensitive_meta is not None and report.sensitive_meta_id != sensitive_meta.pk:
+        report.sensitive_meta = sensitive_meta
+        update_fields.append("sensitive_meta")
+    if sensitive_meta is not None and report.patient_id != sensitive_meta_patient_id:
+        report.patient = sensitive_meta.pseudo_patient
+        update_fields.append("patient")
+    if (
+        sensitive_meta is not None
+        and report.examination_id != sensitive_meta_examination_id
+    ):
+        report.examination = sensitive_meta.pseudo_examination
+        update_fields.append("examination")
+    anonymized_text = payload.anonymized_text if payload is not None else None
+    if isinstance(anonymized_text, str) and report.anonymized_text != anonymized_text:
+        report.anonymized_text = anonymized_text
+        update_fields.append("anonymized_text")
+    if update_fields:
+        report.save(update_fields=update_fields)
+
+    return sensitive_meta
+
+
 def _publish_preanonymized_report(
     *,
     source_path: Path,
@@ -1743,58 +1782,25 @@ def _publish_preanonymized_report(
                 if update_fields:
                     report.save(update_fields=update_fields)
 
-            sensitive_meta = _apply_preanonymized_metadata(
-                sensitive_meta=report.sensitive_meta,
-                center=center,
-                payload=payload,
-            )
-            update_fields = []
-            sensitive_meta_patient_id = cast(
-                int | None, getattr(sensitive_meta, "pseudo_patient_id", None)
-            )
-            sensitive_meta_examination_id = cast(
-                int | None, getattr(sensitive_meta, "pseudo_examination_id", None)
-            )
-            if (
-                sensitive_meta is not None
-                and report.sensitive_meta_id != sensitive_meta.pk
-            ):
-                report.sensitive_meta = sensitive_meta
-                update_fields.append("sensitive_meta")
-            if (
-                sensitive_meta is not None
-                and report.patient_id != sensitive_meta_patient_id
-            ):
-                report.patient = sensitive_meta.pseudo_patient
-                update_fields.append("patient")
-            if (
-                sensitive_meta is not None
-                and report.examination_id != sensitive_meta_examination_id
-            ):
-                report.examination = sensitive_meta.pseudo_examination
-                update_fields.append("examination")
-            anonymized_text = payload.anonymized_text if payload is not None else None
-            if (
-                isinstance(anonymized_text, str)
-                and report.anonymized_text != anonymized_text
-            ):
-                report.anonymized_text = anonymized_text
-                update_fields.append("anonymized_text")
-            if update_fields:
-                report.save(update_fields=update_fields)
-
+            sensitive_meta = _bind_preanonymized_report(report, center, payload)
             record_report_finding_presence(report)
             state = get_or_create_raw_pdf_state(report)
-            state.mark_processing_not_started()
-            state.mark_processing_started()
-            state.mark_anonymized()
-            state.mark_sensitive_meta_processed()
-            update_media_state(
-                state,
-                changes={"processed_file_sha256": artifact_hash},
-            )
-            if _preanonymized_approval_matches(payload, approval_hash):
-                state.mark_anonymization_validated()
+            actions: dict[str, Callable[[], None]] = {
+                "reset": state.mark_processing_not_started,
+                "start": state.mark_processing_started,
+                "anonymize": state.mark_anonymized,
+                "metadata": state.mark_sensitive_meta_processed,
+                "approve": state.mark_anonymization_validated,
+            }
+            for event in native.preanonymized_report_events(
+                _preanonymized_approval_matches(payload, approval_hash)
+            ):
+                if event == "bind":
+                    update_media_state(
+                        state, changes={"processed_file_sha256": artifact_hash}
+                    )
+                else:
+                    actions[event]()
 
             if sensitive_meta is not None:
                 try:
@@ -1814,12 +1820,74 @@ def _publish_preanonymized_report(
         raise
 
 
+def _dispatch_uploaded_report(job: UploadJob) -> bool:
+    from endoreg_db.services.jobs.report_llm_jobs import dispatch_report_llm_import
+    from endoreg_db.schemas.import_processing import ImportProcessingEvent
+    from endoreg_db.services.imports.processing import (
+        update_import_processing_stack,
+    )
+
+    update_import_processing_stack(job.pk, ImportProcessingEvent.VALIDATE)
+    mark_upload_job_processing(job)
+    _update_upload_provenance(job, stored_upload_path=job.file.name)
+    job.save(update_fields=["processing_provenance", "updated_at"])
+
+    dispatch_result = dispatch_report_llm_import(
+        upload_job_id=str(job.id),
+        payload={"source": "upload_job"},
+        resume_existing=True,
+    )
+    with transaction.atomic():
+        current = UploadJob.objects.select_for_update().get(pk=job.pk)
+        if not fence_matches(
+            current.processing_fencing_token, job.processing_fencing_token
+        ):
+            raise UploadJobImportLeaseLost(
+                "Report handoff belongs to a superseded import epoch"
+            )
+        # Inline/eager execution owns its terminal result. Do not overwrite
+        # its provenance or attempt a second transition from our old snapshot.
+        if current.status in {UploadJob.Status.ERROR, UploadJob.Status.LOST}:
+            return False
+        outcome = native.report_dispatch_outcome(dispatch_result.status)
+        if current.status == UploadJob.Status.ANONYMIZED:
+            return outcome == "accepted"
+        raise_if_upload_job_import_interrupted(current)
+        if current.status != job.status:
+            raise UploadJobImportLeaseLost(
+                "Report handoff upload status changed during dispatch"
+            )
+        _update_upload_provenance(
+            current,
+            processing_handoff="llm_inference",
+            llm_job_id=dispatch_result.job_id,
+            llm_task_id=dispatch_result.task_id,
+            llm_queue=dispatch_result.queue,
+        )
+        current.save(update_fields=["processing_provenance", "updated_at"])
+        if outcome == "accepted":
+            return True
+        if outcome == "lost":
+            mark_upload_job_integrity_lost(
+                current,
+                dispatch_result.reason or "Report LLM source is missing",
+            )
+            return False
+        mark_upload_job_error(
+            current,
+            dispatch_result.reason or "Report LLM dispatch failed",
+        )
+        return False
+
+
 def process_upload_job(job_id: str) -> bool:
     upload_job_manager = UploadJob.objects
     job = upload_job_manager.select_related("source_center", "sensitive_meta").get(
         id=job_id
     )
     raise_if_upload_job_import_interrupted(job)
+    if job.error_code == UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED:
+        return False
     if job.status in {UploadJob.Status.CANCEL_REQUESTED, UploadJob.Status.CANCELLED}:
         return False
     if job.status == UploadJob.Status.ANONYMIZED.value:
@@ -1839,65 +1907,7 @@ def process_upload_job(job_id: str) -> bool:
         return False
 
     if job.content_type in {"application/pdf", "text/plain"}:
-        from endoreg_db.services.jobs.report_llm_jobs import dispatch_report_llm_import
-        from endoreg_db.schemas.import_processing import ImportProcessingEvent
-        from endoreg_db.services.imports.processing import (
-            update_import_processing_stack,
-        )
-
-        update_import_processing_stack(job.pk, ImportProcessingEvent.VALIDATE)
-        mark_upload_job_processing(job)
-        provenance = _update_upload_provenance(job, stored_upload_path=job.file.name)
-        provenance.setdefault("stored_upload_path", job.file.name)
-        job.save(update_fields=["processing_provenance", "updated_at"])
-
-        dispatch_result = dispatch_report_llm_import(
-            upload_job_id=str(job.id),
-            payload={"source": "upload_job"},
-            resume_existing=True,
-        )
-        with transaction.atomic():
-            current = UploadJob.objects.select_for_update().get(pk=job.pk)
-            if current.processing_fencing_token != job.processing_fencing_token:
-                raise UploadJobImportLeaseLost(
-                    "Report handoff belongs to a superseded import epoch"
-                )
-            # Inline/eager execution owns its terminal result. Do not overwrite
-            # its provenance or attempt a second transition from our old snapshot.
-            if current.status in {UploadJob.Status.ERROR, UploadJob.Status.LOST}:
-                return False
-            if current.status == UploadJob.Status.ANONYMIZED:
-                return dispatch_result.status in {
-                    "queued",
-                    "already_queued",
-                    "completed",
-                }
-            raise_if_upload_job_import_interrupted(current)
-            if current.status != job.status:
-                raise UploadJobImportLeaseLost(
-                    "Report handoff upload status changed during dispatch"
-                )
-            _update_upload_provenance(
-                current,
-                processing_handoff="llm_inference",
-                llm_job_id=dispatch_result.job_id,
-                llm_task_id=dispatch_result.task_id,
-                llm_queue=dispatch_result.queue,
-            )
-            current.save(update_fields=["processing_provenance", "updated_at"])
-            if dispatch_result.status in {"queued", "already_queued", "completed"}:
-                return True
-            if dispatch_result.status == "lost":
-                mark_upload_job_integrity_lost(
-                    current,
-                    dispatch_result.reason or "Report LLM source is missing",
-                )
-                return False
-            mark_upload_job_error(
-                current,
-                dispatch_result.reason or "Report LLM dispatch failed",
-            )
-            return False
+        return _dispatch_uploaded_report(job)
 
     reserved_lease: UploadJobImportLease | None = None
     try:
@@ -2387,6 +2397,12 @@ def run_video_upload_import_job(
 _run_video_upload_import_job = run_video_upload_import_job
 
 
+_WATCHER_REVIEW_CODES = {
+    UploadJob.ErrorCode.IMPORT_INTERRUPTED,
+    UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED,
+}
+
+
 def _run_watcher_upload_job_inline(
     *,
     upload_job: UploadJob,
@@ -2398,7 +2414,7 @@ def _run_watcher_upload_job_inline(
     upload_job.refresh_from_db()
     if upload_job.source_center != source_center:
         raise ValueError("Watcher handoff center differs from persisted upload")
-    if upload_job.error_code == UploadJob.ErrorCode.IMPORT_INTERRUPTED.value:
+    if upload_job.error_code in _WATCHER_REVIEW_CODES:
         return upload_job
     if upload_job.status in {
         UploadJob.Status.CANCEL_REQUESTED,
@@ -2507,6 +2523,8 @@ def start_upload_job_processing(
             exc,
         )
         upload_job.refresh_from_db()
+        if upload_job.error_code == UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED:
+            raise
         if upload_job.status in {
             UploadJob.Status.CANCEL_REQUESTED,
             UploadJob.Status.CANCELLED,
@@ -2650,7 +2668,7 @@ def _reuse_watcher_upload_job(
     sidecar_hash: str | None = None,
 ) -> UploadJob | None:
     upload_job.refresh_from_db()
-    if upload_job.error_code == UploadJob.ErrorCode.IMPORT_INTERRUPTED.value:
+    if upload_job.error_code in _WATCHER_REVIEW_CODES:
         return upload_job
     if upload_job.status in {
         UploadJob.Status.CANCEL_REQUESTED,
@@ -2783,7 +2801,7 @@ def _handle_watcher_handoff_failure(
         error=safe_log_value(technical_error, key="error"),
     )
     upload_job.refresh_from_db()
-    if upload_job.error_code == UploadJob.ErrorCode.IMPORT_INTERRUPTED.value:
+    if upload_job.error_code in _WATCHER_REVIEW_CODES:
         return upload_job
     if upload_job.status in {
         UploadJob.Status.CANCEL_REQUESTED,

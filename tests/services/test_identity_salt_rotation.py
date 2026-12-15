@@ -19,6 +19,7 @@ from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.services.secret_rotation.identity import (
+    IdentityReviewRequired,
     ReviewedIdentity,
     legacy_hash,
     migrate_identity_group,
@@ -148,23 +149,29 @@ def test_legacy_default_salt_migration_and_erased_review(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("missing_source", [False, True])
 def test_group_failure_rolls_back_every_link(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing_source: bool
 ) -> None:
     _, old = gen_salt_pair()
     _, new = gen_salt_pair()
     with override_settings(DJANGO_SALT=old.decode()):
         original = make_identity()
     old_hash = original.patient_hash
-    PatientExamination.objects.create(
-        patient_id=original.pseudo_patient_id, hash="unmapped-examination"
-    )
+    if missing_source:
+        SensitiveMeta.objects.filter(pk=original.pk).delete()
+    else:
+        PatientExamination.objects.create(
+            patient_id=original.pseudo_patient_id, hash="unmapped-examination"
+        )
     ring = write_ring(tmp_path, new, (old,), kind="identity")
     monkeypatch.setenv("DJANGO_IDENTITY_SALT_KEYRING_FILE", str(ring))
-    with pytest.raises(ValueError, match="Every linked examination"):
+    message = "no source metadata" if missing_source else "Every linked examination"
+    with pytest.raises(IdentityReviewRequired, match=message):
         migrate_identity_group(original)
-    original.refresh_from_db()
-    assert original.patient_hash == old_hash
+    if not missing_source:
+        original.refresh_from_db()
+        assert original.patient_hash == old_hash
     assert Patient.objects.get(pk=original.pseudo_patient_id).patient_hash == old_hash
 
 
@@ -201,7 +208,10 @@ def test_rotation_rejects_inconsistent_metadata_link_instead_of_leaving_it_behin
     )
     ring = write_ring(tmp_path, new, (old,), kind="identity")
     monkeypatch.setenv("DJANGO_IDENTITY_SALT_KEYRING_FILE", str(ring))
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(
+        IdentityReviewRequired if field == "identity_salt_fingerprint" else ValueError,
+        match=message,
+    ):
         migrate_identity_group(original)
     original.refresh_from_db()
     assert original.patient_hash == old_hash

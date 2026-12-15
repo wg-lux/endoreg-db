@@ -34,6 +34,28 @@ source_documents:
   note: Dataset annotation attachment is a separate authorized operation; creating a definition must not
     implicitly attach all annotations.
 definition_of_done:
+- id: peer_study_vocabulary_publication
+  category: security
+  title: Publish only cohort vocabulary to explicitly trusted peers
+  acceptance:
+  - Only the active superuser owning the cohort can publish its saved override document. An omitted
+    target list selects eligible peers and explicit typed targets restrict dispatch without arbitrary URLs.
+  - Require HTTPS, mutual TLS, verified publisher identity and active allowlisted NetworkNode credentials.
+    Reject mismatched credentials, unknown fields, oversized requests and baseline digest differences.
+  - Persist immutable typed receipts by portable cohort and study UUID. Apply only to the same identity,
+    keep absent cohorts pending, honor explicit resets and reject stale, conflicting or foreign updates.
+  - Hold conflicting choices until an authorized local owner or administrator reviews every affected value.
+    Validate the current impact snapshot, actor scope and explicit dataset strategy before any changes.
+    Preserve clinical and immutable provenance. Replays must honor prior rejection or resolution.
+  - Return per-peer outcomes and verify response digests. A failed peer must not hide another outcome.
+    No patient records, study notes, media or credentials may be included in the published choices.
+  required: true
+  verification:
+    kind: command
+    command: [.devenv/state/venv/bin/pytest, tests/services/test_study_vocabulary_publication.py, tests/views/media/test_study_vocabulary_sender.py, -q]
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
 - id: cohort_terminology_discovery
   category: functionality
   title: Discover terminology while setting up a cohort
@@ -45,6 +67,10 @@ definition_of_done:
     choices are unavailable.
   - Analysis rules and numeric variables offer valid choices for their pinned package while preserving
     stored references during edits.
+  - Authenticated forms use the packaged bilingual vocabulary before study assignment. An explicit
+    cohort selects its owner's validated overrides, and invalid or unauthorized IDs must fail.
+  - Patient and table gender selections must resolve uniquely to configured local reference rows.
+    Localized labels and accepted spellings must preserve the stored identifier.
   required: true
   verification:
     kind: manual
@@ -65,6 +91,48 @@ definition_of_done:
       acceptance with an installed terminology package remains open.
     assessed_by: codex-study-cohort-7e31
     assessed_at: '2026-11-27T12:37:33.299766Z'
+- id: package_cli_concept_discovery
+  category: functionality
+  title: List the concepts of a knowledge-base release from the lx-dtypes-package command line
+  acceptance:
+  - lx-dtypes-package provides a read-only concepts subcommand, for example lx-dtypes-package concepts
+    <module> --version <version> [--kind examination|finding|classification|choice] [--shipped | --input-dir
+    PATH ...], next to the existing init, check and export subcommands.
+  - For a shipped or input-directory module@version, the command lists the canonical names of examinations,
+    findings, classifications and classification choices defined by the release and its dependency closure,
+    with German and English display names where present and the module and version that define each concept.
+  - Reference resolution matches package lint exactly; every listed (module, version, kind, name) is accepted
+    in study_metadata.inclusion_criteria without study_reference_unresolved, and a concept the command
+    does not list is rejected by lint.
+  - The command never writes to a knowledge-base registry or data root and never activates, hydrates or
+    imports a release; focused tests assert registry and data-root contents are unchanged.
+  - A --format json option emits a stable, schema-validated machine-readable listing; the default text
+    output is readable by researchers who do not program.
+  - An unknown module, an unknown version or an invalid --kind exits non-zero with a clear message naming
+    the input and the available modules or versions, without a Python traceback.
+  - The Python snippet in step 4 of the Start here section of docs/guides/dtypes-package-structure.md
+    is replaced by the command, and the lx-data-models structure.yml manifests list the new test module.
+  required: true
+  verification:
+    kind: command
+    commands:
+    - command:
+      - uv
+      - run
+      - pytest
+      - tests/unit/lx_dtypes/scripts/test_package_concepts.py
+      - -q
+      working_directory: /home/admin/lx-data-models
+    - command:
+      - uv
+      - run
+      - python
+      - scripts/lint_structure.py
+      working_directory: /home/admin/lx-data-models
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
+    evidence: []
 - id: study_label_presentation
   category: functionality
   title: Optional study label presentation and locked label whitelists
@@ -690,6 +758,11 @@ definition_of_done:
   - Provision types, units, descriptors, choices, classifications, interventions, indications, findings,
     examinations, and their relations according to the inventory; preserve templates, validators, provenance,
     and other definition fields in validated versioned representations where relational tables are unnecessary.
+  - Project finding-definition tags from study terminology into the shared Tag vocabulary, preserving
+    independent system and human assignments and the first authenticated human author on retry.
+  - Before merging finding tags, pin a published lx-dtypes with StudySetupDefinition.finding_tags and
+    findings catalog tag_assignments in pyproject.toml and uv.lock. Run the finding-tag integration test
+    and quality:code-regression from the frozen environment without source overrides.
   - Validate the entire graph before mutation; create nodes before linking edges so cycles and dependency
     ordering never cause skipped relationships.
   - Import is transactional, idempotent, and serialized for concurrent imports of the same identity; required
@@ -708,7 +781,7 @@ definition_of_done:
       rollback.
     timeout_seconds: 300
   assessment:
-    status: in_progress
+    status: blocked
     evidence:
     - kind: code
       reference: endoreg_db/services/clinical_reference_data.py
@@ -722,16 +795,18 @@ definition_of_done:
       reference: ../lx-data-models/lx_dtypes/models/contracts/package_snapshot.py
     - kind: code
       reference: endoreg_db/services/reference_data/clinical_projection.py
-    note: '2026-10-20 source integration verified: canonical PackageSnapshot preserves all 28 registered
-      lx-dtypes families using owning validators, exact module configs and semantic digest; ClinicalReferenceReceipt
-      preserves and revalidates full snapshots. Real ColoReg roundtrip preserves aliases, infinite numeric
-      bounds, conditional queries and digest (10 shared snapshot tests with warnings-as-errors; combined
-      host129 passed/2 skipped). Existing graph-only receipts cannot silently reconstruct omitted families.
-      Focused Pyright clean. Remaining integration metadata is held by other active owners; full host
-      checks have unrelated patient-matching type/structure and Center migration drift. Coordinated releases
-      required; no production migration/deployment.'
-    assessed_by: codex-parser-warnings-20261020
-    assessed_at: '2026-10-20T09:00:03.772495Z'
+    - kind: command
+      reference: '2026-12-14: make pypi-wheel in lx-data-models working tree based on 4c7dd3e0. CPython
+        3.12 manylinux2014 x86_64 candidate still labelled 0.8.2, SHA-256 a095706e7433e30fb20860ebcca2a7933f8ec8f0e8f6adec74b480c7864570a8.
+        Installed without dependencies in a separate environment sharing EndoReg dependencies, without
+        sibling source overrides. Full Pyright 0 errors, 0 warnings. Focused pytest 251 passed, 2 warnings
+        including the finding-tag catalog, tag backfill, standalone interventions, annotation comparisons,
+        idle scheduling, native interface and lease concurrency.'
+    note: Blocked on publishing a distinct lx-dtypes version and updating the project pin and lock. Published
+      0.8.2 lacks finding_tags and tag_assignments. Full Pyright with the published pin reports five errors
+      in report intervention handling. Repeat frozen checks and quality:code-regression before merge.
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:30:07.185386Z'
 - id: immutable_identity_and_history
   category: data_integrity
   title: Phase 3 - Preserve study identity and historical meaning across versions

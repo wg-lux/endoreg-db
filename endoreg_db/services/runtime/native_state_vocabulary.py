@@ -13,7 +13,10 @@ from typing import TypeAliasType, get_args
 
 from django.core.exceptions import ImproperlyConfigured
 
-from endoreg_db.utils.rust_backend import native_state_vocabularies
+from endoreg_db.utils.rust_backend import (
+    native_state_vocabularies,
+    has_native_capability,
+)
 
 
 def _enum_tokens(mirror: type[Enum]) -> frozenset[str]:
@@ -74,6 +77,14 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         MediaRecoveryItemEvent,
         MediaRecoveryRunEvent,
     )
+    from endoreg_db.services.patient_identity.matching.matching_acceptance import (
+        MatchingEvent,
+    )
+    from endoreg_db.services.imports.lease import LeaseVerdict
+    from endoreg_db.services.media.operation_gate import MediaOperationLeaseType
+    from endoreg_db.services.media.state import media_flags
+    from endoreg_db.models.state.video import VideoState
+    from endoreg_db.models.state.raw_pdf import RawPdfState
     from endoreg_db.services.runtime.status_writers import StatusMachine
     from endoreg_db.models.state.hub_transfer import HubExportFailureClass
     from endoreg_db.models.state.anonymization import (
@@ -151,6 +162,11 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         "operation_lifecycle_state": _enum_tokens(OperationLifecycleState),
         "operation_lifecycle_event": _enum_tokens(OperationLifecycleEvent),
         "hls_artifact_status": _enum_tokens(VideoHlsArtifact.Status),
+        "matching_session_event": _enum_tokens(MatchingEvent),
+        "lease_verdict": _enum_tokens(LeaseVerdict),
+        "media_operation_kind": _enum_tokens(MediaOperationLeaseType),
+        "video_progress_flag": media_flags(VideoState),
+        "report_progress_flag": media_flags(RawPdfState),
         "status_machine": _enum_tokens(StatusMachine),
         "upload_job_status": _enum_tokens(UploadJob.Status),
         "model_training_run_status": _choice_tokens(AIModelTrainingRun.STATUS_CHOICES),
@@ -218,6 +234,10 @@ def native_vocabulary_mismatches(
 
 def verify_native_state_vocabularies() -> None:
     """Refuse to run when a Python mirror differs from its Rust vocabulary."""
+    if not has_native_capability("workflow_ownership", "workflow_ownership_v1"):
+        raise ImproperlyConfigured(
+            "Required Rust workflow_ownership_v1 capability is unavailable"
+        )
     mismatches = native_vocabulary_mismatches(
         native_state_vocabularies(), native_vocabulary_mirrors()
     )

@@ -432,9 +432,9 @@ def run_video_temporal_inference_task(
     soft_time_limit=60 * 60 * 24 - 300,
 )
 def run_model_training_task(
-    _task: Task[[str, dict[str, Any]], bool],
+    _task: Task[..., bool],
     run_id: str,
-    command_kwargs: dict[str, Any],
+    command_kwargs: dict[str, Any] | None = None,
 ) -> bool:
     from endoreg_db.services.jobs.model_training_jobs import _execute_model_training_run
 
@@ -444,6 +444,26 @@ def run_model_training_task(
         raise_on_error=True,
     )
     return True
+
+
+@shared_task(
+    name="endoreg_db.idle_active_learning_tick",
+    acks_late=False,
+    time_limit=60 * 30,
+    soft_time_limit=60 * 25,
+)
+def run_idle_active_learning_tick_task() -> list[dict[str, Any]]:
+    """Gate, plan and queue at most one idle retraining run; never promotes models."""
+    from dataclasses import asdict
+
+    from endoreg_db.services.jobs.idle_active_learning import (
+        run_idle_active_learning_tick,
+    )
+
+    return [
+        {**asdict(outcome), "decision": outcome.decision.value}
+        for outcome in run_idle_active_learning_tick()
+    ]
 
 
 def _run_report_task(
@@ -706,15 +726,24 @@ def _cleanup_media_sources() -> dict[str, int]:
     track_started=True,
 )
 def retry_due_model_training_runs_task(_task: Task[[], int]) -> int:
+    from time import monotonic
+
+    from endoreg_db.services.jobs import training_metrics
+    from django.conf import settings
+
     from endoreg_db.services.jobs.model_training_jobs import (
         _mark_lost_model_training_runs,
         dispatch_due_model_training_retries,
         reconcile_model_training_artifacts,
     )
 
+    started = monotonic()
     _mark_lost_model_training_runs()
-    reconcile_model_training_artifacts()
-    return dispatch_due_model_training_retries()
+    dispatched = dispatch_due_model_training_retries()
+    if getattr(settings, "MODEL_TRAINING_SHARED_ARTIFACTS", True):
+        reconcile_model_training_artifacts()
+    training_metrics.record(monotonic() - started)
+    return dispatched
 
 
 @shared_task(

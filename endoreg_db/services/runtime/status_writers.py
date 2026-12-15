@@ -15,7 +15,7 @@ from enum import StrEnum
 import re
 from typing import TYPE_CHECKING
 
-from django.db import models, transaction
+from django.db import models, router, transaction
 from lx_dtypes.models.contracts.video_processing_history import (
     VideoProcessingHistoryStatus,
 )
@@ -61,21 +61,25 @@ class StatusMachine(StrEnum):
 _LIFECYCLE_FIELD = re.compile(r"^(?:\w+_)?(?:status|state)$|^failure_class$")
 
 
-def _require_atomic() -> None:
-    if not transaction.get_connection().in_atomic_block:
+def _locked_transition(
+    row: models.Model, machine: StatusMachine, target: str, field: str = "status"
+) -> tuple[bool, str]:
+    """Resolve the value to save on the same connection that owns the lock."""
+    using = router.db_for_write(type(row), instance=row)
+    if not transaction.get_connection(using).in_atomic_block:
         raise RuntimeError("Lifecycle status changes require an atomic block")
-
-
-def _locked_status[M: models.Model](
-    manager: models.Manager[M], pk: object, field: str
-) -> str:
-    """Persisted ``field`` under the row lock; empty for an unsaved row."""
-    _require_atomic()
-    if pk is None:
-        return ""
-    return str(
-        manager.select_for_update().filter(pk=pk).values_list(field, flat=True).get()
-    )
+    current = ""
+    if row.pk is not None:
+        current = str(
+            type(row)
+            ._default_manager.using(using)
+            .select_for_update()
+            .filter(pk=row.pk)
+            .values_list(field, flat=True)
+            .get()
+        )
+    applied = _decide(machine, current, target)
+    return applied, target if applied else current
 
 
 def _decide(machine: StatusMachine, current: str, target: str) -> bool:
@@ -111,35 +115,25 @@ def _require_plain_fields(fields: dict[str, object]) -> None:
 def set_report_llm_job_status(
     job: ReportLlmInferenceJob, target: ReportLlmJobStatus
 ) -> bool:
-    from endoreg_db.models import ReportLlmInferenceJob
-
-    current = _locked_status(ReportLlmInferenceJob.objects, job.pk, "status")
-    if not _decide(StatusMachine.REPORT_LLM_INFERENCE_JOB, current, target):
-        return False
-    job.status = target
-    return True
+    applied, job.status = _locked_transition(
+        job, StatusMachine.REPORT_LLM_INFERENCE_JOB, target
+    )
+    return applied
 
 
 def set_video_processing_history_status(
     history: VideoProcessingHistory, target: VideoProcessingHistoryStatus
 ) -> bool:
-    from endoreg_db.models import VideoProcessingHistory
-
-    current = _locked_status(VideoProcessingHistory.objects, history.pk, "status")
-    if not _decide(StatusMachine.VIDEO_PROCESSING_HISTORY, current, target):
-        return False
-    history.status = target
-    return True
+    applied, history.status = _locked_transition(
+        history, StatusMachine.VIDEO_PROCESSING_HISTORY, target
+    )
+    return applied
 
 
 def set_quarantine_item_status(item: QuarantineItem, target: str) -> bool:
-    from endoreg_db.models import QuarantineItem
-
-    current = _locked_status(QuarantineItem.objects, item.pk, "status")
-    applied = _decide(StatusMachine.QUARANTINE_ITEM, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    item.status = target if applied else current
+    applied, item.status = _locked_transition(
+        item, StatusMachine.QUARANTINE_ITEM, target
+    )
     return applied
 
 
@@ -159,48 +153,32 @@ def update_frame_export_job_status[M: models.Model](
 def set_ai_dataset_export_artifact_status(
     artifact: AIDataSetExportArtifact, target: str
 ) -> bool:
-    from endoreg_db.models import AIDataSetExportArtifact
-
-    current = _locked_status(AIDataSetExportArtifact.objects, artifact.pk, "status")
-    applied = _decide(StatusMachine.AI_DATASET_EXPORT_ARTIFACT, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    artifact.status = target if applied else current
+    applied, artifact.status = _locked_transition(
+        artifact, StatusMachine.AI_DATASET_EXPORT_ARTIFACT, target
+    )
     return applied
 
 
 def set_dicom_export_job_status(job: DicomExportJob, target: str) -> bool:
-    from endoreg_db.models import DicomExportJob
-
-    current = _locked_status(DicomExportJob.objects, job.pk, "status")
-    applied = _decide(StatusMachine.DICOM_EXPORT_JOB, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    job.status = target if applied else current
+    applied, job.status = _locked_transition(
+        job, StatusMachine.DICOM_EXPORT_JOB, target
+    )
     return applied
 
 
 def set_patient_examination_report_status(
     report: PatientExaminationReport, target: str
 ) -> bool:
-    from endoreg_db.models import PatientExaminationReport
-
-    current = _locked_status(PatientExaminationReport.objects, report.pk, "status")
-    applied = _decide(StatusMachine.PATIENT_EXAMINATION_REPORT, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    report.status = target if applied else current
+    applied, report.status = _locked_transition(
+        report, StatusMachine.PATIENT_EXAMINATION_REPORT, target
+    )
     return applied
 
 
 def set_transfer_status(transfer_job: TransferJob, target: str) -> bool:
-    from endoreg_db.models import TransferJob
-
-    current = _locked_status(TransferJob.objects, transfer_job.pk, "transfer_status")
-    applied = _decide(StatusMachine.HUB_INBOUND_TRANSFER, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    transfer_job.transfer_status = target if applied else current
+    applied, transfer_job.transfer_status = _locked_transition(
+        transfer_job, StatusMachine.HUB_INBOUND_TRANSFER, target, "transfer_status"
+    )
     return applied
 
 
@@ -242,37 +220,24 @@ def mark_transfers_lost[M: models.Model](
 
 
 def set_case_resolution_status(transfer_job: TransferJob, target: str) -> bool:
-    from endoreg_db.models import TransferJob
-
-    current = _locked_status(
-        TransferJob.objects, transfer_job.pk, "case_resolution_status"
+    applied, transfer_job.case_resolution_status = _locked_transition(
+        transfer_job,
+        StatusMachine.HUB_INBOUND_CASE_RESOLUTION,
+        target,
+        "case_resolution_status",
     )
-    applied = _decide(StatusMachine.HUB_INBOUND_CASE_RESOLUTION, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    transfer_job.case_resolution_status = target if applied else current
     return applied
 
 
 def set_upload_job_cleanup_status(upload_job: UploadJob, target: str) -> bool:
-    from endoreg_db.models import UploadJob
-
-    current = _locked_status(UploadJob.objects, upload_job.pk, "cleanup_status")
-    applied = _decide(StatusMachine.UPLOAD_JOB_SOURCE_CLEANUP, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    upload_job.cleanup_status = target if applied else current
+    applied, upload_job.cleanup_status = _locked_transition(
+        upload_job, StatusMachine.UPLOAD_JOB_SOURCE_CLEANUP, target, "cleanup_status"
+    )
     return applied
 
 
 def set_outbound_local_cleanup_status(job: OutboundHubTransferJob, target: str) -> bool:
-    from endoreg_db.models import OutboundHubTransferJob
-
-    current = _locked_status(
-        OutboundHubTransferJob.objects, job.pk, "local_cleanup_status"
+    applied, job.local_cleanup_status = _locked_transition(
+        job, StatusMachine.HUB_OUTBOUND_LOCAL_CLEANUP, target, "local_cleanup_status"
     )
-    applied = _decide(StatusMachine.HUB_OUTBOUND_LOCAL_CLEANUP, current, target)
-    # An ignored transition keeps the persisted value, so a later save of
-    # this field cannot write back a stale in-memory status.
-    job.local_cleanup_status = target if applied else current
     return applied

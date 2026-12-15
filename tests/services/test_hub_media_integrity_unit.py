@@ -1,420 +1,301 @@
 from __future__ import annotations
 
-# pyright: reportPrivateUsage=false
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
-from typing import Any, cast
-
 import pytest
+from django.core.files.base import ContentFile
 
-import endoreg_db.services.hub.media_integrity as media_integrity
+from endoreg_db.models import Center, RawPdfFile, SensitiveMeta, VideoFile, VideoMeta
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.models.administration.center.center import Center
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.hub.media_integrity import (
-    MediaIntegrityExpectation,
     MediaIntegrityResult,
     MediaIntegrityStatus,
-    check_upload_job_media_integrity,
     check_report_media_integrity,
+    check_upload_job_import_completion,
+    check_upload_job_media_integrity,
     check_video_media_integrity,
+    video_integrity_failure_allows_existing_video_reprocessing,
 )
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.utils.hashs import get_bytes_hash
+from tests.helpers.pdf import render_single_page_pdf
 
 
-def _always_true(_file: object) -> bool:
-    return True
+@pytest.fixture
+def center(db: object) -> Center:
+    return Center.objects.create(name="Integrity Center")
 
 
-def _always_exists(_path: object) -> bool:
-    return True
-
-
-def _exists_always(_name: str) -> bool:
-    return True
-
-
-class _FakeFieldFile:
-    def __init__(self, name: str | None) -> None:
-        self.name = name
-        self.storage = SimpleNamespace(exists=_exists_always)
-
-
-def _fake_video(
-    *,
-    pk: int,
-    raw_video_hash: str,
-    raw_file_name: str | None,
-    processed_file_name: str | None,
-    state_validated: bool,
-) -> VideoFile:
-    return cast(
-        VideoFile,
-        SimpleNamespace(
-            pk=pk,
-            raw_video_hash=raw_video_hash,
-            raw_file=_FakeFieldFile(raw_file_name),
-            processed_file=_FakeFieldFile(processed_file_name),
-            state=SimpleNamespace(
-                anonymization_validated=state_validated, anonymized=True
-            ),
-            video_meta=object(),
-            sensitive_meta=object(),
-        ),
+@pytest.fixture
+def processed_video(center: Center) -> VideoFile:
+    # Integrity checks storage readability. Media decoding has its own tests.
+    source = b"raw video payload"
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash=get_bytes_hash(source),
+        raw_file=ContentFile(source, name="raw.mp4"),
+        processed_file=ContentFile(b"processed video payload", name="processed.mp4"),
+        video_meta=VideoMeta.objects.create(center=center),
+        sensitive_meta=SensitiveMeta.objects.create(center=center),
     )
-
-
-class _FakeQuery:
-    def __init__(self, value: object) -> None:
-        self._value = value
-
-    def select_related(self, *_args: object, **_kwargs: object) -> "_FakeQuery":
-        return self
-
-    def filter(self, **_kwargs: object) -> "_FakeQuery":
-        return self
-
-    def first(self) -> object:
-        return self._value
-
-
-class _FakeUploadJob:
-    def __init__(
-        self,
-        *,
-        content_hash: str,
-        content_type: str,
-        source_system: str,
-        storage_tier: str,
-        processing_provenance: dict[str, Any] | None = None,
-    ) -> None:
-        self.content_hash = content_hash
-        self.source_center_id: int | None = 1
-        self.content_type = content_type
-        self.source_system = source_system
-        self.storage_tier = storage_tier
-        self.processing_provenance = processing_provenance or {}
-
-
-def test_required_artifacts_are_readable_reports_missing_and_unreadable() -> None:
-    file_ok = _FakeFieldFile("ok.mp4")
-    file_missing = _FakeFieldFile("")
-    with patch.object(media_integrity, "field_file_is_readable", _always_true):
-        status, artifacts = media_integrity._required_artifacts_are_readable(
-            (
-                ("processed_file", file_ok),
-                ("raw_file", file_missing),
-            )
-        )
-
-    assert status == MediaIntegrityStatus.ARTIFACT_MISSING
-    assert artifacts == ("raw_file",)
-
-
-def test_video_integrity_failure_allows_existing_reprocessing_for_recoverable_status() -> (
-    None
-):
-    result = MediaIntegrityResult(
-        ok=False,
-        status=MediaIntegrityStatus.STATE_NOT_VALIDATED,
-        reason="state missing",
-        content_hash="abc",
-        missing_artifacts=("foo",),
+    update_media_state(
+        video.get_or_create_state(),
+        changes={"processing_started": True, "anonymized": True},
     )
-    assert (
-        media_integrity.video_integrity_failure_allows_existing_video_reprocessing(
-            result
-        )
-        is True
-    )
+    return video
 
 
-def test_video_integrity_failure_disallows_reprocessing_when_not_recoverable() -> None:
-    result = MediaIntegrityResult(
-        ok=False,
-        status=MediaIntegrityStatus.HASH_MISMATCH,
-        reason="hash mismatch",
-        content_hash="abc",
-        missing_artifacts=("raw_video_hash",),
-    )
-    assert (
-        media_integrity.video_integrity_failure_allows_existing_video_reprocessing(
-            result
-        )
-        is False
-    )
-
-
-def test_check_video_media_integrity_reports_state_not_validated() -> None:
-    with (
-        patch.object(media_integrity, "file_exists", _always_exists),
-        patch.object(media_integrity, "field_file_is_readable", _always_true),
-    ):
-        result = check_video_media_integrity(
-            _fake_video(
-                pk=1,
-                raw_video_hash="hash-001",
-                raw_file_name="raw.bin",
-                processed_file_name="processed.bin",
-                state_validated=False,
-            ),
-            content_hash="hash-001",
-        )
-    assert result.ok is False
-    assert result.status == MediaIntegrityStatus.STATE_NOT_VALIDATED
-    assert result.media_pk == 1
-
-
-def test_processing_replay_does_not_require_or_grant_human_review() -> None:
-    video = _fake_video(
-        pk=1,
-        raw_video_hash="unapproved",
-        raw_file_name="raw.bin",
-        processed_file_name="processed.bin",
-        state_validated=False,
-    )
-    with (
-        patch.object(media_integrity, "file_exists", _always_exists),
-        patch.object(media_integrity, "field_file_is_readable", _always_true),
-    ):
-        result = check_video_media_integrity(
-            video, content_hash="unapproved", require_review=False
-        )
-    assert result.ok
-    assert video.state is not None
-    assert video.state.anonymization_validated is False
-
-
-@pytest.mark.parametrize("missing_field", ["video_meta", "sensitive_meta"])
-def test_processing_replay_reports_missing_metadata_even_with_raw_media(
-    missing_field: str,
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    ("status", "artifacts", "recoverable"),
+    [
+        (MediaIntegrityStatus.STATE_NOT_VALIDATED, (), True),
+        (MediaIntegrityStatus.HASH_MISMATCH, ("raw_video_hash",), False),
+        (MediaIntegrityStatus.ARTIFACT_MISSING, ("processed_file",), True),
+        (MediaIntegrityStatus.ARTIFACT_MISSING, ("raw_file",), False),
+    ],
+)
+def test_in_place_reprocessing_requires_recoverable_state_and_usable_raw_source(
+    status: MediaIntegrityStatus, artifacts: tuple[str, ...], recoverable: bool
 ) -> None:
-    video = _fake_video(
-        pk=1,
-        raw_video_hash="missing-meta",
-        raw_file_name="raw.bin",
-        processed_file_name="processed.bin",
-        state_validated=False,
+    result = MediaIntegrityResult(
+        ok=False,
+        status=status,
+        reason=status.value,
+        content_hash="a" * 64,
+        missing_artifacts=artifacts,
     )
-    setattr(video, missing_field, None)
-    with (
-        patch.object(media_integrity, "file_exists", _always_exists),
-        patch.object(media_integrity, "field_file_is_readable", _always_true),
-    ):
-        result = check_video_media_integrity(
-            video, content_hash="missing-meta", require_review=False
-        )
+
+    allowed = video_integrity_failure_allows_existing_video_reprocessing(result)
+
+    assert allowed is recoverable
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("contents", "status"),
+    [
+        (None, MediaIntegrityStatus.ARTIFACT_MISSING),
+        (b"", MediaIntegrityStatus.ARTIFACT_UNREADABLE),
+    ],
+)
+def test_recording_integrity_requires_readable_raw_artifact(
+    processed_video: VideoFile, contents: bytes | None, status: MediaIntegrityStatus
+) -> None:
+    if contents is None:
+        processed_video.raw_file.storage.delete(str(processed_video.raw_file.name))
+    else:
+        processed_video.raw_file.save("empty.mp4", ContentFile(contents))
+
+    result = check_video_media_integrity(
+        processed_video, content_hash=processed_video.raw_video_hash
+    )
+
+    assert result.ok is False
+    assert result.status == status
+    assert result.missing_artifacts == ("raw_file",)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("require_review", [True, False], ids=["review", "replay"])
+def test_processed_recording_review_gate(
+    processed_video: VideoFile, require_review: bool
+) -> None:
+    state = processed_video.get_or_create_state()
+    job = UploadJob.objects.create(
+        source_center=processed_video.center,
+        content_hash=processed_video.raw_video_hash,
+        content_type="video/mp4",
+    )
+    check = (
+        check_upload_job_media_integrity
+        if require_review
+        else check_upload_job_import_completion
+    )
+
+    result = check(job)
+
+    assert result.ok is (not require_review)
+    assert result.status == (
+        MediaIntegrityStatus.STATE_NOT_VALIDATED
+        if require_review
+        else MediaIntegrityStatus.OK
+    )
+    assert result.media_pk == processed_video.pk
+    state.refresh_from_db()
+    assert state.anonymization_validated is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "missing_field", ["video_meta", "sensitive_meta"], ids=["technical", "sensitive"]
+)
+def test_processing_replay_requires_both_metadata_records(
+    processed_video: VideoFile, missing_field: str
+) -> None:
+    setattr(processed_video, missing_field, None)
+
+    result = check_video_media_integrity(
+        processed_video,
+        content_hash=processed_video.raw_video_hash,
+        require_review=False,
+    )
+
+    assert result.ok is False
     assert result.status == MediaIntegrityStatus.METADATA_MISSING
     assert result.missing_artifacts == (missing_field,)
 
 
-def test_check_video_media_integrity_preanonymized_does_not_require_raw_file(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(media_integrity, "file_exists", _always_exists)
-    monkeypatch.setattr(media_integrity, "field_file_is_readable", _always_true)
-
-    result = check_video_media_integrity(
-        _fake_video(
-            pk=2,
-            raw_video_hash="hash-002",
-            raw_file_name=None,
-            processed_file_name="processed.bin",
-            state_validated=True,
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("source_system", "tier", "ingest_variant", "has_raw", "status"),
+    [
+        (
+            "watcher",
+            UploadJob.StorageTier.UPLOAD_WATCHER,
+            "",
+            True,
+            MediaIntegrityStatus.OK,
         ),
-        expectation=MediaIntegrityExpectation.PREANONYMIZED_VIDEO,
-        content_hash="hash-002",
+        (
+            "watcher",
+            UploadJob.StorageTier.UPLOAD_WATCHER,
+            "",
+            False,
+            MediaIntegrityStatus.ARTIFACT_MISSING,
+        ),
+        (
+            "watcher",
+            UploadJob.StorageTier.UPLOAD_PREANONYMIZED,
+            "",
+            False,
+            MediaIntegrityStatus.OK,
+        ),
+        (
+            "watcher",
+            UploadJob.StorageTier.UPLOAD_WATCHER,
+            "preanonymized",
+            False,
+            MediaIntegrityStatus.OK,
+        ),
+        (
+            "watcher_preanonymized",
+            UploadJob.StorageTier.UPLOAD_WATCHER,
+            "",
+            False,
+            MediaIntegrityStatus.OK,
+        ),
+    ],
+    ids=["raw", "missing-raw", "storage-tier", "provenance", "source-system"],
+)
+def test_recording_upload_checks_artifacts_for_ingest_variant(
+    processed_video: VideoFile,
+    source_system: str,
+    tier: UploadJob.StorageTier,
+    ingest_variant: str,
+    has_raw: bool,
+    status: MediaIntegrityStatus,
+) -> None:
+    if not has_raw:
+        processed_video.raw_file.delete()
+    update_media_state(
+        processed_video.get_or_create_state(), changes={"anonymization_validated": True}
+    )
+    job = UploadJob.objects.create(
+        source_center=processed_video.center,
+        content_hash=processed_video.raw_video_hash,
+        content_type="video/mp4",
+        source_system=source_system,
+        storage_tier=tier,
+        processing_provenance={"ingest_variant": ingest_variant}
+        if ingest_variant
+        else {},
     )
 
-    assert result.ok is True
-    assert result.status == MediaIntegrityStatus.OK
+    result = check_upload_job_media_integrity(job)
+
+    assert result.status == status
+    assert result.ok is (status == MediaIntegrityStatus.OK)
+    assert result.media_pk == processed_video.pk
 
 
-def test_check_report_media_integrity_reports_missing_hash() -> None:
-    result = check_report_media_integrity(
-        cast(RawPdfFile | None, None),
-        content_hash="   ",
-    )
+@pytest.mark.no_db
+def test_report_integrity_requires_content_hash() -> None:
+    content_hash = "   "
+
+    result = check_report_media_integrity(None, content_hash=content_hash)
 
     assert result.ok is False
     assert result.status == MediaIntegrityStatus.MISSING_CONTENT_HASH
     assert result.content_hash == ""
 
 
-def test_expectation_for_upload_job_uses_upload_tier_and_variants() -> None:
-    assert (
-        media_integrity._expectation_for_upload_job(
-            cast(
-                UploadJob,
-                _FakeUploadJob(
-                    content_hash="hash",
-                    content_type="video/mp4",
-                    source_system="watcher",
-                    storage_tier="upload_preanonymized",
-                ),
-            )
-        )
-        == MediaIntegrityExpectation.PREANONYMIZED_VIDEO
-    )
+@pytest.mark.no_db
+def test_upload_integrity_rejects_unsupported_content_type() -> None:
+    job = UploadJob(content_hash="a" * 64, content_type="image/tiff")
 
-    assert (
-        media_integrity._expectation_for_upload_job(
-            cast(
-                UploadJob,
-                _FakeUploadJob(
-                    content_hash="hash",
-                    content_type="video/mp4",
-                    source_system="watcher",
-                    storage_tier="upload_raw",
-                    processing_provenance={"ingest_variant": "preanonymized"},
-                ),
-            )
-        )
-        == MediaIntegrityExpectation.PREANONYMIZED_VIDEO
-    )
+    result = check_upload_job_media_integrity(job)
 
-    assert (
-        media_integrity._expectation_for_upload_job(
-            cast(
-                UploadJob,
-                _FakeUploadJob(
-                    content_hash="hash",
-                    content_type="video/mp4",
-                    source_system="watcher_preanonymized",
-                    storage_tier="upload_raw",
-                ),
-            )
-        )
-        == MediaIntegrityExpectation.PREANONYMIZED_VIDEO
-    )
-
-    assert (
-        media_integrity._expectation_for_upload_job(
-            cast(
-                UploadJob,
-                _FakeUploadJob(
-                    content_hash="hash",
-                    content_type="video/mp4",
-                    source_system="watcher",
-                    storage_tier="upload_raw",
-                ),
-            )
-        )
-        == MediaIntegrityExpectation.RAW_WATCHER_VIDEO
-    )
-
-
-def test_check_upload_job_media_integrity_reports_unsupported_content_type() -> None:
-    result = check_upload_job_media_integrity(
-        cast(
-            UploadJob,
-            _FakeUploadJob(
-                content_hash="abc",
-                content_type="image/tiff",
-                source_system="watcher",
-                storage_tier="upload_raw",
-            ),
-        )
-    )
-    assert result.status == MediaIntegrityStatus.UNSUPPORTED_CONTENT_TYPE
     assert result.ok is False
-
-
-def test_check_upload_job_media_integrity_dispatches_report(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        media_integrity,
-        "RawPdfFile",
-        SimpleNamespace(
-            objects=_FakeQuery(
-                cast(
-                    RawPdfFile,
-                    SimpleNamespace(
-                        pk=7,
-                        pdf_hash="report-1",
-                        processed_file=_FakeFieldFile("report.pdf"),
-                        state=SimpleNamespace(
-                            anonymization_validated=True, processed_file_sha256="a" * 64
-                        ),
-                    ),
-                )
-            )
-        ),
-    )
-    monkeypatch.setattr(media_integrity, "file_exists", _always_exists)
-    monkeypatch.setattr(media_integrity, "field_file_is_readable", _always_true)
-
-    verify = Mock()
-    monkeypatch.setattr(
-        "endoreg_db.services.raw_pdf_files.integrity.verify_processed_report_artifact",
-        verify,
-    )
-    result = check_upload_job_media_integrity(
-        cast(
-            UploadJob,
-            _FakeUploadJob(
-                content_hash="report-1",
-                content_type="application/pdf",
-                source_system="ui",
-                storage_tier="upload_raw",
-            ),
-        )
-    )
-    verify.assert_called_once()
-    assert verify.call_args.kwargs == {"expected_sha256": "a" * 64}
-    assert result.ok is True
-    assert result.status == MediaIntegrityStatus.OK
-
-
-def test_check_upload_job_media_integrity_dispatches_video(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        media_integrity,
-        "VideoFile",
-        SimpleNamespace(
-            objects=_FakeQuery(
-                _fake_video(
-                    pk=11,
-                    raw_video_hash="video-1",
-                    raw_file_name="raw.mp4",
-                    processed_file_name="processed.mp4",
-                    state_validated=True,
-                )
-            )
-        ),
-    )
-    monkeypatch.setattr(media_integrity, "file_exists", _always_exists)
-    monkeypatch.setattr(media_integrity, "field_file_is_readable", _always_true)
-
-    result = check_upload_job_media_integrity(
-        cast(
-            UploadJob,
-            _FakeUploadJob(
-                content_hash="video-1",
-                content_type="video/mp4",
-                source_system="watcher",
-                storage_tier="upload_raw",
-            ),
-        )
-    )
-    assert result.ok is True
-    assert result.media_pk == 11
+    assert result.status == MediaIntegrityStatus.UNSUPPORTED_CONTENT_TYPE
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("content_type", ["video/mp4", "application/pdf"])
-def test_upload_integrity_never_uses_another_centers_media(content_type: str) -> None:
-    own = Center.objects.create(name="Integrity Own")
-    foreign = Center.objects.create(name="Integrity Foreign")
-    if content_type == "video/mp4":
-        VideoFile.objects.create(center=foreign, raw_video_hash="foreign-integrity")
-    else:
-        RawPdfFile.objects.create(center=foreign, pdf_hash="foreign-integrity")
-    job = UploadJob.objects.create(
-        source_center=own, content_type=content_type, content_hash="foreign-integrity"
+@pytest.mark.parametrize("changed", [False, True], ids=["original", "changed"])
+def test_report_upload_checks_processed_bytes_against_approved_digest(
+    center: Center, changed: bool
+) -> None:
+    approved_pdf = render_single_page_pdf("Approved report")
+    stored_pdf = render_single_page_pdf("Changed report") if changed else approved_pdf
+    report = RawPdfFile.objects.create(
+        center=center,
+        pdf_hash=get_bytes_hash(render_single_page_pdf("Original report")),
+        processed_file=ContentFile(stored_pdf, name="processed.pdf"),
     )
+    state = report.get_or_create_state()
+    update_media_state(
+        state,
+        changes={
+            "processing_started": True,
+            "anonymized": True,
+            "anonymization_validated": True,
+            "processed_file_sha256": get_bytes_hash(approved_pdf),
+        },
+    )
+    job = UploadJob.objects.create(
+        source_center=center,
+        content_hash=report.pdf_hash,
+        content_type="application/pdf",
+    )
+
     result = check_upload_job_media_integrity(job)
+
+    assert result.ok is (not changed)
+    assert result.status == (
+        MediaIntegrityStatus.STATE_NOT_PROCESSED if changed else MediaIntegrityStatus.OK
+    )
+    assert result.media_pk == report.pk
+    if changed:
+        assert "does not match its persisted SHA-256" in result.reason
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "content_type", ["video/mp4", "application/pdf"], ids=["recording", "report"]
+)
+def test_upload_integrity_never_uses_another_centers_media(
+    center: Center, content_type: str
+) -> None:
+    foreign = Center.objects.create(name="Integrity Foreign")
+    content_hash = "b" * 64
+    if content_type == "video/mp4":
+        VideoFile.objects.create(center=foreign, raw_video_hash=content_hash)
+    else:
+        RawPdfFile.objects.create(center=foreign, pdf_hash=content_hash)
+    job = UploadJob.objects.create(
+        source_center=center, content_type=content_type, content_hash=content_hash
+    )
+
+    result = check_upload_job_media_integrity(job)
+
+    assert result.ok is False
     assert result.status == MediaIntegrityStatus.MEDIA_RECORD_MISSING
     assert result.media_pk is None

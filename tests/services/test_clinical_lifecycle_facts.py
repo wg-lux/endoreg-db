@@ -182,14 +182,19 @@ def test_export_approval_is_bound_to_current_generation(
     assert derive_clinical_record_state(facts).release is release
 
 
-def test_dataset_membership_is_projected_as_ingestion() -> None:
+def approved_dataset_video() -> VideoFile:
+    """A reviewed export-ready generation for dataset membership tests."""
     video = _video(
         state=VideoState.objects.create(),
         verified=True,
         erased=True,
         processed_hash_is_default=True,
     )
-    video = _approve_after_publication(video, _PROCESSED_HASH)
+    return _approve_after_publication(video, _PROCESSED_HASH)
+
+
+def test_dataset_membership_is_projected_as_ingestion() -> None:
+    video = approved_dataset_video()
     dataset = AIDataSet.objects.create(name=f"lifecycle-{uuid4().hex[:8]}")
     dataset.videos.add(video)
     assert derive_clinical_record_state(video_record_facts(video)).release is (

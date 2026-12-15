@@ -12,6 +12,8 @@ from endoreg_db.models.metadata.sensitive_meta_logic import (
     parse_any_date,
 )
 from endoreg_db.serializers.anonymization import SensitiveMetaValidateSerializer
+from lx_dtypes.models.contracts.study_metadata import StudyMetadata
+from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 
 pytestmark = pytest.mark.no_db
 
@@ -100,6 +102,7 @@ def test_serialize_german_dates(
     validated = serializer.validated_data
     assert validated == {
         **valid_data,
+        **({"patient_gender": "male"} if "patient_gender" in extra else {}),
         "patient_dob": date(1994, 3, 21),
         "examination_date": date(2024, 2, 15),
         "is_verified": True,
@@ -141,7 +144,7 @@ def test_reject_incomplete_data(data: dict[str, str]) -> None:
             "anonymized_text",
             "This is anonymized text content",
         ),
-        ({"patient_gender": "M"}, "patient_gender", "M"),
+        ({"patient_gender": "M"}, "patient_gender", "male"),
         ({"center_name": "Test Hospital"}, "center_name", "Test Hospital"),
     ],
 )
@@ -152,6 +155,45 @@ def test_optional_fields(
 
     assert serializer.is_valid()
     assert serializer.validated_data[field] == expected
+
+
+def test_study_choices_are_enforced_before_validation(
+    valid_data: dict[str, object],
+) -> None:
+    metadata = StudyMetadata.model_validate(
+        {
+            "vocabulary": {
+                "gender": [{"value": "other", "aliases": ["local-code"]}],
+                "document_type": [{"value": "report_final", "selectable": False}],
+                "name_confirmation": [{"value": "confirmed", "selectable": False}],
+            }
+        }
+    )
+    context = {"vocabulary": load_study_vocabulary(metadata.vocabulary)}
+    serializer = SensitiveMetaValidateSerializer(
+        data={**valid_data, "patient_gender": "local-code"}, context=context
+    )
+    assert serializer.is_valid()
+    assert serializer.validated_data["patient_gender"] == "other"
+    for field, value in (
+        ("document_type", "report_final"),
+        ("no_more_names_confirmed", True),
+    ):
+        disabled = SensitiveMetaValidateSerializer(
+            data={**valid_data, field: value}, context=context
+        )
+        assert not disabled.is_valid()
+        assert field in _serializer_errors(disabled)
+
+
+@pytest.mark.parametrize(("length", "valid"), [(100, True), (101, False)])
+def test_validation_tag_length(
+    valid_data: dict[str, object], length: int, valid: bool
+) -> None:
+    serializer = SensitiveMetaValidateSerializer(
+        data={**valid_data, "tags": ["t" * length]}
+    )
+    assert serializer.is_valid() is valid
 
 
 def test_reject_invalid_file_type(valid_data: dict[str, object]) -> None:

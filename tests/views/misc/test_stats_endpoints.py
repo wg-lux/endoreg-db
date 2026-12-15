@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from io import StringIO
+import json
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth.models import User
-from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
@@ -21,10 +23,7 @@ from endoreg_db.models import (
 )
 from endoreg_db.models.state.audit_ledger import AuditLedger
 from endoreg_db.services.audit.integrity import (
-    AUDIT_LEDGER_INTEGRITY_CACHE_KEY,
-    AUDIT_LEDGER_INTEGRITY_LOCK_KEY,
     refresh_audit_ledger_integrity_status,
-    refresh_audit_ledger_integrity_status_once,
 )
 
 
@@ -105,25 +104,25 @@ class StatsEndpointTests(TestCase):
         assert payload["status"] == "success"
         assert "overview" in payload
         assert "system_status" in payload
-        assert "audit_ledger_integrity" in payload["system_status"]
+        assert set(payload["system_status"]["audit_ledger_integrity"]) == {
+            "status",
+            "verified",
+            "checked_at",
+            "source",
+        }
 
-    def test_audit_ledger_integrity_endpoint_returns_cached_status(self):
-        cache.set(
-            AUDIT_LEDGER_INTEGRITY_CACHE_KEY,
-            {
-                "status": "verified",
-                "verified": True,
-                "checked_at": "2026-01-01T00:00:00+00:00",
-                "entry_count": 1,
-                "error": None,
-                "ledger_head_hash": "a" * 64,
-                "last_entry_id": "entry-1",
-            },
-            timeout=None,
+    def test_audit_ledger_integrity_endpoint_returns_stored_status(self):
+        output = StringIO()
+        call_command(
+            "refresh_audit_ledger_integrity",
+            "--once",
+            "--fail-on-non-verified",
+            stdout=output,
         )
+        observation = json.loads(output.getvalue())
 
         with patch(
-            "endoreg_db.models.state.audit_ledger.AuditLedger.verify_chain",
+            "endoreg_db.models.state.audit_ledger.AuditLedger.verify_snapshot",
             side_effect=AssertionError("request path must not verify full chain"),
         ):
             response = self.client.get("/api/audit-ledger/integrity/")
@@ -132,7 +131,10 @@ class StatsEndpointTests(TestCase):
         payload = response.json()
         assert payload["status"] == "verified"
         assert payload["verified"] is True
-        assert payload["source"] == "cache"
+        assert payload["source"] == "database"
+        assert payload["checked_at"] == observation["checked_at"]
+        assert set(payload) == {"status", "verified", "checked_at", "source"}
+        assert "no-store" in response["Cache-Control"]
 
     def test_audit_ledger_integrity_endpoint_is_read_only_and_requires_auth_in_production(
         self,
@@ -181,28 +183,3 @@ class StatsEndpointTests(TestCase):
         response = self.client.get("/api/audit-ledger/integrity/")
         assert response.status_code == 200, response.content
         assert response.json()["status"] == "failed"
-
-    def test_audit_ledger_integrity_refresh_skips_when_locked(self):
-        cache.set(
-            AUDIT_LEDGER_INTEGRITY_CACHE_KEY,
-            {
-                "status": "verified",
-                "verified": True,
-                "checked_at": "2026-01-01T00:00:00+00:00",
-                "entry_count": 1,
-                "error": None,
-                "ledger_head_hash": "b" * 64,
-                "last_entry_id": "entry-2",
-            },
-            timeout=None,
-        )
-        cache.set(AUDIT_LEDGER_INTEGRITY_LOCK_KEY, "locked", timeout=60)
-
-        with patch(
-            "endoreg_db.models.state.audit_ledger.AuditLedger.verify_chain",
-            side_effect=AssertionError("locked refresh must not verify full chain"),
-        ):
-            payload = refresh_audit_ledger_integrity_status_once()
-
-        assert payload["status"] == "verified"
-        assert payload["source"] == "skipped_locked"

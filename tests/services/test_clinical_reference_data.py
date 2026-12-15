@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -45,11 +46,12 @@ from lx_dtypes.models.contracts.video_segment_timeline import (
 )
 from lx_dtypes.models.ledger.p_time_offset import PTimeOffset
 
+from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
 )
-from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.medical.finding.finding import Finding, FindingTagAssignment
 from endoreg_db.models.medical.finding.finding_intervention import FindingIntervention
 from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
 from endoreg_db.schemas.clinical_reference import ClinicalReferenceReceipt
@@ -127,6 +129,90 @@ def test_dry_run_import_repeat_and_lossless_snapshot() -> None:
     )
     assert receipt.snapshot == snapshot
     assert len(receipt.bindings) == len(plan.changes)
+
+
+def test_finding_tags_from_study_and_human_share_vocabulary(
+    django_user_model: type[User],
+) -> None:
+    from django.contrib.auth.models import Permission
+    from rest_framework.test import APIClient
+    from django.urls import reverse
+
+    kb = package()
+    kb.finding["lesion"].tags = ["visible lesion"]
+    import_clinical_package(kb)
+    finding = Finding.objects.get(name="lesion")
+    url = reverse("api:assign_finding_tag", kwargs={"finding_id": finding.pk})
+    client = APIClient()
+    actor = django_user_model.objects.create_user(username="tagger")
+    client.force_authenticate(actor)
+    assert client.post(url, {"name": "unassigned"}).status_code == 403
+    m2m_add_relation(getattr(actor, "user_permissions")).add(
+        Permission.objects.get(codename="add_findingtagassignment")
+    )
+    client.force_authenticate(django_user_model.objects.get(pk=actor.pk))
+    for _ in range(2):
+        response = client.post(url, {"name": "visible lesion", "source": "system"})
+        assert response.status_code == 200
+        assert response.data == {"name": "visible lesion", "source": "human"}
+    assert client.post(url, {"name": "  "}).status_code == 400
+    from lx_dtypes.django.api import findings_routes
+
+    exam = Examination.objects.get(name="inspection")
+    with patch.object(findings_routes, "load_module_kb", return_value=kb):
+        findings_routes.clear_findings_route_caches()
+        try:
+            result = client.get(
+                f"/dtypes-api/examinations/{exam.pk}/findings/",
+                {"module_name": kb.config.name, "module_version": kb.config.version},
+            )
+            assert result.status_code == 200
+            assert result.json()[0]["tag_assignments"] == [
+                {"name": "visible lesion", "source": "human"},
+                {"name": "visible lesion", "source": "system"},
+            ]
+        finally:
+            findings_routes.clear_findings_route_caches()
+    assert import_clinical_package(kb).unchanged
+    assert list(
+        FindingTagAssignment.objects.filter(finding=finding).values_list(
+            "tag__name", "source", "created_by_id"
+        )
+    ) == [("visible lesion", "human", actor.pk), ("visible lesion", "system", None)]
+
+
+def test_finding_tag_backfill_and_new_study_version() -> None:
+    from importlib import import_module
+
+    from django.apps import apps
+    from django.db import connection
+
+    kb = package()
+    kb.finding["lesion"].tags = ["event"]
+    import_clinical_package(kb)
+    finding = Finding.objects.get(name="lesion")
+    FindingTagAssignment.objects.filter(finding=finding).delete()
+    migration = import_module("endoreg_db.migrations.0128_finding_tag_assignment")
+    with connection.schema_editor(atomic=False) as editor:
+        migration.project_installed_tags(apps, editor)
+        migration.project_installed_tags(apps, editor)
+    assert list(
+        FindingTagAssignment.objects.filter(finding=finding).values_list(
+            "tag__name", flat=True
+        )
+    ) == ["event"]
+
+    updated = package(version="1.1.0")
+    updated.finding["lesion"].tags = ["event", "lesion"]
+    import_clinical_package(updated)
+    assert list(
+        FindingTagAssignment.objects.filter(finding=finding).values_list(
+            "tag__name", flat=True
+        )
+    ) == [
+        "event",
+        "lesion",
+    ]
 
 
 def test_final_receipt_failure_rolls_back_nodes_and_links() -> None:

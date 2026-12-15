@@ -388,3 +388,19 @@ mod tests {
         }
     }
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_video_anonymization(identity: &str, raw: bool, verified: bool) -> PyResult<()> {
+    if !raw {
+        return Err(pyo3::exceptions::PyFileNotFoundError::new_err(format!(
+            "Raw file is missing for video {identity}, cannot anonymize."
+        )));
+    }
+    if !verified {
+        return Err(crate::errors::validation_error(format!(
+            "Sensitive metadata for video {identity} is not validated. Cannot anonymize."
+        )));
+    }
+    Ok(())
+}

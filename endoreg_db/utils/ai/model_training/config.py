@@ -36,6 +36,7 @@ def ensure_training_directories() -> None:
 
 # Which LabelSet.version we train on (for label filtering)
 DEFAULT_LABELSET_VERSION_TO_TRAIN: int = 2
+DEFAULT_TREAT_UNLABELED_AS_NEGATIVE = False
 
 
 # ---------------------------------------------------------------------
@@ -91,7 +92,7 @@ class TrainingConfig:
     num_epochs: int = 5
     batch_size: int = 32
 
-    # Split ratios (by colonoscopy exam groups, not by individual frames)
+    # Split ratios by patient group
     val_split: float = 0.2
     test_split: float = 0.1
 
@@ -112,7 +113,7 @@ class TrainingConfig:
     # For the filtered labels (LabelSet.version == labelset_version_to_train):
     # True  -> Option A: unlabeled => negative (0) and mask=1 (supervised)
     # False -> keep unlabeled as unknown (mask=0, ignored)
-    treat_unlabeled_as_negative: bool = True
+    treat_unlabeled_as_negative: bool = DEFAULT_TREAT_UNLABELED_AS_NEGATIVE
 
     # --- LR SCHEDULER: WARM-UP + COSINE DECAY ----------------------------
     # If True, we apply:
@@ -141,3 +142,5 @@ class TrainingConfig:
 
     def __post_init__(self) -> None:
         validate_training_split_ratios(self.val_split, self.test_split)
+        if type(self.treat_unlabeled_as_negative) is not bool:
+            raise ValueError("treat_unlabeled_as_negative must be a boolean")

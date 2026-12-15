@@ -587,6 +587,7 @@ def _validate_selection(
 def select_active_learning_frame_indices_from_candidates(
     candidates: Sequence[AIDataSetActiveLearningCandidateContract | dict[str, Any]],
     *,
+    acquisition_weights: Sequence[float] | None = None,
     labeled_embeddings: np.ndarray | Sequence[Sequence[float]] | None = None,
     class_frequencies: np.ndarray | Sequence[float] | None = None,
     config: AIDataSetActiveLearningConfigContract | None = None,
@@ -625,6 +626,11 @@ def select_active_learning_frame_indices_from_candidates(
         labeled_embeddings=reference_embeddings,
         class_frequencies=frequencies,
         config=resolved_config.model_dump(mode="json"),
+        **(
+            {"acquisition_weights": acquisition_weights}
+            if acquisition_weights is not None
+            else {}
+        ),
     )
     validated = AIDataSetActiveLearningSelectionContract.model_validate(
         selection.model_dump(mode="json"), strict=True

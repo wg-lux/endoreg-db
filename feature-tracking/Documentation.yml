@@ -143,7 +143,8 @@ definition_of_done:
     - kind: command
       reference: 'lx-annotate and lx-data-models: sphinx html/linkcheck -W'
     - kind: test
-      reference: 'PYTHONPATH=/tmp/endoreg-idempotency-pg.Pv5sn3/driver TEST_DB_ENGINE=django.db.backends.postgresql
+      reference: 'Historical invocation only. Current pytest ignores TEST_DB_* and starts its own server.
+        PYTHONPATH=/tmp/endoreg-idempotency-pg.Pv5sn3/driver TEST_DB_ENGINE=django.db.backends.postgresql
         TEST_DB_HOST=/tmp/endoreg-idempotency-pg.Pv5sn3 TEST_DB_PORT=55439 TEST_DB_USER=admin TEST_DB_NAME=idempotency_evidence
         RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false .devenv/state/venv/bin/pytest tests/services/test_video_import_service.py
         tests/views/media/test_video_ready_export.py tests/scripts/test_check_documentation_governance.py
@@ -183,6 +184,43 @@ definition_of_done:
       or production-readiness acceptance.'
     assessed_by: codex-docs-english-20261020
     assessed_at: '2026-10-20T08:13:51.438902Z'
+- id: lx_dtypes_executable_snippets
+  category: testing
+  title: Newcomer code snippets in lx-data-models documentation are executed by tests
+  acceptance:
+  - 'A pytest lane in lx-data-models executes opted-in Python and shell snippets from README.md (quick
+    start: validate_contract(StudySetupDefinition, ...) and load_knowledge_base("report_template_examples")),
+    docs/guides/dtypes-package-structure.md ("Start here" step 4: the shipped-module one-liner and the
+    list_concepts.py script), and docs/guides/cross-layer-validation.md ("Advisory validation during data
+    capture": the assess_examination example).'
+  - Snippets opt in through one explicit, documented marker on the fence (for example a MyST fence option
+    or an adjacent comment); unmarked prose and code blocks are never executed implicitly, and the lane
+    fails if a listed newcomer snippet loses its marker.
+  - Each snippet runs in a fresh subprocess with a temporary working directory and temporary user data
+    directory, LX_DTYPES_KB_REGISTRY unset, no DJANGO_SETTINGS_MODULE, and no Django TERMINOLOGY_ROOT,
+    so the result follows the shared registry-location rule in lx_dtypes/models/interface/registry_location.py
+    rather than the test suite's own registry setup in tests/django_settings.py.
+  - Where a snippet documents its output, such as the README quick-start comment lines or the documented
+    assess_examination result, the test asserts that output; snippets without documented output assert
+    a zero exit status.
+  - Builds on the existing documentation-example mechanism (YAML under docs/examples/ rendered with MyST
+    literalinclude and loaded by unit tests through tests/paths.py REPOSITORY_ROOT) instead of adding
+    a second, competing mechanism; the marker convention is documented once in the lx-data-models contributor
+    or documentation guide.
+  - A failing snippet names the document path and the block (heading and ordinal or line number) in the
+    pytest node id or failure message.
+  required: true
+  verification:
+    kind: manual
+    instructions: 'In ../lx-data-models run uv run pytest tests/test_docs_snippets.py -q (the implementer
+      may refine the path; update this instruction accordingly). Confirm every listed snippet is collected
+      as its own test, then demonstrate negative cases: altering a documented output line or removing a
+      marker must fail with the document and block named, and an LX_DTYPES_KB_REGISTRY set in the parent
+      environment must not reach the snippet subprocess.'
+    timeout_seconds: 600
+  assessment:
+    status: not_assessed
+    evidence: []
 - id: publication_safety
   category: security
   title: Only approved and sanitized content can be published publicly
@@ -287,6 +325,8 @@ definition_of_done:
   - README.md remains a concise project and bootstrap page, AGENTS.md contains binding work rules, and
     detailed concepts or runbooks live in canonical documentation instead of being duplicated across these
     roles.
+  - Document a local PostgreSQL migration using DEV_DB_* without a custom settings module. Verify
+    that pytest retains its isolated server and that the Rust stub matches the packaged module name.
   - Dashboards or reports show at least inventory coverage, the review_due count, dead links, duplicates,
     expired exceptions, unassigned pages, and publication status.
   - Introductory guides use short sentences and direct wording. Repeated source-of-truth disclaimers are

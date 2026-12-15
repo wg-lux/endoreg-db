@@ -15,6 +15,8 @@ files:
   role: Release wheel targets, installed smoke checks and publication criteria across the three Python packages.
 - file: reports/rust_function_audit.yml
   role: Function-level evidence for the Rust migration criterion, including reviewed integration boundaries and unresolved policy extractions.
+- file: reports/rust_complexity_backlog.yml
+  role: Radon-ranked, read-based decisions for moving complex Python policy into Rust under the rust_complexity_extraction criterion.
 - file: reports/publication_preparation_20261124.yml
   role: Reviewed publication cleanup cohorts and verification evidence; feature definitions retain readiness authority.
 - file: TableBlockParser.yml
@@ -50,7 +52,7 @@ files:
 - file: CodeQuality.yml
   role: Code quality scope including hierarchical agent context
 - file: StateMachineConformance.yml
-  role: Native upload lifecycle and anonymization phase consumer conformance criteria.
+  role: Native workflow transitions, database writer ownership and anonymization phase conformance criteria.
 - file: test_tracker.py
   role: Feature registry, evidence, locking and message regression tests
 - file: reports/lx_dtypes_release_parity.yml

@@ -32,6 +32,7 @@ from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_llm_job import (
     ReportLlmInferenceJob,
 )
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.schemas.report_llm import (
     ReportLlmDispatchResult,
@@ -200,11 +201,14 @@ def _mark_report_upload_jobs_anonymized(pdf: _RawPdfLike) -> int:
     )
 
 
-def _mark_report_upload_jobs_error(pdf: _RawPdfLike, error_detail: str) -> int:
+def _mark_report_upload_jobs_error(
+    pdf: _RawPdfLike, error_detail: str, error_code: UploadJob.ErrorCode
+) -> int:
     return transition_reimport_upload_jobs(
         _report_upload_jobs(pdf).select_for_update(),
         status=UploadJob.Status.ERROR,
         error_detail=error_detail,
+        error_code=error_code,
     )
 
 
@@ -415,6 +419,20 @@ def _clear_existing_sensitive_meta(pdf: _RawPdfLike) -> int | None:
     if old_meta_id is None:
         return None
 
+    # Rotation authenticates every linked examination against its source row.
+    # Preserve that evidence for the atomic metadata update after extraction.
+    meta = SensitiveMeta.objects.select_for_update().get(pk=old_meta_id)
+    if (
+        meta.patient_hash
+        or meta.identity_fingerprint
+        or meta.examination_hash
+        or meta.pseudo_patient_id
+        or meta.pseudo_examination_id
+        or meta.direct_identifiers_cleared_at
+        or meta.external_id is not None
+    ):
+        return old_meta_id
+
     logger.info(
         "Clearing existing SensitiveMeta %s for report %s",
         old_meta_id,
@@ -422,7 +440,7 @@ def _clear_existing_sensitive_meta(pdf: _RawPdfLike) -> int | None:
     )
     pdf.sensitive_meta = None
     pdf.save(update_fields=["sensitive_meta"])
-    SensitiveMeta.objects.filter(pk=old_meta_id).delete()
+    meta.delete()
     return int(old_meta_id)
 
 
@@ -541,7 +559,8 @@ class _ReportJobLifecycle:
                 self.processing_upload_jobs = _mark_report_upload_jobs_processing(pdf)
             result.update(
                 {
-                    "sensitive_meta_created": pdf.sensitive_meta_id is not None,
+                    "sensitive_meta_created": pdf.sensitive_meta_id is not None
+                    and pdf.sensitive_meta_id != self.old_meta_id,
                     "old_sensitive_meta_id": self.old_meta_id,
                     "processing_upload_jobs": self.processing_upload_jobs,
                     "anonymized_upload_jobs": _mark_report_upload_jobs_anonymized(pdf),
@@ -574,16 +593,21 @@ class _ReportJobLifecycle:
             )
         self.entered = True
         detail = str(error)
+        error_code = (
+            UploadJob.ErrorCode.IDENTITY_REVIEW_REQUIRED
+            if isinstance(error, IdentityReviewRequired)
+            else UploadJob.ErrorCode.PROCESSING_FAILED
+        )
         if self.reimport:
             pdf = cast(_RawPdfLike, report)
             if isinstance(error, FileNotFoundError):
                 _mark_report_upload_jobs_lost(pdf, detail)
             else:
-                _mark_report_upload_jobs_error(pdf, detail)
+                _mark_report_upload_jobs_error(pdf, detail, error_code)
         elif isinstance(error, FileNotFoundError):
             mark_upload_job_integrity_lost(self.upload_job(), detail)
         else:
-            mark_upload_job_error(self.upload_job(), detail)
+            mark_upload_job_error(self.upload_job(), detail, error_code=error_code)
         if isinstance(error, FileNotFoundError):
             self.job.mark_lost(detail)
         else:
@@ -596,6 +620,45 @@ def _run_report_llm_reimport_job(job_id: str) -> bool:
 
 def _run_report_llm_import_job(job_id: str) -> bool:
     return _run_report_job(job_id, reimport=False)
+
+
+def _record_report_failure(
+    job: ReportLlmInferenceJob,
+    lifecycle: _ReportJobLifecycle,
+    reimport: bool,
+    exc: Exception,
+) -> None:
+    with transaction.atomic():
+        locked_job = ReportLlmInferenceJob.objects.select_for_update().get(pk=job.pk)
+        if locked_job.status != ReportLlmInferenceJob.STATUS_QUEUED:
+            return
+        if isinstance(exc, FileNotFoundError):
+            locked_job.mark_lost(str(exc))
+        else:
+            locked_job.mark_failure(str(exc))
+        if not reimport:
+            upload_job = lifecycle.upload_job()
+            if isinstance(exc, InvalidReportDocumentError):
+                upload_job.storage_class = UploadJob.StorageClass.QUARANTINE
+                upload_job.save(update_fields=["storage_class", "updated_at"])
+                mark_upload_job_error(
+                    upload_job,
+                    str(exc),
+                    error_code=UploadJob.ErrorCode.INVALID_INPUT,
+                )
+                emit_structured_event(
+                    logger,
+                    "report_llm.invalid_document_quarantined",
+                    level=logging.ERROR,
+                    job_id=job.job_key,
+                    content_hash=upload_job.content_hash,
+                    failure_class=type(exc).__name__,
+                    retryable=False,
+                )
+            elif isinstance(exc, FileNotFoundError):
+                mark_upload_job_integrity_lost(upload_job, str(exc))
+            else:
+                mark_upload_job_error(upload_job, str(exc))
 
 
 def _run_report_job(job_id: str, *, reimport: bool) -> bool:
@@ -661,39 +724,7 @@ def _run_report_job(job_id: str, *, reimport: bool) -> bool:
             raise
         # Admission failed before a content attempt existed. Only this job's
         # input status is changed; no report metadata or related jobs are reset.
-        with transaction.atomic():
-            locked_job = ReportLlmInferenceJob.objects.select_for_update().get(
-                pk=job.pk
-            )
-            if locked_job.status != ReportLlmInferenceJob.STATUS_QUEUED:
-                raise
-            if isinstance(exc, FileNotFoundError):
-                locked_job.mark_lost(str(exc))
-            else:
-                locked_job.mark_failure(str(exc))
-            if not reimport:
-                upload_job = lifecycle.upload_job()
-                if isinstance(exc, InvalidReportDocumentError):
-                    upload_job.storage_class = UploadJob.StorageClass.QUARANTINE
-                    upload_job.save(update_fields=["storage_class", "updated_at"])
-                    mark_upload_job_error(
-                        upload_job,
-                        str(exc),
-                        error_code=UploadJob.ErrorCode.INVALID_INPUT,
-                    )
-                    emit_structured_event(
-                        logger,
-                        "report_llm.invalid_document_quarantined",
-                        level=logging.ERROR,
-                        job_id=job.job_key,
-                        content_hash=upload_job.content_hash,
-                        failure_class=type(exc).__name__,
-                        retryable=False,
-                    )
-                elif isinstance(exc, FileNotFoundError):
-                    mark_upload_job_integrity_lost(upload_job, str(exc))
-                else:
-                    mark_upload_job_error(upload_job, str(exc))
+        _record_report_failure(job, lifecycle, reimport, exc)
         raise
     lifecycle.job.refresh_from_db()
     require_report_job_completion(lifecycle.job)

@@ -84,6 +84,41 @@ EXPECTED_MEDIA_ROUTE_CONTRACT: list[RouteContract] = [
         "endoreg_db.views.media.studies.StudyDetailView",
     ),
     (
+        "media/studies/vocabulary/",
+        "study-vocabulary",
+        "endoreg_db.views.media.studies.StudyVocabularyView",
+    ),
+    (
+        "media/studies/vocabulary/publication/",
+        "study-vocabulary-publication",
+        "endoreg_db.views.media.studies.StudyVocabularyPublicationView",
+    ),
+    (
+        "media/studies/vocabulary/receive/",
+        "study-vocabulary-receive",
+        "endoreg_db.views.media.study_vocabulary_publication.StudyVocabularyReceiveView",
+    ),
+    (
+        "media/studies/vocabulary/conflicts/",
+        "study-vocabulary-conflicts",
+        "endoreg_db.views.media.study_vocabulary_publication.StudyVocabularyConflictView",
+    ),
+    (
+        "media/studies/vocabulary/clinical/",
+        "study-vocabulary-clinical",
+        "endoreg_db.views.media.study_vocabulary_clinical.StudyVocabularyClinicalView",
+    ),
+    (
+        "media/studies/vocabulary/entries/",
+        "study-vocabulary-entries",
+        "endoreg_db.views.media.study_vocabulary_entries.StudyVocabularyEntriesView",
+    ),
+    (
+        "media/studies/vocabulary/terminology/entries/",
+        "terminology-review-entries",
+        "endoreg_db.views.media.terminology_review.TerminologyReviewEntriesView",
+    ),
+    (
         "media/studies/table-mappings/",
         "study-table-mappings",
         "endoreg_db.views.media.table_mappings.TableMappingsView",

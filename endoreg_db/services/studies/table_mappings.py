@@ -25,21 +25,14 @@ from endoreg_db.services.studies.table_parser import (
     load_table_mapping,
     parse_table_mapping,
 )
+from endoreg_db.services.studies.vocabulary import owned_cohort_metadata
 from endoreg_db.utils.file_operations import atomic_create_file, ensure_directory
 from endoreg_db.utils.paths import ensure_within_storage_root, get_runtime_paths
 
 
 def cohort_table_packages(owner_id: int, cohort_id: int) -> list[KnowledgeBaseIdentity]:
     """Only an owned cohort defines which package identities a table may use."""
-    from endoreg_db.models.other.study_cohort import StudyCohort
-
-    try:
-        cohort = StudyCohort.objects.get(pk=cohort_id, created_by_id=owner_id)
-    except StudyCohort.DoesNotExist as error:
-        raise PermissionError("Cohort access denied") from error
-    return table_packages_from_metadata(
-        StudyMetadata.model_validate(cohort.study_metadata)
-    )
+    return table_packages_from_metadata(owned_cohort_metadata(owner_id, cohort_id))
 
 
 def table_packages_from_metadata(

@@ -6,7 +6,10 @@ from endoreg_db.models.utils import NameNaturalKeyManager
 
 
 class Tag(models.Model):
-    name: models.CharField[Any, Any] = models.CharField(max_length=100, unique=True)
+    NAME_MAX_LENGTH: ClassVar[int] = 100
+    name: models.CharField[Any, Any] = models.CharField(
+        max_length=NAME_MAX_LENGTH, unique=True
+    )
     # German display name; NULL when the catalogue carries none.
     name_de: models.CharField[Any, Any] = models.CharField(
         max_length=255, blank=True, null=True

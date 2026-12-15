@@ -32,6 +32,15 @@ source-value-to-finding mappings explicitly. The generic `colonoscopy.yml` examp
 has no study-specific finding defaults; a generic polyp is not evidence of resection.
 Existing saved mappings keep their immutable identities.
 
+Use the same owned cohort throughout the mapping workflow. Pass `cohort_id`
+as a query parameter to `GET media/studies/table-mappings/` and inside the
+multipart `options` JSON for `POST media/studies/table-mappings/inspect/`.
+Inspection uses the cohort's vocabulary overrides and restricts gender
+choices to selectable database rows. Without a cohort, inspection uses the
+deployment vocabulary. For a cohort with multiple packages, include the
+selected `knowledge_base` in `options`. A package mismatch returns HTTP 409
+with `cohort_package_mismatch`.
+
 Validation and import return `eligible_examinations` and `warnings`. Eligibility
 uses the same study criteria as statistics, so a successful import with no
 matching examinations is reported explicitly. Warnings show the required packages
@@ -72,13 +81,16 @@ The **Create mapping from the table** section of the import panel builds a mappi
 3. **Read values** lists the distinct cells of the gender, examination, finding and classification columns. The assistant displays localized terms from the selected package and saves their canonical identifiers. It suggests exact identifier, label and curated alias matches among eligible concepts. Ambiguous or unknown values remain unassigned for review.
 4. **Save mapping** stores an ordinary mapping (submitted as JSON, which is valid setup YAML) and selects it. Validation and import then proceed as in steps 4–6.
 
-**Read columns** also prefills the editor from the default rules in [`prefill.yml`](../endoreg_db/data/study_import/prefill.yml); it only fills fields the user has not set, and every suggestion must be reviewed:
+**Read columns** uses [`prefill.yml`](../endoreg_db/data/study_import/prefill.yml)
+for headers and patient-line detection. The [effective study vocabulary](wiki/dataloader_yaml_authoring.md)
+supplies date formats and gender spellings. The editor fills only unset fields.
+Review each suggestion before saving.
 
 - Headers are matched against per-field synonyms (`Vorname`, `Patient.Nachname`, `Geburtsdatum`, `Fallnummer`, `Untersuchungsdatum`, `Befund`, …), case-insensitively and by the last part of dotted names. Earlier synonyms win, so `Nachname` is preferred over a generic `Name`.
-- Date columns get the first format in `date_formats` that parses every sampled cell; ISO and native Excel dates need none.
+- Date columns get the first selectable `date_format` that parses every sampled cell. ISO and native Excel dates need none.
 - If no first or last name column is found, up to five cells of each free-text column are passed to the `spacy_patient` extractor. A column in which at least two cells yield both names (placeholders such as `unknown` do not count) becomes the patient line, and first name, last name and birth date are mapped to it with `extractor: spacy_patient`. The extractor recognizes lines such as `Patient: Mustermann, Erika, geb. 01.02.1980`. If the local spaCy model is missing, only header suggestions are returned.
 - Gender is never prefilled from spaCy: lx-anonymizer guesses it from the first name. Users may opt in per mapping and are warned.
-- `gender_values` spellings (`w`, `weiblich`, `m`, `männlich`, `d`, …) preselect gender value maps after **Read values**, when the host has the identifier.
+- **Read values** suggests a gender identifier from its configured value and aliases when it is selectable and the host has a matching database row.
 
 Sampled cells are processed in memory and never returned; the response holds column names and rule spellings only.
 
@@ -216,7 +228,11 @@ an observation; they do not manufacture a zero or false. A descriptor without a
 finding or selected choice fails validation. Named groups and permanent row IDs
 preserve lesion identity when columns or rows are reordered.
 
-Interventions and laboratory aggregates are not permitted target fields in this version. They will be rejected and never silently discarded. New clinical concepts must be defined in the versioned terminology package and projected into existing database references; the compatibility route for this is `load_base_db_data`. The table import does not create terminology.
+Interventions and laboratory aggregates are rejected as target fields in this version.
+Before importing tables, publish new clinical concepts in a versioned terminology
+package and [project the selected clinical graph](wiki/dataloader_yaml_authoring.md#reference-provisioning-layers).
+Table imports require existing terminology. The application bootstrap alone
+does not select a clinical package.
 
 ### Block selectors and long-format records (1.1)
 

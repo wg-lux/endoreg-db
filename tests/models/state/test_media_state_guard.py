@@ -165,3 +165,50 @@ def test_concurrent_media_updates_cannot_both_spend_same_snapshot() -> None:
     assert sorted(results) == [False, True]
     state.refresh_from_db()
     assert state.anonymized is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("state_type", [VideoState, RawPdfState])
+def test_failed_media_cannot_be_validated_from_stale_instance(
+    state_type: type[_State],
+) -> None:
+    state = state_type.objects.create()
+    stale = state_type.objects.get(pk=state.pk)
+    state.mark_processing_failed()
+    with pytest.raises(ValueError, match="failed/lost"):
+        stale.mark_anonymization_validated()
+    with pytest.raises(ValueError, match="failed/lost"):
+        update_media_state(stale, changes={"anonymization_validated": True})
+    state.refresh_from_db()
+    assert not state.anonymization_validated
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("state_type", [VideoState, RawPdfState])
+def test_every_guarded_boolean_has_a_native_rule_and_can_reset(
+    state_type: type[_State],
+) -> None:
+    from endoreg_db.services.media.state import media_flags
+    from scripts.check_state_mutation_owners import MEDIA_FLAGS
+
+    assert media_flags(VideoState) | media_flags(RawPdfState) == MEDIA_FLAGS
+    state = state_type.objects.create()
+    state.mark_processing_failed()
+    for flag in media_flags(state_type) - {"processing_error"}:
+        with pytest.raises(ValueError, match="failed/lost"):
+            update_media_state(state, changes={flag: True})
+        update_media_state(state, changes={flag: False})
+    update_media_state(
+        state, changes={"processing_error": False, "processing_started": True}
+    )
+    state.refresh_from_db()
+    assert state.processing_started and not state.processing_error
+
+
+@pytest.mark.django_db
+def test_non_boolean_progress_flag_cannot_bypass_native_admission() -> None:
+    state = VideoState.objects.create()
+    with pytest.raises(ValueError, match="boolean"):
+        update_media_state(state, changes={"frames_initialized": 1})
+    state.refresh_from_db()
+    assert not state.frames_initialized

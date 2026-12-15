@@ -395,29 +395,31 @@ def test_privacy_boundary_accepts_allowed_fields_on_decoded_subclasses() -> None
 
 
 @pytest.mark.parametrize(
-    ("transfer_status", "processing_decision"),
+    ("overrides", "role"),
     [
         (
-            TransferJob.TransferStatus.INCONSISTENT.value,
-            TransferJob.ProcessingDecision.WAIT_FOR_MISSING_MEDIA.value,
+            {"transfer_status": TransferJob.TransferStatus.INCONSISTENT.value},
+            "processed",
         ),
         (
-            TransferJob.TransferStatus.PENDING.value,
-            TransferJob.ProcessingDecision.REJECT_TRANSFER.value,
+            {
+                "processing_decision": TransferJob.ProcessingDecision.REJECT_TRANSFER.value
+            },
+            "processed",
         ),
+        ({}, "raw"),
+        ({"transfer_mode": TransferJob.TransferMode.METADATA_ONLY.value}, "processed"),
+        ({"resource_kind": "unsupported"}, "processed"),
     ],
-    ids=["inconsistent-transfer", "rejected-transfer"],
+    ids=["inconsistent", "rejected", "raw", "metadata-only", "unsupported"],
 )
-def test_media_upload_rejects_terminal_transfer_before_staging(
-    transfer_status: str,
-    processing_decision: str,
+def test_plaintext_upload_is_rejected_before_staging(
+    overrides: dict[str, str], role: str
 ) -> None:
-    transfer_job = _transfer_job(
-        transfer_status=transfer_status,
-        processing_decision=processing_decision,
-        transfer_mode=TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value,
-    )
-
+    options = {
+        "transfer_mode": TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value,
+        **overrides,
+    }
     with (
         patch(
             "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
@@ -425,69 +427,13 @@ def test_media_upload_rejects_terminal_transfer_before_staging(
         pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
     ):
         transfers.attach_transfer_media(
-            transfer_job=transfer_job,
-            uploaded_file=SimpleUploadedFile("processed.mp4", b"processed"),
-            media_role="processed",
-        )
-
-    stage_upload.assert_not_called()
-
-
-def test_media_upload_rejects_raw_role_before_staging() -> None:
-    with (
-        patch(
-            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
-        ) as stage_upload,
-        pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
-    ):
-        transfers.attach_transfer_media(
-            transfer_job=_transfer_job(
-                transfer_mode=(
-                    TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value
-                )
+            transfer_job=_transfer_job(**options),
+            uploaded_file=SimpleUploadedFile(
+                "processed.bin" if "resource_kind" in overrides else f"{role}.mp4",
+                b"media",
             ),
-            uploaded_file=SimpleUploadedFile("raw.mp4", b"raw"),
-            media_role="raw",
+            media_role=role,
         )
-
-    stage_upload.assert_not_called()
-
-
-def test_media_upload_rejects_metadata_only_mode_before_staging() -> None:
-    with (
-        patch(
-            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
-        ) as stage_upload,
-        pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
-    ):
-        transfers.attach_transfer_media(
-            transfer_job=_transfer_job(),
-            uploaded_file=SimpleUploadedFile("processed.mp4", b"processed"),
-            media_role="processed",
-        )
-
-    stage_upload.assert_not_called()
-
-
-def test_plaintext_media_upload_rejects_unsupported_kind_before_staging() -> None:
-    transfer_job = _transfer_job(
-        resource_kind="unsupported",
-        transfer_mode=TransferJob.TransferMode.METADATA_AND_PROCESSED_MEDIA.value,
-    )
-    uploaded_file = SimpleUploadedFile("processed.bin", b"processed")
-
-    with (
-        patch(
-            "endoreg_db.services.hub.transfer_envelope.atomic_handoff_file"
-        ) as stage_upload,
-        pytest.raises(ValueError, match="Plaintext Hub media attachment is prohibited"),
-    ):
-        transfers.attach_transfer_media(
-            transfer_job=transfer_job,
-            uploaded_file=uploaded_file,
-            media_role="processed",
-        )
-
     stage_upload.assert_not_called()
 
 
@@ -513,23 +459,6 @@ def test_registration_requires_authenticated_media_for_every_policy(
     decision, status, _detail = transfers._await_transfer_media(transfer_job)
     assert decision == TransferJob.ProcessingDecision.WAIT_FOR_MISSING_MEDIA
     assert status == TransferJob.TransferStatus.AWAITING_MEDIA
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        (None, None),
-        (True, True),
-        (False, False),
-        (" YES ", True),
-        ("0", False),
-    ],
-)
-def test_optional_boolean_coercion_has_stable_wire_semantics(
-    value: object,
-    expected: bool | None,
-) -> None:
-    assert transfers._coerce_optional_bool(value) is expected
 
 
 def test_apply_metadata_rejects_unknown_resource_kind(

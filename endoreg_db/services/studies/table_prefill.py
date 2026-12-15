@@ -14,10 +14,12 @@ from functools import cache
 from importlib.resources import files
 from typing import Literal
 
+from lx_dtypes.models.contracts.study_vocabulary import StudyVocabulary
 from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.studies.vocabulary import host_study_vocabulary
 
 logger = logging.getLogger(__name__)
 
@@ -48,14 +50,17 @@ class PatientLineRules(BaseModel):
     outputs: list[PatientLineOutput] = Field(min_length=1)
 
 
-class TablePrefillRules(BaseModel):
+class _HeaderRules(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     schema_version: Literal["1.0"]
     fields: dict[PrefillField, list[str]]
+    patient_line: PatientLineRules
+
+
+class TablePrefillRules(_HeaderRules):
     gender_values: dict[str, list[str]]
     date_formats: list[str]
-    patient_line: PatientLineRules
 
 
 class FieldSuggestion(BaseModel):
@@ -87,13 +92,31 @@ class TablePrefill(BaseModel):
 
 
 @cache
-def default_prefill_rules() -> TablePrefillRules:
+def _header_rules() -> _HeaderRules:
     raw = (
         files("endoreg_db")
         .joinpath("data/study_import/prefill.yml")
         .read_text(encoding="utf-8")
     )
-    return TablePrefillRules.model_validate(parse_setup_yaml(raw))
+    return _HeaderRules.model_validate(parse_setup_yaml(raw))
+
+
+def default_prefill_rules(
+    vocabulary: StudyVocabulary | None = None,
+    genders: Sequence[str] | None = None,
+) -> TablePrefillRules:
+    groups = (vocabulary or host_study_vocabulary()).groups
+    return TablePrefillRules(
+        **_header_rules().model_dump(),
+        gender_values={
+            entry.value: [entry.value, *entry.aliases]
+            for entry in groups["gender"]
+            if entry.selectable and (genders is None or entry.value in genders)
+        },
+        date_formats=[
+            entry.value for entry in groups["date_format"] if entry.selectable
+        ],
+    )
 
 
 def _normalized_header_key(name: str) -> bytes:
@@ -168,16 +191,9 @@ def _patient_line_column(
     return best[1] if best else None
 
 
-def suggest_mapping(
-    header: Sequence[str],
-    samples: Mapping[str, Sequence[str]],
-    rules: TablePrefillRules,
-    *,
-    extractor: PatientExtractor | None,
-) -> TablePrefill:
-    """Match headers to fields, detect date formats and, if needed, a patient line."""
-    suggestions: dict[PrefillField, FieldSuggestion] = {}
-    taken: set[str] = set()
+def _header_positions(
+    header: Sequence[str], rules: TablePrefillRules
+) -> list[int | None]:
     positions = native.rank_study_prefill_headers(
         [
             (
@@ -192,6 +208,20 @@ def suggest_mapping(
             for synonyms in rules.fields.values()
         ],
     )
+    return positions
+
+
+def suggest_mapping(
+    header: Sequence[str],
+    samples: Mapping[str, Sequence[str]],
+    rules: TablePrefillRules,
+    *,
+    extractor: PatientExtractor | None,
+) -> TablePrefill:
+    """Match headers to fields, detect date formats and, if needed, a patient line."""
+    suggestions: dict[PrefillField, FieldSuggestion] = {}
+    taken: set[str] = set()
+    positions = _header_positions(header, rules)
     for field, position in zip(rules.fields, positions, strict=True):
         if position is None:
             continue

@@ -1,19 +1,22 @@
-# pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportMissingTypeStubs=false
+# pyright: reportMissingTypeStubs=false
 import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from django.db import OperationalError
+from django.db import OperationalError, transaction
 from tqdm import tqdm
 from endoreg_db.services.media.state import update_media_state
+from ._mark_frames_extracted_status import _mark_frames_extracted_status
 from endoreg_db.utils.rust_backend import (
     build_expected_frame_records as rust_build_expected_frame_records,
 )
 from endoreg_db.utils.rust_backend import (
     build_frame_records as rust_build_frame_records,
 )
+
+__all__ = ["_initialize_frames"]
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.frame.frame import Frame
@@ -119,72 +122,16 @@ def _build_frame_objects(
     ]
 
 
+@transaction.atomic
 def _reset_empty_initialization_state(video: "VideoFile") -> None:
-    try:
-        state = video.get_or_create_state()
-        if state.frames_initialized or state.frame_count is not None:
-            update_media_state(
-                state, changes={"frames_initialized": False, "frame_count": None}
-            )
-    except Exception as error:
-        logger.exception(
-            "Failed to reset state during empty initialization for video %s: %s",
-            video.raw_video_hash,
-            error,
-            exc_info=True,
-        )
-
-
-def _mark_existing_frames_extracted(
-    video: "VideoFile",
-    frames: list["Frame"],
-) -> None:
-    from endoreg_db.models.media.frame.frame import Frame
-
-    frame_numbers = [frame.frame_number for frame in frames]
-    if not frame_numbers:
-        return
-    update_count = Frame.objects.filter(
-        video=video,
-        frame_number__in=frame_numbers,
-        is_extracted=False,
-    ).update(is_extracted=True)
-    if update_count > 0:
-        logger.info(
-            "Marked %d existing Frame objects as is_extracted=True for video %s.",
-            update_count,
-            video.raw_video_hash,
-        )
-
-
-def _update_initialization_state(
-    video: "VideoFile",
-    *,
-    frame_count: int,
-) -> None:
-    try:
-        state = video.get_or_create_state()
+    state = video.get_or_create_state()
+    if state.frames_initialized or state.frame_count is not None:
         update_media_state(
-            state, changes={"frames_initialized": True, "frame_count": frame_count}
+            state, changes={"frames_initialized": False, "frame_count": None}
         )
-    except Exception as error:
-        logger.exception(
-            "Failed to update state after frame initialization for video %s: %s",
-            video.raw_video_hash,
-            error,
-            exc_info=True,
-        )
-        raise RuntimeError(
-            "Failed to update state after frame initialization for video "
-            f"{video.raw_video_hash}"
-        ) from error
-    logger.info(
-        "Set frames_initialized=True and frame_count=%d for video %s.",
-        frame_count,
-        video.raw_video_hash,
-    )
 
 
+@transaction.atomic
 def _persist_initialization_attempt(
     video: "VideoFile",
     *,
@@ -195,6 +142,8 @@ def _persist_initialization_attempt(
         _bulk_create_frames,
     )
 
+    # Serialize initialization before inserting rows, including conflict retries.
+    state = video.get_or_create_state()
     _bulk_create_frames(video, frames)
     logger.info(
         "Bulk create attempted for %d Frame objects for video %s "
@@ -203,8 +152,13 @@ def _persist_initialization_attempt(
         video.raw_video_hash,
     )
     if plan.mark_as_extracted:
-        _mark_existing_frames_extracted(video, frames)
-    _update_initialization_state(video, frame_count=plan.frame_count)
+        numbers = {frame.frame_number for frame in frames}
+        if len(numbers) != plan.frame_count:
+            raise ValueError("Frame paths must identify distinct frame numbers")
+        _mark_frames_extracted_status(video, numbers, True)
+    update_media_state(
+        state, changes={"frames_initialized": True, "frame_count": plan.frame_count}
+    )
 
 
 def _database_is_locked(error: OperationalError) -> bool:
@@ -258,7 +212,7 @@ def _initialize_frames(
     Updates state.frames_initialized and state.frame_count.
     Uses bulk_create with ignore_conflicts=True, so it won't fail if frames already exist.
 
-    Raises RuntimeError on failure to create/update frames or update state.
+    Frame and state writes roll back together on failure.
 
     State Transitions:
         - On Success: Sets state.frames_initialized=True, state.frame_count=N.

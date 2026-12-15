@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from io import StringIO
 from typing import TYPE_CHECKING, Literal, cast
 from math import isclose
@@ -7,7 +8,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.core.management.base import CommandError
+from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from unittest.mock import Mock
 from pydantic import ValidationError
 from lx_dtypes.models.contracts.text_embedding import (
     EmbeddingSpace,
@@ -28,6 +33,7 @@ from endoreg_db.models import (
 )
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.models.medical.finding.finding import FindingTagAssignment
 from endoreg_db.models.report.concept_embedding import ReportConceptEmbedding
 from endoreg_db.utils.paths import get_report_embedding_model_path
 from endoreg_db.services.reports.concept_embeddings import (
@@ -218,6 +224,103 @@ def test_similarity_export_preserves_evidence_and_rejects_stale_source(
     RawPdfFile.objects.filter(pk=report.pk).update(anonymized_text="Changed")
     with pytest.raises(ValueError, match="changed"):
         list(similarity_rows(ReportConceptEmbedding.objects.all()))
+
+
+def test_ner_review_candidates_and_partial_examples(
+    report: RawPdfFile, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def generate(operation: str) -> list[dict[str, object]]:
+        out = StringIO()
+        call_command(
+            "report_concept_embeddings",
+            operation,
+            center_id=report.center_id,
+            report_id=report.pk,
+            stdout=out,
+        )
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    assert report.center_id is not None
+    assert report.examination is not None
+    exam = report.examination
+    exam.knowledge_base_module, exam.knowledge_base_version = "study", "1.0.0"
+    exam.save(update_fields=["knowledge_base_module", "knowledge_base_version"])
+    report.anonymized_text = "Ödem. Polyp. Kein Polyp."
+    report.save(update_fields=["anonymized_text"])
+    request = span(report, "finding").model_copy(update={"start": 6, "end": 11})
+    finding = PatientFinding.objects.get(pk=request.annotation_id)
+    user = User.objects.create(username="clinical-review")
+    rules = [
+        {"presence": "present", "pattern": [{"LOWER": "polyp"}]},
+        {"presence": "absent", "pattern": [{"LOWER": "kein"}, {"LOWER": "polyp"}]},
+    ]
+    kb = KnowledgeBase.model_validate(
+        {
+            "config": {"name": "study", "version": "1.0.0"},
+            "finding": {
+                "colon_polyp": {"name": "colon_polyp", "text_extraction": rules}
+            },
+        }
+    )
+    registry = Mock()
+    registry.load.return_value = kb
+    monkeypatch.setattr(
+        "endoreg_db.services.reports.finding_ner.get_terminology_service",
+        lambda: registry,
+    )
+    assert generate("ner-candidates") == []
+    finding.created_by = user
+    finding.save(update_fields=["created_by"])
+    FindingTagAssignment.assign(finding.finding, "lesion", actor_id=user.pk)
+    FindingTagAssignment.assign(finding.finding, "lesion")
+    assert generate("ner-candidates") == [
+        {"label": "colon_polyp", "phrase": "Polyp", "capture": request.model_dump()}
+    ]
+    registry.load.assert_called_once_with("study", "1.0.0")
+    finding.source = PatientFinding.Source.IMAGE_AI
+    finding.save(update_fields=["source"])
+    assert generate("ner-candidates") == []
+    finding.source = PatientFinding.Source.REPORT_TEXT
+    finding.source_report = report
+    finding.save(update_fields=["source", "source_report"])
+    assert len(generate("ner-candidates")) == 1
+    assert generate("ner-example") == []
+    provider = RecordingEmbedder()
+    for revision in ["1", "2"]:
+        provider.space = provider.space.model_copy(update={"revision": revision})
+        capture_report_concept_embedding(
+            request, report_scope=RawPdfFile.objects.all(), embedder=provider
+        )
+    assert generate("ner-candidates") == []
+    assert generate("ner-example") == [
+        {
+            "text": report.anonymized_text,
+            "source_hash": request.source_hash,
+            "knowledge_base_module": "study",
+            "knowledge_base_version": "1.0.0",
+            "supervision": "explicit_partial_spans",
+            "entities": [{"start": 6, "end": 11, "label": "colon_polyp"}],
+            "finding_tags": {
+                "colon_polyp": [
+                    {"name": "lesion", "source": "human"},
+                    {"name": "lesion", "source": "system"},
+                ]
+            },
+        }
+    ]
+    with pytest.raises(CommandError):
+        call_command(
+            "report_concept_embeddings",
+            "ner-example",
+            center_id=report.center_id + 1,
+            report_id=report.pk,
+            stdout=StringIO(),
+        )
+    RawPdfFile.objects.filter(pk=report.pk).update(
+        anonymized_text="Ödem. Ulkus. Kein Polyp."
+    )
+    with pytest.raises(CommandError, match="changed"):
+        generate("ner-example")
 
 
 def test_deleting_source_removes_derived_vectors(report: RawPdfFile) -> None:

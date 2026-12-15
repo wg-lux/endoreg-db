@@ -64,15 +64,15 @@ class _CanonicalReader:
                 repaired=False,
             ),
             extraction_evidence=ReportExtractionEvidence(
-                outcome="empty" if self.llm_available else "fallback",
-                backend="configured_llm" if self.llm_available else "spacy_regex",
-                finding_count=0,
-                provider_attempted=self.llm_available,
+                outcome="findings" if request.options.use_llm else "fallback",
+                backend="configured_llm" if request.options.use_llm else "spacy_regex",
+                finding_count=int(bool(request.options.use_llm)),
+                provider_attempted=bool(request.options.use_llm),
             ),
             provenance=ReportAnonymizationProvenance(
                 anonymizer_version="test",
-                used_llm=self.llm_available,
-                deterministic=not self.llm_available,
+                used_llm=bool(request.options.use_llm),
+                deterministic=not request.options.use_llm,
             ),
         )
 
@@ -115,17 +115,28 @@ def _persistence_result(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("llm_available", [False, True])
+@pytest.mark.parametrize(
+    "llm_available,local_first", [(False, False), (True, False), (True, True)]
+)
 def test_report_anonymizer_uses_canonical_attempt_contract(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     llm_available: bool,
+    local_first: bool,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     import endoreg_db.import_files.processing.report_processing.report_anonymization as module
 
     source = tmp_path / "sensitive.pdf"
     source.write_bytes(b"%PDF-1.4\nsource\n%%EOF\n")
+    from lx_anonymizer.config import settings
+
+    monkeypatch.setattr(
+        settings,
+        "METADATA_MODEL_ORDER",
+        ("spacy", "llm") if local_first else ("llm", "spacy"),
+    )
+    use_llm = llm_available and not local_first
     reader = _CanonicalReader(llm_available=llm_available)
     anonymizer = object.__new__(ReportAnonymizer)
     monkeypatch.setattr(module, "_report_staging_dir", lambda: tmp_path / "processed")
@@ -178,10 +189,10 @@ def test_report_anonymizer_uses_canonical_attempt_contract(
     assert reader.request is not None
     assert getattr(reader.request, "source_path") == source
     assert getattr(reader.request, "source_sha256") == "b" * 64
-    assert getattr(reader.request, "options").use_llm is llm_available
+    assert getattr(reader.request, "options").use_llm is use_llm
     expected_event = (
         "report_anonymization.llm_ready_selected"
-        if llm_available
+        if use_llm
         else "report_anonymization.spacy_fallback_selected"
     )
     event = next(
@@ -207,7 +218,7 @@ def test_report_anonymizer_uses_canonical_attempt_contract(
     receipt = ReportExtractionReceipt.model_validate_json(json.dumps(receipt_payload))
     assert receipt.attempt_id == ctx.attempt_id
     assert receipt.source_sha256 == ctx.file_hash
-    assert receipt.extraction_evidence.provider_attempted is llm_available
+    assert receipt.extraction_evidence.provider_attempted is use_llm
 
 
 @pytest.mark.unit
@@ -249,6 +260,8 @@ def test_report_anonymizer_fails_when_canonical_method_is_missing(
 @pytest.mark.parametrize(
     ("defect", "message"),
     [
+        ("empty_provider", "bypassed configured local"),
+        ("unconfigured_local", "unconfigured local"),
         ("attempt", "attempt identity"),
         ("missing_evidence", "extraction_evidence"),
         ("contradictory_evidence", "successful actual invocation"),
@@ -279,7 +292,13 @@ def test_report_anonymizer_rejects_untrusted_result_before_mutation(
         ) -> ReportAnonymizationResult:
             result = super().process_report(request)
             updates: dict[str, object] = {}
-            if defect == "missing_evidence":
+            if defect == "empty_provider":
+                updates["extraction_evidence"] = result.extraction_evidence.model_copy(
+                    update={"outcome": "empty", "finding_count": 0}
+                )
+            elif defect == "unconfigured_local":
+                return result
+            elif defect == "missing_evidence":
                 updates["extraction_evidence"] = None
             elif defect == "contradictory_evidence":
                 updates["extraction_evidence"] = result.extraction_evidence.model_copy(
@@ -342,7 +361,11 @@ def test_report_anonymizer_rejects_untrusted_result_before_mutation(
     source = tmp_path / "source.pdf"
     source.write_bytes(b"%PDF-1.4\nsource\n%%EOF\n")
     report = _create_report_for_tests(text="before", anonymized_text="before-anon")
-    reader = UntrustedReader(llm_available=False)
+    from lx_anonymizer.config import settings
+
+    if defect == "unconfigured_local":
+        monkeypatch.setattr(settings, "METADATA_MODEL_ORDER", ("llm",))
+    reader = UntrustedReader(llm_available=defect == "empty_provider")
     anonymizer = object.__new__(ReportAnonymizer)
     monkeypatch.setattr(module, "_report_staging_dir", lambda: tmp_path / "processed")
 
@@ -677,6 +700,7 @@ def test_persisted_receipt_rejects_invalid_evidence() -> None:
     [
         (False, False, False),
         (True, True, False),
+        (False, True, False),
         (True, False, False),
         (False, False, True),
     ],

@@ -57,6 +57,8 @@ definition_of_done:
     fail.
   - Center-scoped CSV export compares compatible embeddings and retains annotated concept provenance without
     promoting candidate synonyms to clinical facts.
+  - Generate partial finding NER examples from explicitly aligned spans, with separate review candidates
+    for user-attributed findings. Recheck source validity and retain human/system vocabulary tag provenance.
   - LuxNix provisions hash-pinned de_core_news_lg 3.8.0 data outside Python distributions; inference loads
     the explicit local path offline and fails if it is absent or incompatible.
   - Wheel and source distribution sizes stay below the project's 200 MB upload limit.
@@ -120,6 +122,21 @@ definition_of_done:
       passen. Bestehende Terminologie- und temporäre Cleanup-Warnungen im Testlauf.
     assessed_by: codex-report-concepts-20261012
     assessed_at: '2026-10-12T12:56:14.872760Z'
+- id: explicit_finding_recommendation_feedback
+  category: functionality
+  title: Review source-bound reporting suggestions without automatic clinical changes
+  acceptance:
+  - Restrict recommendations to the authorized examination, published template and current saved draft.
+  - Use only section notes and eligible anonymized imports and reject conflicting or nonpositive mentions.
+  - Validate attributable accept, reject and edit events without storing evidence text or changing a clinical record.
+  - Reject stale suggestions and invalid choices, preserve manual reporting and never export supervision automatically.
+  required: true
+  verification:
+    kind: command
+    command: [.devenv/state/venv/bin/pytest, tests/services/test_finding_recommendations.py, -q]
+    timeout_seconds: 300
+  assessment:
+    status: not_assessed
 - id: yaml_finding_extraction
   category: functionality
   title: YAML-gesteuerte Befundpräsenz für Bericht-, SAP- und FHIR-Import
@@ -202,6 +219,7 @@ definition_of_done:
     listet sie untersuchungsübergreifend und zentrumsgebunden auf.
   - Jeder neu gespeicherte Bericht besitzt einen validierten dtypes-Snapshot; spätere Terminologieänderungen
     verändern ältere Berichte nicht. Historisch fehlende Snapshots bleiben ausdrücklich unbekannt.
+  - Standalone interventions must be valid in the pinned examination graph, survive ledger refresh and report reload without findings, and clear only on explicit replacement.
   - Omitted findings and indications leave live observations intact; explicit empty lists clear them.
     A saved report for an examination with a linked type and pinned terminology snapshots the ledger after
     any submitted changes.

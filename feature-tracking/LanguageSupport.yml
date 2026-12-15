@@ -74,6 +74,37 @@ definition_of_done:
     assessment:
       status: not_assessed
 
+  - id: lx_dtypes_validator_display_language
+    category: functionality
+    title: Validator names embedded in lx-dtypes validation messages follow the selected language
+    acceptance:
+      - With language="en", assess_examination and the KnowledgeBase evaluate_* and report-template validation entry points render examination, findings, classification, intervention, and unit validator names from name_en, and validate_contract adds no German validator names to English messages; the report_template_examples knowledge base with template star_upper_gi_main yields an English failed_finding_validator_dependency message with no German validator name.
+      - When a validator has no authored name in the requested language, the message builder (_runtime_display_names in lx_dtypes/models/knowledge_base/validators/RuntimeIssues.py) falls back explicitly to name_de or the canonical name and the fallback is observable in structured output (for example a per-name fallback marker in display_names or issue details), instead of the current silent substitution of name_de.
+      - Changing language does not change issue codes, levels, validator_name, validator_kind, details, or paths; only human-readable message text and display names differ.
+      - English validator display names are added only through new terminology releases created with scripts/kb_catalog.py new-version (dgvs_reporting after 0.2.0, mst_3_0 after 3.0.0, coloreg_terminology after 0.3.0, and the next report_template_examples version); published releases, including retained dgvs_reporting 0.1.0 and the coloreg 0.3.0 bundle, are byte-identical and kb_catalog.py status passes.
+      - If maintainers approve a policy change in docs/guides/kb-yaml-linting.md, which currently exempts validators from missing_language_coverage, package lint reports a missing English validator name as a warning with a stable issue code, never as an error; otherwise the decision to keep the exemption is recorded in that guide.
+      - The note in docs/guides/cross-layer-validation.md that validator names appear in German where no English name is defined is removed or replaced by the documented fallback behavior, and CHANGELOG.md records the new releases.
+    required: true
+    verification:
+      kind: manual
+      instructions: >-
+        In /home/admin/lx-data-models, run the future focused test
+        tests/unit/lx_dtypes/models/knowledge_base/validators/test_validator_display_language.py
+        with uv run pytest -q; it must compare German and English runs of
+        assess_examination and KnowledgeBase report-template validation for report_template_examples
+        and star_upper_gi_main, assert English validator names, invariant codes
+        and details, and an observable fallback for a validator without name_en.
+        Then run uv run python scripts/kb_catalog.py status, uv run ok, and
+        uv run python scripts/lint_structure.py, and confirm by diff that no
+        retained release under lx_dtypes/data/terminology/versions/ changed.
+        Baseline on 2026-12-14: 129 of 132 validators in default shipped
+        releases lack name_en (dgvs_reporting 0.2.0: 81, report_template_examples
+        0.1.1: 23, coloreg_terminology 0.3.0: 13, mst_3_0 3.0.0: 12;
+        report_electrosurgery 0.1.0 has all 3), plus 94 in retained releases.
+      timeout_seconds: 900
+    assessment:
+      status: not_assessed
+
   - id: language_persistence_roundtrip
     category: data_integrity
     title: Language survives draft, final report, and runtime-result round trips

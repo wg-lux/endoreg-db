@@ -12,15 +12,7 @@ fields:
   examination_date: [untersuchungsdatum, u datum, datum, date, examination date, exam date, untersuchungstag]
   examination: [untersuchung, untersuchungsart, examination, exam]
   finding: [befund, befunde, diagnose, finding, findings]
-# Table spellings for genders, matched case-insensitively against read values.
-# Keys must be gender names of the endoreg_reference catalogue.
-gender_values:
-  female: [w, weiblich, f, female, frau]
-  male: [m, männlich, maennlich, male, mann]
-  other: [d, divers, diverse, x]
-  unknown: [u, unbekannt, unknown]
-# Tried in order on sampled cells; ISO and native Excel dates need no format.
-date_formats: ['%d.%m.%Y', '%d.%m.%y', '%d/%m/%Y', '%m/%d/%Y']
+# Gender spellings and date formats come from the effective lx_dtypes study vocabulary.
 # A free-text column such as "Mustermann, Erika, geb. 01.02.1980" is detected
 # with the spacy_patient extractor when no name columns were found by header.
 patient_line:

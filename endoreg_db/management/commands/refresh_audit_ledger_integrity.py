@@ -55,8 +55,12 @@ class Command(BaseCommand):
             )
         )
 
-        if options_payload.fail_on_non_verified and payload.get("status") != "verified":
+        if options_payload.fail_on_non_verified and (
+            payload.get("status") != "verified"
+            or payload.get("verified") is not True
+            or payload.get("source") != "refresh"
+        ):
             raise CommandError(
                 "Audit ledger integrity is not verified: "
-                f"status={payload.get('status')} error={payload.get('error')}"
+                f"status={payload.get('status')} source={payload.get('source')}"
             )

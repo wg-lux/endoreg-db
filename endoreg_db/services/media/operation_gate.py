@@ -1,20 +1,29 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
-from threading import Event, Thread
+from threading import Event
 from typing import Final, cast
 from uuid import UUID
 
-from django.db import close_old_connections, transaction
+from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Now
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    LeaseVerdict,
+    database_now,
+    lease_phase,
+    heartbeat_interval,
+)
 from endoreg_db.config.env import (
     get_media_operation_segment_update_grace_seconds,
     get_media_operation_stream_lease_seconds,
@@ -63,9 +72,11 @@ _artifact_writer: ContextVar[tuple[int, UUID] | None] = ContextVar(
 )
 
 
-def _blocking_leases() -> Q:
-    return Q(expires_at__gt=timezone.now()) | Q(
-        lease_type=MediaOperationLease.LEASE_ARTIFACT_WRITE
+def blocking_media_leases(now: datetime | None = None) -> Q:
+    """Apply the native persistent-barrier policy in the database query."""
+    _, barriers, _ = native.media_lease_policy(MediaOperationLeaseType.STREAM.value)
+    return Q(expires_at__gt=now if now is not None else Now()) | Q(
+        lease_type__in=barriers
     )
 
 
@@ -80,7 +91,10 @@ class MediaOperationLeaseAcquisition:
     def __post_init__(self) -> None:
         if self.video_id <= 0:
             raise ValueError("video_id must be positive")
-        if not timezone.is_aware(self.expires_at) or self.expires_at <= timezone.now():
+        if (
+            not timezone.is_aware(self.expires_at)
+            or lease_phase(self.expires_at, timezone.now()) != LeaseVerdict.LIVE
+        ):
             raise ValueError("expires_at must be timezone-aware and in the future")
 
 
@@ -116,27 +130,32 @@ def acquire_media_operation_lease(
                 "Media operation lease delayed by an authorized storage cleanup."
             )
         active = MediaOperationLease.objects.filter(
-            _blocking_leases(), video=locked_video
+            blocking_media_leases(), video=locked_video
         )
-        if active.filter(
-            lease_type__in=[
-                MediaOperationLease.LEASE_TRANSCODE,
-                MediaOperationLease.LEASE_ARTIFACT_WRITE,
-            ]
-        ).exists():
-            raise MediaOperationDeferred("An exclusive video transcode is active.")
-        exclusive = request.lease_type in {
-            MediaOperationLeaseType.TRANSCODE,
-            MediaOperationLeaseType.ARTIFACT_WRITE,
-        }
-        if exclusive and active.exists():
+        conflicts, _, renewable = native.media_lease_policy(request.lease_type.value)
+        compatible = [
+            kind.value
+            for kind in MediaOperationLeaseType
+            if kind.value not in conflicts
+        ]
+        if active.exclude(lease_type__in=compatible).exists():
             raise MediaOperationDeferred(
-                "Video transcode is waiting for active media operations."
+                "An exclusive video transcode is active."
+                if renewable
+                else "Video transcode is waiting for active media operations."
             )
-        if exclusive and request.renew_matching:
+        if not renewable and request.renew_matching:
             raise ValueError(
                 "Exclusive transcode ownership cannot be renewed by acquisition."
             )
+        if (
+            lease_phase(
+                request.expires_at,
+                database_now(VideoFile.objects.filter(pk=locked_video.pk)),
+            )
+            != LeaseVerdict.LIVE
+        ):
+            raise ValueError("Lease expired while waiting for the video lock")
         metadata = dict(request.metadata)
         if request.renew_matching:
             existing = (
@@ -184,7 +203,7 @@ def assert_video_transcode_lease(claim: TranscodeLeaseClaim) -> None:
             video_id=claim.video_id,
             token=claim.token,
             lease_type=MediaOperationLease.LEASE_TRANSCODE,
-            expires_at__gt=timezone.now(),
+            expires_at__gt=Now(),
         ).exists()
     ):
         raise MediaOperationDeferred("Exclusive video transcode ownership was lost.")
@@ -193,11 +212,10 @@ def assert_video_transcode_lease(claim: TranscodeLeaseClaim) -> None:
 def assert_video_not_transcoding(video_id: int) -> None:
     """Caller holds the VideoFile row lock until its state mutation commits."""
     if MediaOperationLease.objects.filter(
-        _blocking_leases(),
+        blocking_media_leases(),
         video_id=video_id,
-        lease_type__in=[
-            MediaOperationLease.LEASE_TRANSCODE,
-            MediaOperationLease.LEASE_ARTIFACT_WRITE,
+        lease_type__in=native.media_lease_policy(MediaOperationLeaseType.STREAM.value)[
+            0
         ],
     ).exists():
         raise MediaOperationDeferred("An exclusive video transcode is active.")
@@ -220,8 +238,12 @@ def _renew_exclusive_media_lease(
             .filter(video_id=video_id, token=token, lease_type=lease_type.value)
             .first()
         )
-        now = timezone.now()
-        if lease is None or lease.expires_at <= now:
+        if lease is None:
+            raise MediaOperationDeferred(
+                "Exclusive media operation ownership was lost."
+            )
+        now = database_now(MediaOperationLease.objects.filter(pk=lease.pk))
+        if lease_phase(lease.expires_at, now) != LeaseVerdict.LIVE:
             raise MediaOperationDeferred(
                 "Exclusive media operation ownership was lost."
             )
@@ -230,7 +252,7 @@ def _renew_exclusive_media_lease(
             token=token,
             video_id=video_id,
             lease_type=lease_type.value,
-            expires_at__gt=now,
+            expires_at__gt=Now(),
         ).update(expires_at=now + timedelta(seconds=ttl_seconds), updated_at=now)
         if updated != 1:
             raise MediaOperationDeferred(
@@ -286,6 +308,36 @@ def video_transcode_publication(claim: TranscodeLeaseClaim) -> Generator[VideoFi
             _transcode_claim.reset(scope)
 
 
+def _media_heartbeat(
+    kind: MediaOperationLeaseType,
+    video_id: int,
+    ttl_seconds: int,
+    renew: Callable[[], None],
+    failed: Event,
+) -> LeaseHeartbeat:
+    def record_failure(exc: BaseException) -> None:
+        failed.set()
+        emit_structured_event(
+            logger,
+            "video_transcode_lease_heartbeat_failed"
+            if kind == MediaOperationLeaseType.TRANSCODE
+            else "video_artifact_write_heartbeat_failed",
+            level=logging.ERROR,
+            video_id=video_id,
+            error_type=type(exc).__name__,
+        )
+
+    return LeaseHeartbeat(
+        renew=renew,
+        name=f"video-{kind.value}-{video_id}",
+        interval_seconds=heartbeat_interval(ttl_seconds),
+        lost_error=MediaOperationDeferred,
+        failure_message="Video media operation heartbeat failed.",
+        require_committed_claim=False,
+        on_failure=record_failure,
+    )
+
+
 @contextmanager
 def video_transcode_lease(
     *,
@@ -302,42 +354,28 @@ def video_transcode_lease(
         raise ValueError("Transcode lease does not belong to this video.")
     assert_video_transcode_lease(active_claim)
     scope = _transcode_claim.set(active_claim)
-    stop = Event()
-
-    def heartbeat() -> None:
-        while not stop.wait(ttl_seconds / 3):
-            close_old_connections()
-            try:
-                renew_video_transcode_lease(active_claim, ttl_seconds=ttl_seconds)
-            except Exception as exc:
-                active_claim.heartbeat_failed.set()
-                emit_structured_event(
-                    logger,
-                    "video_transcode_lease_heartbeat_failed",
-                    level=logging.ERROR,
-                    video_id=video_id,
-                    error_type=type(exc).__name__,
-                )
-                return
-            finally:
-                close_old_connections()
-
-    thread = Thread(
-        target=heartbeat, name=f"video-transcode-lease-{video_id}", daemon=True
+    heartbeat = (
+        _media_heartbeat(
+            MediaOperationLeaseType.TRANSCODE,
+            video_id,
+            ttl_seconds,
+            lambda: renew_video_transcode_lease(active_claim, ttl_seconds=ttl_seconds),
+            active_claim.heartbeat_failed,
+        )
+        if owned
+        else None
     )
-    if owned:
-        thread.start()
     try:
+        if heartbeat is not None:
+            heartbeat.start()
         yield active_claim
+        if heartbeat is not None:
+            heartbeat.check()
         assert_video_transcode_lease(active_claim)
     finally:
         _transcode_claim.reset(scope)
-        if owned:
-            stop.set()
-            thread.join(timeout=5)
-            if thread.is_alive():
-                active_claim.heartbeat_failed.set()
-                raise RuntimeError("Transcode heartbeat did not stop; lease retained.")
+        if heartbeat is not None:
+            heartbeat.stop(timeout=5)
             release_video_transcode_lease(active_claim)
 
 
@@ -355,7 +393,7 @@ def _assert_artifact_writer(video_id: int, token: UUID) -> None:
         video_id=video_id,
         token=token,
         lease_type=MediaOperationLease.LEASE_ARTIFACT_WRITE,
-        expires_at__gt=timezone.now(),
+        expires_at__gt=Now(),
     ).exists():
         raise MediaOperationDeferred("Video artifact write ownership was lost.")
 
@@ -386,7 +424,7 @@ def video_artifact_mutation(
             assert_video_transcode_lease(transcode)
             if (
                 MediaOperationLease.objects.filter(
-                    _blocking_leases(),
+                    blocking_media_leases(),
                     video_id=video_id,
                 )
                 .exclude(token=transcode.token)
@@ -410,48 +448,25 @@ def video_artifact_mutation(
         )
     token = lease.token
     scope = _artifact_writer.set((video_id, token))
-    stop = Event()
-    failed = Event()
-
-    def heartbeat() -> None:
-        while not stop.wait(ttl_seconds / 3):
-            close_old_connections()
-            try:
-                renew_video_artifact_write_lease(
-                    video_id=video_id, token=token, ttl_seconds=ttl_seconds
-                )
-            except Exception as exc:
-                failed.set()
-                emit_structured_event(
-                    logger,
-                    "video_artifact_write_heartbeat_failed",
-                    level=logging.ERROR,
-                    video_id=video_id,
-                    error_type=type(exc).__name__,
-                )
-                return
-            finally:
-                close_old_connections()
-
-    thread = Thread(
-        target=heartbeat, name=f"video-artifact-write-{video_id}", daemon=True
+    heartbeat = _media_heartbeat(
+        MediaOperationLeaseType.ARTIFACT_WRITE,
+        video_id,
+        ttl_seconds,
+        lambda: renew_video_artifact_write_lease(
+            video_id=video_id, token=token, ttl_seconds=ttl_seconds
+        ),
+        Event(),
     )
-    thread.start()
     try:
+        heartbeat.start()
         yield
-        if failed.is_set():
-            raise MediaOperationDeferred("Video artifact write heartbeat failed.")
+        heartbeat.check()
         _assert_artifact_writer(video_id, token)
         if transcode is not None and transcode.video_id == video_id:
             assert_video_transcode_lease(transcode)
     finally:
         _artifact_writer.reset(scope)
-        stop.set()
-        thread.join(timeout=5)
-        if thread.is_alive():
-            raise RuntimeError(
-                "Artifact heartbeat did not stop; writer barrier retained."
-            )
+        heartbeat.stop(timeout=5)
         with transaction.atomic():
             VideoFile.objects.select_for_update().get(pk=video_id)
             MediaOperationLease.objects.filter(token=token).delete()
@@ -524,9 +539,7 @@ def video_file_save_guard(
 
 
 def expire_media_operation_leases(*, video_id: int | None = None) -> int:
-    queryset = MediaOperationLease.objects.filter(
-        expires_at__lte=timezone.now()
-    ).exclude(lease_type=MediaOperationLease.LEASE_ARTIFACT_WRITE)
+    queryset = MediaOperationLease.objects.exclude(blocking_media_leases())
     if video_id is not None:
         queryset = queryset.filter(video_id=int(video_id))
     deleted_count, _ = queryset.delete()
@@ -646,7 +659,7 @@ def active_media_operation_lease_summary(
     expire_media_operation_leases(video_id=int(video_id))
     rows = (
         MediaOperationLease.objects.filter(
-            _blocking_leases(),
+            blocking_media_leases(),
             video_id=int(video_id),
         )
         .order_by("lease_type", "expires_at")
@@ -665,7 +678,7 @@ def active_media_operation_lease_summary(
 def video_has_active_media_operation_leases(video_id: int) -> bool:
     expire_media_operation_leases(video_id=int(video_id))
     leases = MediaOperationLease.objects.filter(
-        _blocking_leases(),
+        blocking_media_leases(),
         video_id=int(video_id),
     )
     claim = _transcode_claim.get()
@@ -690,7 +703,7 @@ def defer_if_video_media_busy(
         assert_video_transcode_lease(claim)
         if (
             not MediaOperationLease.objects.filter(
-                _blocking_leases(), video_id=video_id
+                blocking_media_leases(), video_id=video_id
             )
             .exclude(token=claim.token)
             .exists()

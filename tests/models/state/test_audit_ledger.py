@@ -23,6 +23,10 @@ def empty_audit_ledger():
 
 @pytest.mark.django_db
 def test_audit_ledger_first_insert_initializes_head_from_zero_hash():
+    empty = AuditLedger.verify_snapshot()
+    assert empty.verified and empty.entry_count == 0
+    assert empty.last_entry_id is None and empty.ledger_head_hash == "0" * 64
+    assert not LedgerHead.objects.exists()
     entry = AuditLedger.objects.create(
         object_type="SensitiveMeta",
         object_pk="case-1",
@@ -35,6 +39,10 @@ def test_audit_ledger_first_insert_initializes_head_from_zero_hash():
     assert len(entry.hash) == 64
     assert head.current_hash == entry.hash
     assert head.last_entry == entry
+    snapshot = AuditLedger.verify_snapshot()
+    assert snapshot.verified and snapshot.entry_count == 1
+    assert snapshot.last_entry_id == str(entry.pk)
+    assert snapshot.ledger_head_hash == entry.hash
     assert AuditLedger.verify_chain() is True
 
 

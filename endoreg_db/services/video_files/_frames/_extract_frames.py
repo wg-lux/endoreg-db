@@ -1,5 +1,6 @@
-# pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportMissingTypeStubs=false
 from typing import TYPE_CHECKING
+
+__all__ = ["_extract_frames"]
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

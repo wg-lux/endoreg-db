@@ -172,6 +172,53 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
             content_type="application/fhir+json",
         )
 
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="finding-recommendations",
+        permission_classes=[IsAuthenticated, PolicyPermission],
+    )
+    def finding_recommendations(self, request: Request, pk: str = "") -> Response:
+        from django.contrib.auth.models import User
+        from lx_dtypes.models.contracts.finding_extraction import FindingReview
+        from lx_dtypes.terminology.terminology_service import TerminologyError
+        from endoreg_db.services.reports.finding_recommendations import review_findings
+
+        examination = self.get_object()
+        try:
+            decision = (
+                FindingReview.model_validate(request.data)
+                if request.method == "POST"
+                else None
+            )
+        except ValueError:
+            return Response({"detail": "Ungültige Rückmeldung."}, status=400)
+        reviewer = cast(User, request.user)
+        try:
+            if decision:
+                with transaction.atomic():
+                    locked = (
+                        self.get_queryset()
+                        .select_for_update(of=("self",))
+                        .get(pk=examination.pk)
+                    )
+                    result = review_findings(locked, reviewer, decision)
+            else:
+                result = review_findings(examination, reviewer, None)
+        except (
+            ValueError,
+            KeyError,
+            TerminologyError,
+            PatientExamination.DoesNotExist,
+        ):
+            return Response(
+                {
+                    "detail": "Befundvorschläge nicht verfügbar. Entwurf und Vorlage prüfen."
+                },
+                status=409,
+            )
+        return Response(result, headers={"Cache-Control": "private, no-store"})
+
     @action(detail=True, methods=["get", "put"])
     def draft(self, request: Request, pk: str = "") -> Response:
         """

@@ -1,4 +1,4 @@
-"""Capture explicit anonymized report span annotations or export similarity CSV."""
+"""Capture anonymized report spans and generate similarity or finding NER data."""
 
 import csv
 import json
@@ -8,9 +8,14 @@ from argparse import ArgumentParser
 from django.core.management.base import BaseCommand, CommandError
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from lx_dtypes.models.contracts.text_embedding import ReportConceptSpan
+from lx_dtypes.terminology.terminology_service import TerminologyError
 
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.report.concept_embedding import ReportConceptEmbedding
+from endoreg_db.services.reports.finding_ner import (
+    finding_ner_candidates,
+    finding_ner_example,
+)
 from endoreg_db.services.reports.concept_embeddings import (
     SIMILARITY_COLUMNS,
     SpacyReportTextEmbedder,
@@ -22,10 +27,13 @@ from endoreg_db.services.reports.concept_embeddings import (
 
 
 class Command(BaseCommand):
-    help = "Persist vectors only from validated anonymized report spans; export annotated-span similarities."
+    help = "Capture validated anonymized report spans, export similarities, or generate finding NER candidates and examples."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
-        parser.add_argument("operation", choices=["source", "capture", "export"])
+        parser.add_argument(
+            "operation",
+            choices=["source", "capture", "export", "ner-candidates", "ner-example"],
+        )
         parser.add_argument("--center-id", required=True, type=int)
         parser.add_argument("--report-id", type=int)
         parser.add_argument("--database", default="default")
@@ -85,6 +93,16 @@ class Command(BaseCommand):
                         {"embedding_id": record.pk, "space_key": record.space_key}
                     )
                 )
+            elif options["operation"] in ("ner-candidates", "ner-example"):
+                if options["report_id"] is None:
+                    raise CommandError("NER generation requires --report-id")
+                if options["operation"] == "ner-candidates":
+                    for candidate in finding_ner_candidates(reports):
+                        self.stdout.write(candidate.model_dump_json())
+                else:
+                    example = finding_ner_example(reports)
+                    if example is not None:
+                        self.stdout.write(example.model_dump_json())
             else:
                 records = ReportConceptEmbedding.objects.using(database).filter(
                     report__in=reports
@@ -96,5 +114,11 @@ class Command(BaseCommand):
                 writer = csv.DictWriter(self.stdout, fieldnames=SIMILARITY_COLUMNS)
                 writer.writeheader()
                 writer.writerows(rows)
-        except (ValueError, RuntimeError, ObjectDoesNotExist, ValidationError) as exc:
+        except (
+            ValueError,
+            RuntimeError,
+            ObjectDoesNotExist,
+            ValidationError,
+            TerminologyError,
+        ) as exc:
             raise CommandError(str(exc)) from exc

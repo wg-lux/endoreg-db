@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-from unittest.mock import patch
+import logging
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -19,10 +18,6 @@ class _Anonymous:
 
 class _Authenticated:
     is_authenticated = True
-
-
-def _none_center_result(**_kwargs: object) -> tuple[None, None]:
-    return (None, None)
 
 
 def test_is_celery_broker_connection_error_detects_nested_cause() -> None:
@@ -113,48 +108,41 @@ def test_resolve_allowed_center_id_is_type_strict() -> None:
     assert ingest.resolve_allowed_center_id(_Authenticated()) == -1
 
 
-@pytest.mark.django_db
+@pytest.mark.no_db
 @override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
 def test_resolve_api_upload_context_rejects_anonymous_in_strict_mode(
-    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(ingest, "local_study_server_mode_enabled", lambda: False)
-    monkeypatch.setattr(ingest, "strict_center_upload_mode_enabled", lambda: True)
-    monkeypatch.setattr(ingest, "resolve_declared_upload_center", _none_center_result)
+    user = AnonymousUser()
+    caplog.set_level(logging.INFO, logger="endoreg_db.hub.audit")
 
-    with patch("endoreg_db.services.hub.ingest.emit_hub_audit_event") as emit_audit:
-        source_center, allowed_center_id, error, payload = (
-            ingest.resolve_api_upload_context(
-                user=SimpleNamespace(is_authenticated=False),
-                center_key=None,
-                center_name=None,
-            )
-        )
+    source_center, allowed_center_id, error, payload = (
+        ingest.resolve_api_upload_context(user=user, center_key="declared-center")
+    )
 
     assert source_center is None
     assert allowed_center_id is None
     assert error == "Authentication is required for center-scoped API uploads."
     assert payload["hub_mode"] is True
-    emit_audit.assert_not_called()
+    assert not any(record.name == "endoreg_db.hub.audit" for record in caplog.records)
 
 
 @pytest.mark.django_db
+@override_settings(ENDOREG_DEPLOYMENT_ROLE="standalone", DEBUG=True)
 def test_resolve_api_upload_context_allows_anonymous_debug_access(
-    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     center = Center.objects.create(
         name="debug-upload-center",
         display_name="Debug Upload Center",
         center_key="debug-upload-center",
     )
-    monkeypatch.setattr(ingest, "hub_mode_enabled", lambda: False)
-    monkeypatch.setattr(ingest, "local_study_server_mode_enabled", lambda: False)
-    monkeypatch.setattr(ingest, "strict_center_upload_mode_enabled", lambda: False)
-    monkeypatch.setattr(ingest, "is_debug_mode", lambda: True)
+    user = AnonymousUser()
+    caplog.set_level(logging.INFO, logger="endoreg_db.hub.audit")
 
     source_center, allowed_center_id, error, payload = (
         ingest.resolve_api_upload_context(
-            user=AnonymousUser(),
+            user=user,
             center_key=center.center_key,
         )
     )
@@ -163,3 +151,8 @@ def test_resolve_api_upload_context_allows_anonymous_debug_access(
     assert allowed_center_id is None
     assert error is None
     assert payload["hub_mode"] is False
+    assert any(
+        record.name == "endoreg_db.hub.audit"
+        and "hub.center_resolved" in record.getMessage()
+        for record in caplog.records
+    )

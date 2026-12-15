@@ -309,4 +309,85 @@ inventory::submit! {
     }
 }
 
-define_stub_info_gatherer!(stub_info);
+inventory::submit! {
+    PyFunctionInfo {
+        name: "decide_idle_retraining",
+        args: &[],
+        r#return: stub_type_str,
+        doc: "Decide whether idle active-learning retraining may start for one dataset.",
+        signature: Some("*, runs_queued_this_tick: int, open_training_runs: int, busy_queue_jobs: typing.Optional[int], quiet_seconds: int, gpu_utilization_percent: typing.Optional[float], gpu_free_memory_fraction: typing.Optional[float], reviewed_segment_count: int, previous_reviewed_segment_count: typing.Optional[int], last_run_epoch: typing.Optional[float], now_epoch: float, min_quiet_seconds: int, max_gpu_utilization_percent: float, min_gpu_free_memory_fraction: float, min_new_reviewed_segments: int, cooldown_seconds: int, max_runs_per_tick: int, require_gpu: bool"),
+        module: None,
+    }
+}
+
+inventory::submit! {
+    PyFunctionInfo {
+        name: "observe_idle_quiet",
+        args: &[],
+        r#return: || TypeInfo::builtin("tuple[int, bool]"),
+        doc: "Return (quiet_seconds, busy_now); the caller stores `now` as last busy when busy.",
+        signature: Some("*, busy_queue_jobs: typing.Optional[int], gpu_utilization_percent: typing.Optional[float], last_busy_epoch: typing.Optional[float], now_epoch: float, max_gpu_utilization_percent: float"),
+        module: None,
+    }
+}
+
+define_stub_info_gatherer!(gather_stubs);
+
+pub fn stub_info() -> pyo3_stub_gen::Result<pyo3_stub_gen::StubInfo> {
+    let mut info = gather_stubs()?;
+    // In 0.6 a raw PyO3 signature overrides all inferred argument types.
+    for module in info.modules.values_mut() {
+        // All five lease arguments are required, even those accepting None.
+        if let Some(lease) = module.function.get_mut("decide_lease") {
+            lease.signature = None;
+        }
+        for class in module
+            .class
+            .values_mut()
+            .filter(|c| c.name == "TableDocument")
+        {
+            for method in &mut class.methods {
+                if matches!(method.name, "layout" | "rows") {
+                    method.signature = None;
+                }
+            }
+        }
+    }
+    Ok(info)
+}
+
+#[test]
+fn staged_stub_matches_packaged_extension() -> pyo3_stub_gen::Result<()> {
+    let packaged = pyo3_stub_gen::pyproject::PyProject::parse_toml(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pyproject.toml"),
+    )?;
+    let staged = stub_info()?;
+    let lease = staged
+        .modules
+        .values()
+        .find_map(|module| module.function.get("decide_lease"))
+        .expect("lease stub");
+    assert!(lease.signature.is_none());
+    assert_eq!(lease.args.len(), 5);
+    let table = staged
+        .modules
+        .values()
+        .flat_map(|module| module.class.values())
+        .find(|class| class.name == "TableDocument")
+        .expect("TableDocument stub");
+    for (name, count) in [("layout", 5), ("rows", 3)] {
+        let method = table
+            .methods
+            .iter()
+            .find(|method| method.name == name)
+            .expect("table method");
+        assert!(method.signature.is_none());
+        assert_eq!(method.args.len(), count);
+    }
+    assert_eq!(staged.pyproject.python_source(), None);
+    assert_eq!(
+        packaged.module_name(),
+        format!("endoreg_db.{}", staged.pyproject.module_name())
+    );
+    Ok(())
+}

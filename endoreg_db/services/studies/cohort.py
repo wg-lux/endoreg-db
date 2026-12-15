@@ -17,6 +17,7 @@ from django.db.models import (
     Subquery,
     Value,
 )
+from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
 from lx_dtypes.models.contracts.application_settings import AnnotationProfession
 from lx_dtypes.models.contracts.patient_examination_report import (
@@ -29,17 +30,19 @@ from endoreg_db.models.label.annotation.image_classification import (
 )
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
-from endoreg_db.models.medical.finding.finding import Finding
-from endoreg_db.services.studies.collections import with_study_record
+from endoreg_db.models.other.study_vocabulary_clinical import (
+    StudyVocabularyClinicalChange,
+)
 from endoreg_db.services.reports.history import get_patient_finding_summaries
+from endoreg_db.services.studies.collections import with_study_record
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,
     build_pdf_stream_path,
     build_video_hls_playlist_path,
 )
-
 
 MAX_COHORT_PREVIEW_ROWS = 500
 DEFAULT_COHORT_PREVIEW_ROWS = 100
@@ -213,8 +216,8 @@ def parse_study_cohort_filters(
     )
 
 
-def _eligible_report_queryset() -> QuerySet[RawPdfFile]:
-    return (
+def _eligible_report_queryset(cohort_id: int | None = None) -> QuerySet[RawPdfFile]:
+    reports = (
         RawPdfFile.objects.select_related(
             "center",
             "state",
@@ -227,6 +230,21 @@ def _eligible_report_queryset() -> QuerySet[RawPdfFile]:
         )
         .exclude(processed_file="")
     )
+    if cohort_id is None:
+        return reports
+    changes = (
+        StudyVocabularyClinicalChange.objects.filter(
+            Q(kind="pdf", object_id=OuterRef("pk"))
+            | Q(kind="report", object_id=OuterRef("anonym_examination_report_id")),
+            cohort_id=cohort_id,
+            resolution__dataset_mode="per_study",
+        )
+        .order_by("-pk")
+        .annotate(choice=Coalesce("target", Value("")))
+    )
+    # An empty choice means mandatory re-edit. Only absent projections may
+    # fall through to the underlying metadata.
+    return reports.annotate(study_document_type=Subquery(changes.values("choice")[:1]))
 
 
 def _eligible_video_queryset() -> QuerySet[VideoFile]:
@@ -286,6 +304,7 @@ def _apply_filters(
     filters: StudyCohortFilters,
     *,
     include_without_media: bool = False,
+    cohort_id: int | None = None,
 ) -> QuerySet[PatientExamination]:
     if filters.date_from is not None:
         queryset = queryset.filter(date_start__gte=filters.date_from)
@@ -332,12 +351,19 @@ def _apply_filters(
         ).filter(center_match)
 
     if filters.document_type:
-        matching_report = _eligible_report_queryset().filter(
-            Q(examination_id=OuterRef("pk"))
-            | Q(anonym_examination_report__patient_examination_id=OuterRef("pk")),
+        match_type = (
             Q(pdf_type__name__iexact=filters.document_type)
             | Q(anonym_examination_report__type__name__iexact=filters.document_type)
-            | Q(raw_meta__document_type__iexact=filters.document_type),
+            | Q(raw_meta__document_type__iexact=filters.document_type)
+        )
+        if cohort_id is not None:
+            match_type = Q(study_document_type__iexact=filters.document_type) | (
+                Q(study_document_type__isnull=True) & match_type
+            )
+        matching_report = _eligible_report_queryset(cohort_id).filter(
+            Q(examination_id=OuterRef("pk"))
+            | Q(anonym_examination_report__patient_examination_id=OuterRef("pk")),
+            match_type,
         )
         queryset = queryset.annotate(
             cohort_document_type=Exists(matching_report)
@@ -389,6 +415,9 @@ def _video_case_id(video: VideoFile) -> int | None:
 
 
 def _report_document_type(report: RawPdfFile) -> str:
+    projected = getattr(report, "study_document_type", None)
+    if isinstance(projected, str):
+        return projected
     full_report = report.anonym_examination_report
     full_report_type = getattr(full_report, "type", None)
     full_report_type_name = str(getattr(full_report_type, "name", "") or "").strip()
@@ -439,13 +468,17 @@ def query_study_cohort_examinations(
     *,
     case_scope: QuerySet[PatientExamination] | None = None,
     include_without_media: bool = False,
+    cohort_id: int | None = None,
 ) -> QuerySet[PatientExamination]:
     """Apply canonical cohort filters without the presentation-only preview limit."""
     candidates = _base_case_queryset(include_without_media=include_without_media)
     if case_scope is not None:
         candidates = candidates.filter(pk__in=case_scope.values("pk"))
     return _apply_filters(
-        candidates, filters, include_without_media=include_without_media
+        candidates,
+        filters,
+        include_without_media=include_without_media,
+        cohort_id=cohort_id,
     )
 
 
@@ -454,12 +487,18 @@ def _build_cohort_scope(
     *,
     case_scope: QuerySet[PatientExamination] | None = None,
     include_without_media: bool = False,
+    cohort_id: int | None = None,
 ) -> _CohortScope:
     filtered_cases = query_study_cohort_examinations(
-        filters, case_scope=case_scope, include_without_media=include_without_media
+        filters,
+        case_scope=case_scope,
+        include_without_media=include_without_media,
+        cohort_id=cohort_id,
     )
     patient_count = filtered_cases.values("patient__patient_hash").distinct().count()
-    reports = _eligible_report_queryset().filter(_report_case_filter(filtered_cases))
+    reports = _eligible_report_queryset(cohort_id).filter(
+        _report_case_filter(filtered_cases)
+    )
     videos = _eligible_video_queryset().filter(_video_case_filter(filtered_cases))
     report_count = reports.order_by().values("pk").distinct().count()
     video_count = videos.order_by().values("pk").distinct().count()
@@ -523,8 +562,11 @@ def _collect_preview_reports(
     *,
     preview_case_qs: QuerySet[PatientExamination],
     request: Any | None,
+    cohort_id: int | None = None,
 ) -> None:
-    reports = _eligible_report_queryset().filter(_report_case_filter(preview_case_qs))
+    reports = _eligible_report_queryset(cohort_id).filter(
+        _report_case_filter(preview_case_qs)
+    )
     for report in reports:
         case_id = _report_case_id(report)
         if case_id is None or not _field_file_available(report.processed_file):
@@ -577,6 +619,7 @@ def _collect_preview_media(
     preview_case_ids: list[int],
     *,
     request: Any | None,
+    cohort_id: int | None = None,
 ) -> _PreviewMedia:
     media = _empty_preview_media()
     if not preview_case_ids:
@@ -586,6 +629,7 @@ def _collect_preview_media(
         media,
         preview_case_qs=preview_case_qs,
         request=request,
+        cohort_id=cohort_id,
     )
     _collect_preview_videos(
         media,
@@ -790,16 +834,22 @@ def build_study_cohort_payload(
     request: Any | None = None,
     case_scope: QuerySet[PatientExamination] | None = None,
     include_without_media: bool = False,
+    cohort_id: int | None = None,
 ) -> StudyCohortPayload:
     if include_without_media and case_scope is None:
         raise ValueError(
             "Including examinations without media requires an explicit authorized scope"
         )
     scope = _build_cohort_scope(
-        filters, case_scope=case_scope, include_without_media=include_without_media
+        filters,
+        case_scope=case_scope,
+        include_without_media=include_without_media,
+        cohort_id=cohort_id,
     )
     preview_case_ids = [case.pk for case in scope.preview_cases]
-    media = _collect_preview_media(preview_case_ids, request=request)
+    media = _collect_preview_media(
+        preview_case_ids, request=request, cohort_id=cohort_id
+    )
     findings_by_case = get_patient_finding_summaries(preview_case_ids)
     annotations_by_video = _annotations_by_video(media.video_ids)
     cases = _build_case_rows(

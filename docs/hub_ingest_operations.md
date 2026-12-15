@@ -159,7 +159,7 @@ Reconciliation must not treat local lock files as cluster ownership based on age
 
 ## Scope and Security Phase
 
-The production transfer contract is currently in Phase 1:
+Phase 1 sets the transport requirements for all transfers.
 
 * Transport encryption and node authentication occur via mTLS.
 * An additional `NetworkNode` shared secret authenticates requests; it is not an encryption key.
@@ -167,7 +167,14 @@ The production transfer contract is currently in Phase 1:
 * Raw media are neither exported nor accepted by the transfer endpoint.
 * The long-lived master key remains within local secret/storage boundaries and must not be configured in lx-annotate or transmitted.
 
-Envelope encryption is the locked Phase 2. As long as no recipient public key, per-transfer DEK, and tested unwrap path are implemented, Phase 1 must not be extended to standalone artifacts distributed outside protected mTLS transfers.
+Phase 2 adds recipient encryption to processed media. The sender wraps a
+per-transfer data encryption key with the hub's public key. The
+[intake gateway](hub_intake_gateway.md) validates the envelope and ciphertext
+over mutual Transport Layer Security (mTLS). Django unwraps the key.
+The [transfer tracker](../feature-tracking/HubTransfer.yml) records local
+implementation and tests separately from production verification under
+`envelope_encrypted_media_transfer`. Confirm deployment and key rotation
+before enabling standalone transfers. Never send plaintext as a fallback.
 
 ## Role and Ingress Matrix
 

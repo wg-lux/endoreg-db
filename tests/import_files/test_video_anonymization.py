@@ -680,12 +680,62 @@ def test_verify_anonymizer_source_aborts_on_validated_hash_mismatch(
     assert quarantined_files[0].read_bytes() == b"changed-source"
 
 
+def _model_evidence(decision: str = "success") -> JsonObject:
+    return {
+        "model_execution": {
+            "configured_mask_fallback": decision == "mask",
+            "reprocessing_required": decision == "retry",
+            "failed_models": ["rapidocr"],
+            "models_used": ["pytesseract"],
+        },
+        "metadata_analysis": {
+            "total_frames": 2,
+            "inspected_frame_numbers": [0]
+            if decision == "deadline_exceeded"
+            else [0, 1],
+            "complete": decision not in ("model_failure", "deadline_exceeded"),
+            "mode": "exhaustive",
+            "cap_reason": decision
+            if decision in ("model_failure", "deadline_exceeded")
+            else None,
+            "elapsed_seconds": 1.0,
+            "maximum_seconds": 1.0,
+        },
+    }
+
+
+@pytest.mark.parametrize("reason", [None, "projected_deadline_exceeded"])
+def test_partial_video_coverage_requires_a_budget_limit(reason: str | None) -> None:
+    evidence = _model_evidence("deadline_exceeded")
+    coverage = evidence["metadata_analysis"]
+    assert isinstance(coverage, dict)
+    coverage["cap_reason"] = reason
+    if reason is None:
+        with pytest.raises(ValueError, match="without a cap reason"):
+            video_anonymization._validate_model_evidence(evidence)
+    else:
+        video_anonymization._validate_model_evidence(evidence)
+
+
+@pytest.mark.parametrize("field", ["model_execution", "metadata_analysis"])
+@pytest.mark.parametrize("value", [None, {}, {"bad": True}])
+def test_video_rejects_missing_or_invalid_evidence(
+    field: str, value: JsonValue
+) -> None:
+    evidence = _model_evidence()
+    evidence[field] = value
+    with pytest.raises(ValueError, match="video anonymization"):
+        video_anonymization._validate_model_evidence(evidence)
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize("requires_reprocessing", [False, True])
+@pytest.mark.parametrize(
+    "decision", ["success", "deadline_exceeded", "mask", "retry", "model_failure"]
+)
 def test_anonymize_video_persists_phi_region_proposals_from_frame_cleaner(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    requires_reprocessing: bool,
+    decision: str,
 ) -> None:
     center = Center.objects.create(
         name="phi-anonymize-video-center",
@@ -722,7 +772,7 @@ def test_anonymize_video_persists_phi_region_proposals_from_frame_cleaner(
             assert source_frame_rate == Fraction(30000, 1001)
             output_path.write_bytes(b"anonymized-video")
             return output_path, {
-                "model_execution": {"reprocessing_required": requires_reprocessing},
+                **_model_evidence(decision),
                 "frame_observations": [_phi_observation()],
                 "paper_evaluation_metrics": {
                     "runtime": {
@@ -765,7 +815,7 @@ def test_anonymize_video_persists_phi_region_proposals_from_frame_cleaner(
     )
     anonymizer = RealVideoAnonymizer.__new__(RealVideoAnonymizer)
 
-    if requires_reprocessing:
+    if decision in ("mask", "retry", "model_failure"):
         with pytest.raises(RuntimeError, match="requires reprocessing"):
             anonymizer.anonymize_video(ctx)
         assert FrameBoxAnnotation.objects.count() == 0
@@ -830,7 +880,7 @@ def test_reanonymize_video_keeps_new_output_staged_until_finalization(
         ) -> tuple[Path, JsonObject]:
             assert source_frame_rate == Fraction(30000, 1001)
             output_path.write_bytes(b"fresh-anonymized-video")
-            return output_path, {}
+            return output_path, _model_evidence()
 
     monkeypatch.setattr(video_anonymization, "FrameCleaner", FakeFrameCleaner)
     monkeypatch.setattr(
@@ -932,7 +982,7 @@ def test_anonymize_video_uses_local_source_path_override(
             assert source_frame_rate == Fraction(30000, 1001)
             cleaned_paths.append(video_path)
             output_path.write_bytes(b"anonymized-video")
-            return output_path, {}
+            return output_path, _model_evidence()
 
     monkeypatch.setattr(video_anonymization, "FrameCleaner", FakeFrameCleaner)
     monkeypatch.setattr(
@@ -1022,7 +1072,7 @@ def test_anonymizer_creates_fresh_frame_cleaner_per_attempt(
         ) -> tuple[Path, JsonObject]:
             assert source_frame_rate == Fraction(30000, 1001)
             output_path.write_bytes(b"anonymized-video")
-            return output_path, {}
+            return output_path, _model_evidence()
 
     monkeypatch.setattr(video_anonymization, "FrameCleaner", FakeFrameCleaner)
     monkeypatch.setattr(
@@ -1121,7 +1171,7 @@ def test_anonymize_video_scales_processor_roi_to_source_dimensions(
             observed_endoscope_rois.append(endoscope_image_roi)
             observed_sensitive_rois.append(endoscope_data_roi_nested)
             output_path.write_bytes(b"anonymized-video")
-            return output_path, {}
+            return output_path, _model_evidence()
 
     monkeypatch.setattr(video_anonymization, "FrameCleaner", FakeFrameCleaner)
     monkeypatch.setattr(

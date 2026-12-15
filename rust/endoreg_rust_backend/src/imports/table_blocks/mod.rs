@@ -124,6 +124,7 @@ impl TableDocument {
     }
 
     /// Return the public layout JSON and private samples for server-side prefill.
+    #[pyo3(signature = (value_columns, value_limits, sheet=None, sample_limits=None, header_override=None))]
     fn layout(
         &mut self,
         py: Python<'_>,
@@ -168,6 +169,7 @@ impl TableDocument {
         .map_err(Into::into)
     }
 
+    #[pyo3(signature = (selection_json, required_keys, sheet=None))]
     fn rows(
         &mut self,
         py: Python<'_>,

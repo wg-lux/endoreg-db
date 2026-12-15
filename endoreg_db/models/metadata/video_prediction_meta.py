@@ -1,6 +1,6 @@
 from __future__ import annotations
+import json
 import logging
-import pickle
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Protocol, cast, Any
 from typing import Optional
@@ -9,6 +9,7 @@ import numpy as np
 import numpy.typing as npt
 from django.db import models
 
+from endoreg_db.utils.hashs import new_streaming_file_digest
 from endoreg_db.models.label.label_set import LabelSet
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
@@ -42,36 +43,29 @@ PredictionArray = npt.NDArray[np.float64]
 ConfidenceArray = npt.NDArray[np.float64]
 
 
+# Version 1 stores a SHA-256 checksum followed by one binary byte per cell.
+# Shape comes from the associated video and labels, never from untrusted bytes.
+_ARRAY_PREFIX = b"EndoRegPrediction\x01"
+_CHECKSUM_SIZE = 32
+_MAX_CELLS = (256 * 1024**2) // np.dtype(np.float64).itemsize
+
+
 def _confidence_array_from_predictions(
-    predictions: Iterable[tuple[int, float]],
+    predictions: Iterable[tuple[int, float | None]],
     *,
     num_frames: int,
-    label_name: str,
-    video_obj: object,
 ) -> ConfidenceArray:
-    confidences = cast(
-        ConfidenceArray,
-        np.full(num_frames, 0.5, dtype=np.float64),
-    )
-    found_predictions = False
+    confidences = np.empty(num_frames, dtype=np.float64)
+    count = 0
     for frame_num, confidence in predictions:
-        if 0 <= frame_num < num_frames:
-            confidences[frame_num] = float(confidence)
-            found_predictions = True
-        else:
-            logger.warning(
-                "Prediction found for out-of-bounds frame number %s (max: %s). "
-                "Skipping.",
-                frame_num,
-                num_frames - 1,
-            )
-
-    if not found_predictions:
-        logger.warning(
-            "No predictions found for label '%s' in %s. Using default confidence.",
-            label_name,
-            video_obj,
-        )
+        if frame_num != count or count >= num_frames:
+            raise ValueError("Expected exactly one ordered prediction per frame")
+        if confidence is None or not 0 <= confidence <= 1:
+            raise ValueError("Prediction confidence must be a probability")
+        confidences[count] = confidence
+        count += 1
+    if count != num_frames:
+        raise ValueError("Missing frame predictions")
     return confidences
 
 
@@ -158,25 +152,69 @@ class VideoPredictionMeta(models.Model):
             return labelset.get_labels_in_order()
         return []
 
+    def _prediction_dimensions(self) -> tuple[int, list["Label"]]:
+        count = self.get_video().frame_count
+        labels = self.get_label_list()
+        if not count or count < 0 or not labels or count * len(labels) > _MAX_CELLS:
+            raise ValueError("Invalid or oversized prediction array dimensions")
+        return count, labels
+
+    def _prediction_checksum(
+        self, count: int, labels: list["Label"], values: bytes | memoryview
+    ) -> bytes:
+        video = self.get_video()
+        identity = (
+            video.pk,
+            video.processed_video_hash,
+            self.model_meta.pk,
+            count,
+            [(label.pk, label.name) for label in labels],
+        )
+        digest = new_streaming_file_digest()
+        digest.update(_ARRAY_PREFIX)
+        digest.update(json.dumps(identity, separators=(",", ":")).encode())
+        digest.update(values)
+        return bytes.fromhex(digest.hexdigest())
+
     def save_prediction_array(self, prediction_array: PredictionArray) -> None:
-        """
-        Save the prediction array to the database.
-        """
-        self.prediction_array = pickle.dumps(prediction_array)
+        """Persist a bounded binary decision matrix in frame-major order."""
+        count, labels = self._prediction_dimensions()
+        if (
+            prediction_array.shape != (count, len(labels))
+            or prediction_array.dtype != np.float64
+        ):
+            raise ValueError(
+                "Expected a float64 prediction matrix aligned to frames and labels"
+            )
+        if not ((prediction_array == 0) | (prediction_array == 1)).all():
+            raise ValueError("Prediction decisions must be binary")
+        values = prediction_array.astype(np.uint8).tobytes()
+        checksum = self._prediction_checksum(count, labels, values)
+        self.prediction_array = _ARRAY_PREFIX + checksum + values
         self.save(update_fields=["prediction_array", "date_modified"])
 
     def get_prediction_array(self) -> PredictionArray | None:
-        """
-        Get the prediction array from the database.
-        """
+        """Reject legacy or damaged data without deserializing or overwriting it."""
         if self.prediction_array is None:
             return None
-        else:
-            try:
-                return pickle.loads(self.prediction_array)
-            except (pickle.UnpicklingError, TypeError, EOFError) as e:
-                logger.exception(f"Error unpickling prediction array for {self}: {e}")
-                return None
+        payload = memoryview(self.prediction_array)
+        if bytes(payload[: len(_ARRAY_PREFIX)]) != _ARRAY_PREFIX:
+            raise ValueError(
+                "Unsupported prediction array format. Regenerate from verified scores with calculate_prediction_array()."
+            )
+        count, labels = self._prediction_dimensions()
+        offset = len(_ARRAY_PREFIX) + _CHECKSUM_SIZE
+        if len(payload) != offset + count * len(labels):
+            raise ValueError("Prediction array length does not match frames and labels")
+        values = payload[offset:]
+        if bytes(payload[len(_ARRAY_PREFIX) : offset]) != self._prediction_checksum(
+            count, labels, values
+        ):
+            raise ValueError("Prediction array checksum or source identity mismatch")
+        decisions = np.frombuffer(values, dtype=np.uint8)
+        if decisions.max() > 1:
+            raise ValueError("Prediction decisions must be binary")
+        return decisions.reshape(count, len(labels)).astype(np.float64)
 
     def calculate_prediction_array(
         self, window_size_in_seconds: Optional[int] = None
@@ -184,6 +222,10 @@ class VideoPredictionMeta(models.Model):
         """
         Fetches all predictions for the associated video, labelset, and model meta,
         applies smoothing, and saves the resulting binary prediction array.
+
+        To replace legacy data, first verify that the stored scores came from
+        this model and video generation. Rerun inference if provenance is unknown.
+        Incomplete or ambiguous scores abort before replacing the old array.
         """
         from endoreg_db.models.label.annotation.image_classification import (
             ImageClassificationAnnotation,
@@ -191,41 +233,26 @@ class VideoPredictionMeta(models.Model):
 
         video_obj = self.get_video()
         model_meta = self.model_meta
-        label_list = self.get_label_list()
-        num_frames = video_obj.frame_count
-
-        if num_frames is None or num_frames <= 0:
-            logger.warning(
-                f"Cannot calculate prediction array for {video_obj} with invalid frame count ({num_frames})."
-            )
-            return
-
-        if not label_list:
-            logger.warning(
-                f"No labels found for model {model_meta}. Cannot calculate prediction array."
-            )
-            return
-
+        num_frames, label_list = self._prediction_dimensions()
         prediction_array: PredictionArray = np.zeros(
             (num_frames, len(label_list)), dtype=np.float64
         )
 
         base_pred_qs = ImageClassificationAnnotation.objects.filter(
-            model_meta=model_meta, frame__video_file=video_obj
+            model_meta=model_meta, frame__video=video_obj
         )
 
         for i, label in enumerate(label_list):
             predictions = cast(
-                Iterable[tuple[int, float]],
+                Iterable[tuple[int, float | None]],
                 base_pred_qs.filter(label=label)
                 .order_by("frame__frame_number")
-                .values_list("frame__frame_number", "float_value"),
+                .values_list("frame__frame_number", "float_value")
+                .iterator(),
             )
             confidences = _confidence_array_from_predictions(
                 predictions,
                 num_frames=num_frames,
-                label_name=label.name,
-                video_obj=video_obj,
             )
 
             smooth_confidences = self.apply_running_mean(

@@ -129,3 +129,27 @@ def test_model_training_staging_root_defaults_to_setting() -> None:
     assert training.DEFAULT_MODEL_TRAINING_STAGING_ROOT == Path(
         "/mnt/fast-nvme-cache/endoreg-training"
     )
+
+
+def test_training_rejects_modified_model(tmp_path: Path) -> None:
+    from hashlib import sha256
+
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"good")
+    paths = {"model_path": str(model)}
+    summary = {
+        "status": "success",
+        "artifacts": [
+            {
+                "kind": "model",
+                "path": str(model),
+                "bytes": 4,
+                "checksum_sha256": sha256(b"good").hexdigest(),
+            }
+        ],
+    }
+    result = {**paths, "training_result": summary}
+    training._require_model_training_artifacts(paths, result)
+    model.write_bytes(b"oops")
+    with pytest.raises(RuntimeError, match="integrity"):
+        training._require_model_training_artifacts(paths, result)

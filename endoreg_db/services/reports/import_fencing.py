@@ -14,6 +14,10 @@ from endoreg_db.services.imports.lease import (
     ImportLeaseHeartbeat,
     database_now,
     owns_live_lease,
+    LeaseVerdict,
+    lease_phase,
+    claim_lease,
+    heartbeat_interval,
 )
 
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
@@ -96,8 +100,8 @@ def acquire_report_import_fence(
             now = _database_now(normalized_hash)
             if (
                 expired_attempt.status == ReportImportAttempt.STATUS_ACTIVE
-                and expired_attempt.lease_expires_at is not None
-                and expired_attempt.lease_expires_at <= now
+                and lease_phase(expired_attempt.lease_expires_at, now)
+                == LeaseVerdict.EXPIRED
             ):
                 validate_report_import_ownership_lost(
                     current_status=expired_attempt.status
@@ -127,9 +131,10 @@ def acquire_report_import_fence(
             before_claim()
         now = _database_now(normalized_hash)
         if (
-            attempt.status == ReportImportAttempt.STATUS_ACTIVE
-            and attempt.lease_expires_at is not None
-            and attempt.lease_expires_at > now
+            claim_lease(
+                attempt.owner_id, attempt.fencing_token, attempt.lease_expires_at, now
+            )
+            == LeaseVerdict.BUSY
         ):
             raise ReportImportBusyError(
                 "Another report import attempt holds a non-expired lease "
@@ -224,8 +229,20 @@ def report_import_mutation_guard(
         yield
 
 
+@transaction.atomic
 def mark_report_import_fence_failed(fence: ReportImportFence) -> bool:
     """Release this attempt only if its token still owns the row."""
+    attempt = (
+        ReportImportAttempt.objects.select_for_update()
+        .filter(content_hash=fence.content_hash)
+        .first()
+    )
+    if attempt is None:
+        return False
+    try:
+        _require_owner(attempt, fence, database_now=_database_now(fence.content_hash))
+    except StaleReportImportAttemptError:
+        return False
     validate_report_import_failure(
         current_status=ReportImportAttempt.STATUS_ACTIVE,
     )
@@ -261,6 +278,6 @@ class ReportImportFenceHeartbeat(ImportLeaseHeartbeat):
             interval_seconds=(
                 interval_seconds
                 if interval_seconds is not None
-                else max(10.0, min(60.0, DEFAULT_REPORT_IMPORT_LEASE_SECONDS / 3))
+                else heartbeat_interval(DEFAULT_REPORT_IMPORT_LEASE_SECONDS)
             ),
         )

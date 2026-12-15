@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import cached_property
 from typing import Protocol, cast
 
 from rest_framework import serializers
+from rest_framework.request import Request
+
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.serializers.fields import CenterKeyRelatedField
-
-
-class _GenderManager(Protocol):
-    def resolve_by_name(self, name: str) -> Gender | None: ...
+from endoreg_db.services.studies.vocabulary import (
+    request_study_vocabulary,
+    selectable_genders,
+)
+from endoreg_db.services.studies.vocabulary_clinical import study_patient_genders
 
 
 class _PatientLike(Protocol):
@@ -19,9 +23,15 @@ class _PatientLike(Protocol):
 
 class GenderNameRelatedField(serializers.SlugRelatedField[Gender]):
     def to_internal_value(self, data: object) -> Gender:
-        gender = cast(_GenderManager, Gender.objects).resolve_by_name(str(data))
+        vocabulary = request_study_vocabulary(
+            cast(Request | None, self.context.get("request"))
+        )
+        name = vocabulary.resolve("gender", data) if isinstance(data, str) else None
+        gender = (
+            selectable_genders(vocabulary).filter(name=name).first() if name else None
+        )
         if gender is None:
-            raise serializers.ValidationError(f'Gender "{data}" does not exist.')
+            raise serializers.ValidationError("Gender is not an available choice.")
         return gender
 
 
@@ -64,8 +74,36 @@ class PatientSerializer(serializers.ModelSerializer[Patient]):
         ]
         read_only_fields = ["id", "age"]
 
+    @cached_property
+    def _gender_choices(self) -> dict[int, str | None]:
+        request = cast(Request | None, self.context.get("request"))
+        if request is None or "cohort_id" not in request.query_params:
+            return {}
+        request_study_vocabulary(request)
+        return study_patient_genders(int(request.query_params["cohort_id"]))
+
+    def to_representation(self, instance: Patient) -> dict[str, object]:
+        row = super().to_representation(instance)
+        if instance.pk in self._gender_choices:
+            row["gender"] = self._gender_choices[instance.pk]
+        return row
+
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         attrs = super().validate(attrs)
+        if (
+            isinstance(self.instance, Patient)
+            and self.instance.pk in self._gender_choices
+            and "gender" in attrs
+        ):
+            # Saving unrelated patient fields must never copy the projection
+            # onto the shared record.
+            if (
+                getattr(attrs.pop("gender"), "name", None)
+                != self._gender_choices[self.instance.pk]
+            ):
+                raise serializers.ValidationError(
+                    {"gender": "Use the study review to change this value."}
+                )
         if "center" in self.initial_data and "center_key" not in self.initial_data:
             raise serializers.ValidationError(
                 {

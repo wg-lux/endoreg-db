@@ -24,6 +24,32 @@ criterion `reviewed_active_learning`. Selection belongs to
 - Unknown labels have mask `0` unless the caller explicitly enables
   `treat_unlabeled_as_negative`.
 
+## GastroNet training
+
+New image training runs keep unannotated labels masked. Use
+`--treat-unlabeled-as-negative` or the explicit boolean
+`treat_unlabeled_as_negative=true` only when the annotation protocol supports
+that interpretation. Migration `0137_training_unknown_labels` preserves prior
+run settings. Review queued runs before resuming them.
+
+The trainer groups videos by local patient record. It checks the video and
+examination links, rejects missing, conflicting or cross-center identities,
+and checks membership again before writing artifacts. Each patient stays in
+one partition. Duplicate records for the same person across centers still
+require an independent overlap review.
+
+Inspect `split_policy`, `split_seed` and each sample's `metadata.partition`
+in the saved training manifest. The group uses the patient's lowest selected
+video identifier. Each sample keeps its actual video identifier. Changes to
+the selected cohort can change assignments even with the same seed.
+
+Training, validation and test partitions each need known labels. Class
+weights use known training positives only. Classes with no training positives
+receive zero weight in the loss. Evaluation still reports their known labels.
+An epoch without any known targets for supported classes fails. A score must
+exceed the threshold to count as positive. See
+[the training integrity criteria](../feature-tracking/CodeQuality.yml).
+
 ## Manifest request
 
 Send `POST /api/settings/application/ai_datasets/{dataset_id}/training_manifest/`

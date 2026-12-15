@@ -43,7 +43,19 @@ from endoreg_db.views.media.hub import (
 from endoreg_db.views.media.patient_media_timeline import PatientMediaTimelineView
 from endoreg_db.views.media.anonymization_metrics import AnonymizationMetricsView
 from endoreg_db.views.media.study_cohort import StudyCohortPreviewView
-from endoreg_db.views.media.studies import StudiesView, StudyDetailView
+from endoreg_db.views.media.studies import (
+    StudiesView,
+    StudyDetailView,
+    StudyVocabularyPublicationView,
+    StudyVocabularyView,
+)
+from endoreg_db.views.media.terminology_review import TerminologyReviewEntriesView
+from endoreg_db.views.media.study_vocabulary_publication import (
+    StudyVocabularyReceiveView,
+    StudyVocabularyConflictView,
+)
+from endoreg_db.views.media.study_vocabulary_entries import StudyVocabularyEntriesView
+from endoreg_db.views.media.study_vocabulary_clinical import StudyVocabularyClinicalView
 from endoreg_db.views.media.table_mappings import (
     TableMappingInspectionView,
     TableMappingsView,
@@ -166,6 +178,41 @@ QUARANTINE_URLPATTERNS: list[URLPattern] = [
 
 MEDIA_OVERVIEW_URLPATTERNS: list[URLPattern] = [
     path("media/studies/", StudiesView.as_view(), name="studies"),
+    path(
+        "media/studies/vocabulary/",
+        StudyVocabularyView.as_view(),
+        name="study-vocabulary",
+    ),
+    path(
+        "media/studies/vocabulary/publication/",
+        StudyVocabularyPublicationView.as_view(),
+        name="study-vocabulary-publication",
+    ),
+    path(
+        "media/studies/vocabulary/conflicts/",
+        StudyVocabularyConflictView.as_view(),
+        name="study-vocabulary-conflicts",
+    ),
+    path(
+        "media/studies/vocabulary/entries/",
+        StudyVocabularyEntriesView.as_view(),
+        name="study-vocabulary-entries",
+    ),
+    path(
+        "media/studies/vocabulary/clinical/",
+        StudyVocabularyClinicalView.as_view(),
+        name="study-vocabulary-clinical",
+    ),
+    path(
+        "media/studies/vocabulary/terminology/entries/",
+        TerminologyReviewEntriesView.as_view(),
+        name="terminology-review-entries",
+    ),
+    path(
+        "media/studies/vocabulary/receive/",
+        StudyVocabularyReceiveView.as_view(),
+        name="study-vocabulary-receive",
+    ),
     path(
         "media/studies/<int:study_id>/", StudyDetailView.as_view(), name="study-detail"
     ),

@@ -23,6 +23,7 @@ from lx_dtypes.models.contracts.reference_catalog_snapshot import (
 from lx_dtypes.models.contracts.reference_migration import (
     DISPLAY_FIELDS,
     ReferenceFieldDecision,
+    ReferenceMigrationTarget,
     ReferenceRowMigration,
     ReferenceRowState,
     load_reference_migrations,
@@ -208,6 +209,75 @@ def select_catalog(
     )
 
 
+def _catalog_field_conflicts(
+    record: CatalogRecordBase,
+    classified: ReferenceRowMigration,
+    proposed: ReferenceRowState,
+    target: ReferenceMigrationTarget,
+    old: CatalogRecordBase | None,
+    already_installed: bool,
+) -> tuple[list[str], list[str]]:
+    differences: list[str] = []
+    display_fields: list[str] = []
+    blocked_fields = {
+        "record_type",
+        *record.identity_fields,
+        *record.relation_targets,
+        *record.many_relations,
+    }
+    for change in classified.changes:
+        field = change.field
+        if field in DISPLAY_FIELDS and not already_installed:
+            display_fields.append(field)
+        if (
+            change.decision == ReferenceFieldDecision.CONFLICT
+            or field in blocked_fields
+            or already_installed
+            or (
+                record.kind in TERMINOLOGY_REFERENCE_MODELS
+                and field not in DISPLAY_FIELDS
+            )
+        ):
+            differences.append(field)
+    if old is not None:
+        history = plan_reference_row_migration(_row_state(old), proposed, target)
+        if any(
+            change.field not in DISPLAY_FIELDS
+            and (
+                change.decision == ReferenceFieldDecision.CONFLICT
+                or change.field in blocked_fields
+                or record.kind in TERMINOLOGY_REFERENCE_MODELS
+            )
+            for change in history.changes
+        ):
+            differences.append("immutable_clinical_meaning")
+    return differences, display_fields
+
+
+_CatalogKey = tuple[ReferenceKind, str, int | None]
+
+
+def _catalog_history(
+    receipts: list[ReferenceCatalogReceipt], snapshot: ReferenceCatalogSnapshot
+) -> tuple[
+    dict[_CatalogKey, set[int]], set[_CatalogKey], dict[_CatalogKey, CatalogRecordBase]
+]:
+    known: dict[_CatalogKey, set[int]] = {}
+    installed: set[_CatalogKey] = set()
+    meanings: dict[_CatalogKey, CatalogRecordBase] = {}
+    for receipt in receipts:
+        same_package = receipt.snapshot.identity == snapshot.identity
+        for binding in receipt.bindings:
+            key = (binding.kind, binding.identity.name, binding.identity.version)
+            known.setdefault(key, set()).add(binding.row_id)
+            if same_package:
+                installed.add(key)
+        # Later successful projections supersede the earlier clinical meaning.
+        for record in receipt.snapshot.payload.records:
+            meanings[record.key] = record
+    return known, installed, meanings
+
+
 def plan_reference_catalog(
     snapshot: ReferenceCatalogSnapshot, *, adopt_existing: bool = False
 ) -> CatalogPlan:
@@ -246,23 +316,7 @@ def plan_reference_catalog(
         conflicts.append("Terminology dependencies conflict; review the clinical plan")
     if previous and previous.snapshot.snapshot_id != snapshot.snapshot_id:
         conflicts.append("Same module/version already has different content")
-    known = {
-        (binding.kind, binding.identity.name, binding.identity.version, binding.row_id)
-        for receipt in receipts
-        for binding in receipt.bindings
-    }
-    installed = {
-        (binding.kind, binding.identity.name, binding.identity.version)
-        for receipt in receipts
-        if receipt.snapshot.identity == snapshot.identity
-        for binding in receipt.bindings
-    }
-    meanings: dict[tuple[ReferenceKind, str, int | None], CatalogRecordBase] = {}
-    # Compare against the most recent successful projection. Earlier receipts
-    # still describe the versions that were in use before a reviewed correction.
-    for receipt in receipts:
-        for record in receipt.snapshot.payload.records:
-            meanings[record.key] = record
+    known, installed, meanings = _catalog_history(receipts, snapshot)
     bound = (
         {
             (
@@ -277,29 +331,38 @@ def plan_reference_catalog(
     )
     records = snapshot.payload.records
     lookups = [_lookup(record) for record in records]
-    names: dict[tuple[ReferenceKind, int | None], set[str]] = {}
-    for record, lookup in zip(records, lookups, strict=True):
-        name = lookup.get("name")
-        if isinstance(name, str) and lookup.keys() <= {"name", "version"}:
-            row_version = cast(int | None, lookup.get("version"))
-            names.setdefault((record.kind, row_version), set()).add(name)
-    named_rows: dict[
+
+    def index_named_rows() -> dict[
         tuple[ReferenceKind, int | None], dict[str, list[models.Model]]
-    ] = {}
-    for (kind, row_version), requested_names in names.items():
-        contract = CATALOG_RECORD_TYPES[kind]
-        rows = CATALOG_MODELS[kind]._base_manager.all()
-        if row_version is not None:
-            rows = rows.filter(version=row_version)
-        foreign_keys = contract.relation_targets.keys() - contract.many_relations
-        if foreign_keys:
-            rows = rows.select_related(*sorted(foreign_keys))
-        named_rows[kind, row_version] = index_reference_rows_by_name(
-            rows.prefetch_related(*sorted(contract.many_relations)),
-            requested_names,
-        )
-    changes: list[CatalogChange] = []
-    for record, lookup in zip(records, lookups, strict=True):
+    ]:
+        names: dict[tuple[ReferenceKind, int | None], set[str]] = {}
+        for record, lookup in zip(records, lookups, strict=True):
+            name = lookup.get("name")
+            if isinstance(name, str) and lookup.keys() <= {"name", "version"}:
+                row_version = cast(int | None, lookup.get("version"))
+                names.setdefault((record.kind, row_version), set()).add(name)
+        named_rows: dict[
+            tuple[ReferenceKind, int | None], dict[str, list[models.Model]]
+        ] = {}
+        for (kind, row_version), requested_names in names.items():
+            contract = CATALOG_RECORD_TYPES[kind]
+            rows = CATALOG_MODELS[kind]._base_manager.all()
+            if row_version is not None:
+                rows = rows.filter(version=row_version)
+            foreign_keys = contract.relation_targets.keys() - contract.many_relations
+            if foreign_keys:
+                rows = rows.select_related(*sorted(foreign_keys))
+            named_rows[kind, row_version] = index_reference_rows_by_name(
+                rows.prefetch_related(*sorted(contract.many_relations)),
+                requested_names,
+            )
+        return named_rows
+
+    named_rows = index_named_rows()
+
+    def plan_record(
+        record: CatalogRecordBase, lookup: dict[str, object]
+    ) -> CatalogChange:
         name = lookup.get("name")
         if isinstance(name, str) and lookup.keys() <= {"name", "version"}:
             row_version = cast(int | None, lookup.get("version"))
@@ -318,7 +381,7 @@ def plan_reference_catalog(
         if len(candidates) > 1:
             differences.append("ambiguous_identity")
         elif not candidates:
-            if any(key[:3] == record.key for key in known):
+            if record.key in known:
                 differences.append("missing_imported_row")
         else:
             row = candidates[0]
@@ -328,44 +391,17 @@ def plan_reference_catalog(
             classified = plan_reference_row_migration(
                 _row_state(actual), proposed, target
             )
-            blocked_fields = {
-                "record_type",
-                *record.identity_fields,
-                *record.relation_targets,
-                *record.many_relations,
-            }
-            for change in classified.changes:
-                field = change.field
-                if field in DISPLAY_FIELDS and record.key not in installed:
-                    display_fields.append(field)
-                if (
-                    change.decision == ReferenceFieldDecision.CONFLICT
-                    or field in blocked_fields
-                    or record.key in installed
-                    or (
-                        record.kind in TERMINOLOGY_REFERENCE_MODELS
-                        and field not in DISPLAY_FIELDS
-                    )
-                ):
-                    differences.append(field)
-            old = meanings.get(record.key)
-            if old is not None:
-                history = plan_reference_row_migration(
-                    _row_state(old), proposed, target
-                )
-                if any(
-                    change.field not in DISPLAY_FIELDS
-                    and (
-                        change.decision == ReferenceFieldDecision.CONFLICT
-                        or change.field in blocked_fields
-                        or record.kind in TERMINOLOGY_REFERENCE_MODELS
-                    )
-                    for change in history.changes
-                ):
-                    differences.append("immutable_clinical_meaning")
+            differences, display_fields = _catalog_field_conflicts(
+                record,
+                classified,
+                proposed,
+                target,
+                meanings.get(record.key),
+                record.key in installed,
+            )
             if record.key in bound and bound[record.key] != row_id:
                 differences.append("row_identity_changed")
-            if (*record.key, row_id) in known:
+            if row_id in known.get(record.key, ()):
                 action = "reuse"
                 if classified.changes:
                     action = (
@@ -382,17 +418,20 @@ def plan_reference_catalog(
         if differences:
             action = "conflict"
             display_fields = []
-        changes.append(
-            CatalogChange(
-                kind=record.kind,
-                identity=record.identity,
-                action=action,
-                row_id=row_id,
-                differing_fields=differences,
-                display_fields=display_fields,
-                migration=migration,
-            )
+        return CatalogChange(
+            kind=record.kind,
+            identity=record.identity,
+            action=action,
+            row_id=row_id,
+            differing_fields=differences,
+            display_fields=display_fields,
+            migration=migration,
         )
+
+    changes = [
+        plan_record(record, lookup)
+        for record, lookup in zip(records, lookups, strict=True)
+    ]
     return CatalogPlan(
         module=module,
         version=version,
@@ -509,6 +548,57 @@ def import_reference_catalog(
         )
 
 
+def _create_catalog_rows(
+    pending: list[tuple[CatalogRecordBase, CatalogChange]],
+    rows: dict[tuple[ReferenceKind, str, int | None], models.Model],
+    snapshot: ReferenceCatalogSnapshot,
+    plan: CatalogPlan,
+) -> None:
+    while pending:
+        remaining: list[tuple[CatalogRecordBase, CatalogChange]] = []
+        for record, change in pending:
+            references = [
+                (field, (kind, identity.name, identity.version))
+                for field, kind, identity in record.references()
+                if field not in record.many_relations
+            ]
+            if any(key not in rows for _, key in references):
+                remaining.append((record, change))
+                continue
+            values = record.model_dump(
+                mode="python",
+                by_alias=True,
+                exclude={"record_type", *record.many_relations},
+            )
+            # Optional descriptor keys use absence in the existing JSON boundary.
+            for field in ("subcategories", "numerical_descriptors"):
+                if field in values:
+                    values[field] = record.model_dump(
+                        mode="json", by_alias=True, exclude_none=True
+                    )[field]
+            for field, key in references:
+                values[field] = rows[key]
+            rows[record.key] = CATALOG_MODELS[record.kind]._base_manager.create(
+                **values
+            )
+        if len(remaining) == len(pending):
+            raise ValueError(
+                "Catalogue contains an unsupported mandatory foreign-key cycle"
+            )
+        pending = remaining
+    for record, change in zip(snapshot.payload.records, plan.changes, strict=True):
+        if change.action != "create":
+            continue
+        for field in record.many_relations:
+            manager = cast(ReferenceRelation, getattr(rows[record.key], field))
+            related = [
+                rows[(kind, identity.name, identity.version)]
+                for name, kind, identity in record.references()
+                if name == field
+            ]
+            manager.set(related)
+
+
 def import_reference_catalog_in_transaction(
     snapshot: ReferenceCatalogSnapshot, *, adopt_existing: bool = False
 ) -> CatalogPlan:
@@ -559,49 +649,7 @@ def import_reference_catalog_in_transaction(
                     setattr(row, field, values[field])
                 row.save(update_fields=fields)
             rows[record.key] = row
-    while pending:
-        remaining: list[tuple[CatalogRecordBase, CatalogChange]] = []
-        for record, change in pending:
-            references = [
-                (field, (kind, identity.name, identity.version))
-                for field, kind, identity in record.references()
-                if field not in record.many_relations
-            ]
-            if any(key not in rows for _, key in references):
-                remaining.append((record, change))
-                continue
-            values = record.model_dump(
-                mode="python",
-                by_alias=True,
-                exclude={"record_type", *record.many_relations},
-            )
-            # Optional descriptor keys use absence in the existing JSON boundary.
-            for field in ("subcategories", "numerical_descriptors"):
-                if field in values:
-                    values[field] = record.model_dump(
-                        mode="json", by_alias=True, exclude_none=True
-                    )[field]
-            for field, key in references:
-                values[field] = rows[key]
-            rows[record.key] = CATALOG_MODELS[record.kind]._base_manager.create(
-                **values
-            )
-        if len(remaining) == len(pending):
-            raise ValueError(
-                "Catalogue contains an unsupported mandatory foreign-key cycle"
-            )
-        pending = remaining
-    for record, change in zip(snapshot.payload.records, plan.changes, strict=True):
-        if change.action != "create":
-            continue
-        for field in record.many_relations:
-            manager = cast(ReferenceRelation, getattr(rows[record.key], field))
-            related = [
-                rows[(kind, identity.name, identity.version)]
-                for name, kind, identity in record.references()
-                if name == field
-            ]
-            manager.set(related)
+    _create_catalog_rows(pending, rows, snapshot, plan)
     receipt = ReferenceCatalogReceipt(
         snapshot=snapshot,
         migrations=[

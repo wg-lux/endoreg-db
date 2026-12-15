@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from scripts.check_quality_boundaries import (
     PolicySnapshot,
     QualityBoundaryBaseline,
@@ -11,6 +13,9 @@ from scripts.check_quality_boundaries import (
     make_snapshot,
     scan_source,
 )
+
+
+pytestmark = pytest.mark.no_db
 
 
 def _reviewed(
@@ -67,6 +72,36 @@ value = dynamic_value  # pyright: ignore[reportUnknownVariableType, reportAssign
             "pyright:ignore[reportAssignmentType,reportUnknownVariableType]",
         ),
     ]
+
+
+def test_suppression_move_between_methods_changes_reviewed_signature() -> None:
+    source = """class Service:
+    @wrapper  # type: ignore[misc]
+    async def first(self):
+        def nested():
+            return call()  # pyright: ignore[reportCallIssue]
+        return nested()
+
+    def second(self):
+        return call()
+"""
+    original = scan_source(path="service.py", source=source)
+    shifted = scan_source(path="service.py", source="\n" + source)
+    moved = scan_source(
+        path="service.py",
+        source=source.replace("  # pyright: ignore[reportCallIssue]", "").rstrip()
+        + "  # pyright: ignore[reportCallIssue]\n",
+    )
+
+    assert [item.scope for item in original] == [
+        "Service.first",
+        "Service.first.nested",
+    ]
+    assert shifted == original
+    assert moved[-1].scope == "Service.second"
+    assert make_snapshot(original, kind="type_suppression") != make_snapshot(
+        moved, kind="type_suppression"
+    )
 
 
 def test_bare_except_is_broad_and_causes_baseline_drift() -> None:

@@ -30,6 +30,31 @@
         }
       }
     },
+    "AnnotationIdentityIndex": {
+      "bases": [],
+      "members": {
+        "__new__": {
+          "decorators": [],
+          "kind": "function",
+          "signature": "(cls)"
+        },
+        "annotation": {
+          "decorators": [],
+          "kind": "function",
+          "signature": "(self, line: int, id: int, video: int, hash: str, source: tuple[int, str], label: tuple[int, str], expected: tuple[str, int, int], actual: tuple[str, int, int]) -> None"
+        },
+        "finish": {
+          "decorators": [],
+          "kind": "function",
+          "signature": "(self) -> tuple[dict[int, str], dict[int, str]]"
+        },
+        "segment": {
+          "decorators": [],
+          "kind": "function",
+          "signature": "(self, id: int, label: tuple[int, str], expected: tuple[int, int], actual: tuple[int, int]) -> None"
+        }
+      }
+    },
     "BatchProcessor": {
       "bases": [],
       "members": {
@@ -497,6 +522,46 @@
       "kind": "function",
       "signature": "(members: typing.Sequence[tuple[str, int]]) -> str"
     },
+    "admit_hls_claim": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(owner: tuple[bool, bool, bool], source: tuple[bool, bool, bool]) -> bool"
+    },
+    "admit_import_checkpoint": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(foreign_stack: bool, stored: tuple[str, str, int, typing.Optional[str]], requested: tuple[typing.Optional[str], str, typing.Optional[int], typing.Optional[str]]) -> None"
+    },
+    "admit_matching_worker": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(enrollment: tuple[bool, bool, bool], source: bool, party: int, centre_matches: bool, dimensions_match: bool) -> None"
+    },
+    "admit_processed_segments": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(current: typing.Sequence[tuple[int, int, int, bool]], mappings: typing.Sequence[tuple[int, int, int, int, int]]) -> list[tuple[int, int]]"
+    },
+    "admit_transcode_generation": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(name: str, hash: str, expected: tuple[typing.Optional[str], typing.Optional[str]]) -> bool"
+    },
+    "admit_video_anonymization": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(identity: str, raw: bool, verified: bool) -> None"
+    },
+    "annotation_predictions": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(segments: typing.Sequence[tuple[typing.Optional[int], str, int, int]], excluded: set[tuple[int, str]]) -> list[tuple[typing.Optional[int], dict[tuple[int, str], bool]]]"
+    },
+    "annotation_tracks": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(rows: typing.Sequence[tuple[str, int, str, bool, bool]]) -> tuple[dict[str, dict[tuple[int, str], bool]], dict[str, set[tuple[int, str]]], dict[str, set[tuple[str, str]]], int]"
+    },
     "anonymization_status_phase": {
       "decorators": [],
       "kind": "function",
@@ -532,6 +597,21 @@
       "kind": "function",
       "signature": "(route_name: str, method: str, required_roles: dict[str, dict[str, str]], route_resource: dict[str, str], resource_roles: dict[str, dict[str, str]], default_roles: dict[str, str]) -> str"
     },
+    "balance_node_order": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(rows: typing.Sequence[tuple[int, str, str, int, str]], draining: bool, required_relief: int) -> list[int]"
+    },
+    "balance_work_order": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(candidates: typing.Sequence[tuple[bool, str, int, str, str, int, str, typing.Optional[str]]], consumed: set[str], budget: int) -> list[int]"
+    },
+    "blackening_retry_cap": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(attempt: int, previous: int, maximum: int, observed: int) -> typing.Optional[int]"
+    },
     "build_blackening_filter_expression": {
       "decorators": [],
       "kind": "function",
@@ -562,6 +642,11 @@
       "kind": "function",
       "signature": "(x: int, y: int, width: int, height: int) -> list[str]"
     },
+    "canonical_evidence_indices": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(purpose: str, kind: str, digest: str, sources: typing.Sequence[tuple[str, str, str, bool]]) -> list[int]"
+    },
     "canonical_medical_ledger_request_json": {
       "decorators": [],
       "kind": "function",
@@ -576,6 +661,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(settings_module: str, deployment_role: str) -> bool"
+    },
+    "check_annotation_correction": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(before: float, after: float) -> None"
     },
     "classify_inventory_reference": {
       "decorators": [],
@@ -667,6 +757,11 @@
       "kind": "function",
       "signature": "(proposals: typing.Sequence[tuple[int, tuple[float, float, float, float]]], human_annotations: typing.Sequence[tuple[int, int, tuple[float, float, float, float]]], threshold: float) -> int"
     },
+    "count_watched_queue_tasks": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(routing_keys: typing.Sequence[typing.Optional[str]], watched_queues: typing.Sequence[str]) -> int"
+    },
     "database_retry_delay_seconds": {
       "decorators": [],
       "kind": "function",
@@ -676,6 +771,16 @@
       "decorators": [],
       "kind": "function",
       "signature": "(current_status: str, target_status: str) -> bool"
+    },
+    "decide_idle_retraining": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(*, runs_queued_this_tick: int, open_training_runs: int, busy_queue_jobs: typing.Optional[int], quiet_seconds: int, gpu_utilization_percent: typing.Optional[float], gpu_free_memory_fraction: typing.Optional[float], reviewed_segment_count: int, previous_reviewed_segment_count: typing.Optional[int], last_run_epoch: typing.Optional[float], now_epoch: float, min_quiet_seconds: int, max_gpu_utilization_percent: float, min_gpu_free_memory_fraction: float, min_new_reviewed_segments: int, cooldown_seconds: int, max_runs_per_tick: int, require_gpu: bool) -> str"
+    },
+    "decide_lease": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(remaining_us: typing.Optional[int], current: typing.Optional[tuple[str, typing.Optional[int], str]], expected: typing.Optional[tuple[str, typing.Optional[int], str]], reservation: typing.Optional[str], snapshot: bool) -> str"
     },
     "decide_model_training_dispatch_retry": {
       "decorators": [],
@@ -852,6 +957,11 @@
       "kind": "function",
       "signature": "(path: pathlib.Path) -> str"
     },
+    "envelope_mismatches": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(fields: typing.Sequence[tuple[str, str, str]]) -> list[str]"
+    },
     "evaluate_processed_transcode_candidate": {
       "decorators": [],
       "kind": "function",
@@ -876,6 +986,16 @@
       "decorators": [],
       "kind": "function",
       "signature": "(value: object, mapping_type: type[object], sequence_type: type[object], path_search: typing.Callable[[str], object], name_search: typing.Callable[[str], object], max_depth: int) -> list[str | int] | None"
+    },
+    "exact_envelope_replay": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(metadata_matches: bool, receipt: tuple[str, int], received: tuple[str, int]) -> bool"
+    },
+    "existing_hls_attempt": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(status: str, error_code: str) -> str"
     },
     "export_file_stem_contains_patient_name": {
       "decorators": [],
@@ -987,6 +1107,11 @@
       "kind": "function",
       "signature": "(value: str, choices: typing.Sequence[str]) -> typing.Optional[int]"
     },
+    "finding_presence": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(statuses: set[str]) -> str"
+    },
     "finish_deployment_plan": {
       "decorators": [],
       "kind": "function",
@@ -1026,6 +1151,16 @@
       "decorators": [],
       "kind": "function",
       "signature": "(first_name: str, last_name: str, birthday: str, center: str, examination_date: str, salt: bytes, double_hash: bool) -> str"
+    },
+    "heartbeat_failure": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(failed: bool, database_error: bool) -> typing.Optional[bool]"
+    },
+    "heartbeat_interval": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(seconds: float, from_lifetime: bool) -> float"
     },
     "hls_ffmpeg_command": {
       "decorators": [],
@@ -1077,10 +1212,25 @@
       "kind": "function",
       "signature": "(payload: object, mapping_type: type[object], max_depth: int) -> bool"
     },
+    "identity_reader_candidates": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(readers: typing.Sequence[tuple[str, str]], legacy_inventory: bool) -> list[tuple[str, int, bool]]"
+    },
+    "identity_rotation_rollback": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(apply: bool, partial: bool, blocked: int, failures: int, pending: int) -> bool"
+    },
     "import_checkpoint_pending": {
       "decorators": [],
       "kind": "function",
       "signature": "(status: str) -> bool"
+    },
+    "inbound_processed_video": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(kind: str, mode: str, role: str, inconsistent: bool, rejected: bool) -> bool"
     },
     "index_annotation_export_members": {
       "decorators": [],
@@ -1132,15 +1282,45 @@
       "kind": "function",
       "signature": "(values: typing.Sequence[bytes]) -> bool"
     },
+    "lease_owner_present": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(owner: str, execution_only: bool) -> bool"
+    },
+    "legacy_annotation_boundary": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(search: tuple[list[float], float]) -> int"
+    },
+    "legacy_frame_coordinates": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], decoded: typing.Sequence[int], after: typing.Sequence[float], clock: tuple[typing.Optional[int], typing.Optional[int]]) -> tuple[list[float], bool]"
+    },
+    "matched_finding_labels": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(segments: set[str], frames: set[str], rules: typing.Sequence[tuple[str, typing.Sequence[str], str]]) -> list[tuple[str, str]]"
+    },
     "matched_residual_identifier_fields": {
       "decorators": [],
       "kind": "function",
       "signature": "(corpus: str, identifier_fields: list[tuple[str, list[str]]]) -> set[str]"
     },
+    "matching_completion": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(party: int, outcome: str, count: int, index: typing.Optional[int]) -> tuple[str, typing.Optional[int]]"
+    },
     "matching_worker_output_limit": {
       "decorators": [],
       "kind": "function",
       "signature": "() -> int"
+    },
+    "media_lease_policy": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(kind: str) -> tuple[list[str], list[str], bool]"
     },
     "media_recovery_apply_admission": {
       "decorators": [],
@@ -1262,6 +1442,11 @@
       "kind": "function",
       "signature": "(value: str) -> str"
     },
+    "observe_idle_quiet": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(*, busy_queue_jobs: typing.Optional[int], gpu_utilization_percent: typing.Optional[float], last_busy_epoch: typing.Optional[float], now_epoch: float, max_gpu_utilization_percent: float) -> tuple[int, bool]"
+    },
     "observed_adjacent_frame_durations": {
       "decorators": [],
       "kind": "function",
@@ -1286,6 +1471,16 @@
       "decorators": [],
       "kind": "function",
       "signature": "(directory: str | os.PathLike[str]) -> list[str]"
+    },
+    "outbound_destination_error": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(kind: str, role: str, mode: str) -> typing.Optional[tuple[str, str]]"
+    },
+    "outbound_resource_error": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(kind: str, video: bool, report: bool) -> typing.Optional[tuple[str, str]]"
     },
     "parse_encrypted_header": {
       "decorators": [],
@@ -1416,6 +1611,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(elapsed_days: int, elapsed_seconds: int, elapsed_microseconds: int, cooldown_seconds: int) -> typing.Optional[tuple[float, int]]"
+    },
+    "preanonymized_report_events": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(approved: bool) -> list[str]"
     },
     "prepare_k_pseudonymity_rows": {
       "decorators": [],
@@ -1612,6 +1812,11 @@
       "kind": "function",
       "signature": "(job_succeeded: bool, attempt: str, canonical_succeeded: bool, extraction: str) -> bool"
     },
+    "report_dispatch_outcome": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(status: str) -> str"
+    },
     "report_runtime_terminology_matches": {
       "decorators": [],
       "kind": "function",
@@ -1631,6 +1836,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(source: str, extracted: str) -> bool"
+    },
+    "require_external_identity": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(patient: tuple[bool, bool, bool, bool], exam: tuple[bool, bool, bool]) -> None"
     },
     "required_disk_capacity": {
       "decorators": [],
@@ -1656,6 +1866,41 @@
       "decorators": [],
       "kind": "function",
       "signature": "(frame_numbers: tuple[int, ...], boundaries: typing.Sequence[float], observations: tuple[typing.Optional[typing.Any], typing.Optional[typing.Any]], error_types: tuple[type, type]) -> tuple[list[float], tuple[int, float]]"
+    },
+    "retirement_playback_matches": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(expected: tuple[typing.Optional[str], typing.Optional[str]], digest: str, playback: tuple[str, str]) -> bool"
+    },
+    "retirement_sources": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(current: tuple[typing.Optional[str], typing.Optional[str], typing.Optional[str]], receipts: typing.Sequence[tuple[str, str, str, bool]], explicit: bool) -> typing.Optional[list[tuple[int, bool]]]"
+    },
+    "review_candidate_weight": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(candidate: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract, spacing: int, labels: int, persisted: tuple[int, int, typing.Optional[float], typing.Optional[int], bool, bool]) -> float"
+    },
+    "rotation_ciphertext_action": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(encrypted: bool, owners: typing.Optional[int]) -> str"
+    },
+    "rotation_evidence_matches": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(submitted: tuple[int, str, str, str, int], committed: tuple[int, str, str, str, int], in_window: typing.Sequence[bool]) -> bool"
+    },
+    "rotation_lease_subject_required": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(kind: str) -> bool"
+    },
+    "rotation_path_action": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(name: str, lock: bool, symlink: bool, regular: bool) -> str"
     },
     "runtime_directory_access_issues": {
       "decorators": [],
@@ -1686,6 +1931,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(value: str) -> str"
+    },
+    "sap_case_start_indices": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(rows: typing.Sequence[tuple[int, str, int]]) -> list[int]"
     },
     "scalar_frame_number_to_seconds": {
       "decorators": [],
@@ -1782,6 +2032,11 @@
       "kind": "function",
       "signature": "(path: str | os.PathLike[str]) -> tuple[int, float, bool]"
     },
+    "source_coordinate_admission": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(unpublished_raw: bool, prior: tuple[bool, bool, bool], frozen: bool, decoded: int, rows: typing.Sequence[tuple[int, bool, bool]]) -> tuple[bool, bool]"
+    },
     "stable_file_identity": {
       "decorators": [],
       "kind": "function",
@@ -1842,6 +2097,11 @@
       "kind": "function",
       "signature": "(key: str, key_parts: tuple[str, ...]) -> bool"
     },
+    "study_package_action": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(requested: str, module: str, installed: typing.Optional[str], active: typing.Optional[tuple[str, bool]]) -> str"
+    },
     "study_preset_identity_collision": {
       "decorators": [],
       "kind": "function",
@@ -1872,10 +2132,30 @@
       "kind": "function",
       "signature": "(statuses: typing.Sequence[str]) -> tuple[int, int, int, int, int]"
     },
+    "temporal_rebuild_blocker": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(outside: typing.Sequence[bool], automatic: bool) -> tuple[typing.Optional[int], bool]"
+    },
+    "temporal_reservation_action": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(status: str, same_intent: bool) -> typing.Optional[str]"
+    },
+    "timestamp_recovery_plan": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], ticks: typing.Sequence[int], boundaries: typing.Sequence[float], remap: bool, confirmed: bool, receipt: bool) -> tuple[int, bool]"
+    },
     "training_label_frequencies": {
       "decorators": [],
       "kind": "function",
       "signature": "(label_count: int, samples: typing.Sequence[tuple[typing.Sequence[float], typing.Sequence[int]]]) -> list[float]"
+    },
+    "transcode_stage": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(current: str, next: str) -> str"
     },
     "transfer_log_hashes_key": {
       "decorators": [],
@@ -1912,10 +2192,20 @@
       "kind": "function",
       "signature": "(current_state: str, event: str) -> str"
     },
+    "unique_identity_reader": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(candidates: typing.Sequence[tuple[str, int, bool]], examiner: bool, stored: typing.Optional[str]) -> int"
+    },
     "unwrap_encrypted_file_data_key": {
       "decorators": [],
       "kind": "function",
       "signature": "(header_bytes: bytes, master_key: bytes) -> typing.Optional[bytes]"
+    },
+    "upload_disposition_action": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(disposition: str) -> str"
     },
     "upload_job_retry_delay_seconds": {
       "decorators": [],
@@ -1942,6 +2232,11 @@
       "kind": "function",
       "signature": "(header_bytes: bytes, counter: int, ciphertext_length: int, expected_length: int) -> None"
     },
+    "validate_frame_batch": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(processing_error: bool, extracted: bool, requested: int, matched: int) -> None"
+    },
     "validate_hub_transfer_resource_fields": {
       "decorators": [],
       "kind": "function",
@@ -1956,6 +2251,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(delivery: str, has_bundle: bool) -> None"
+    },
+    "validate_identity_rotation": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(apply: bool, partial: bool, compromised: bool, configured: bool, expected: tuple[bool, bool]) -> None"
     },
     "validate_identity_salt_strength": {
       "decorators": [],
@@ -1982,10 +2282,35 @@
       "kind": "function",
       "signature": "(value: str) -> None"
     },
+    "validate_matching_session": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(event: str, started: bool, succeeded: bool, completed: bool, consumed: bool) -> None"
+    },
+    "validate_media_advance": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(processing_error: bool) -> None"
+    },
+    "validate_media_flags": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(video: bool, failed: bool, changes: typing.Sequence[tuple[str, bool]]) -> None"
+    },
     "validate_processed_relative_drift": {
       "decorators": [],
       "kind": "function",
       "signature": "(before: typing.Sequence[float], after: typing.Sequence[float], duration_tolerance: float, output_tick: float) -> None"
+    },
+    "validate_recovery_bounds": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(count: int, first: float, terminal: float, segments: typing.Sequence[tuple[int, int]], annotations: typing.Sequence[tuple[float, float]]) -> None"
+    },
+    "validate_recovery_operator": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(remap: bool, preview: bool, operator: typing.Optional[str]) -> None"
     },
     "validate_report_history_limit": {
       "decorators": [],
@@ -2062,6 +2387,11 @@
       "kind": "function",
       "signature": "(timestamp: float, field_name: str) -> float"
     },
+    "validate_video_export_evidence": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(failed: bool, validated: bool, cleaned: bool, segments_validated: bool, digest: str, actor: str) -> None"
+    },
     "validate_workflow_batch_id": {
       "decorators": [],
       "kind": "function",
@@ -2111,6 +2441,11 @@
       "decorators": [],
       "kind": "function",
       "signature": "(before: tuple[int, float], after: tuple[int, float], source_frame_rate: float, maximum_duration_drift: float) -> float"
+    },
+    "verify_matching_schedule": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(schedule: str, pins: dict[str, str], arguments: str) -> None"
     },
     "video_annotation_resample_violation": {
       "decorators": [],

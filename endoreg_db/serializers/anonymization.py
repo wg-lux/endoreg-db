@@ -6,16 +6,12 @@ Unterstützt DD.MM.YYYY als Primärformat und YYYY-MM-DD als Fallback.
 
 from __future__ import annotations
 
+from lx_dtypes.models.contracts.study_vocabulary import StudyVocabulary
 from rest_framework import serializers
-from endoreg_db.models.metadata.sensitive_meta_logic import parse_any_date
 
-REPORT_DOCUMENT_TYPE_CHOICES = [
-    ("report_draft", "report_draft"),
-    ("report_final", "report_final"),
-    ("pathology_draft", "pathology_draft"),
-    ("pathology_final", "pathology_final"),
-    ("pathology_addon", "pathology_addon"),
-]
+from endoreg_db.models.metadata.sensitive_meta_logic import parse_any_date
+from endoreg_db.models.other.tag import Tag
+from endoreg_db.services.reports.materialization import DOCUMENT_TYPE_VALUES
 
 
 class SensitiveMetaValidateSerializer(serializers.Serializer[dict[str, object]]):
@@ -42,19 +38,45 @@ class SensitiveMetaValidateSerializer(serializers.Serializer[dict[str, object]])
         choices=["video", "pdf"], required=False
     )  # Optional: "video" oder "pdf"
     document_type = serializers.ChoiceField(
-        choices=REPORT_DOCUMENT_TYPE_CHOICES,
+        choices=DOCUMENT_TYPE_VALUES,
         required=False,
     )
-    center_name = serializers.CharField(required=False, allow_blank=True)
     external_id = serializers.CharField(required=False, allow_blank=True)
     external_id_origin = serializers.CharField(required=False, allow_blank=True)
     tags = serializers.ListField(
-        child=serializers.CharField(allow_blank=False),
+        child=serializers.CharField(allow_blank=False, max_length=Tag.NAME_MAX_LENGTH),
         required=False,
         allow_empty=True,
     )
     validation_comment = serializers.CharField(required=False, allow_blank=True)
     no_more_names_confirmed = serializers.BooleanField(required=False, allow_null=True)
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        vocabulary = self.context.get("vocabulary")
+        if not isinstance(vocabulary, StudyVocabulary):
+            from endoreg_db.services.studies.vocabulary import host_study_vocabulary
+
+            vocabulary = host_study_vocabulary()
+        confirmation = attrs.get("no_more_names_confirmed")
+        if isinstance(confirmation, bool) and not vocabulary.resolve(
+            "name_confirmation", "confirmed" if confirmation else "not_confirmed"
+        ):
+            raise serializers.ValidationError(
+                {"no_more_names_confirmed": "Unsupported study choice."}
+            )
+        for field, group in (
+            ("document_type", "document_type"),
+            ("file_type", "media_type"),
+            ("patient_gender", "gender"),
+        ):
+            value = attrs.get(field)
+            if not isinstance(value, str) or not value:
+                continue
+            canonical = vocabulary.resolve(group, value)
+            if canonical is None:
+                raise serializers.ValidationError({field: "Unsupported study choice."})
+            attrs[field] = canonical
+        return attrs
 
     def validate_patient_dob(self, value: str):
         """

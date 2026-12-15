@@ -11,6 +11,7 @@ boundaries:
 - Use runtime-path and typed filesystem helpers; preserve encrypted storage and canonical generation ownership.
 - Persisted presentation timestamps define clinical coordinates; streaming derivatives cannot replace canonical
   masters.
+- Propagate frame and outside-segment query failures. Only successful reads can establish an empty selection.
 entrypoints:
 - name: VideoImportService
   file: direct_import.py
@@ -24,7 +25,7 @@ files:
 - file: __init__.py
   role: Package marker only; callers import the owning module directly.
 - file: _ai.py
-  role: Streaming frame scores with observed exclusive score boundaries and canonical raw-frame metadata recognition.
+  role: Strict inference weight and label checks, complete streaming frame scores with observed exclusive boundaries, and canonical raw-frame metadata recognition.
 - file: _anonymization.py
   role: Streamed raw anonymization using the shared outside-interval collector and typed region-of-interest validation.
 - file: _imports.py
@@ -44,9 +45,9 @@ files:
 - file: direct_import.py
   role: Direct video imports bind the resolved center key and acquire the same durable ownership as queued imports.
 - file: frame_coordinates.py
-  role: Exact generation-bound artifact timelines, annotation artifact selection and persisted prediction windows.
+  role: Authenticate generation-bound timelines, retry missing evidence once after recovery and resolve persisted prediction windows.
 - file: frames.py
-  role: Exports extract_video_frames, initialize_video_frames, delete_video_frames.
+  role: Owns frame queries, paths and counts and dispatches extraction, initialization and deletion.
 - file: imports.py
   role: Exports create_video_file_from_path, create_initialized_video_file_from_path, initialize_video_file.
 - file: io.py
@@ -110,6 +111,11 @@ dependencies:
   - endoreg_db/services/video_storage
   - endoreg_db/utils
   - rust/endoreg_rust_backend/src/video_files/segment_coordinates.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_index.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
+  - rust/endoreg_rust_backend/src/video_files/transcode_policy.rs
+  - rust/endoreg_rust_backend/src/video_files/temporal_options.rs
+  - rust/endoreg_rust_backend/src/imports/anonymization_status.rs
   external:
   - cv2
   - django
@@ -117,6 +123,7 @@ dependencies:
   - lx_dtypes
   - numpy
   - pydantic
+  - safetensors
   - rest_framework
   - yaml
 submodules:
@@ -143,6 +150,8 @@ tests:
     tests/services/test_segment_frame_extraction.py tests/services/test_segment_coordinates.py
     tests/rust_backend/test_timeline_index.py tests/services/test_video_owned_deletion.py
   files:
+  - tests/media/video/test_video_file_ai_stream.py
+  - tests/media/video/test_video_inference_weights.py
   - tests/services/test_video_owned_deletion.py
   - tests/services/test_lx_video_contracts.py
   - tests/services/test_video_file_services_contract.py

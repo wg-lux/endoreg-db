@@ -61,20 +61,27 @@ def _patch_import_boundaries(
     *,
     existing_video: object | None = None,
 ) -> None:
-    """Replace every external import boundary with an in-process unit seam."""
+    """Replace the owned import path's external boundaries."""
+    _patch_completed_import_boundaries(monkeypatch, existing_video=existing_video)
     monkeypatch.setattr(
         sut, "prepared_import_artifact", lambda ctx, prepare: nullcontext(prepare(ctx))
     )
-    monkeypatch.setattr(sut, "clear_import_checkpoint", Mock())
     monkeypatch.setattr(sut, "has_pending_import_checkpoint", Mock(return_value=False))
     monkeypatch.setattr(
         sut.VideoImportService,
         "_verified_local_raw_source",
         lambda _service, _ctx: nullcontext(),
     )
+    monkeypatch.setattr(sut, "_sensitive_video_dir", lambda: tmp_path / "sensitive")
+
+
+def _patch_completed_import_boundaries(
+    monkeypatch: pytest.MonkeyPatch, *, existing_video: object | None
+) -> None:
+    """Replace only boundaries reached while reusing a completed import."""
+    monkeypatch.setattr(sut, "clear_import_checkpoint", Mock())
     monkeypatch.setattr(sut, "file_lock", lambda _path: nullcontext())
     monkeypatch.setattr(sut, "content_hash_lock", lambda _hash: nullcontext())
-    monkeypatch.setattr(sut, "_sensitive_video_dir", lambda: tmp_path / "sensitive")
     monkeypatch.setattr(
         sut.VideoImportService,
         "_get_existing_completed_video",
@@ -1032,7 +1039,7 @@ class TestImportOrchestration:
         if renamed_source:
             second_source.write_bytes(source.read_bytes())
         video = VideoFile(id=7, raw_video_hash=CONTENT_HASH, raw_file="raw/source.mp4")
-        _patch_import_boundaries(monkeypatch, tmp_path, existing_video=video)
+        _patch_completed_import_boundaries(monkeypatch, existing_video=video)
         monkeypatch.setattr(sut, "validate_directories", Mock())
         monkeypatch.setattr(
             sut, "_video_import_dir", lambda: tmp_path / "managed-import"
@@ -1086,7 +1093,7 @@ class TestImportOrchestration:
         source = tmp_path / "input.mp4"
         source.write_bytes(b"video")
         video = VideoFile(id=7, raw_video_hash=CONTENT_HASH, raw_file="raw/source.mp4")
-        _patch_import_boundaries(monkeypatch, tmp_path, existing_video=video)
+        _patch_completed_import_boundaries(monkeypatch, existing_video=video)
         monkeypatch.setattr(sut, "validate_directories", Mock())
         ensure_hls = Mock(side_effect=[error, None])
         cleanup = Mock()

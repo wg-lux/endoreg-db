@@ -7,6 +7,14 @@ responsibilities:
 boundaries:
 - Use get_runtime_paths and get_file_hash; filesystem side effects go through typed file_operations wrappers.
 files:
+- file: ai/model_training/config.py
+  role: Validate training settings and keep unannotated labels masked unless explicitly overridden.
+- file: ai/model_training/losses.py
+  role: Weight classes with known positives and aggregate loss by supported, observed target count.
+- file: ai/model_training/trainer_gastronet_multilabel.py
+  role: Partition videos by resolved patient, compute training-only weights and verify membership before artifact publication.
+- file: ai/model_training/metrics.py
+  role: Validate known targets and use the same strict probability threshold as video inference.
 - file: paths.py
   role: Canonical runtime topology, including encrypted hub gateway staging.
 - file: cors.py
@@ -125,6 +133,11 @@ dependencies:
   external:
   - django
   - lx_dtypes
+  - packaging
+  - pytorch_lightning
+  - safetensors
+  - torch
+  - torchvision
 contracts:
 - name: Canonical video storage and timeline runbook
   doc: docs/video_storage_normalization.md

@@ -11,6 +11,7 @@ from lx_dtypes.models.contracts.endoscopy_processor import (
 )
 from django.db import transaction
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.import_files.file_storage.cleanup import safe_cleanup_staging_file
 from endoreg_db.services.video_files.anonymization import merge_outside_frame_intervals
@@ -86,6 +87,15 @@ def _anonymize(video: "VideoFile", delete_original_raw: bool = False) -> bool:
         return _anonymize_owned(video, delete_original_raw=delete_original_raw)
 
 
+def _require_anonymization_source(video: "VideoFile") -> None:
+    has_raw = bool(video.has_raw)
+    native.admit_video_anonymization(
+        video.raw_video_hash,
+        has_raw,
+        bool(has_raw and video.sensitive_meta and video.sensitive_meta.is_verified),
+    )
+
+
 def _anonymize_owned(video: "VideoFile", delete_original_raw: bool = False) -> bool:
     """
     Stream a raw video through FFmpeg ROI masking instead of materializing every
@@ -106,14 +116,7 @@ def _anonymize_owned(video: "VideoFile", delete_original_raw: bool = False) -> b
             video.raw_video_hash,
         )
         return True
-    if not video.has_raw:
-        raise FileNotFoundError(
-            f"Raw file is missing for video {video.raw_video_hash}, cannot anonymize."
-        )
-    if not video.sensitive_meta or not video.sensitive_meta.is_verified:
-        raise ValueError(
-            f"Sensitive metadata for video {video.raw_video_hash} is not validated. Cannot anonymize."
-        )
+    _require_anonymization_source(video)
 
     endo_roi = roi_box_or_none_from_object(video.get_endo_roi())
     if endo_roi is None:
@@ -253,7 +256,10 @@ def _anonymize_owned(video: "VideoFile", delete_original_raw: bool = False) -> b
                     )
                 )
             video.save(update_fields=update_fields)
-            assert video.state is not None
+            if video.state is None:
+                raise RuntimeError(
+                    "Anonymization publication requires persisted video state"
+                )
             video.state.mark_anonymized(save=True)
         if cleanup_pending:
             schedule_processed_generation_cleanup(int(video.pk))

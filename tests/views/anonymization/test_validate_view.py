@@ -42,6 +42,7 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.tag import Tag
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
+from endoreg_db.services.reports.materialization import DOCUMENT_TYPE_VALUES
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
 
 logger = logging.getLogger(__name__)
@@ -461,8 +462,13 @@ class TestAnonymizationValidateView:
             )
             assert validate.call_args.kwargs["enforce_processed_artifact"] is True
 
+    @pytest.mark.parametrize("document_type", DOCUMENT_TYPE_VALUES)
     def test_validate_pdf_with_german_dates(
-        self, factory: APIRequestFactory, user: User, pdf_file: _MediaFileFixture
+        self,
+        factory: APIRequestFactory,
+        user: User,
+        pdf_file: _MediaFileFixture,
+        document_type: str,
     ) -> None:
         """Test validating report with German date format."""
         data = {
@@ -474,7 +480,7 @@ class TestAnonymizationValidateView:
             "casenumber": "12345",
             "anonymized_text": "Anonymized report content",
             "file_type": "pdf",
-            "document_type": "report_final",
+            "document_type": document_type,
         }
 
         self._seed_validated_pdf_identity(pdf_file, data)
@@ -501,7 +507,7 @@ class TestAnonymizationValidateView:
             assert pdf_file.anonymized_text == "Anonymized report content"
             assert pdf_file.anonym_examination_report_id is not None
             assert isinstance(pdf_file.raw_meta, dict)
-            assert pdf_file.raw_meta["document_type"] == "report_final"
+            assert pdf_file.raw_meta["document_type"] == document_type
             sensitive_meta = pdf_file.sensitive_meta
             assert sensitive_meta is not None
             assert (
@@ -517,7 +523,7 @@ class TestAnonymizationValidateView:
             )
             metric = AnonymizationValidationMetric.objects.get(pdf=pdf_file)
             assert metric.media_type == "pdf"
-            assert metric.document_type == "report_final"
+            assert metric.document_type == document_type
             assert metric.total_fields == len(AnonymizationMetricField.values)
             assert AnonymizationFieldMetric.objects.filter(
                 validation_metric=metric,
@@ -785,8 +791,16 @@ class TestAnonymizationValidateView:
         assert pdf_file.anonymized_text == "Original text"
         assert pdf_file.state_id is None
 
+    @pytest.mark.parametrize(
+        "document_type",
+        ["unsupported_type", "pathology_draft", "pathology_final", "pathology_addon"],
+    )
     def test_validate_pdf_rejects_unsupported_document_type(
-        self, factory: APIRequestFactory, user: User, pdf_file: _MediaFileFixture
+        self,
+        factory: APIRequestFactory,
+        user: User,
+        pdf_file: _MediaFileFixture,
+        document_type: str,
     ) -> None:
         data = {
             "patient_first_name": "Max",
@@ -796,7 +810,7 @@ class TestAnonymizationValidateView:
             "casenumber": "12345",
             "anonymized_text": "Anonymized report content",
             "file_type": "pdf",
-            "document_type": "unsupported_type",
+            "document_type": document_type,
         }
 
         with override("en"):
@@ -858,12 +872,23 @@ class TestAnonymizationValidateView:
             assert response.status_code == status.HTTP_200_OK
 
     @pytest.mark.parametrize("patient_dob", ["21.03.1994", "1994-03-21"])
-    def test_validate_video_injects_center_name_and_drops_unknown_gender(
+    @pytest.mark.parametrize(
+        ("gender", "expected"),
+        [
+            ("not-a-gender", None),
+            ("unknown", "unknown"),
+            ("other", "other"),
+            ("divers", "other"),
+        ],
+    )
+    def test_validate_video_injects_center_name_and_normalizes_gender(
         self,
         factory: APIRequestFactory,
         user: User,
         video_file: _MediaFileFixture,
         patient_dob: str,
+        gender: str,
+        expected: str | None,
     ) -> None:
         data = {
             "patient_first_name": "Max",
@@ -871,21 +896,21 @@ class TestAnonymizationValidateView:
             "patient_dob": patient_dob,
             "examination_date": "15.02.2024",
             "casenumber": "12345",
-            "patient_gender": "not-a-gender",
+            "patient_gender": gender,
             "file_type": "video",
         }
 
         def check_payload(payload: VideoTextMetaPayload) -> bool:
             assert isinstance(payload, VideoTextMetaPayload)
             assert payload.root.get("center_name") == "Test Center"
-            assert "patient_gender" not in payload.root
+            assert payload.root["patient_gender"] == expected
             assert payload.to_dict()["patient_dob"] == "1994-03-21"
             assert payload.to_dict()["examination_date"] == "2024-02-15"
             return True
 
         with patch.object(
             VideoFile, "validate_metadata_annotation", side_effect=check_payload
-        ):
+        ) as validate_metadata:
             request = self._post_request(
                 factory,
                 f"/api/anonymization/{video_file.id}/validate/",
@@ -897,7 +922,12 @@ class TestAnonymizationValidateView:
                 self._validate_view(), request, file_id=video_file.id
             )
 
-            assert response.status_code == status.HTTP_200_OK
+            if expected is None:
+                assert response.status_code == status.HTTP_400_BAD_REQUEST
+                validate_metadata.assert_not_called()
+            else:
+                assert response.status_code == status.HTTP_200_OK
+                validate_metadata.assert_called_once()
 
     def test_validate_video_persists_tags_and_erases_free_text_comment(
         self, factory: APIRequestFactory, user: User, video_file: _MediaFileFixture

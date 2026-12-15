@@ -5,11 +5,24 @@
 # native-validated service.
 version: 1
 writers:
+  - path: endoreg_db/services/audit/integrity.py
+    fields: [status]
+    machine: audit_integrity_observation
+    kind: result_record
+    note: Stale or changed ledger observations update the response dictionary only.
   - path: endoreg_db/services/interoperability/fhir_r4_api.py
     fields: [status]
     machine: fhir_api_error
     kind: result_record
     note: HTTP response status on FhirApiError; no persisted lifecycle mutation.
+  # Storage telemetry writes is_reachable and accepting_writes on storage devices only.
+  # Frame initialization, anonymization and text metadata all delegate to media/state.py.
+  - path: endoreg_db/services/media/state.py
+    fields: [anonymization_validated, anonymized, frame_annotations_generated, frames_extracted, frames_initialized, initial_prediction_completed, lvs_created, outside_segments_removed, pdf_meta_extracted, processing_error, processing_started, ready_for_export, segment_annotations_created, segment_annotations_validated, sensitive_meta_processed, text_meta_extracted, video_meta_extracted, was_created]
+    machine: media_progress_flags
+    kind: native_single_writer
+    functions: [_apply_media_state]
+    note: Rust validates each flag against its media kind and the persisted failure state before the guarded write.
   # --- Native single writers -------------------------------------------------
   - path: endoreg_db/services/hub/outbound_transfer_state.py
     fields: [local_status, failure_class]
@@ -159,3 +172,178 @@ writers:
     machine: clinical_lifecycle_error
     kind: result_record
     note: Attribute of ClinicalLifecycleTransitionError.
+
+  # Explicit persistence of fields already assigned by the named native writer.
+  # save_only never permits assignment, bulk writes or direct queryset updates.
+  - path: endoreg_db/management/commands/migration_mark_eligible.py
+    fields: [cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/models/media/pdf/report_llm_job.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/models/media/video/video_processing.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/application_settings/ai_dataset_export.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/cleanup.py
+    fields: [cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/quarantine.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/transfer_cleanup.py
+    fields: [local_cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/transfers.py
+    fields: [transfer_status, case_resolution_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/upload_job_cancellation.py
+    fields: [cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/hub/upload_job_import_lease.py
+    fields: [cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/interoperability/dicom_import.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/media/source_deletion.py
+    fields: [cleanup_status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/views/patient_report/patient_examination_report.py
+    fields: [status]
+    machine: native_status_tables
+    kind: native_validated
+    decision: decide_status_transition
+    save_only: true
+  - path: endoreg_db/services/streaming/hls_media.py
+    fields: [status]
+    machine: hls_artifact
+    kind: native_validated
+    decision: decide_hls_artifact_transition
+    save_only: true
+  - path: endoreg_db/views/anonymization/validate.py
+    fields: [anonymized]
+    machine: media_progress_flags
+    kind: unreviewed
+    decision: Legacy explicit save after validated media identity commit. Requires guarded flag review.
+    save_only: true
+
+  # Ownership, recovery and terminal record columns.
+  - path: endoreg_db/import_files/context/import_context.py
+    fields: [attempt_id]
+    machine: import_context
+    kind: result_record
+    decision: Copy of import fence into execution context
+  - path: endoreg_db/models/aidataset/aidataset.py
+    fields: [artifact_paths]
+    machine: ai_model_training_run
+    kind: model_transition_method
+    decision: Artifact JSON validation only. Publication requires decide_lease in model_training_jobs.
+  - path: endoreg_db/models/hub/upload_job.py
+    fields: [next_retry_at]
+    machine: upload_job
+    kind: model_transition_method
+    decision: Upload lifecycle transition under the service lock
+  - path: endoreg_db/models/media/pdf/report_llm_job.py
+    fields: [completed_at]
+    machine: report_llm_job
+    kind: model_transition_method
+    decision: decide_status_transition
+  - path: endoreg_db/models/media/video/video_processing.py
+    fields: [completed_at]
+    machine: video_processing_history
+    kind: model_transition_method
+    decision: decide_status_transition
+  - path: endoreg_db/services/application_settings/ai_dataset_export.py
+    fields: [finished_at]
+    machine: ai_dataset_export
+    kind: native_validated
+    decision: decide_status_transition
+  - path: endoreg_db/services/hub/cleanup.py
+    fields: [cleanup_fencing_token]
+    machine: upload_cleanup
+    kind: native_validated
+    decision: decide_lease and upload cleanup transition
+  - path: endoreg_db/services/hub/transfers.py
+    fields: [attempt_id, operation_owner, operation_fencing_token, operation_heartbeat_at, operation_lease_expires_at]
+    machine: hub_inbound_transfer
+    kind: native_validated
+    decision: decide_lease and decide_status_transition
+  - path: endoreg_db/services/hub/upload_job_cancellation.py
+    fields: [next_retry_at, processing_fencing_token, processing_lease_owner, processing_lease_expires_at, processing_heartbeat_at]
+    machine: upload_job
+    kind: native_validated
+    decision: Upload cancellation and decide_lease snapshot check
+  - path: endoreg_db/services/hub/upload_job_import_lease.py
+    fields: [processing_fencing_token, processing_lease_owner, processing_lease_expires_at, processing_heartbeat_at]
+    machine: upload_job
+    kind: native_validated
+    decision: decide_lease
+  - path: endoreg_db/services/hub/upload_job_state_machine.py
+    fields: [retry_count, next_retry_at]
+    machine: upload_job
+    kind: native_validated
+    decision: Bounded native upload retry decision
+  - path: endoreg_db/services/jobs/model_training_jobs.py
+    fields: [owner_id, attempt_id, fencing_token, heartbeat_at, lease_expires_at, finished_at, retry_count, next_retry_at, artifact_paths]
+    machine: ai_model_training_run
+    kind: native_validated
+    decision: decide_lease, decide_status_transition and decide_model_training_dispatch_retry
+  - path: endoreg_db/services/media/frame_annotation_export_jobs.py
+    fields: [heartbeat_at]
+    machine: frame_annotation_export
+    kind: locked
+    decision: Export token conditional update with decide_lease ownership guard
+  - path: endoreg_db/services/media/recovery/runs.py
+    fields: [claim_token]
+    machine: media_recovery
+    kind: native_validated
+    decision: Versioned media recovery run transition
+  - path: endoreg_db/services/reports/import_fencing.py
+    fields: [owner_id, fencing_token, heartbeat_at, lease_expires_at]
+    machine: report_import_attempt
+    kind: native_validated
+    decision: decide_lease and report import recovery transition
+  - path: endoreg_db/views/anonymization/overview.py
+    fields: [next_retry_at]
+    machine: upload_job
+    kind: unreviewed
+    decision: Manual acceleration of retrying upload. No native scheduling decision.

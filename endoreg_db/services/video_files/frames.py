@@ -142,41 +142,73 @@ def delete_video_frame_range(
 
 
 def get_video_frame_path(video: "VideoFile", frame_number: int) -> Path | None:
-    from ._frames import _get_frame_path
+    """Constructs the expected path for a given frame number."""
+    target_dir = video.get_frame_dir_path()
+    if not target_dir:
+        logger.warning(
+            "Cannot get frame path for video %s: Frame directory not set.",
+            video.raw_video_hash,
+        )
+        return None
 
-    return _get_frame_path(video, frame_number)
+    return target_dir / f"frame_{frame_number:07d}.jpg"
 
 
 def get_video_frame_paths(video: "VideoFile") -> list[Path]:
-    from ._frames import _get_frame_paths
+    """Returns a sorted list of Path objects for extracted frame image files."""
+    from .io import get_video_frame_dir_path
 
-    return _get_frame_paths(video)
+    frame_dir = get_video_frame_dir_path(video)
+    if not frame_dir or not frame_dir.exists():
+        logger.warning(
+            "Frame directory %s does not exist for video %s.",
+            frame_dir,
+            video.raw_video_hash,
+        )
+        return []
+
+    frame_paths = list(frame_dir.glob("frame_*.jpg"))
+
+    try:
+        frame_paths.sort(key=lambda p: int(p.stem.split("_")[-1]))
+    except (ValueError, IndexError) as e:
+        logger.exception(
+            "Error sorting frame paths in %s: %s. Found paths: %s",
+            frame_dir,
+            e,
+            [p.name for p in frame_paths],
+            exc_info=True,
+        )
+        logger.warning(
+            "Falling back to unsorted frame paths to preserve available data."
+        )
+        return frame_paths
+    return frame_paths
 
 
 def get_video_frame_number(video: "VideoFile") -> int:
-    from ._frames import _get_frame_number
-
-    return _get_frame_number(video)
+    """Counts the number of associated Frame objects in the database."""
+    return video.frames.count()
 
 
 def get_video_frames(video: "VideoFile") -> "QuerySet[Frame]":
-    from ._frames import _get_frames
-
-    return _get_frames(video)
+    """Gets a QuerySet of all associated Frame objects, ordered by frame number."""
+    return video.frames.order_by("frame_number")
 
 
 def get_video_frame(video: "VideoFile", frame_number: int) -> "Frame":
-    from ._frames import _get_frame
-
-    return _get_frame(video, frame_number)
+    """Get one frame, propagating missing and ambiguous matches."""
+    return video.frames.get(frame_number=frame_number)
 
 
 def get_video_frame_range(
     video: "VideoFile", start_frame_number: int, end_frame_number: int
 ) -> "QuerySet[Frame]":
-    from ._frames import _get_frame_range
-
-    return _get_frame_range(video, start_frame_number, end_frame_number)
+    """Read an inclusive frame range in source order."""
+    return get_video_frames(video).filter(
+        frame_number__gte=start_frame_number,
+        frame_number__lte=end_frame_number,
+    )
 
 
 def create_video_frame_object(

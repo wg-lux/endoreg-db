@@ -116,3 +116,58 @@ mod tests {
         assert!(parse_output(b"LX_MATCH_RESULT=0\r\ndiagnostic LX_MATCH\r\n", 1, 1).is_err());
     }
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_matching_worker(
+    enrollment: (bool, bool, bool),
+    source: bool,
+    party: u8,
+    centre_matches: bool,
+    dimensions_match: bool,
+) -> PyResult<()> {
+    let error = match () {
+        _ if enrollment != (true, true, true) => {
+            "Worker artifacts or dimensions differ from authorized request"
+        }
+        _ if source && (party != 0 || !centre_matches) => "Source role mismatch",
+        _ if !source && (party != 1 || !centre_matches) => "Candidate role mismatch",
+        _ if source && !dimensions_match => "Source key length mismatch",
+        _ if !dimensions_match => "Candidate payload dimensions mismatch",
+        _ => return Ok(()),
+    };
+    Err(crate::errors::validation_error(error))
+}
+
+type CandidateIndex = Option<i64>;
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn matching_completion(
+    party: u8,
+    outcome: &str,
+    count: usize,
+    index: CandidateIndex,
+) -> PyResult<(&'static str, Option<usize>)> {
+    use crate::errors::validation_error;
+    let result = match (party, outcome) {
+        (0, "complete") => AggregateResult::Complete,
+        (0, _) => return Err(validation_error("Invalid source completion")),
+        (1, "single_match") => AggregateResult::SingleMatch(
+            index
+                .and_then(|i| usize::try_from(i).ok())
+                .filter(|i| *i < count)
+                .ok_or_else(|| validation_error("Invalid candidate index"))?,
+        ),
+        (1, "no_match") => AggregateResult::NoMatch,
+        (1, "ambiguous_matches") => AggregateResult::AmbiguousMatches,
+        (1, "context_invalid") => AggregateResult::ContextInvalid,
+        (1, "key_epoch_invalid") => AggregateResult::KeyEpochInvalid,
+        _ => return Err(validation_error("Invalid candidate completion")),
+    };
+    Ok(match result {
+        AggregateResult::ContextInvalid => ("aborted_or_incomplete", None),
+        AggregateResult::KeyEpochInvalid => ("key_epoch_unavailable", None),
+        other => other.into_wire(),
+    })
+}

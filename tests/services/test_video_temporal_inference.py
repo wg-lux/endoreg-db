@@ -1155,16 +1155,18 @@ def test_dispatch_video_temporal_inference_expires_stale_running_history_and_rol
         operation=VideoProcessingHistory.OPERATION_AI_TEMPORAL_INFERENCE,
         status=VideoProcessingHistory.STATUS_RUNNING,
         task_id="stale-temporal-task",
-        config=jobs._temporal_history_config(
+        config=jobs.TemporalInferenceHistoryConfig(
+            test_run=False,
+            n_test_frames=10,
             model_meta_id=model_meta.pk,
             replace_prediction_segments=True,
             delete_frames_after=True,
             ocr_frame_fraction=0.001,
             ocr_cap=10,
-            temporal_options={},
+            temporal_options=jobs.normalize_temporal_options({}),
             queue="inference",
             frame_source_mode="cache",
-        ),
+        ).to_dict(),
     )
     VideoProcessingHistory.objects.filter(pk=stale_history.pk).update(
         created_at=timezone.now()
@@ -1224,16 +1226,18 @@ def testrun_video_temporal_inference_redelivered_stream_success_preserves_frames
         video=video,
         operation=VideoProcessingHistory.OPERATION_AI_TEMPORAL_INFERENCE,
         status=VideoProcessingHistory.STATUS_SUCCESS,
-        config=jobs._temporal_history_config(
+        config=jobs.TemporalInferenceHistoryConfig(
+            test_run=False,
+            n_test_frames=10,
             model_meta_id=model_meta.pk,
             replace_prediction_segments=True,
             delete_frames_after=True,
             ocr_frame_fraction=0.001,
             ocr_cap=10,
-            temporal_options={},
+            temporal_options=jobs.normalize_temporal_options({}),
             queue="inference",
             frame_source_mode="stream",
-        ),
+        ).to_dict(),
     )
 
     assert jobs.run_video_temporal_inference(
@@ -1721,16 +1725,18 @@ def testrun_video_temporal_inference_cleans_frames_for_redelivered_success(
         video=video,
         operation=VideoProcessingHistory.OPERATION_AI_TEMPORAL_INFERENCE,
         status=VideoProcessingHistory.STATUS_SUCCESS,
-        config=jobs._temporal_history_config(
+        config=jobs.TemporalInferenceHistoryConfig(
+            test_run=False,
+            n_test_frames=10,
             model_meta_id=model_meta.pk,
             replace_prediction_segments=True,
             delete_frames_after=True,
             ocr_frame_fraction=0.001,
             ocr_cap=10,
-            temporal_options={},
+            temporal_options=jobs.normalize_temporal_options({}),
             queue="inference",
             frame_source_mode="cache",
-        ),
+        ).to_dict(),
     )
 
     assert jobs.run_video_temporal_inference(

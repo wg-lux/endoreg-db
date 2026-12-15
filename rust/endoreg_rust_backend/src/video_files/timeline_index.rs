@@ -889,3 +889,185 @@ mod tests {
         assert!(core.seconds_to_frame_number(3.0).is_err());
     }
 }
+
+/// Return positions in the adapter's borrowed evidence list. Never copy timestamp vectors.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn canonical_evidence_indices(
+    purpose: &str,
+    kind: &str,
+    digest: &str,
+    sources: Vec<(String, String, String, bool)>,
+) -> PyResult<Vec<usize>> {
+    let mut selected = Vec::new();
+    for (index, (role, artifact, hash, recording_matches)) in sources.iter().enumerate() {
+        if hash != digest {
+            continue;
+        }
+        let history = matches!(role.as_str(), "before" | "after");
+        let include = match purpose {
+            "capture" => true,
+            "persist" => history,
+            "original" => matches!(role.as_str(), "before" | "first_source"),
+            "read" if history => artifact == kind,
+            "read" if kind == "processed" => match role.as_str() {
+                "last_output" if !recording_matches => {
+                    return Err(timeline_error(
+                        "Verified timestamps belong to another recording.",
+                    ))
+                }
+                "recovered" if !recording_matches => {
+                    return Err(timeline_error(
+                        "Recovered timestamps belong to another recording.",
+                    ))
+                }
+                "last_output" | "recovered" => true,
+                _ => false,
+            },
+            "read" => false,
+            _ => return Err(timeline_error("Unknown canonical timeline operation")),
+        };
+        if include {
+            selected.push(index);
+        }
+    }
+    Ok(selected)
+}
+
+type RecoveryOperator = Option<String>;
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validate_recovery_operator(
+    remap: bool,
+    preview: bool,
+    operator: RecoveryOperator,
+) -> PyResult<()> {
+    match operator {
+        None if remap => Err(timeline_error(
+            "Annotation remapping requires explicit processed ordinal confirmation",
+        )),
+        None if preview => Err(timeline_error(
+            "Recovery preview requires explicit processed ordinal confirmation",
+        )),
+        Some(name)
+            if name
+                .chars()
+                .all(|c| c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}'))
+                || name.chars().count() > 128
+                || name.contains(['\r', '\n']) =>
+        {
+            Err(timeline_error(
+                "Processed ordinal recovery requires an identified operator",
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Stream locked frame facts without materializing another table of Python tuples.
+pub(crate) struct RecoveryRows<'py>(pub(super) Bound<'py, pyo3::types::PyIterator>);
+
+impl<'py> FromPyObject<'py> for RecoveryRows<'py> {
+    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.iter()?))
+    }
+}
+impl pyo3_stub_gen::PyStubType for RecoveryRows<'_> {
+    fn type_output() -> TypeInfo {
+        TypeInfo::with_module(
+            "typing.Iterable[tuple[int, int | None, float | None]]",
+            "typing".into(),
+        )
+    }
+}
+
+/// Ordered unique frame numbers permit a linear merge without two sets of ordinals.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn timestamp_recovery_plan(
+    rows: RecoveryRows<'_>,
+    ticks: Vec<i64>,
+    boundaries: Vec<f64>,
+    remap: bool,
+    confirmed: bool,
+    receipt: bool,
+) -> PyResult<(usize, bool)> {
+    let count = ticks.len();
+    if boundaries.len() != count + 1 {
+        return Err(timeline_error("Incomplete decoded timeline."));
+    }
+    let mut retained = 0;
+    let mut previous = None;
+    let mut removed = false;
+    for row in rows.0 {
+        let (number, tick, seconds): (i64, Option<i64>, Option<f64>) = row?.extract()?;
+        let Ok(index) = usize::try_from(number) else {
+            return Err(timeline_error(
+                "Existing frame lies outside decoded timeline.",
+            ));
+        };
+        if previous.is_some_and(|last| last >= index) {
+            return Err(timeline_error(
+                "Frame ordinals must be unique and increasing.",
+            ));
+        }
+        previous = Some(index);
+        if index >= count {
+            removed = true;
+            if tick.is_some() || seconds.is_some() || confirmed {
+                return Err(timeline_error(
+                    "Existing frame lies outside decoded timeline.",
+                ));
+            }
+            continue;
+        }
+        retained += 1;
+        if remap {
+            continue;
+        }
+        if tick.is_some_and(|t| t != ticks[index]) {
+            return Err(timeline_error(
+                "Existing presentation timestamp conflicts with decoded media.",
+            ));
+        }
+        if let Some(t) = seconds {
+            super::timeline_arithmetic::check_decoder_seconds(
+                validated_timestamp(t, "Timestamp")?,
+                boundaries[index],
+            )?;
+        }
+    }
+    Ok((
+        retained,
+        !confirmed && (removed || (retained != count && !receipt)),
+    ))
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn validate_recovery_bounds(
+    count: usize,
+    first: f64,
+    terminal: f64,
+    segments: Vec<(i64, i64)>,
+    annotations: Vec<(f64, f64)>,
+) -> PyResult<()> {
+    if segments
+        .iter()
+        .any(|&(a, b)| a < 0 || a >= b || b as usize > count)
+    {
+        return Err(timeline_error(
+            "Saved segment exceeds the processed timeline",
+        ));
+    }
+    if annotations
+        .iter()
+        .any(|&(a, b)| !(a.is_finite() && b.is_finite() && first <= a && a < b && b <= terminal))
+    {
+        return Err(timeline_error(
+            "Saved time annotation exceeds the processed timeline",
+        ));
+    }
+    Ok(())
+}

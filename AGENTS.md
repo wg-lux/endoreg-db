@@ -146,6 +146,11 @@ build flags in the script only. Targets and release procedure are in the
 - Use typed `endoreg_db.utils.filesystem.file_operations` wrappers for filesystem
   mutations, with atomic writes and structured JSON logs. Use typed enums such
   as `VideoStorageMode` and exhaustive routing for storage and transfers.
+- Keep host infrastructure recovery state (boot, LUKS, mounts, Nix activation)
+  and cluster coordination state out of EndoReg DB. External coordinators
+  submit authenticated intents through typed APIs and never write Django tables
+  or release job leases. See the
+  [infrastructure boundary](docs/endoreg_db_state_management.md#boundary-to-host-infrastructure-and-cluster-coordination).
 - Recover idempotently from authoritative persisted state and log each step.
   When recovery would compromise cryptographic integrity, fail visibly, mark
   the item `LOST` where applicable, and preserve the logs.

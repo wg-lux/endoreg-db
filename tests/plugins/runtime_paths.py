@@ -17,6 +17,8 @@ PROTECTED_ROOT = RUN_ROOT
 STORAGE_ROOT = PROTECTED_ROOT / "storage"
 STREAMABLE_ROOT = STORAGE_ROOT / "streamable_videos"
 
+# Importing endoreg_db initializes Celery, which otherwise selects production.
+os.environ["DJANGO_SETTINGS_MODULE"] = "endoreg_db.config.settings.test"
 os.environ["ENDOREG_TEST_RUN_NAMESPACE"] = RUN_NAMESPACE
 os.environ["LX_RUNTIME_ROOT"] = str(PROTECTED_ROOT)
 

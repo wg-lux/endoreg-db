@@ -28,11 +28,9 @@ Not by:
 - undocumented one-off scripts
 
 ### 2. Configurability
-Project/domain content changes should prefer:
-- YAML files
-- loader commands
-
-instead of hardcoded Python changes for every content update.
+The [data loading guide](dataloader_yaml_authoring.md) explains where to edit
+shared study vocabulary, publish versioned clinical terminology and configure
+site-specific packages. Preserve stable identifiers when translating labels.
 
 ### 3. Stable API Contracts
 Frontend integrations depend on stable contracts for:
@@ -69,6 +67,7 @@ API/documentation conventions:
 
 ## Practical Rule Summary
 - Prefer YAML config.
-- Reference and use `load_base_db_data` for base bootstrap flows.
+- Use `setup_deployment` for site provisioning and `load_base_db_data` for the
+  pinned application catalogue. Select clinical packages explicitly.
 - Keep contracts snake_case.
 - Keep heavy report/video interactions under `/api/media/...`.

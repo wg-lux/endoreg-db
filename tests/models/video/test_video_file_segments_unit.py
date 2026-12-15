@@ -1,5 +1,4 @@
 # pyright: reportPrivateUsage=false
-from pathlib import Path
 
 import pytest
 
@@ -43,7 +42,7 @@ def test_convert_sequences_creates_segments() -> None:
         "lesion": [(0, 4), (10, 12)],
     }
 
-    segments_module._convert_sequences_to_db_segments(video, sequences, prediction_meta)
+    segments_module.convert_sequences_to_db_segments(video, sequences, prediction_meta)
 
     created = LabelVideoSegment.objects.filter(
         video_file=video, label=label, prediction_meta=prediction_meta
@@ -80,7 +79,7 @@ def test_convert_sequences_rejects_unknown_label_atomically() -> None:
         segments_module.PredictionSegmentMaterializationError,
         match="unresolved prediction label 'unknown'",
     ):
-        segments_module._convert_sequences_to_db_segments(
+        segments_module.convert_sequences_to_db_segments(
             video,
             {"lesion": [(0, 4)], "unknown": [(3, 6)]},
             prediction_meta,
@@ -121,7 +120,7 @@ def test_convert_sequences_rejects_single_frame_segments_atomically() -> None:
         segments_module.PredictionSegmentMaterializationError,
         match="Invalid prediction sequence",
     ):
-        segments_module._convert_sequences_to_db_segments(
+        segments_module.convert_sequences_to_db_segments(
             video,
             sequences,
             prediction_meta,
@@ -135,13 +134,9 @@ def test_convert_sequences_rejects_single_frame_segments_atomically() -> None:
 
 
 @pytest.mark.django_db
-def test_get_outside_helpers_return_expected_frames(tmp_path: Path) -> None:
+def test_get_outside_frames_respects_validation_and_endpoints() -> None:
     center = Center.objects.create(name="outside-center", display_name="Outside Center")
     video = VideoFile.objects.create(center=center, raw_video_hash="outside-hash")
-    frame_dir = tmp_path / "frames"
-    frame_dir.mkdir(parents=True, exist_ok=True)
-    video.frame_dir = str(frame_dir)
-
     label_type = LabelType.objects.create(name="video")
     outside_label = Label.objects.create(name="outside", label_type=label_type)
 
@@ -152,35 +147,42 @@ def test_get_outside_helpers_return_expected_frames(tmp_path: Path) -> None:
         video_file=video, label=outside_label, start_frame_number=5, end_frame_number=6
     )
 
-    Frame.objects.create(video=video, frame_number=0, relative_path="frame_0.jpg")
-    Frame.objects.create(video=video, frame_number=1, relative_path="frame_1.jpg")
-    Frame.objects.create(video=video, frame_number=2, relative_path="frame_2.jpg")
-    Frame.objects.create(video=video, frame_number=5, relative_path="frame_5.jpg")
+    for number in (0, 1, 2, 3, 5, 6):
+        Frame.objects.create(
+            video=video, frame_number=number, relative_path=f"frame_{number}.jpg"
+        )
 
-    numbers = segments_module._get_outside_frame_numbers(video)
-    assert numbers == {1, 2, 3, 5, 6}
-
-    frames_qs = segments_module._get_outside_frames(video)
-    assert list(frames_qs.values_list("frame_number", flat=True)) == [1, 2, 5]
+    frames_qs = segments_module.get_outside_frames(video)
+    assert list(frames_qs.values_list("frame_number", flat=True)) == [1, 2, 3, 5, 6]
 
     first_segment.mark_validated(
         is_validated=True,
         information_source_name="manual_annotation",
     )
-    validated_numbers = segments_module._get_outside_frame_numbers(
+    validated_frames_qs = segments_module.get_outside_frames(
         video,
         only_validated=True,
     )
-    assert validated_numbers == {1, 2, 3}
+    assert list(validated_frames_qs.values_list("frame_number", flat=True)) == [1, 2, 3]
 
-    validated_frames_qs = segments_module._get_outside_frames(
-        video,
-        only_validated=True,
-    )
-    assert list(validated_frames_qs.values_list("frame_number", flat=True)) == [1, 2]
 
-    validated_paths = segments_module._get_outside_frame_paths(
-        video,
-        only_validated=True,
+def test_outside_segments_reject_unsaved_video() -> None:
+    with pytest.raises(ValueError, match="must be saved"):
+        segments_module.get_outside_segments(VideoFile())
+
+
+@pytest.mark.django_db
+def test_outside_frame_query_propagates_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    center = Center.objects.create(name="query-error", display_name="Query Error")
+    video = VideoFile.objects.create(
+        center=center, raw_video_hash="outside-query-error"
     )
-    assert [path.name for path in validated_paths] == ["frame_1.jpg", "frame_2.jpg"]
+
+    def unavailable(video: VideoFile) -> None:
+        raise RuntimeError("frame manager unavailable")
+
+    monkeypatch.setattr(VideoFile, "frames", property(unavailable))
+    with pytest.raises(RuntimeError, match="frame manager unavailable"):
+        segments_module.get_outside_frames(video)

@@ -587,10 +587,33 @@ def _sync_submission_clinical_context(
     patient_examination: PatientExamination,
     *,
     patient_data: Mapping[str, object] | None,
+    patient_interventions: list[str] | None,
     indications: Sequence[Mapping[str, object]] | None,
     findings: Sequence[Mapping[str, object]] | None,
     user: AuthUser | None,
 ) -> _FindingsSyncResult:
+    if patient_interventions is not None:
+        from lx_dtypes.django.api.findings_routes import examination_interventions
+
+        if (
+            not patient_examination.examination_id
+            or not patient_examination.knowledge_base_module
+            or not patient_examination.knowledge_base_version
+        ):
+            raise ReportPersistenceValidationError(
+                {"patient_interventions": "A pinned examination is required."}
+            )
+        allowed = examination_interventions(
+            patient_examination.examination_safe.name,
+            patient_examination.knowledge_base_module,
+            patient_examination.knowledge_base_version,
+        )
+        if set(patient_interventions).difference(allowed):
+            raise ReportPersistenceValidationError(
+                {
+                    "patient_interventions": "Intervention not allowed for this examination."
+                }
+            )
     if patient_data:
         update_report_patient_context(patient_examination, patient_data)
     if indications is not None:
@@ -614,7 +637,9 @@ def _sync_submission_clinical_context(
         sync_report_findings(patient_examination, findings, user=user)
     persisted_record = cast(
         dict[str, object],
-        persist_patient_examination_dtypes_record_from_ledger(patient_examination),
+        persist_patient_examination_dtypes_record_from_ledger(
+            patient_examination, patient_interventions=patient_interventions
+        ),
     )
     return _FindingsSyncResult(
         warnings=warnings,
@@ -746,6 +771,7 @@ def save_report_submission(
     report_id: int | None = None,
     expected_version: int | None = None,
     patient_data: Mapping[str, object] | None = None,
+    patient_interventions: list[str] | None = None,
     indications: Sequence[Mapping[str, object]] | None = None,
     findings: Sequence[Mapping[str, object]] | None = None,
     source_document_ids: Sequence[int] | None = None,
@@ -799,6 +825,7 @@ def save_report_submission(
     findings_result = _sync_submission_clinical_context(
         patient_examination,
         patient_data=patient_data,
+        patient_interventions=patient_interventions,
         indications=indications,
         findings=findings,
         user=user_ref,

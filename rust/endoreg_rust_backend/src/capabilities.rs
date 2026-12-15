@@ -8,6 +8,11 @@ const BACKEND_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(crate) fn native_capabilities() -> Vec<(String, String, String)> {
     vec![
         (
+            "workflow_ownership".to_owned(),
+            "workflow_ownership_v1".to_owned(),
+            BACKEND_IMPLEMENTATION_VERSION.to_owned(),
+        ),
+        (
             "media_decisions".to_owned(),
             "media_decisions_v1".to_owned(),
             BACKEND_IMPLEMENTATION_VERSION.to_owned(),

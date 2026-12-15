@@ -20,6 +20,7 @@ from endoreg_db.services.video_storage.generation_cleanup import (
     _old_master,
     _owned_path,
     _referenced,
+    retirement_sources,
 )
 from endoreg_db.utils.file_operations import (
     safe_delete_field_file,
@@ -27,6 +28,44 @@ from endoreg_db.utils.file_operations import (
     safe_unlink_file,
 )
 from endoreg_db.utils.paths import get_runtime_paths
+
+
+def _require_exclusive_video_ownership(video: VideoFile) -> None:
+    if (
+        VideoFile.objects.exclude(pk=video.pk)
+        .filter(raw_video_hash=video.raw_video_hash)
+        .exists()
+    ):
+        raise ValueError("Original video source is shared with another video")
+    if StorageArtifactPlacement.objects.filter(
+        sha256__in=[
+            value
+            for value in (video.raw_video_hash, video.processed_video_hash)
+            if value
+        ]
+    ).exists():
+        raise ValueError("Video content still has a storage placement")
+    for name in (
+        video.raw_file.name,
+        video.processed_file.name,
+        video.raw_streamable_relative_path,
+        video.processed_streamable_relative_path,
+    ):
+        if name and (
+            VideoFile.objects.exclude(pk=video.pk)
+            .filter(
+                Q(raw_file=name)
+                | Q(processed_file=name)
+                | Q(raw_streamable_relative_path=name)
+                | Q(processed_streamable_relative_path=name)
+            )
+            .exists()
+            or UploadJob.objects.filter(file=name).exists()
+            or VideoHlsArtifact.objects.exclude(video=video)
+            .filter(source_file_name=name)
+            .exists()
+        ):
+            raise ValueError("Canonical video file is shared")
 
 
 def delete_recorded_video_copies(video: VideoFile) -> None:
@@ -64,73 +103,25 @@ def delete_recorded_video_copies(video: VideoFile) -> None:
         )
         .order_by("pk")
     )
-    if (
-        VideoFile.objects.exclude(pk=video.pk)
-        .filter(raw_video_hash=video.raw_video_hash)
-        .exists()
-    ):
-        raise ValueError("Original video source is shared with another video")
-    if StorageArtifactPlacement.objects.filter(
-        sha256__in=[
-            value
-            for value in (video.raw_video_hash, video.processed_video_hash)
-            if value
-        ]
-    ).exists():
-        raise ValueError("Video content still has a storage placement")
-    for name in (
-        video.raw_file.name,
-        video.processed_file.name,
-        video.raw_streamable_relative_path,
-        video.processed_streamable_relative_path,
-    ):
-        if name and (
-            VideoFile.objects.exclude(pk=video.pk)
-            .filter(
-                Q(raw_file=name)
-                | Q(processed_file=name)
-                | Q(raw_streamable_relative_path=name)
-                | Q(processed_streamable_relative_path=name)
-            )
-            .exists()
-            or UploadJob.objects.filter(file=name).exists()
-            or VideoHlsArtifact.objects.exclude(video=video)
-            .filter(source_file_name=name)
-            .exists()
-        ):
-            raise ValueError("Canonical video file is shared")
+    _require_exclusive_video_ownership(video)
 
     originals = recorded_upload_sources(
         jobs, digest=video.raw_video_hash, video_id=int(video.pk)
     )
 
     generations: dict[str, FieldFile | Path] = {}
-    for receipt in cleanup_receipts(video.meta):
-        # A stale receipt may also identify an intermediate replacement.
-        candidates = [
-            receipt,
-            receipt.model_copy(
-                update={
-                    "source_name": receipt.replacement_name,
-                    "source_sha256": receipt.replacement_sha256,
-                    "source_kind": "processed",
-                }
-            ),
-        ]
-        for candidate in candidates:
-            if candidate.source_name in {
-                video.raw_file.name,
-                video.processed_file.name,
-            }:
-                continue
-            if (
-                _referenced(candidate)
-                or VideoHlsArtifact.objects.exclude(video=video)
-                .filter(source_file_name=candidate.source_name)
-                .exists()
-            ):
-                raise ValueError("Recorded video generation is still referenced")
-            generations[candidate.source_name] = _old_master(video, candidate)
+    candidates = retirement_sources(video, cleanup_receipts(video.meta), explicit=True)
+    if candidates is None:
+        raise ValueError("Invalid recorded generation retirement plan")
+    for candidate in candidates:
+        if (
+            _referenced(candidate)
+            or VideoHlsArtifact.objects.exclude(video=video)
+            .filter(source_file_name=candidate.source_name)
+            .exists()
+        ):
+            raise ValueError("Recorded video generation is still referenced")
+        generations[candidate.source_name] = _old_master(video, candidate)
 
     # Validate every known source before the first irreversible operation.
     for source in originals:

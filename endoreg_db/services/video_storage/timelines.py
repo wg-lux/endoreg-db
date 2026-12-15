@@ -11,9 +11,9 @@ from collections.abc import Callable
 from django.db import transaction
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
-    CanonicalTimelineHistoryEntry,
     FramePresentationTimestamp,
     SegmentTimelineReference,
     VideoArtifactProbe,
@@ -24,6 +24,7 @@ from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.canonical_timelines import record_capture
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     evidence_as_json,
@@ -128,24 +129,74 @@ def segment_timeline_references(
     return references
 
 
-def persist_video_source_timeline(
-    video: "VideoFile",
-    path: Path,
-    *,
-    probe_artifact: Callable[[Path], VideoArtifactProbe],
-    probe_frame_pts: Callable[[Path], list[float]],
-    probe_frame_timestamps: Callable[[Path], list[FramePresentationTimestamp]]
-    | None = None,
-    artifact_kind: VideoArtifactKind = VideoArtifactKind.RAW,
-) -> None:
-    """Persist a versioned source timeline and per-frame presentation times."""
+def _source_repair_plan(
+    current: VideoFile,
+    payload: VideoFileMetaPayload,
+    captured: CanonicalFrameTimeline | None,
+    artifact_kind: VideoArtifactKind,
+    rows: list[Frame],
+    count: int,
+) -> tuple[bool, bool]:
     from endoreg_db.models.label.annotation.video_segmentation_annotation import (
         VideoSegmentationAnnotation,
     )
     from endoreg_db.models.media.frame.frame import Frame
-    from endoreg_db.models.media.video.video_file import VideoFile
-    from endoreg_db.services.video_files.frames import initialize_video_frames
 
+    prior = payload.source_timeline
+    unpublished = (
+        captured is not None
+        and artifact_kind == VideoArtifactKind.RAW
+        and not current.processed_file
+    )
+    frozen = bool(payload.canonical_timeline_history) or (
+        unpublished
+        and (
+            current.label_video_segments.exists()
+            or any(row.is_extracted for row in rows)
+            or Frame.objects.filter(
+                video=current, box_annotations__isnull=False
+            ).exists()
+            or Frame.objects.filter(
+                video=current, image_classification_annotations__isnull=False
+            ).exists()
+            or VideoSegmentationAnnotation.objects.filter(video_file=current).exists()
+        )
+    )
+    return native.source_coordinate_admission(
+        unpublished,
+        (
+            prior is None,
+            prior is not None and prior.timestamp_mapping == "rational_cfr",
+            prior is not None
+            and prior.artifact_kind in (None, "raw")
+            and prior.content_hash
+            in (None, captured.content_hash if captured else None),
+        ),
+        frozen,
+        count,
+        [
+            (
+                row.frame_number,
+                row.timestamp is not None,
+                row.presentation_timestamp is not None,
+            )
+            for row in rows
+        ]
+        if unpublished and not frozen
+        else [],
+    )
+
+
+def _capture_source_timestamps(
+    path: Path,
+    probe_artifact: Callable[[Path], VideoArtifactProbe],
+    probe_frame_timestamps: Callable[[Path], list[FramePresentationTimestamp]] | None,
+) -> tuple[
+    VideoArtifactProbe,
+    list[FramePresentationTimestamp] | None,
+    CanonicalFrameTimeline | None,
+    list[float] | None,
+]:
     identity = path.stat()
     source = probe_artifact(path)
     exact_timestamps = (
@@ -154,9 +205,18 @@ def persist_video_source_timeline(
     captured = None
     exact_seconds: list[float] | None = None
     if exact_timestamps is not None:
-        exact_seconds = _exact_timestamp_seconds(source, exact_timestamps)
-        assert source.timeline.time_base_num is not None
-        assert source.timeline.time_base_den is not None
+        if (
+            source.timeline.time_base_num is None
+            or source.timeline.time_base_den is None
+        ):
+            raise VideoStorageNormalizationError(
+                "Exact presentation timestamps require a stream time base"
+            )
+        exact_seconds = _exact_timestamp_seconds(
+            source.timeline.time_base_num,
+            source.timeline.time_base_den,
+            exact_timestamps,
+        )
         captured = CanonicalFrameTimeline(
             content_hash=get_file_hash(path),
             time_base_num=source.timeline.time_base_num,
@@ -173,6 +233,27 @@ def persist_video_source_timeline(
         raise VideoStorageNormalizationError(
             "Canonical source changed during timestamp capture"
         )
+    return source, exact_timestamps, captured, exact_seconds
+
+
+def persist_video_source_timeline(
+    video: "VideoFile",
+    path: Path,
+    *,
+    probe_artifact: Callable[[Path], VideoArtifactProbe],
+    probe_frame_pts: Callable[[Path], list[float]],
+    probe_frame_timestamps: Callable[[Path], list[FramePresentationTimestamp]]
+    | None = None,
+    artifact_kind: VideoArtifactKind = VideoArtifactKind.RAW,
+) -> None:
+    """Persist a versioned source timeline and per-frame presentation times."""
+    from endoreg_db.models.media.frame.frame import Frame
+    from endoreg_db.models.media.video.video_file import VideoFile
+    from endoreg_db.services.video_files.frames import initialize_video_frames
+
+    source, exact_timestamps, captured, exact_seconds = _capture_source_timestamps(
+        path, probe_artifact, probe_frame_timestamps
+    )
     with transaction.atomic():
         current = VideoFile.objects.select_for_update().get(pk=video.pk)
         video.meta = current.meta
@@ -181,27 +262,7 @@ def persist_video_source_timeline(
         meta: VideoFileMetaJsonObject = dict(current.meta or {})
         if captured is not None:
             history = list(payload.canonical_timeline_history or [])
-            candidates = [
-                timeline
-                for entry in history
-                for timeline in (entry.before, entry.after)
-                if timeline.content_hash == captured.content_hash
-            ]
-            if any(timeline != captured for timeline in candidates):
-                raise VideoStorageNormalizationError(
-                    "Decoded timestamps conflict with canonical history"
-                )
-            if not any(
-                entry.artifact_kind == artifact_kind.value and entry.after == captured
-                for entry in history
-            ):
-                history.append(
-                    CanonicalTimelineHistoryEntry(
-                        artifact_kind=artifact_kind.value,
-                        before=captured,
-                        after=captured,
-                    )
-                )
+            record_capture(payload, history, captured, artifact_kind, backfill=False)
             meta["canonical_timeline_history"] = [
                 entry.model_dump(mode="json") for entry in history
             ]
@@ -240,44 +301,8 @@ def persist_video_source_timeline(
             exact_seconds=exact_seconds,
             probe_frame_pts=probe_frame_pts,
         )
-        repair_unpublished = (
-            exact_timestamps is not None
-            and artifact_kind == VideoArtifactKind.RAW
-            and not current.processed_file
-            and (
-                payload.source_timeline is None
-                or (
-                    payload.source_timeline.timestamp_mapping == "rational_cfr"
-                    and payload.source_timeline.artifact_kind in (None, "raw")
-                    and payload.source_timeline.content_hash
-                    in (None, captured.content_hash if captured else None)
-                )
-            )
-            and not payload.canonical_timeline_history
-            and not current.label_video_segments.exists()
-            and not any(row.is_extracted for row in rows)
-            and not Frame.objects.filter(
-                video=current, box_annotations__isnull=False
-            ).exists()
-            and not Frame.objects.filter(
-                video=current, image_classification_annotations__isnull=False
-            ).exists()
-            and not VideoSegmentationAnnotation.objects.filter(
-                video_file=current
-            ).exists()
-        )
-        # Older imports created estimated placeholders before decoding. Only
-        # extend a pristine prefix; never delete or renumber persisted frames.
-        extend_placeholders = (
-            bool(rows)
-            and repair_unpublished
-            and len(rows) < len(timestamps)
-            and all(
-                row.frame_number == index
-                and row.timestamp is None
-                and row.presentation_timestamp is None
-                for index, row in enumerate(rows)
-            )
+        repair_unpublished, extend_placeholders = _source_repair_plan(
+            current, payload, captured, artifact_kind, rows, len(timestamps)
         )
         if not rows or extend_placeholders:
             if video.label_video_segments.exists():
@@ -335,18 +360,25 @@ def _resolve_source_timestamps(
 
 
 def _exact_timestamp_seconds(
-    source: VideoArtifactProbe,
+    time_base_num: int,
+    time_base_den: int,
     exact_timestamps: list[FramePresentationTimestamp],
 ) -> list[float]:
-    time_base_num = source.timeline.time_base_num
-    time_base_den = source.timeline.time_base_den
-    if time_base_num is None or time_base_den is None:
-        raise VideoStorageNormalizationError(
-            "Exact presentation timestamps require a stream time base"
+    try:
+        tick_seconds = native.presentation_tick_seconds(
+            (1, time_base_num, time_base_den)
         )
-    tick_seconds = time_base_num / time_base_den
-    for index, item in enumerate(exact_timestamps):
-        expected_seconds = item.presentation_timestamp * tick_seconds
+        expected = native.presentation_sequence_seconds(
+            (
+                [item.presentation_timestamp for item in exact_timestamps],
+                (time_base_num, time_base_den),
+            )
+        )
+    except ValueError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from exc
+    for index, (item, expected_seconds) in enumerate(
+        zip(exact_timestamps, expected, strict=True)
+    ):
         if not math.isclose(
             item.presentation_time_seconds,
             expected_seconds,

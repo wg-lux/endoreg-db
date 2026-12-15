@@ -82,6 +82,17 @@ mod tests {
     use super::{indicates_timestamp_fault, retry_plan};
 
     #[test]
+    fn bitrate_reduction_preserves_full_width_products() {
+        let cap = u64::MAX;
+        assert_eq!(
+            super::blackening_retry_cap(0, cap, cap - 1, cap),
+            Some(cap / 5 * 4)
+        );
+        assert_eq!(super::blackening_retry_cap(0, cap, 1, cap), Some(1));
+        assert_eq!(super::blackening_retry_cap(1, 1, 1, 2), None);
+    }
+
+    #[test]
     fn matches_fault_and_timing_across_a_diagnostic() {
         assert!(indicates_timestamp_fault(
             "Non monotonically increasing DTS"
@@ -99,4 +110,23 @@ mod tests {
         assert_eq!(retry_plan(false, true, true), (false, false, true));
         assert_eq!(retry_plan(false, true, false), (false, false, false));
     }
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn blackening_retry_cap(
+    attempt: usize,
+    previous: u64,
+    maximum: u64,
+    observed: u64,
+) -> Option<u64> {
+    if attempt >= 2 || previous <= 1 || observed == 0 {
+        return None;
+    }
+    let cap = u128::from(previous);
+    let scaled = cap * u128::from(maximum);
+    // Divide before scaling the remainder so full-width inputs stay exact.
+    let divisor = u128::from(observed) * 10;
+    let reduced = (scaled / divisor).min(cap) * 9 + (scaled % divisor) * 9 / divisor;
+    Some(reduced.min(cap * 4 / 5).max(1) as u64)
 }

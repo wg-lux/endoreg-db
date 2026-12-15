@@ -1,0 +1,436 @@
+schema_version: 1
+feature: feature-tracking/CodeQuality.yml
+criterion: rust_complexity_extraction
+review_date: '2026-12-14'
+reviewer: claude-rust-modules-20261214
+method: radon cc -j -n C -e '*/migrations/*,*/tests/*' endoreg_db, joined by path and line with scripts/inventory_rust_migration.py
+  --scope endoreg_db and limited to production_review scope. Every grade D-F function body was read in
+  full before its decision was recorded.
+latest_verification:
+  date: '2026-12-14'
+  command: .devenv/state/venv/bin/radon cc -s -n D -e '*/migrations/*,*/tests/*' endoreg_db
+  assessor: codex-rust-7b31
+  result: No production findings at grade D or worse.
+  findings: []
+  resolved:
+  - function: endoreg_db/services/annotations/comparisons.py::_compare_clinical_findings
+    cc: 17
+    decision: python_boundary
+    reason: Rust projects findings and computes overlap. Python assembles peer comparisons and finalized report results.
+  - function: endoreg_db/services/reference_data/clinical_projection.py::plan_clinical_reference_import
+    cc: 19
+    decision: python_boundary
+    reason: Candidate loading belongs to the Django query layer.
+  verification:
+    pytest: Prior focused Rust-backend, video timeline, timestamp backfill and hub transfer suites passed 684 tests with 3 warnings.
+    follow_up: 322 passed, 2 warnings and one missing tag_assignments field with pinned lx-dtypes 0.8.2.
+    local_comparison: The failing clinical reference test passed with the adjacent unpublished lx-data-models checkout.
+    code_regression: Interrupted after the same failure, 3483 passed, 65 subtests passed and 34 skipped.
+    rust: scripts/run_rust_tests.sh --locked passed 174 tests.
+    pyright: 0 errors, 0 warnings.
+    model_inventory: 198 registered and 6 abstract models matched.
+    quality_tasks: Both guards passed with 329 broad handlers, 76 type suppressions and 24 reviewed dead-code findings.
+    structure: 68 manifests passed.
+  memory_measurement: not run
+baseline:
+  blocks_analyzed: 9300
+  average_cc: 3.3
+  production_functions_grade_c_or_worse: 400
+  by_grade:
+    C: 343
+    D: 36
+    E: 15
+    F: 6
+  production_asserts: 133
+decisions:
+  consolidate_native: Duplicated Python logic gets one native owner used by every call site.
+  split_native_policy: Rust owns the decision or plan; Python keeps transactions, locks, ORM, filesystem
+    and events.
+  python_boundary: Not a Rust candidate; the listed Python fix applies.
+cross_cutting:
+- At baseline production code had 133 assert statements; seven guard runtime invariants in five wave functions. Replace
+  each with an explicit typed error when its function is migrated, because python -O removes asserts.
+- At baseline clinical tick-to-second conversion ran in Python floats in wave_1 functions while timeline_arithmetic.rs
+  converted exactly.
+- Only grade D-F functions are triaged here. The 343 grade C production functions are measured but not
+  reviewed.
+resolved_since_measurement:
+- function: endoreg_db/services/patient_identity/matching/matching_backend.py::_verify_artifacts
+  note: Schedule parsing moved to rust/endoreg_rust_backend/src/patient_identity/matching_schedule.rs
+    during this review; remaining filesystem pin and key isolation checks stay in Python.
+waves:
+- id: wave_1_timeline_identity
+  goal: Persisted presentation timestamps determine clinical frame and segment identity. Every decision
+    over them uses exact native arithmetic and one evidence resolver.
+  items:
+  - id: canonical_timeline_evidence
+    decision: consolidate_native
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_files/timestamp_backfill.py::_capture_generation
+      cc: 24
+    - function: endoreg_db/services/video_files/frame_coordinates.py::artifact_frame_timeline
+      cc: 24
+    - function: endoreg_db/services/video_storage/timelines.py::persist_video_source_timeline
+      cc: 54
+    - function: endoreg_db/services/hub/video_provenance_recovery.py::recover_video_provenance
+      cc: 35
+    native_target: rust/endoreg_rust_backend/src/video_files/timeline_index.rs
+    python_retains: Media materialization, hashing, probing and metadata writes.
+    rationale: 'Four copies select recorded timelines by content hash and disagree: artifact_frame_timeline
+      filters history by artifact kind and checks the recording hash; _capture_generation ignores kind,
+      adds provenance source and recovery original timelines and skips the recording check; persist_video_source_timeline
+      reads history only; recover_video_provenance applies its own original-timeline precedence. artifact_frame_timeline
+      also calls the backfill writer and recurses from a read path.'
+  - id: processed_coordinate_mapping
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_storage/processed_timelines.py::publish_processed_coordinates
+      cc: 29
+    - function: endoreg_db/services/video_files/annotation_timeline_recovery.py::remap_processed_annotations
+      cc: 36
+    native_target: rust/endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
+    python_retains: Publication transaction, row locks and bulk updates.
+    rationale: Both convert ticks to seconds with Python floats (presentation_timestamp * num / den),
+      pick nearest boundaries and bound remapping error in Python, while timeline_arithmetic.rs already
+      converts ticks exactly. The outside label is matched by name.lower() == 'outside'.
+  - id: timestamp_backfill_plan
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_files/timestamp_backfill.py::backfill_missing_video_timestamps
+      cc: 83
+    native_target: rust/endoreg_rust_backend/src/video_files/timeline_index.rs
+    python_retains: Row locks, stream lease, ORM writes and structured events.
+    rationale: Operator admission, ordinal and annotation bounds, decoded-tick agreement, the addition
+      proof and the create, update and delete row plan are pure over the captured timeline. Uses assert
+      lease is not None as a runtime guard.
+  - id: source_timeline_admission
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_storage/timelines.py::persist_video_source_timeline
+      cc: 54
+    native_target: rust/endoreg_rust_backend/src/video_storage/timeline_validation.rs
+    python_retains: File snapshot identity, row locks and Frame writes.
+    rationale: The repair_unpublished and extend_placeholders predicates decide whether persisted frames
+      may change and freeze coordinates; both are pure over loaded facts. Two asserts guard the time base.
+- id: wave_2_media_lifecycle_and_import_state
+  goal: Destructive cleanup, attempt reservation and import stage progression are decided by native reducers,
+    as the repository contract requires for import stages.
+  items:
+  - id: generation_retirement_plan
+    decision: consolidate_native
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_storage/generation_cleanup.py::_cleanup_processed_video_generations_owned
+      cc: 39
+    - function: endoreg_db/services/video_files/deletion.py::delete_recorded_video_copies
+      cc: 23
+    native_target: rust/endoreg_rust_backend/src/recovery/inventory.rs
+    python_retains: Reference queries, leases, file deletion and receipt writes.
+    rationale: 'Both expand cleanup receipts (a stale receipt also names its replacement), test references
+      and resolve old masters before deleting media. Cleanup is an ordered reason ladder: nothing_pending,
+      active_media_lease, replacement_not_committed, referenced, replacement_not_ready, dry_run, cleaned.'
+  - id: temporal_inference_reservation
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_files/temporal_inference.py::_reserve_temporal_inference_history
+      cc: 24
+    native_target: rust/endoreg_rust_backend/src/video_files/temporal_options.rs
+    python_retains: Row locks, history creation and cancellation writes.
+    rationale: Arbitrates upload-prediction replay, reprocessing blocks, deferral behind outside-frame
+      rebuilds, superseding deferred requests and creation over ordered history rows. Pure given (operation,
+      status, kind, deferred, signature, order).
+  - id: hls_attempt_decisions
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/streaming/hls_media.py::_materialize_video_hls_impl
+      cc: 30
+    native_target: rust/endoreg_rust_backend/src/streaming/hls_state.rs
+    python_retains: Key generation, FFmpeg, staging directories and publication.
+    rationale: Reserved-attempt identity checks, prepared-outcome result mapping and failure disposition
+      (published, database recovery, validation or materialization failure) duplicate decisions the native
+      HLS state module owns.
+  - id: transcode_operation_lifecycle
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/video_storage/processed_transcode.py::_transcode_under_lease
+      cc: 26
+    - function: endoreg_db/services/video_files/post_validation_blackening.py::_rebuild_processed_video_owned
+      cc: 34
+    native_target: rust/endoreg_rust_backend/src/video_storage/processed_transcode_policy.rs and video_files/transcode_policy.rs
+    python_retains: FFmpeg execution, staging, encryption and publication.
+    rationale: Transcoding advances through untyped stage strings held in a nonlocal variable. Blackening
+      computes its bitrate retry cap inline, raises AssertionError for control flow and converts every
+      other exception into return False.
+  - id: import_stage_admission
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/imports/checkpoints.py::prepared_import_artifact
+      cc: 34
+    - function: endoreg_db/services/video_files/_anonymization.py::_anonymize_owned
+      cc: 22
+    - function: endoreg_db/services/hub/ingest.py::_publish_preanonymized_report
+      cc: 25
+    - function: endoreg_db/services/hub/ingest.py::process_upload_job
+      cc: 24
+    native_target: rust/endoreg_rust_backend/src/imports/processing_stack.rs, imports/anonymization_status.rs
+      and runtime/status_transition.rs
+    python_retains: Fenced mutations, file staging, dispatch and ORM writes.
+    rationale: Checkpoint resume, reset and reject choices, anonymization admission, a four-step replay
+      of report state transitions for preanonymized publication and upload dispatch outcome mapping decide
+      import-stage state in Python. Three asserts guard runtime invariants; case-resolution failures are
+      swallowed with a warning.
+- id: wave_3_identity_and_secrets
+  goal: Pseudonym candidate hashes, salt evidence and rotation admission have one native implementation.
+  items:
+  - id: patient_identity_candidates
+    decision: consolidate_native
+    priority: high
+    functions:
+    - function: endoreg_db/services/secret_rotation/legacy_hashes.py::migrate_legacy_hashes
+      cc: 64
+    - function: endoreg_db/services/secret_rotation/legacy_hashes.py::_plan_examiners
+      cc: 22
+    - function: endoreg_db/services/secret_rotation/identity.py::migrate_identity_group
+      cc: 23
+    - function: endoreg_db/services/secret_rotation/historical_resolution.py::resolve_historical_identity
+      cc: 40
+    - function: endoreg_db/models/metadata/sensitive_meta_logic.py::perform_save_logic
+      cc: 24
+    native_target: rust/endoreg_rust_backend/src/storage/identity_encoding.rs
+    python_retains: Table locks, inventories, alias and row writes.
+    rationale: 'Candidate hash sets differ: migrate_legacy_hashes accepts legacy, modern and SHA-256 of
+      modern hashes and fingerprints keyed by center_key or str(center.pk); migrate_identity_group and
+      resolve_historical_identity accept legacy and modern only, the latter keyed by int(center.pk). Verify
+      whether the difference is intended before consolidating. perform_save_logic''s identity admission
+      (tombstone, external link consistency, incomplete identity) belongs to the same owner; its Gender
+      auto-creation fallback stays a Python decision to review.'
+  - id: identity_rotation_admission
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/secret_rotation/migration.py::rotate_identity_salt
+      cc: 31
+    native_target: rust/endoreg_rust_backend/src/storage/identity_encoding.rs
+    python_retains: Group iteration and per-group migration calls.
+    rationale: Mode admission (partial only with apply and not compromised, compromised requires an expected
+      fingerprint) and rollback on incomplete migration are small security policy.
+  - id: matching_worker_policy
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/patient_identity/matching/matching.py::run_matching_worker
+      cc: 22
+    native_target: rust/endoreg_rust_backend/src/patient_identity/matching_output.rs
+    python_retains: Operator authorization, session claims and the backend subprocess.
+    rationale: Role admission (party, centre, dimensions, key size), backend outcome mapping and single-match
+      index bounds are pure and gate patient matching results.
+  - id: storage_rotation_inventory
+    decision: split_native_policy
+    priority: medium
+    functions:
+    - function: endoreg_db/services/secret_rotation/storage.py::rotate_storage
+      cc: 26
+    native_target: rust/endoreg_rust_backend/src/runtime/staging_inventory.rs and encryption/status.rs
+    python_retains: Leases, ownership lookups and rotation calls.
+    rationale: Per-path classification (rotation staging, symlink, plaintext, unmanaged or multi-owned
+      ciphertext, owned) precedes rotation.
+- id: wave_4_hub_and_annotation_decisions
+  goal: Python branching beside existing native modules moves behind them.
+  items:
+  - id: hub_transfer_admission
+    decision: consolidate_native
+    priority: high
+    functions:
+    - function: endoreg_db/services/hub/transfers.py::attach_enveloped_transfer_media
+      cc: 37
+    - function: endoreg_db/models/hub/outbound_hub_transfer_job.py::OutboundHubTransferJob.clean
+      cc: 24
+    native_target: rust/endoreg_state/src/transfer.rs and rust/endoreg_rust_backend/src/hub/transfer_state.rs
+    python_retains: Fencing, streaming, candidate cleanup and Django ValidationError mapping.
+    rationale: Both re-check resource kind and transfer mode; the job also compares receipts field by
+      field, and the receiver classifies exact replay versus conflict. The native resource-field privacy
+      check in media/identity_boundary.rs is a different rule.
+  - id: storage_balancing_plan
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/hub/storage_balancing.py::plan_storage_balancing
+      cc: 22
+    native_target: rust/endoreg_rust_backend/src/hub/storage_placement.rs
+    python_retains: Placement, work item and receipt queries.
+    rationale: Only the prefix count is native. Exclusion, node grouping, drain and pressure ordering,
+      the global sort, retry deduplication and the budget cut are pure after the queries.
+  - id: rotation_cleanup_evidence
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/hub/storage_rotation.py::record_storage_rotation_cleanup_readiness
+      cc: 24
+    native_target: rust/endoreg_rust_backend/src/hub/storage_rotation.rs
+    python_retains: Idempotency replay, row locks and receipt creation.
+    rationale: Evidence matching (size, hash, node keys, generation, times between commit and now) and
+      the lease-subject rule for streamable kinds extend the native receipt admission this function already
+      calls.
+  - id: annotation_comparison_tracks
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/annotations/comparisons.py::video_comparisons
+      cc: 43
+    native_target: rust/endoreg_rust_backend/src/annotations/comparisons.rs
+    python_retains: Annotation, segment and report queries.
+    rationale: Track building, conflict counting and ambiguity exclusion are pure; prediction segments
+      are expanded frame by frame in a Python loop.
+  - id: active_learning_admission
+    decision: split_native_policy
+    priority: high
+    functions:
+    - function: endoreg_db/services/datasets/active_learning_shortlist.py::build_active_learning_review_shortlist
+      cc: 21
+    native_target: rust/endoreg_rust_backend/src/annotations/active_learning.rs
+    python_retains: The annotated frame subquery.
+    rationale: Candidate-to-frame identity checks and acquisition weights duplicate the native selection
+      identity rules.
+  - id: finding_suggestion_aggregation
+    decision: split_native_policy
+    priority: medium
+    functions:
+    - function: endoreg_db/services/reports/finding_review.py::finding_suggestions
+      cc: 32
+    native_target: rust/endoreg_rust_backend/src/reports/finding_extraction.rs
+    python_retains: Terminology loading and ORM lookups.
+    rationale: Label-to-finding rule matching by modality and presence aggregation (present, absent, uncertain)
+      are pure.
+  - id: annotation_archive_identity
+    decision: split_native_policy
+    priority: medium
+    functions:
+    - function: endoreg_db/services/datasets/annotation_archive.py::read_export
+      cc: 35
+    native_target: rust/endoreg_rust_backend/src/annotations/archive_index.rs
+    python_retains: Archive staging and CSV decoding.
+    rationale: Cross-row identity rules for externally supplied archives (duplicate identities, artifact
+      hash, time base, raw hash, source and label names, segment bounds) are pure checks on parsed rows.
+  - id: study_package_resolution
+    decision: split_native_policy
+    priority: medium
+    functions:
+    - function: endoreg_db/services/studies/exchange.py::import_study_exchange
+      cc: 40
+    native_target: rust/endoreg_rust_backend/src/imports/study_exchange_migration.rs
+    python_retains: Authorization, receipt locks and study, cohort and entry writes.
+    rationale: Choosing the exact package or a newer compatible active release is pure; ownership checks
+      and get_or_create conflicts stay in Python.
+  - id: upload_cleanup_blockers
+    decision: split_native_policy
+    priority: low
+    functions:
+    - function: endoreg_db/services/hub/cleanup.py::additional_source_paths
+      cc: 26
+    native_target: rust/endoreg_rust_backend/src/recovery/inventory.rs
+    python_retains: Reference queries and hash checks.
+    rationale: Disposition classification is native; the disposition-to-blocker mapping remains in Python.
+  - id: sap_ish_case_grouping
+    decision: split_native_policy
+    priority: low
+    functions:
+    - function: endoreg_db/services/interoperability/sap_ish_clinical.py::persist_sap_ish_clinical_rows
+      cc: 22
+    native_target: rust/endoreg_rust_backend/src/interoperability/sap_ish_projection.rs
+    python_retains: Patient resolution and row persistence.
+    rationale: Case grouping and earliest start could key on the external patient identifier before database
+      lookup; native grouping currently serves only the report-text path.
+python_boundary:
+- function: endoreg_db/services/reference_data/catalog.py::plan_reference_catalog
+  cc: 62
+  reason: Field classification is owned by lx_dtypes plan_reference_row_migration; a native ladder would
+    split one decision across languages.
+  python_fix: Load candidate rows before classifying; reduce branching in Python.
+- function: endoreg_db/services/reference_data/clinical_projection.py::plan_clinical_reference_import
+  cc: 54
+  reason: Same lx_dtypes ownership as plan_reference_catalog.
+  python_fix: Load candidate rows before classifying.
+- function: endoreg_db/services/reference_data/clinical_projection.py::compile_clinical_references
+  cc: 30
+  reason: Validates Django field constraints; flat loops over concept families.
+  python_fix: None required beyond table-driven family projection.
+- function: endoreg_db/services/reference_data/clinical_projection.py::_difference
+  cc: 23
+  reason: Reads related managers per row.
+  python_fix: Compare preloaded relation names.
+- function: endoreg_db/services/reference_data/catalog_migration.py::plan_catalog_migration
+  cc: 23
+  reason: Blocker rules over an lx_dtypes-classified plan.
+  python_fix: Keep in Python.
+- function: endoreg_db/services/reference_data/catalog.py::import_reference_catalog_in_transaction
+  cc: 34
+  reason: ORM application of a computed plan.
+  python_fix: Have the plan emit a dependency-ordered create list instead of the retry loop.
+- function: endoreg_db/services/reference_data/clinical_projection.py::import_clinical_references_in_transaction
+  cc: 24
+  reason: ORM application of a computed plan.
+  python_fix: Keep in Python.
+- function: endoreg_db/services/studies/exchange.py::capture_study_examinations
+  cc: 30
+  reason: Authorization and ORM; replay compares Pydantic records.
+  python_fix: Extract the replay predicate.
+- function: endoreg_db/services/studies/table_import.py::_persist_row
+  cc: 21
+  reason: Replay compares Pydantic receipts; examination conflicts use locked rows.
+  python_fix: Extract the replay predicate.
+- function: endoreg_db/services/cases/examination_revisions.py::capture_examination_revision
+  cc: 24
+  reason: Ownership-scoped ORM evidence assembly.
+  python_fix: Keep in Python.
+- function: endoreg_db/services/jobs/video_reimport_jobs.py::_execute_video_reimport_job
+  cc: 32
+  reason: Job boundary where broad handlers are permitted.
+  python_fix: Keep in Python.
+- function: endoreg_db/services/jobs/report_llm_jobs.py::_run_report_job
+  cc: 24
+  reason: Job boundary with exception-type classification.
+  python_fix: Keep in Python.
+- function: endoreg_db/services/studies/revision_export.py::case_export_workbook
+  cc: 34
+  reason: openpyxl workbook writing; lossless text check is native.
+  python_fix: Table-driven sheet schema.
+- function: endoreg_db/services/studies/table_prefill.py::suggest_mapping
+  cc: 22
+  reason: Header ranking is native; remainder wraps the spaCy extractor.
+  python_fix: Keep in Python.
+- function: endoreg_db/export/frames/export_frames_with_labels.py::_export_frames_from_annotations
+  cc: 21
+  reason: Filesystem copy orchestration with a documented lenient mode.
+  python_fix: Keep in Python.
+- function: endoreg_db/models/state/write_guard.py::GuardedStateModel.save
+  cc: 32
+  reason: Persistence fencing stays in Python by the rust/structure.yml boundary.
+  python_fix: Keep in Python.
+- function: endoreg_db/utils/ai/model_training/dataset.py::EndoMultiLabelDataset.__init__
+  cc: 25
+  reason: AI training integration.
+  python_fix: Keep in Python.
+- function: endoreg_db/models/report/patient_examination_report.py::PatientExaminationReport.clean
+  cc: 24
+  reason: Typed validators at the model boundary.
+  python_fix: Keep in Python.
+- function: endoreg_db/views/video/correction.py::VideoAnonymizationCorrectionView.validate_payload
+  cc: 21
+  reason: Request validation belongs in a typed serializer.
+  python_fix: Replace with a serializer; remove the silent olympus_cv_1500 device default.
+- function: endoreg_db/views/media/hub/transfers.py::HubTransferMediaUploadView.post
+  cc: 23
+  reason: HTTP boundary; transport is already handled by the Rust gateway.
+  python_fix: Collapse five repeated log-and-raise blocks into one helper.
+- function: endoreg_db/views/video/ai/frame_box_annotations.py::FrameBoxAnnotationView._persist_validated_items
+  cc: 21
+  reason: Reference existence checks inside a view.
+  python_fix: Move into a serializer and service.

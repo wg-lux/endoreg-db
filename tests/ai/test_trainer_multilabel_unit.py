@@ -1,20 +1,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 import torch
+from django.test import override_settings
 
 from endoreg_db.utils.ai.model_training.losses import (
+    EpochLoss,
     compute_class_weights,
     focal_loss_with_mask,
 )
+from endoreg_db.utils.ai.model_training.metrics import compute_metrics
 from endoreg_db.utils.ai.model_training.model_backbones import create_multilabel_model
 from endoreg_db.utils.ai.model_training.trainer_gastronet_multilabel import (
+    yield_to_foreground,
     filter_labels_by_labelset_version,
     groupwise_split_indices_by_video,
 )
+
+
+pytestmark = pytest.mark.no_db
 
 
 class _LabelSetQuery:
@@ -186,3 +194,142 @@ def test_create_multilabel_model_invalid_backbone_name() -> None:
             backbone_checkpoint=None,
             freeze_backbone=True,
         )
+
+
+def test_training_yields_only_during_foreground_activity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delays: list[float] = []
+    monkeypatch.setattr("time.sleep", delays.append)
+    with override_settings(LX_ANNOTATE_REQUEST_THROTTLE_DIRECTORY=tmp_path):
+        yield_to_foreground()
+        marker = tmp_path / "foreground"
+        marker.touch()
+        yield_to_foreground()
+        marker.unlink()
+        yield_to_foreground()
+    with override_settings(LX_ANNOTATE_REQUEST_THROTTLE_DIRECTORY=None):
+        yield_to_foreground()
+    assert delays == [0.5]
+
+
+def test_unknown_labels_do_not_inflate_accuracy() -> None:
+    metrics = compute_metrics(
+        logits=torch.tensor([[-2.0, 2.0, -2.0, 2.0]]),
+        targets=torch.tensor([[0.0, 0.0, 1.0, 1.0]]),
+        masks=torch.tensor([[1.0, 1.0, 0.0, 0.0]]),
+    )
+    assert metrics["tn"] == metrics["fp"] == 1
+    assert metrics["tp"] == metrics["fn"] == 0
+    assert abs(metrics["accuracy"] - 0.5) < 1e-6
+    assert metrics["per_label"][2]["recall"] is None
+
+
+def test_split_membership_is_independent_of_row_order() -> None:
+    def assignments(frames: list[int]) -> list[set[int]]:
+        splits = groupwise_split_indices_by_video(
+            frames, [frame // 10 for frame in frames], 0.25, 0.25, seed=7
+        )
+        return [{frames[i] for i in indices} for indices in splits]
+
+    frames = [11, 12, 21, 31, 41]
+    assert assignments(frames) == assignments(frames[::-1])
+
+
+@pytest.mark.parametrize(
+    "logit,target,mask,threshold",
+    [
+        (float("nan"), 1, 1, 0.5),
+        (float("inf"), 1, 1, 0.5),
+        (1, 0.5, 1, 0.5),
+        (1, 1, 0.5, 0.5),
+        (1, 1, 0, 0.5),
+        (1, 1, 1, float("nan")),
+        (1, 1, 1, 1.1),
+        (1, 1, 1, True),
+    ],
+)
+def test_metrics_reject_invalid_evidence(
+    logit: float, target: float, mask: float, threshold: float
+) -> None:
+    with pytest.raises(ValueError):
+        compute_metrics(
+            torch.tensor([[logit]]),
+            torch.tensor([[target]]),
+            torch.tensor([[mask]]),
+            threshold,
+        )
+
+
+def test_metrics_reject_broadcasting() -> None:
+    with pytest.raises(ValueError, match="aligned"):
+        compute_metrics(torch.ones(2, 2), torch.ones(2, 1), torch.ones(2, 2))
+
+
+def test_weight_normalization_excludes_classes_without_known_positives() -> None:
+    labels = torch.tensor([[1, 0, 0, 1], [1, 1, 0, float("nan")]])
+    masks = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 0]])
+    weights = compute_class_weights(labels, masks)
+    assert torch.allclose(weights, torch.tensor([2 / 3, 4 / 3, 0, 0]))
+
+
+@pytest.mark.parametrize(
+    "labels,masks",
+    [
+        ([[0, 1]], [[1, 0]]),
+        ([[1]], [[0]]),
+        ([[1, 0]], [[1]]),
+        ([[1]], [[0.5]]),
+        ([[float("nan")]], [[1]]),
+        ([[2]], [[1]]),
+    ],
+)
+def test_weights_require_valid_positive_support(
+    labels: list[list[float]], masks: list[list[float]]
+) -> None:
+    with pytest.raises(ValueError):
+        compute_class_weights(torch.tensor(labels), torch.tensor(masks))
+
+
+def test_epoch_loss_matches_single_batch_for_unequal_masks_and_batch_sizes() -> None:
+    logits = torch.tensor([[0.0, 1.0, -1.0], [1.0, -1.0, 0.0], [2.0, 2.0, 2.0]])
+    targets = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
+    masks = torch.tensor([[1.0, 1.0, 1.0], [1.0, 1.0, 0.0], [1.0, 0.0, 1.0]])
+    weights = compute_class_weights(targets, masks)
+    expected = focal_loss_with_mask(
+        logits[:, :2], targets[:, :2], masks[:, :2], weights[:2]
+    )
+    epoch = EpochLoss()
+    for rows in (slice(0, 2), slice(2, 3)):
+        loss = focal_loss_with_mask(logits[rows], targets[rows], masks[rows], weights)
+        assert epoch.add(loss, masks[rows], weights)
+    assert torch.isclose(torch.tensor(epoch.mean()), expected)
+
+
+def test_unsupported_labels_have_no_gradient_or_epoch_support() -> None:
+    logits = torch.zeros(1, 2, requires_grad=True)
+    masks = torch.tensor([[0.0, 1.0]])
+    weights = torch.tensor([1.0, 0.0])
+    loss = focal_loss_with_mask(logits, torch.ones_like(logits), masks, weights)
+    (gradient,) = torch.autograd.grad(loss, logits)
+    assert not gradient.any()
+    epoch = EpochLoss()
+    assert not epoch.add(loss, masks, weights)
+    with pytest.raises(ValueError, match="no known targets"):
+        epoch.mean()
+
+
+def test_nonfinite_loss_cannot_be_aggregated() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        EpochLoss().add(torch.tensor(float("nan")), torch.ones(1, 1), None)
+
+
+def test_probability_equal_to_threshold_is_negative() -> None:
+    result = compute_metrics(
+        torch.tensor([[0.0, 0.01]]),
+        torch.tensor([[0.0, 1.0]]),
+        torch.ones(1, 2),
+        threshold=0.5,
+    )
+    assert result["tn"] == result["tp"] == 1
+    assert result["fp"] == result["fn"] == 0

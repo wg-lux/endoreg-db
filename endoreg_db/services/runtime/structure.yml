@@ -28,7 +28,7 @@ files:
 - file: lifecycle_state_machine.py
   role: Exports typed single-event transition_service_lifecycle and transition_operation_lifecycle adapters.
 - file: native_state_vocabulary.py
-  role: Registry of Python mirrors for every native Rust vocabulary; verify_native_state_vocabularies fails startup on drift.
+  role: Require native workflow ownership at startup and verify every native vocabulary against Python enums or guarded model fields.
 - file: status_writers.py
   role: Shared domain-error validation adapter and single locked writers for lifecycle statuses decided by the native decide_status_transition tables (report LLM jobs, processing history, quarantine, exports, DICOM, reports, inbound transfers, upload and outbound cleanup).
 - file: offline_batch_runner.py
@@ -45,11 +45,14 @@ files:
   role: Reclaim abandoned attempt artifacts in the transcoding root using native ordered staging inventory, basename classification, tree measurement and grace checks. Deletes only owner-terminal entries past the grace period and reports process-scoped or unknown entries. The periodic run and the lx-annotate storage monitor share reap_transient_artifact.
 dependencies:
   internal:
+  - endoreg_db/services/imports
   - endoreg_db/config
   - endoreg_db/import_files/context
   - endoreg_db/models
   - endoreg_db/schemas
   - endoreg_db/services/hub
+  - endoreg_db/services/patient_identity
+  - rust/endoreg_rust_backend/src/runtime/status_transition.rs
   - endoreg_db/services/media
   - endoreg_db/services/reference_data
   - endoreg_db/services/streaming

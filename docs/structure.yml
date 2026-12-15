@@ -8,6 +8,8 @@ responsibilities:
 boundaries:
 - Feature scope and readiness evidence belong in feature-tracking YAML.
 files:
+- file: ai_model_configuration.md
+  role: Model provisioning, label compatibility and safe regeneration of prediction arrays.
 - file: api_route_test_matrix.md
   role: Versioned API coverage matrix and mount contract consumed by scripts/check_route_matrix.py.
 - file: colonoscopy-requirements-plan.md
@@ -26,6 +28,8 @@ files:
   role: Current linkage contract, complete key-compromise scenarios, storage alternatives and German registry safeguards in English.
 - file: patient_matching_2pc_assessment.md
   role: Evidence-based evaluation of exact existing-HMAC two-party matching, prototype measurements and proof obligations.
+- file: sensitive_meta_lifecycle.md
+  role: SensitiveMeta creation, update, hash recalculation, fallback and failure invariants for video text-metadata extraction; the plain-language privacy overview is setup/HOW_WE_KEEP_DATA_PRIVATE.md.
 - file: source_patient_matching.md
   role: Local identity boundaries, center-scoped keyed patient UUIDv8 and EDPB linkage constraints, exact-HMAC evaluation and separate verified-identifier matching.
 - file: endoreg-db-threat-model.md
@@ -40,6 +44,8 @@ files:
   role: Plan, review and apply design for API-driven media recovery with Rust-owned classification, planning and run states.
 - file: hub_transfer_state_machine.md
   role: Outbound hub transfer states, events, transition rules, guarantees and caller contract.
+- file: rust_backend.md
+  role: Newcomer guide to the Rust workspace crates, Rust/Python ownership split and native change loop; file roles stay in rust/structure.yml.
 - file: state_mutation_ownership.md
   role: Writer kinds, single-writer rule and review workflow for quality/state_mutation_owners.yml.
 - file: report_import_concurrency_implementation.md
@@ -49,7 +55,7 @@ files:
 - file: key_rotation.md
   role: Application rotation procedure linked to the central LuxNix catalog
 - file: annotation_training_selection.md
-  role: Reviewed annotation selection and training manifest provenance contract.
+  role: Reviewed annotation selection, local patient partitioning and training manifest provenance.
 - file: training-streams.md
   role: Authorized processed-frame streaming for local training.
 - file: video_reimport_budget.md

@@ -1,4 +1,5 @@
 from django.urls import path
+from endoreg_db.views.examination.finding_tags import assign_finding_tag
 from endoreg_db.views.examination.get_indications import (
     get_indication_choices,
     get_indications_for_examination,
@@ -14,6 +15,9 @@ from endoreg_db.views import (
 )
 
 urlpatterns = [
+    path(
+        "findings/<int:finding_id>/tags/", assign_finding_tag, name="assign_finding_tag"
+    ),
     # TODO: Clearly Distinguish between Examination (the template) and PatientExamination (the instance).
     # The views below handle PatientExamination instances, which represent a specific examination performed on a patient.
     # The URL names are updated to reflect this, using the 'patient_examination_*' prefix for clarity.

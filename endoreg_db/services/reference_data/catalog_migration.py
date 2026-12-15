@@ -62,6 +62,16 @@ def _require_pinned_snapshot(
         )
 
 
+def _imported_indications() -> set[int]:
+    imported_indications = {
+        binding.row_id
+        for receipt in ReferenceCatalogImport.objects.all()
+        for binding in ReferenceCatalogReceipt.model_validate(receipt.payload).bindings
+        if binding.kind == ReferenceKind.EXAMINATION_INDICATION
+    }
+    return imported_indications
+
+
 def plan_catalog_migration(snapshot: ReferenceCatalogSnapshot) -> MigrationPlan:
     spec = migration_spec()
     _require_pinned_snapshot(snapshot, spec)
@@ -70,12 +80,7 @@ def plan_catalog_migration(snapshot: ReferenceCatalogSnapshot) -> MigrationPlan:
     if plan.can_import:
         return MigrationPlan(reconciliation=plan, relationships=[], blockers=[])
     blockers = list(plan.conflicts)
-    imported_indications = {
-        binding.row_id
-        for receipt in ReferenceCatalogImport.objects.all()
-        for binding in ReferenceCatalogReceipt.model_validate(receipt.payload).bindings
-        if binding.kind == ReferenceKind.EXAMINATION_INDICATION
-    }
+    imported_indications = _imported_indications()
     allowed_creates = {
         (ReferenceKind.FINDING_INTERVENTION, name) for name in spec.interventions
     } | {

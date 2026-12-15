@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 import uuid
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Unpack, cast
 
 from django.conf import settings
@@ -64,6 +65,14 @@ def _canonical_json_object(value: object) -> JsonObject:
         JsonObject,
         _canonical_json_value(cast(dict[object, object], value), field_name="data"),
     )
+
+
+@dataclass(frozen=True)
+class LedgerVerification:
+    verified: bool
+    entry_count: int
+    ledger_head_hash: str
+    last_entry_id: str | None
 
 
 class AuditLedger(models.Model):
@@ -149,26 +158,42 @@ class AuditLedger(models.Model):
         """
         Verify every ledger row still matches its stored hash and previous link.
         """
+        return cls.verify_snapshot().verified
+
+    @classmethod
+    def verify_snapshot(cls) -> LedgerVerification:
+        """Bind verification evidence to the exact rows read under the append lock."""
         # Timestamp assignment precedes the append lock and is not append order.
         # Hold the writer lock while checking the persisted predecessor links.
         with transaction.atomic():
             head = LedgerHead.objects.select_for_update().filter(pk=1).first()
             records = list(cls.objects.select_related("user").all())
-            if head is None:
-                return not records
-            by_hash = {record.hash: record for record in records}
-            if len(by_hash) != len(records):
+            return LedgerVerification(
+                verified=cls._links_match(head, records),
+                entry_count=len(records),
+                ledger_head_hash=head.current_hash if head else "0" * 64,
+                last_entry_id=str(head.last_entry_id)
+                if head and head.last_entry_id
+                else None,
+            )
+
+    @staticmethod
+    def _links_match(head: LedgerHead | None, records: list[AuditLedger]) -> bool:
+        if head is None:
+            return not records
+        by_hash = {record.hash: record for record in records}
+        if len(by_hash) != len(records):
+            return False
+        expected_hash = head.current_hash
+        last = by_hash.get(expected_hash)
+        if (last.pk if last else None) != head.last_entry_id:
+            return False
+        while expected_hash != "0" * 64:
+            record = by_hash.pop(expected_hash, None)
+            if record is None or record.hash != record._compute_hash():
                 return False
-            expected_hash = head.current_hash
-            last = by_hash.get(expected_hash)
-            if (last.pk if last else None) != head.last_entry_id:
-                return False
-            while expected_hash != "0" * 64:
-                record = by_hash.pop(expected_hash, None)
-                if record is None or record.hash != record._compute_hash():
-                    return False
-                expected_hash = record.prev_hash
-            return not by_hash
+            expected_hash = record.prev_hash
+        return not by_hash
 
     def _compute_hash(self) -> str:
         user = getattr(self, "user", None)
@@ -289,3 +314,48 @@ class LedgerHead(models.Model):
     def lock(cls) -> "LedgerHead":
         head, _created = cls.objects.get_or_create(pk=1)
         return cls.objects.select_for_update().get(pk=head.pk)
+
+
+class AuditIntegrityStatus(models.Model):
+    """Single cross-process observation, independent of the append-only ledger."""
+
+    id: models.PositiveSmallIntegerField[Any, Any] = models.PositiveSmallIntegerField(
+        primary_key=True, default=1, editable=False
+    )
+    checked_at: models.DateTimeField[Any, Any] = models.DateTimeField(null=True)
+    verified: models.BooleanField[Any, Any] = models.BooleanField(null=True)
+    entry_count: models.PositiveBigIntegerField[Any, Any] = (
+        models.PositiveBigIntegerField(null=True)
+    )
+    ledger_head_hash: models.CharField[Any, Any] = models.CharField(
+        max_length=64, null=True
+    )
+    last_entry_id: models.UUIDField[Any, Any] = models.UUIDField(null=True)
+    error: models.CharField[Any, Any] = models.CharField(max_length=100, null=True)
+
+    objects: ClassVar[models.Manager["AuditIntegrityStatus"]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(pk=1), name="audit_status_singleton"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        verified__isnull=True,
+                        entry_count__isnull=True,
+                        ledger_head_hash__isnull=True,
+                        last_entry_id__isnull=True,
+                    )
+                    | models.Q(
+                        verified__isnull=False,
+                        checked_at__isnull=False,
+                        entry_count__isnull=False,
+                        ledger_head_hash__isnull=False,
+                        error__isnull=True,
+                    )
+                ),
+                name="audit_status_evidence",
+            ),
+        ]

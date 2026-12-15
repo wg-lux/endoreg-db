@@ -88,6 +88,10 @@ class UploadJob(models.Model):
         DISPATCH_UNAVAILABLE = "dispatch_unavailable", "Dispatch Unavailable"
         DUPLICATE_CONTENT = "duplicate_content", "Duplicate Content"
         INVALID_CONFIGURATION = "invalid_configuration", "Invalid Configuration"
+        IDENTITY_REVIEW_REQUIRED = (
+            "identity_review_required",
+            "Identity Review Required",
+        )
         INVALID_INPUT = "invalid_input", "Invalid Input"
         MEDIA_INTEGRITY_FAILED = "media_integrity_failed", "Media Integrity Failed"
         PROCESSING_FAILED = "processing_failed", "Processing Failed"

@@ -142,3 +142,74 @@ pub(crate) fn storage_telemetry_policy_usable<'py>(
 fn python_integer(py: Python<'_>, value: BigInt) -> PyResult<Bound<'_, PyInt>> {
     Ok(value.into_py(py).into_bound(py).downcast_into()?)
 }
+
+/// Order only row indices. The loaded placement objects stay in the transaction.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn balance_node_order(
+    py: Python<'_>,
+    rows: Vec<(u64, String, String, u64, String)>,
+    draining: bool,
+    required_relief: &Bound<'_, PyInt>,
+) -> PyResult<Vec<usize>> {
+    let mut order: Vec<_> = (0..rows.len()).collect();
+    order.sort_unstable_by(|&i, &j| {
+        let (a, kind, key, generation, id) = &rows[i];
+        let (b, other_kind, other_key, other_generation, other_id) = &rows[j];
+        let size = if draining { Ordering::Equal } else { b.cmp(a) };
+        size.then_with(|| {
+            (kind, key, generation, id).cmp(&(other_kind, other_key, other_generation, other_id))
+        })
+    });
+    if !draining {
+        let n = storage_balance_prefix_count(
+            py,
+            order.iter().map(|&i| rows[i].0).collect(),
+            required_relief,
+        )?;
+        order.truncate(n);
+    }
+    Ok(order)
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn balance_work_order(
+    candidates: Vec<(
+        bool,
+        String,
+        u64,
+        String,
+        String,
+        u64,
+        String,
+        Option<String>,
+    )>,
+    consumed: std::collections::HashSet<String>,
+    budget: usize,
+) -> Vec<usize> {
+    let mut order: Vec<_> = candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| {
+            if row.7.as_ref().is_some_and(|id| consumed.contains(id)) {
+                return None;
+            }
+            Some(i)
+        })
+        .collect();
+    order.sort_unstable_by_key(|&i| {
+        let (drain, node, size, kind, key, generation, id, _) = &candidates[i];
+        (
+            !*drain,
+            node,
+            std::cmp::Reverse(if *drain { 0 } else { *size }),
+            kind,
+            key,
+            generation,
+            id,
+        )
+    });
+    order.truncate(budget);
+    order
+}

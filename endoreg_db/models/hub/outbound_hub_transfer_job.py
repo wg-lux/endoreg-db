@@ -11,6 +11,7 @@ from django.core.validators import RegexValidator
 from django.db import models
 from lx_dtypes.models.contracts.json_types import JsonObject
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.models.state.hub_transfer import HubExportFailureClass
 
@@ -238,57 +239,16 @@ class OutboundHubTransferJob(models.Model):
 
         has_video = self.video_file_id is not None
         has_report = self.raw_pdf_file_id is not None
-        if has_video == has_report:
-            raise ValidationError(
-                "Exactly one of video_file or raw_pdf_file must be set.",
+        error = native.outbound_resource_error(
+            self.resource_kind, has_video, has_report
+        )
+        if error is None:
+            error = native.outbound_destination_error(
+                self.resource_kind, self.target_node.role, self.transfer_mode
             )
-
-        if self.resource_kind == str(self.ResourceKind.VIDEO):
-            if not has_video:
-                raise ValidationError(
-                    {
-                        "video_file": (
-                            "video_file is required when resource_kind='video'."
-                        ),
-                    },
-                )
-            if has_report:
-                raise ValidationError(
-                    {
-                        "raw_pdf_file": (
-                            "raw_pdf_file must be empty for video transfers."
-                        ),
-                    },
-                )
-
-        if self.resource_kind == str(self.ResourceKind.REPORT):
-            if not has_report:
-                raise ValidationError(
-                    {
-                        "raw_pdf_file": (
-                            "raw_pdf_file is required when resource_kind='report'."
-                        ),
-                    },
-                )
-            if has_video:
-                raise ValidationError(
-                    {"video_file": ("video_file must be empty for report transfers.")},
-                )
-
-        if self.target_node.role != "central_hub":
-            raise ValidationError(
-                {"target_node": "target_node must have role='central_hub'."},
-            )
-
-        if self.transfer_mode != str(self.TransferMode.METADATA_AND_PROCESSED_MEDIA):
-            raise ValidationError(
-                {
-                    "transfer_mode": (
-                        "Only metadata_and_processed_media is permitted for "
-                        "outbound hub transfer."
-                    ),
-                },
-            )
+        if error is not None:
+            field, message = error
+            raise ValidationError({field: message} if field else message)
 
         if self.envelope_receipt is not None:
             from lx_dtypes.models.contracts.hub_media_envelope import (
@@ -322,22 +282,20 @@ class OutboundHubTransferJob(models.Model):
             }
             if self.source_node_key:
                 expected["source_node_key"] = self.source_node_key
-            mismatches = [
-                field_name
-                for field_name, expected_value in expected.items()
-                if not expected_value
-                or str(getattr(receipt, field_name)) != expected_value
-            ]
-            if self.remote_transfer_id and (
-                receipt.receiver_transfer_id != str(self.remote_transfer_id)
-            ):
-                mismatches.append("receiver_transfer_id")
+            if self.remote_transfer_id:
+                expected["receiver_transfer_id"] = str(self.remote_transfer_id)
+            mismatches = native.envelope_mismatches(
+                [
+                    (field, value, str(getattr(receipt, field)))
+                    for field, value in expected.items()
+                ]
+            )
             if mismatches:
                 raise ValidationError(
                     {
                         "envelope_receipt": (
                             "Envelope receipt does not match the outbound job: "
-                            + ", ".join(sorted(set(mismatches)))
+                            + ", ".join(mismatches)
                         ),
                     },
                 )

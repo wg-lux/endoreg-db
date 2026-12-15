@@ -12,7 +12,7 @@ only in
 
 [`quality/state_mutation_owners.yml`](../quality/state_mutation_owners.yml)
 lists every module in `endoreg_db` that writes a field named `status`, `state`,
-`*_status`, `*_state` or `failure_class`, together with the state machine it
+`*_status`, `*_state`, `failure_class` or a guarded video or report flag, together with the state machine it
 belongs to and a reviewed writer kind.
 
 [`scripts/check_state_mutation_owners.py`](../scripts/check_state_mutation_owners.py)
@@ -25,11 +25,21 @@ scans the package and fails when:
 - a native single writer's field is written outside the functions its entry
   names.
 
-A write is an attribute assignment, a `setattr` with a literal field name, a
-keyword of an `update(...)` call, or a literal field of `bulk_update(...)`.
-Creating a row with its initial status is not a mutation and is not scanned.
-The check runs in the `state-mutation-owners` pre-commit hook and in
-`tests/scripts/test_state_mutation_owners.py`.
+The checker also watches the explicit `AUTHORITY_FIELDS` inventory of leases,
+attempts, fencing epochs, heartbeats, retries, terminal times and publication
+references. Each authority entry names its decision or records the remaining
+gap. A `save_only` entry permits persistence of listed fields through
+`save(update_fields=...)`. Direct assignment, bulk writes and queryset
+updates through such an entry still fail. Review unreviewed entries before
+release, including legacy flag persistence and operator retry acceleration.
+
+The scan includes assignments, literal `setattr`, simple local aliases,
+queryset updates including F expressions, bulk updates, training completion
+helpers and literal SQL UPDATE assignments. It scans receivers like other
+functions. Initial row creation is outside this check. Dynamic SQL, arbitrary
+call graphs, dictionary mutations and branch-dependent aliases can evade it.
+This regression guard cannot establish authorization. Keep row locking,
+database time, ownership checks and conditional publication in the service.
 
 ## Writer kinds
 
@@ -59,6 +69,26 @@ Current native single writers:
   by the Rust tables in
   [`status_transition.rs`](../rust/endoreg_rust_backend/src/runtime/status_transition.rs)
   (capability `status_transition_v2`).
+
+## Database transactions and native decisions
+
+The [native dispatcher](../rust/endoreg_rust_backend/src/runtime/status_transition.rs)
+routes import, reporting, export, hub and training transitions to
+[domain modules](../rust/endoreg_rust_backend/src/runtime/status_transition/).
+Django holds the row lock through the save or includes the expected state and
+ownership fence in a conditional update. A worker performs expensive work
+outside that transaction and checks its claim again when publishing the result.
+
+Two workflows store evidence across several columns.
+
+- [Matching sessions](../rust/endoreg_rust_backend/src/patient_identity/session.rs)
+  use the stored claim, source success, completion and consumption flags.
+  Local workers must retain their original claim and request. Acceptance commits
+  the signatures, consumption and any patient relationship together.
+- [Media evidence](../rust/endoreg_rust_backend/src/media/evidence.rs) gates
+  validation, frame extraction and video export approval. Frame initialization
+  commits frame rows and video state together. A missing requested frame rolls
+  back the batch. Clearing extraction evidence remains possible after failure.
 
 ## Native status tables
 
@@ -102,7 +132,7 @@ Video and report imports share the [import entry points](../endoreg_db/import_fi
 For uploads, Rust owns the remaining preparation, publication and completion
 stages and their checkpoint identity in
 [`import_processing.rs`](../rust/endoreg_rust_backend/src/imports/processing_stack.rs).
-Reimport completion adopts the published media identity and completes an existing stack in the same transaction as the upload status. The upload job and report attempt tables in `status_transition.rs` govern
+Reimport completion adopts the published media identity and completes an existing stack in the same transaction as the upload status. The upload job and report attempt tables in [imports.rs](../rust/endoreg_rust_backend/src/runtime/status_transition/imports.rs) govern
 execution ownership. Lease recovery permits a new processing claim from
 pending, processing or retrying. A cancellation request can still be recorded
 as interrupted when its owner expires.
@@ -129,6 +159,19 @@ including explicit dataset membership.
 2. If a new write is unavoidable, hold the row lock, validate the transition
    natively where a reducer exists, and add the entry with the honest kind.
 3. When an `unreviewed` writer is migrated, change its kind in the same change.
+
+## Guarded media flags
+
+The scanner recognizes the validated mapping in `_apply_media_state` as the
+writer of every field in `MEDIA_FLAGS`. All other literal flag writes require
+review. Startup compares the video and report vocabularies with the Boolean
+fields protected by their model guards. The service checks the whole change
+before applying any field, including for in-memory preparation. A failed
+generation can discard evidence. Reimport can explicitly clear the error and
+start again. Validation and export still require their own evidence.
+
+The ownership check is a regression guard. Runtime authorization comes from
+the locked row, native decisions and one-use write permits.
 
 ## Limits
 

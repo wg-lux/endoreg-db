@@ -119,6 +119,7 @@ def persist_patient_examination_dtypes_record_from_ledger(
     *,
     route_module_name: str | None = None,
     descriptor_source: DtypesRecordPersistencePayload | None = None,
+    patient_interventions: list[str] | None = None,
 ) -> dict[str, Any]:
     from endoreg_db.integrations import lx_dtypes_host_models
     from lx_dtypes.django.api.findings_routes import (
@@ -140,6 +141,8 @@ def persist_patient_examination_dtypes_record_from_ledger(
             lambda: lx_dtypes_host_models.active_patient_findings_queryset()
         ),
     )
+    if patient_interventions is not None:
+        payload.patient_interventions = patient_interventions
     return persist_patient_examination_dtypes_record(patient_examination, payload)
 
 

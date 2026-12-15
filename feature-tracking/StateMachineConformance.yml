@@ -1,9 +1,11 @@
 schema_version: '1.0'
 id: state_machine_conformance
-name: Upload-job and anonymization state machine conformance
-description: Every UploadJob status mutation reduces through the native Rust operation lifecycle, and
-  every consumer of anonymization status branches on the Rust-derived phase instead of hand-maintained
-  status sets. Findings come from the 2026-10-28 get-dead-code review of state-machine diversions.
+name: Database-backed workflow state machine conformance
+description: Rust decides transitions for import, validation, reporting, matching, export, hub, training
+  and frame extraction. Django persists the results with row locks or conditional writes. Every UploadJob
+  status mutation reduces through the native Rust operation lifecycle, and every consumer of anonymization
+  status branches on the Rust-derived phase instead of hand-maintained status sets. Findings come from
+  the 2026-10-28 get-dead-code review of state-machine diversions.
 owners:
 - endoreg_db maintainers
 production_critical: true
@@ -11,6 +13,9 @@ tracking:
   state: active
   history: []
 source_documents:
+- path: docs/state_mutation_ownership.md
+  disposition: reference
+  note: Native transition tables and transactional database writers.
 - path: .agents/skills/get-dead-code/SKILL.md
   disposition: reference
   note: Review method; static findings are candidates, not deletion authority.
@@ -19,6 +24,45 @@ source_documents:
   note: UploadJob lifecycle operations; the authoritative reducers are rust/endoreg_rust_backend/src/runtime/lifecycle_state.rs
     (lifecycle_state_v3) and imports/anonymization_status.rs.
 definition_of_done:
+- id: persisted_domain_transitions
+  category: functionality
+  title: Native domain reducers govern atomic persisted workflow transitions
+  acceptance:
+  - Import, reporting, export, hub and training use separate native tables through the shared dispatcher
+    with unchanged vocabularies and lease rules.
+  - Validation and frame extraction reject advancement on failed media under the row lock. Export approval
+    checks persisted evidence.
+  - Matching claims, source success, completion and consumption validate persisted session facts natively
+    and reject stale updates.
+  - Database tests cover ignored writes, stale claims and failed media. Native reachability, startup parity
+    and ownership checks pass.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run Rust workspace tests, focused workflow and vocabulary tests, structure lint and
+      state mutation ownership checks.
+    timeout_seconds: 1800
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/runtime/status_transition.rs
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/media/evidence.rs
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/patient_identity/session.rs
+    - kind: test
+      reference: scripts/run_rust_tests.sh --locked passed 174 tests. Structure lint passed 68 manifests
+        and state mutation ownership found zero unreviewed writers.
+    - kind: test
+      reference: Focused pytest across 30 files passed 1104 tests and 4 subtests. The ownership scan hit
+        an interim indentation error in reference_data/catalog.py. All 33 tests in tests/scripts/test_state_mutation_owners.py
+        passed on rerun. Tests cover stale report and processing-history outcomes, concurrent matching
+        claims, source and receiver claim loss, failed validation, frame batch rollback and cleanup.
+    note: Implementation and focused checks complete in the working tree. Pyright and Ruff passed on the
+      changed Python files. No deployment or production readiness assessment.
+    assessed_by: codex-state-f4c98
+    assessed_at: '2026-12-14T10:47:38.522747Z'
 - id: model_state_write_guards
   category: security
   title: Model boundaries reject lifecycle writes outside their owning services
@@ -356,6 +400,55 @@ definition_of_done:
     instructions: Compare docs/hub_ingest_operations.md with the lifecycle table and the native phase
       rules.
     timeout_seconds: 300
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: native_state_flag_transitions
+  category: functionality
+  title: VideoState and RawPdfState flag transitions are decided natively and checked
+  acceptance:
+  - Advancing or resetting each boolean progress flag on VideoState and RawPdfState (26 fields at 2026-12-14)
+    is decided by a native table with typed Python bindings. The owning services persist the result through
+    the existing write guard.
+  - Current direct flag writes in services/video_files/_anonymization.py, services/video_files/_frames/_initialize_frames.py,
+    services/video_files/_metadata/text_meta.py and services/hub/storage_telemetry.py go through that
+    decision or record a reviewed exception.
+  - scripts/check_state_mutation_owners.py and quality/state_mutation_owners.yml cover these flag fields,
+    so an unlisted flag writer fails the state-mutation-owners hook.
+  - Tests cover illegal advancement on failed media, resets on reimport, stale snapshots and a missing
+    native capability.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review the native table, the extended ownership check, the flag writers and focused
+      tests.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/media/evidence.rs
+    note: Implementation and focused tests prepared in the working tree. The user will rebuild the native
+      extension and run verification. No pass or readiness result claimed.
+    assessed_by: codex-state-f4c98
+    assessed_at: '2026-12-14T13:00:34.803145Z'
+- id: semantic_state_ownership_check
+  category: security
+  title: The ownership check covers authoritative state beyond lifecycle field names
+  acceptance:
+  - quality/state_mutation_owners.yml and scripts/check_state_mutation_owners.py also cover lease owner,
+    attempt, fencing-token, lease-expiry and heartbeat columns, retry counters, terminal timestamps and
+    artifact publication references. Each entry names its native decision.
+  - The check recognizes attribute assignment, setattr, save(update_fields=...), queryset update, bulk_update,
+    F expressions and raw SQL statements that touch covered columns. Writes from signals and helper indirection
+    are listed or rejected.
+  - Tests seed one unlisted writer per mechanism and expect the hook to fail. The documentation states
+    that the check is a regression guard, not a security boundary.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the state-mutation-owners hook and its tests; review the covered column inventory.
+    timeout_seconds: 600
   assessment:
     status: not_assessed
     evidence: []

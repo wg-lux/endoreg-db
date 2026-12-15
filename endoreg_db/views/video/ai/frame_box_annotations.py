@@ -469,6 +469,23 @@ class FrameBoxAnnotationView(APIView):
         )
         return Response(response_payload.to_response_dict(), status=status.HTTP_200_OK)
 
+    @staticmethod
+    def _annotation_sources(
+        validated_items: list[VideoFrameBoxJsonObject],
+    ) -> tuple[set[str], set[int]]:
+        source_names = {
+            resolve_frame_information_source_name(
+                _item_str(item, "information_source_name")
+            )
+            for item in validated_items
+        }
+        model_meta_ids = {
+            model_meta_id
+            for item in validated_items
+            if (model_meta_id := _item_optional_int(item, "model_meta_id")) is not None
+        }
+        return source_names, model_meta_ids
+
     def _persist_validated_items(
         self,
         *,
@@ -481,17 +498,7 @@ class FrameBoxAnnotationView(APIView):
         frame_ids = {_item_int(item, "frame_id") for item in validated_items}
         label_ids = {_item_int(item, "label_id") for item in validated_items}
         require_study_labels(request, study_cohort_id, label_ids=label_ids)
-        source_names = {
-            resolve_frame_information_source_name(
-                _item_str(item, "information_source_name")
-            )
-            for item in validated_items
-        }
-        model_meta_ids = {
-            model_meta_id
-            for item in validated_items
-            if (model_meta_id := _item_optional_int(item, "model_meta_id")) is not None
-        }
+        source_names, model_meta_ids = self._annotation_sources(validated_items)
 
         frame_rows = list(
             cast(

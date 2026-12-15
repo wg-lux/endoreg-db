@@ -308,3 +308,34 @@ mod tests {
         }
     }
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_import_checkpoint(
+    foreign_stack: bool,
+    stored: (String, String, i64, Option<String>),
+    requested: (Option<String>, String, Option<i64>, Option<String>),
+) -> PyResult<()> {
+    use pyo3::exceptions::PyRuntimeError;
+    if foreign_stack {
+        return Err(PyRuntimeError::new_err(
+            "Import checkpoint belongs to a different processing stack",
+        ));
+    }
+    if (Some(stored.0), stored.1, Some(stored.2), stored.3) != requested {
+        return Err(PyRuntimeError::new_err(
+            "Import checkpoint no longer matches source or metadata",
+        ));
+    }
+    Ok(())
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn report_dispatch_outcome(status: &str) -> &'static str {
+    match status {
+        "queued" | "already_queued" | "completed" => "accepted",
+        "lost" => "lost",
+        _ => "failed",
+    }
+}

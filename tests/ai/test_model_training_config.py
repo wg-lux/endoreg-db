@@ -91,3 +91,31 @@ def test_model_training_config_regular_import_keeps_ai_exports_lazy(
     assert "InferenceDataset" not in ai_package.__dict__
     assert "MultiLabelClassificationNet" not in ai_package.__dict__
     assert "Classifier" not in ai_package.__dict__
+
+
+def test_unknown_labels_require_explicit_negative_policy() -> None:
+    from endoreg_db.models.aidataset.aidataset import AIModelTrainingRun
+    from endoreg_db.utils.ai.model_training.config import TrainingConfig
+
+    assert AIModelTrainingRun().treat_unlabeled_as_negative is False
+    assert TrainingConfig(dataset_id=1).treat_unlabeled_as_negative is False
+    with pytest.raises(ValueError, match="must be a boolean"):
+        TrainingConfig(dataset_id=1, treat_unlabeled_as_negative=cast(bool, "false"))
+
+
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [
+        ([], False),
+        (["--keep-unlabeled-unknown"], False),
+        (["--treat-unlabeled-as-negative"], True),
+    ],
+)
+def test_training_command_unknown_label_policy(
+    flags: list[str], expected: bool
+) -> None:
+    from endoreg_db.management.commands.train_image_multilabel_model import Command
+
+    parser = Command().create_parser("manage.py", "train_image_multilabel_model")
+    options = parser.parse_args(["--dataset-id", "1", *flags])
+    assert options.treat_unlabeled_as_negative is expected

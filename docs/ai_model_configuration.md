@@ -5,14 +5,15 @@ in `endoreg-db`. It describes implementation state, not production approval.
 
 ## Current configuration sources
 
-The repository contains:
+The application ships two setup resources.
 
 - `endoreg_db/data/setup_config.yaml`, with the primary model and label set,
-  local weight search patterns, a Hugging Face fallback, and metadata defaults;
+  local weight search patterns, a Hugging Face fallback, and metadata defaults.
 - `endoreg_db/data/ai_model_meta/default_multilabel_classification.yaml`, with
-  one `ModelMeta` fixture and setup hints;
-- YAML fixtures for model types, models, labels, and label sets under
-  `endoreg_db/data/`.
+  one `ModelMeta` fixture and setup hints.
+
+The [application catalogue](wiki/dataloader_yaml_authoring.md#reference-provisioning-layers)
+in `lx_dtypes` supplies model types, models, labels, and label sets.
 
 The runtime API is `endoreg_db.utils.setup_config.SetupConfig`. It validates
 configuration with the typed `lx_dtypes.models.contracts.setup_config` payloads
@@ -34,10 +35,10 @@ defaults = setup_config.get_auto_generation_defaults()
 
 ## Bootstrap commands
 
-`python manage.py load_ai_model_data` loads `ModelType`,
-`VideoSegmentationLabel`, `VideoSegmentationLabelSet`, and `AiModel`. Although
-`IMPORT_METADATA` contains a `ModelMeta` entry, `ModelMeta` is deliberately
-absent from `IMPORT_MODELS`, so this command does **not** load model metadata.
+`python manage.py load_ai_model_data` selects `ModelType`,
+`VideoSegmentationLabel`, `VideoSegmentationLabelSet`, and `AiModel` from the
+pinned catalogue. `load_ai_model_label_data` selects `LabelType`, `Label` and
+`LabelSet`. Weight provisioning and `ModelMeta` creation are separate steps.
 
 `python manage.py setup_endoreg_db` performs the following sequence:
 
@@ -77,6 +78,40 @@ when no `ModelMeta` row exists. A failed download is printed as a warning. If no
 weight file is ultimately found, setup also prints a warning and continues.
 Consequently, successful command completion does not by itself prove that AI
 inference is ready.
+
+## Inference compatibility
+
+The packaged RegNet model has 14 historical outputs. Version 2 of
+`multilabel_classification_colonoscopy_default` maps them to 11 labels. The
+instrument score is the maximum of the grasper, needle and snare scores.
+The digital chromoendoscopy label uses the `nbi` output. The mapping excludes
+`diverticule`. Version 1 asks for additional outputs that this model cannot
+supply. Review existing metadata before rollout. Changing the template leaves
+existing rows unchanged.
+
+Metadata repair resolves the latest version of the configured label set by
+name. If the name is absent, load the intended catalogue before retrying.
+Verify the ordered output labels against the model release. A matching tensor
+shape alone cannot establish their meaning. Treat a rejected model, missing
+score or incomplete checkpoint as unavailable inference. Do not interpret it
+as an examination with no findings.
+
+## Legacy prediction arrays
+
+`VideoPredictionMeta` rejects legacy pickle payloads. Keep existing rows
+until a verified replacement is available. For each affected video verify
+the processed generation, model version, ordered labels and the source of the
+saved `ImageClassificationAnnotation` scores. Each frame needs exactly one
+finite probability per required label. When provenance or coverage cannot be
+established, rerun inference with verified weights and retain the new scores
+before rebuilding. Never unpickle an old array for conversion.
+
+With verified scores, call `calculate_prediction_array()` on the corresponding
+prediction metadata with the intended smoothing window. Read the result back
+with `get_prediction_array()` and verify its dimensions against the processed
+frame count and ordered label set before using it. The checksum detects
+changes to the stored values and associated identifiers. It does not authenticate
+the producer. See the [integrity criteria](../feature-tracking/CodeQuality.yml).
 
 ## Known implementation limits
 

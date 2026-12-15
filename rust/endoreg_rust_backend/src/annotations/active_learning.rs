@@ -319,3 +319,40 @@ pub(crate) fn validate_active_learning_selection(
     }
     Ok(())
 }
+
+type PersistedReviewFrame = (i64, i64, Option<f64>, Option<i64>, bool, bool);
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn review_candidate_weight(
+    py: Python<'_>,
+    candidate: CandidateFacts,
+    spacing: usize,
+    labels: usize,
+    persisted: PersistedReviewFrame,
+) -> PyResult<f64> {
+    let (video, frame, seconds, span, attached, direct) = persisted;
+    if candidate.coordinates.video_id != BigInt::from(video)
+        || candidate.coordinates.frame_number != BigInt::from(frame)
+        || seconds != Some(candidate.timestamp)
+    {
+        return Err(validation_error(
+            "Candidate is outside the dataset scope or differs from its persisted frame.",
+        ));
+    };
+    if span.is_none() && !attached {
+        return Err(validation_error(
+            "Candidate frame is outside the selected dataset annotation scope.",
+        ));
+    }
+    if candidate.probabilities.bind(py).len() != labels {
+        return Err(validation_error(
+            "Candidate probabilities must match the ordered model labelset.",
+        ));
+    }
+    let spacing = spacing.max(1) as f64;
+    Ok(match span {
+        Some(length) if !direct => (spacing / spacing.max(length as f64)).sqrt(),
+        _ => 1.0,
+    })
+}

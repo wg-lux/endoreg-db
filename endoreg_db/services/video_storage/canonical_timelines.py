@@ -8,6 +8,7 @@ from typing import Literal, Protocol
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimelineHistoryEntry,
@@ -193,3 +194,90 @@ def append_canonical_timeline_history(
         item.model_dump(mode="json") for item in history
     ]
     return result
+
+
+def canonical_evidence(
+    payload: VideoFileMetaPayload,
+    purpose: Literal["capture", "persist", "original", "read"],
+    kind: str,
+    digest: str,
+    recording: str | None,
+) -> list[CanonicalFrameTimeline]:
+    """Project validated metadata without serializing or copying frame sequences."""
+    entries: list[tuple[str, str, CanonicalFrameTimeline, bool]] = [
+        (role, entry.artifact_kind, timeline, True)
+        for entry in payload.canonical_timeline_history or ()
+        for role, timeline in (("before", entry.before), ("after", entry.after))
+    ]
+    proof = payload.video_frame_provenance
+    if proof:
+        chain = proof.transformations
+        for index, step in enumerate(chain):
+            entries.append(
+                ("first_source" if index == 0 else "source", "raw", step.source, True)
+            )
+            entries.append(
+                (
+                    "last_output" if index == len(chain) - 1 else "output",
+                    "processed",
+                    step.output,
+                    chain[0].source.content_hash == recording,
+                )
+            )
+    recovery = payload.video_provenance_recovery
+    if recovery:
+        if recovery.original_timeline is not None:
+            entries.append(("original", "raw", recovery.original_timeline, True))
+        entries.append(
+            (
+                "recovered",
+                "processed",
+                recovery.processed_timeline,
+                recovery.recording_hash == recording,
+            )
+        )
+    indices = native.canonical_evidence_indices(
+        purpose,
+        kind,
+        digest,
+        [
+            (role, artifact, timeline.content_hash, valid)
+            for role, artifact, timeline, valid in entries
+        ],
+    )
+    return [entries[i][2] for i in indices]
+
+
+def record_capture(
+    payload: VideoFileMetaPayload,
+    history: list[CanonicalTimelineHistoryEntry],
+    captured: CanonicalFrameTimeline,
+    kind: VideoArtifactKind,
+    *,
+    backfill: bool,
+) -> None:
+    candidates = canonical_evidence(
+        payload,
+        "capture" if backfill else "persist",
+        kind.value,
+        captured.content_hash,
+        None,
+    )
+    if any(item != captured for item in candidates):
+        if backfill:
+            from endoreg_db.utils.video.timeline import VideoTimelineMappingError
+
+            raise VideoTimelineMappingError(
+                "Decoded timestamps conflict with canonical history."
+            )
+        raise VideoStorageNormalizationError(
+            "Decoded timestamps conflict with canonical history"
+        )
+    if not any(
+        item.artifact_kind == kind.value and item.after == captured for item in history
+    ):
+        history.append(
+            CanonicalTimelineHistoryEntry(
+                artifact_kind=kind.value, before=captured, after=captured
+            )
+        )

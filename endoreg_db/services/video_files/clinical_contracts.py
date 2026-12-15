@@ -31,8 +31,6 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 
-_KNOWN_GENDER_NAMES = {"female", "male", "other", "unknown"}
-
 
 class _ModelPk(Protocol):
     pk: int | str | UUID
@@ -190,11 +188,7 @@ def build_lx_sensitive_meta(
             f"SensitiveMeta {sensitive_meta_record.pk} has examination_date before dob."
         )
 
-    gender_name = (
-        getattr(sensitive_meta_record.patient_gender, "name", None) or "unknown"
-    )
-    if gender_name not in _KNOWN_GENDER_NAMES:
-        gender_name = "unknown"
+    gender_name = getattr(sensitive_meta_record.patient_gender, "name", None)
 
     external_id = None
     if sensitive_meta_record.external_id is not None:
@@ -215,7 +209,7 @@ def build_lx_sensitive_meta(
             "casenumber": sensitive_meta_record.casenumber,
             "pseudo_patient": pseudo_patient,
             "pseudo_examination": pseudo_examination,
-            "gender": gender_name,
+            **({"gender": gender_name} if gender_name is not None else {}),
             "pseudo_examiners": pseudo_examiners,
             "first_name": sensitive_meta_record.patient_first_name or "unknown",
             "last_name": sensitive_meta_record.patient_last_name or "unknown",

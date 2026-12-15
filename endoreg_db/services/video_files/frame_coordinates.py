@@ -73,49 +73,38 @@ def artifact_frame_timeline(
 ) -> CanonicalFrameTimeline:
     """Return complete exact coordinates bound to the authenticated canonical source."""
     kind = VideoArtifactKind(file_type.strip().lower())
-    field = video.raw_file if kind == VideoArtifactKind.RAW else video.processed_file
-    digest = verified_video_source_hash(field)
-    if source_path is not None and get_file_hash(source_path) != digest:
-        raise ValueError("Materialized media differs from the selected generation.")
-    if kind == VideoArtifactKind.PROCESSED and digest != video.processed_video_hash:
-        raise ValueError("Processed media differs from its published generation.")
-    payload = VideoFileMetaPayload.model_validate(video.meta or {})
-    candidates = [
-        timeline
-        for entry in payload.canonical_timeline_history or []
-        for timeline in (entry.before, entry.after)
-        if entry.artifact_kind == kind.value and timeline.content_hash == digest
-    ]
-    if kind == VideoArtifactKind.PROCESSED:
-        proof = payload.video_frame_provenance
-        if (
-            proof is not None
-            and proof.transformations[-1].output.content_hash == digest
-        ):
-            if proof.transformations[0].source.content_hash != video.raw_video_hash:
-                raise ValueError("Verified timestamps belong to another recording.")
-            candidates.append(proof.transformations[-1].output)
-        recovery = payload.video_provenance_recovery
-        if recovery is not None and recovery.processed_timeline.content_hash == digest:
-            if recovery.recording_hash != video.raw_video_hash:
-                raise ValueError("Recovered timestamps belong to another recording.")
-            candidates.append(recovery.processed_timeline)
-    if not candidates:
+    from endoreg_db.services.video_storage.canonical_timelines import canonical_evidence
+
+    for attempt in range(2):
+        field = (
+            video.raw_file if kind == VideoArtifactKind.RAW else video.processed_file
+        )
+        digest = verified_video_source_hash(field)
+        if source_path is not None and get_file_hash(source_path) != digest:
+            raise ValueError("Materialized media differs from the selected generation.")
+        if kind == VideoArtifactKind.PROCESSED and digest != video.processed_video_hash:
+            raise ValueError("Processed media differs from its published generation.")
+        payload = VideoFileMetaPayload.model_validate(video.meta or {})
+        candidates = canonical_evidence(
+            payload, "read", kind.value, digest, video.raw_video_hash
+        )
+        if candidates:
+            if all(item == candidates[0] for item in candidates[1:]):
+                return candidates[0]
+            break
+        if attempt:
+            break
         from endoreg_db.services.video_files.timestamp_backfill import (
             backfill_missing_video_timestamps,
         )
 
         previous_meta = video.meta
         backfill_missing_video_timestamps(video, payload=payload)
-        if video.meta is not previous_meta:
-            return artifact_frame_timeline(
-                video, file_type=file_type, source_path=source_path
-            )
-    if not candidates or any(item != candidates[0] for item in candidates):
-        raise ValueError(
-            "Selected media requires an unambiguous canonical timestamp sequence."
-        )
-    return candidates[0]
+        if video.meta is previous_meta:
+            break
+    raise ValueError(
+        "Selected media requires an unambiguous canonical timestamp sequence."
+    )
 
 
 def prediction_frame_boundaries(video: VideoFile, count: int) -> tuple[float, ...]:

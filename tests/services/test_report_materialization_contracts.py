@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import pytest
 from django.utils import timezone
+from lx_dtypes.models.contracts import DocumentType
 
 from endoreg_db.models import (
     AnonymExaminationReport,
@@ -16,10 +17,27 @@ from endoreg_db.models import (
     SensitiveMeta,
 )
 from endoreg_db.services.reports.materialization import (
+    DOCUMENT_TYPE_VALUES,
     build_report_context_from_validation,
+    resolve_pdf_document_type_name,
     resolve_report_text,
     upsert_anonym_examination_report_from_pdf,
 )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize("kind", list(DocumentType) + ["", "pathology_draft"])
+def test_explicit_and_stored_pdf_types_use_the_same_choices(kind: str) -> None:
+    pdf = RawPdfFile(raw_meta={"document_type": str(kind)})
+    if kind in DOCUMENT_TYPE_VALUES:
+        assert resolve_pdf_document_type_name(pdf) == kind
+        assert resolve_pdf_document_type_name(pdf, kind) == kind
+    else:
+        with pytest.raises(ValueError, match="Unsupported document_type"):
+            resolve_pdf_document_type_name(pdf)
+        pdf.raw_meta = {"document_type": "report_final"}
+        with pytest.raises(ValueError, match="Unsupported document_type"):
+            resolve_pdf_document_type_name(pdf, kind)
 
 
 class _UnreadablePayload(dict[str, object]):

@@ -106,7 +106,7 @@ def test_structured_import_is_idempotent_and_keeps_meona_patient_level() -> None
         source_system=source_system,
         center=center,
     )
-    replayed_rows = (*rows[:2], replace(rows[2], row_number=99))
+    replayed_rows = (replace(rows[2], row_number=99), *rows[:2])
     second = persist_sap_ish_clinical_rows(
         rows=replayed_rows,
         source_system=source_system,
@@ -122,6 +122,7 @@ def test_structured_import_is_idempotent_and_keeps_meona_patient_level() -> None
     assert second.diseases_reused == 1
     assert second.lab_values_reused == 1
     assert second.medications_reused == 1
+    assert second.patient_level_medications == 1
 
     assert PatientDisease.objects.filter(patient=patient).count() == 1
     assert PatientLabSample.objects.filter(patient=patient).count() == 1

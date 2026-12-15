@@ -22,7 +22,7 @@ files:
 - file: __init__.py
   role: Internal modules for the video storage normalization service.
 - file: canonical_timelines.py
-  role: Capture complete raw and processed timestamp proof and validate exact sequence equality in Rust.
+  role: Capture canonical timestamp proof and project history and provenance to the native evidence resolver.
 - file: contracts.py
   role: Exports configured_video_storage_profile, video_storage_capacity, evidence_as_json.
 - file: dimension_backfill.py
@@ -73,6 +73,8 @@ dependencies:
   - rust/endoreg_rust_backend/src/video_storage/processed_transcode_policy.rs
   - rust/endoreg_rust_backend/src/video_storage/timeline_validation.rs
   - rust/endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
+  - rust/endoreg_rust_backend/src/video_files/timeline_index.rs
+  - rust/endoreg_rust_backend/src/recovery/inventory.rs
   external:
   - django
   - lx_anonymizer

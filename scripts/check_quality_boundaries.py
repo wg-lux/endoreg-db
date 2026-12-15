@@ -82,10 +82,11 @@ class PolicyDrift:
         return self.expected == self.actual and not self.expired
 
 
-class _BroadExceptionVisitor(ast.NodeVisitor):
+class _BoundaryVisitor(ast.NodeVisitor):
     def __init__(self, *, path: str) -> None:
         self._path = path
         self._scope: list[str] = []
+        self._ranges: list[tuple[int, int, str]] = []
         self.findings: list[PolicyFinding] = []
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
@@ -116,8 +117,19 @@ class _BroadExceptionVisitor(ast.NodeVisitor):
         node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
     ) -> None:
         self._scope.append(name)
+        start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+        self._ranges.append(
+            (start, node.end_lineno or node.lineno, ".".join(self._scope))
+        )
         self.generic_visit(node)
         self._scope.pop()
+
+    def suppression_scope(self, line: int) -> str:
+        # Children follow their parents in traversal order.
+        for start, end, scope in reversed(self._ranges):
+            if start <= line <= end:
+                return scope
+        return "<file>"
 
 
 def _broad_exception_types(node: ast.expr | None) -> tuple[str, ...]:
@@ -149,7 +161,7 @@ def _normalized_suppression(comment: str) -> tuple[str, ...]:
 
 def scan_source(*, path: str, source: str) -> tuple[PolicyFinding, ...]:
     tree = ast.parse(source, filename=path)
-    visitor = _BroadExceptionVisitor(path=path)
+    visitor = _BoundaryVisitor(path=path)
     visitor.visit(tree)
 
     findings = list(visitor.findings)
@@ -162,7 +174,7 @@ def scan_source(*, path: str, source: str) -> tuple[PolicyFinding, ...]:
                 PolicyFinding(
                     kind="type_suppression",
                     path=path,
-                    scope="<file>",
+                    scope=visitor.suppression_scope(token.start[0]),
                     detail=suppression,
                 )
             )

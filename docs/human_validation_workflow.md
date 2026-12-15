@@ -1,11 +1,11 @@
 # Human Validation Between Import and Export
 
 Binding requirements and audit evidence reside exclusively in
-[ProductionWorkflow.yml](https://www.google.com/search?q=../feature-tracking/ProductionWorkflow.yml).
+[ProductionWorkflow.yml](../feature-tracking/ProductionWorkflow.yml).
 This document describes the transition contract and potential failure modes;
 it does not claim complete enforcement across all export paths.
 For video generations, streaming, and deletion, the English
-[Video-Runbook](https://www.google.com/search?q=video_storage_normalization.md) applies.
+[video runbook](video_storage_normalization.md) applies.
 
 ## Identities and Evidence
 

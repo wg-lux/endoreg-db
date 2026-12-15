@@ -3,6 +3,7 @@
 import json
 from io import BytesIO
 from typing import cast
+from collections.abc import Callable
 
 from django.db import transaction
 from django.utils import timezone
@@ -82,8 +83,22 @@ def selected_case_export(case: Case) -> JsonObject:
     }
 
 
-def case_export_workbook(payload: JsonObject | list[JsonObject]) -> bytes:
-    """One row per repeated clinical value; IDs join every sheet without text splitting."""
+def _column_meaning(column: str) -> str:
+    meaning = (
+        "RFC 6901 path into the immutable snapshot; list indices preserve repetitions"
+        if column == "json_pointer"
+        else "Explicit null/empty markers; empty cells never mean zero"
+        if column == "value_type"
+        else "Foreign key to Examinations.revision_id"
+        if column == "revision_id"
+        else "Canonical snake_case contract field"
+    )
+    return meaning
+
+
+def _validated_case_payloads(
+    payload: JsonObject | list[JsonObject],
+) -> list[JsonObject]:
     reject_transferred_identity_hashes(payload)
     payloads = payload if isinstance(payload, list) else [payload]
     # Validate the complete export before writing any workbook XML. Strict JSON
@@ -121,6 +136,60 @@ def case_export_workbook(payload: JsonObject | list[JsonObject]) -> bytes:
                     "Content cannot be represented losslessly in XLSX; use JSON export"
                 )
     payloads = [cast(JsonObject, item.model_dump(mode="json")) for item in documents]
+    return payloads
+
+
+def _append_snapshot_values(
+    snapshot: ExaminationRevisionSnapshot,
+    revision_id: int,
+    sheets: dict[str, list[str]],
+    append: Callable[[str, list[object]], None],
+) -> None:
+    # Includes descriptors, repeated findings, indications, dosage and normal ranges.
+    for path, value, kind in _leaves(
+        cast(JsonObject, snapshot.content.model_dump(mode="json"))
+    ):
+        append("Clinical values", [revision_id, path, value, kind])
+    for index, medication in enumerate(snapshot.content.medications):
+        row = medication.model_dump(mode="json")
+        append(
+            "Medications",
+            [
+                revision_id,
+                index,
+                *[row[key] for key in sheets["Medications"][2:]],
+            ],
+        )
+    for index, lab in enumerate(snapshot.content.lab_values):
+        row = lab.model_dump(mode="json")
+        append(
+            "Laboratory",
+            [
+                revision_id,
+                index,
+                *[row[key] for key in sheets["Laboratory"][2:]],
+            ],
+        )
+    for annotation in snapshot.evidence.annotations:
+        row = annotation.model_dump(mode="json")
+        append(
+            "Annotations",
+            [revision_id, *[row[key] for key in sheets["Annotations"][1:]]],
+        )
+    for path, value, kind in _leaves(
+        cast(
+            JsonObject,
+            snapshot.evidence.model_dump(
+                mode="json", exclude={"annotations", "report_text"}
+            ),
+        )
+    ):
+        append("Evidence", [revision_id, path, value, kind])
+
+
+def case_export_workbook(payload: JsonObject | list[JsonObject]) -> bytes:
+    """One row per repeated clinical value; IDs join every sheet without text splitting."""
+    payloads = _validated_case_payloads(payload)
     workbook = Workbook(write_only=True)
     sheets = {
         "Cases": ["case_id", "patient_id", "center_key", "is_closed"],
@@ -253,57 +322,10 @@ def case_export_workbook(payload: JsonObject | list[JsonObject]) -> bytes:
                     clinical.knowledge_base_version,
                 ],
             )
-            # Includes descriptors, repeated findings, indications, dosage and normal ranges.
-            for path, value, kind in _leaves(
-                cast(JsonObject, snapshot.content.model_dump(mode="json"))
-            ):
-                append("Clinical values", [revision_id, path, value, kind])
-            for index, medication in enumerate(snapshot.content.medications):
-                row = medication.model_dump(mode="json")
-                append(
-                    "Medications",
-                    [
-                        revision_id,
-                        index,
-                        *[row[key] for key in sheets["Medications"][2:]],
-                    ],
-                )
-            for index, lab in enumerate(snapshot.content.lab_values):
-                row = lab.model_dump(mode="json")
-                append(
-                    "Laboratory",
-                    [
-                        revision_id,
-                        index,
-                        *[row[key] for key in sheets["Laboratory"][2:]],
-                    ],
-                )
-            for annotation in snapshot.evidence.annotations:
-                row = annotation.model_dump(mode="json")
-                append(
-                    "Annotations",
-                    [revision_id, *[row[key] for key in sheets["Annotations"][1:]]],
-                )
-            for path, value, kind in _leaves(
-                cast(
-                    JsonObject,
-                    snapshot.evidence.model_dump(
-                        mode="json", exclude={"annotations", "report_text"}
-                    ),
-                )
-            ):
-                append("Evidence", [revision_id, path, value, kind])
+            _append_snapshot_values(snapshot, revision_id, sheets, append)
     for name, columns in sheets.items():
         for column in columns:
-            meaning = (
-                "RFC 6901 path into the immutable snapshot; list indices preserve repetitions"
-                if column == "json_pointer"
-                else "Explicit null/empty markers; empty cells never mean zero"
-                if column == "value_type"
-                else "Foreign key to Examinations.revision_id"
-                if column == "revision_id"
-                else "Canonical snake_case contract field"
-            )
+            meaning = _column_meaning(column)
             append("Data dictionary", [name, column, meaning])
     output = BytesIO()
     workbook.save(output)

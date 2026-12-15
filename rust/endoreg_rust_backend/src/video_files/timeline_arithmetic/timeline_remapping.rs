@@ -283,3 +283,132 @@ pub(crate) fn remap_processed_segment(
     }
     Ok(SegmentRemappingOutcome::Boundaries(start, end))
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn check_annotation_correction(before: f64, after: f64) -> PyResult<()> {
+    let error = (after - before).abs();
+    if !error.is_finite() || (error > 2.0 && error - 2.0 > 1e-9) {
+        return Err(timeline_error("Annotation correction exceeds two seconds"));
+    }
+    Ok(())
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn legacy_annotation_boundary(search: BoundarySearch<'_>) -> PyResult<usize> {
+    let BoundarySearch(FrameBoundaries(rows), target) = search;
+    let n = rows.len()?;
+    if n == 0
+        || !target.extract::<f64>()?.is_finite()
+        || rows.get_item(0)?.gt(&target)?
+        || rows.get_item(n - 1)?.lt(&target)?
+    {
+        return Err(timeline_error(
+            "Annotation lies outside the legacy timeline",
+        ));
+    }
+    let i = nearest_boundary(&rows, &target)?;
+    let distance = boundary_distance(&rows, i, &target)?.extract::<f64>()?;
+    for j in i.saturating_sub(1)..=(i + 1).min(n - 1) {
+        if i != j
+            && (distance - boundary_distance(&rows, j, &target)?.extract::<f64>()?).abs()
+                <= BOUNDARY_TIE_TOLERANCE_SECONDS
+        {
+            return Err(timeline_error("Annotation boundary mapping is ambiguous"));
+        }
+    }
+    Ok(i)
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_processed_segments(
+    current: Vec<(i64, i64, i64, bool)>,
+    mappings: Vec<(i64, i64, i64, i64, i64)>,
+) -> PyResult<Vec<(i64, i64)>> {
+    let by_id: std::collections::HashMap<_, _> = mappings
+        .into_iter()
+        .map(|(id, a, b, c, d)| (id, (a, b, c, d)))
+        .collect();
+    if by_id.len() != current.len() || current.iter().any(|row| !by_id.contains_key(&row.0)) {
+        return Err(timeline_error(
+            "Segments changed during processed generation preparation",
+        ));
+    }
+    current
+        .into_iter()
+        .map(|(id, start, end, outside)| {
+            let &(a, b, c, d) = by_id.get(&id).ok_or_else(|| {
+                timeline_error("Segments changed during processed generation preparation")
+            })?;
+            if (start, end) != (a, b) {
+                return Err(timeline_error(
+                    "Segment boundaries changed during processed generation preparation",
+                ));
+            }
+            if outside && (c < a || d > b) {
+                return Err(timeline_error(
+                    "Processed mapping would extend outside-frame blackening coverage",
+                ));
+            }
+            Ok((c, d))
+        })
+        .collect()
+}
+
+/// Resolve legacy frame coordinates without inferring an origin from the nominal rate.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn legacy_frame_coordinates(
+    rows: crate::video_files::timeline_index::RecoveryRows<'_>,
+    decoded: Vec<i64>,
+    after: Vec<f64>,
+    clock: (Option<i64>, Option<i64>),
+) -> PyResult<(Vec<f64>, bool)> {
+    let incomplete =
+        || timeline_error("Annotation remapping requires complete unchanged frame ordinals");
+    if decoded.len() + 1 != after.len() || decoded.is_empty() {
+        return Err(incomplete());
+    }
+    let mut before = Vec::with_capacity(after.len());
+    let mut changed = false;
+    let mut rows = rows.0;
+    for (index, (expected, new)) in decoded.into_iter().zip(after).enumerate() {
+        let (number, tick, old): (i64, Option<i64>, Option<f64>) =
+            rows.next().ok_or_else(incomplete)??.extract()?;
+        if number != index as i64 {
+            return Err(incomplete());
+        }
+        let mut seconds = old;
+        if let Some(value) = tick.filter(|value| *value != expected) {
+            let (Some(num), Some(den)) = clock else {
+                return Err(timeline_error(
+                    "Existing integer timestamps require their original time base",
+                ));
+            };
+            if num <= 0 || den <= 0 {
+                return Err(timeline_error(super::INVALID_CLOCK));
+            }
+            let projected = PresentationTick {
+                tick: value.into(),
+                clock: StreamClock {
+                    numerator: num.into(),
+                    denominator: den.into(),
+                },
+            }
+            .seconds()?;
+            check_annotation_correction(projected, new)?;
+            seconds.get_or_insert(projected);
+            changed = true;
+        }
+        let previous = seconds.unwrap_or(new);
+        check_annotation_correction(previous, new)?;
+        changed |= previous != new;
+        before.push(previous);
+    }
+    if rows.next().transpose()?.is_some() {
+        return Err(incomplete());
+    }
+    Ok((before, changed))
+}

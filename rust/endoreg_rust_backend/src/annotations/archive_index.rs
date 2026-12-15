@@ -100,3 +100,81 @@ inventory::submit! {
         module: None,
     }
 }
+
+use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
+use std::collections::{HashMap, HashSet};
+
+/// Per-import identity index. No table rows or media are retained.
+#[gen_stub_pyclass]
+#[pyclass]
+#[derive(Default)]
+pub(crate) struct AnnotationIdentityIndex {
+    annotations: HashSet<u64>,
+    segments: HashSet<u64>,
+    labels: HashMap<u64, String>,
+    sources: HashMap<u64, String>,
+    hashes: HashMap<u64, String>,
+}
+
+fn consistent(index: &mut HashMap<u64, String>, id: u64, value: &str) -> bool {
+    index.entry(id).or_insert_with(|| value.to_owned()).as_str() == value
+}
+
+#[gen_stub_pymethods]
+#[pymethods]
+impl AnnotationIdentityIndex {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn annotation(
+        &mut self,
+        line: usize,
+        id: u64,
+        video: u64,
+        hash: &str,
+        source: (u64, String),
+        label: (u64, String),
+        expected: (String, u64, u64),
+        actual: (String, u64, u64),
+    ) -> PyResult<()> {
+        if expected != actual
+            || !self.annotations.insert(id)
+            || !consistent(&mut self.hashes, video, hash)
+            || !consistent(&mut self.sources, source.0, &source.1)
+            || !consistent(&mut self.labels, label.0, &label.1)
+        {
+            return Err(validation_error(format!(
+                "Inconsistent identities in annotation CSV row {line}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn segment(
+        &mut self,
+        id: u64,
+        label: (u64, String),
+        expected: (u64, u64),
+        actual: (u64, u64),
+    ) -> PyResult<()> {
+        if expected != actual
+            || !self.segments.insert(id)
+            || !(1..=255).contains(&label.1.chars().count())
+            || !consistent(&mut self.labels, label.0, &label.1)
+        {
+            return Err(validation_error(
+                "Inconsistent segment identity or time base in the manifest",
+            ));
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) -> (HashMap<u64, String>, HashMap<u64, String>) {
+        (
+            std::mem::take(&mut self.hashes),
+            std::mem::take(&mut self.sources),
+        )
+    }
+}

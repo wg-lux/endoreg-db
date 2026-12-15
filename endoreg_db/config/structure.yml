@@ -9,6 +9,8 @@ boundaries:
 files:
 - file: settings/dataloader.py
   role: Single source for pinned application and clinical fixture package identities.
+- file: settings/dev.py
+  role: Local PostgreSQL settings from DEV_DB_* using native environment parsers, separate from the pytest database.
 - file: settings/test.py
   role: Isolated test settings; configured identity salts take precedence over generated test material.
 - file: settings/prod.py

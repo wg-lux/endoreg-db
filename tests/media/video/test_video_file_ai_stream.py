@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from datetime import UTC, datetime
 from collections.abc import Iterator
 from typing import Any, Protocol, cast
@@ -36,6 +37,8 @@ class _WritableFieldFile(Protocol):
 
 
 class FakeModel:
+    labels: list[str]
+
     def to(self, device: object) -> "FakeModel":
         return self
 
@@ -50,6 +53,7 @@ class FakeMultilabelNet:
         *args: object,
         **kwargs: object,
     ) -> FakeModel:
+        assert kwargs["strict"] is True
         return FakeModel()
 
 
@@ -58,6 +62,7 @@ def test_remap_prediction_dict_preserves_score_list_shape() -> None:
         "polyp": [0.2],
         "grasper": [0.7],
         "needle": [0.4],
+        "outside": [0.0],
     }
     mapping = {
         "polyp": ["polyp"],
@@ -82,11 +87,107 @@ def test_remap_prediction_dict_rejects_inconsistent_score_lengths() -> None:
         )
 
 
+@pytest.mark.no_db
+@pytest.mark.parametrize("sources", [[], ["needle"], ["needle", "grasper"]])
+def test_remapping_rejects_missing_sources(sources: list[str]) -> None:
+    with pytest.raises(ValueError, match="Missing prediction source"):
+        video_file_ai._remap_prediction_dict(
+            {"grasper": [0.9]}, {"instrument": sources}
+        )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    "value", [float("nan"), float("inf"), float("-inf"), -0.1, 1.1]
+)
+def test_remapping_validates_probabilities_before_combining_sources(
+    value: float,
+) -> None:
+    with pytest.raises(ValueError, match="probabilities"):
+        video_file_ai._remap_prediction_dict(
+            {"grasper": [0.8], "needle": [value]}, {"instrument": ["grasper", "needle"]}
+        )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    "scores",
+    [{}, {"outside": []}, {"outside": [float("nan")]}, {"outside": [0.1, 0.2]}],
+)
+def test_incomplete_frame_scores_cannot_be_published(
+    scores: dict[str, list[float]],
+) -> None:
+    with pytest.raises(ValueError):
+        video_file_ai._frame_score_result_from_merged_predictions(
+            scores, ["outside"], device="cpu", frame_numbers=[1]
+        )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    "payload", [b"", b"stub-weights", b"stub-weights" + bytes(4096)]
+)
+def test_inference_rejects_unavailable_weights(tmp_path: Path, payload: bytes) -> None:
+    path = tmp_path / "model.ckpt"
+    path.write_bytes(payload)
+    with pytest.raises(ValueError, match="Empty or stub"):
+        video_file_ai._inference_contract(path, ["outside"])
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize(
+    "key,shape",
+    [
+        ("unknown.weight", (1, 672)),
+        ("model.fc.weight", (1, 128)),
+        ("model.classifier.1.weight", (2, 1792)),
+    ],
+)
+def test_inference_rejects_unknown_architecture_or_output_count(
+    tmp_path: Path, key: str, shape: tuple[int, int]
+) -> None:
+    from safetensors.numpy import save
+
+    path = tmp_path / "RegNetX800MF.safetensors"
+    path.write_bytes(save({key: np.zeros(shape)}))
+    with pytest.raises(ValueError, match="classifier head|label count"):
+        video_file_ai._inference_contract(path, ["outside"])
+
+
+@pytest.mark.no_db
+def test_legacy_fixture_requires_compatible_labels() -> None:
+    labels = [
+        "appendix",
+        "blood",
+        "ileocaecalvalve",
+        "ileum",
+        "low_quality",
+        "instrument",
+        "digital_chromo_endoscopy",
+        "outside",
+        "polyp",
+        "water_jet",
+        "wound",
+    ]
+    fixture = Path("tests/assets/colo_segmentation_RegNetX800MF_6.safetensors")
+    network_labels, kwargs = video_file_ai._inference_contract(fixture, labels)
+    assert kwargs["strict"] is True
+    assert kwargs["model_type"] == "RegNetX800MF"
+    mapping = video_file_ai._build_label_mapping(network_labels, labels)
+    assert mapping["instrument"] == ["grasper", "needle", "snare"]
+    assert mapping["digital_chromo_endoscopy"] == ["nbi"]
+    with pytest.raises(ValueError, match="No model output"):
+        video_file_ai._build_label_mapping(network_labels, [*labels, "bubbles"])
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize("return_frame_scores", [True, False])
+@pytest.mark.parametrize(
+    "return_frame_scores,wrong_order", [(True, False), (False, False), (True, True)]
+)
 def test_predict_video_stream_returns_frame_scores_without_extracted_state(
     monkeypatch: MonkeyPatch,
     return_frame_scores: bool,
+    wrong_order: bool,
 ) -> None:
     center = Center.objects.create(name=f"stream-predict-center-{uuid.uuid4().hex[:8]}")
     video = VideoFile.objects.create(
@@ -159,6 +260,9 @@ def test_predict_video_stream_returns_frame_scores_without_extracted_state(
 
     monkeypatch.setattr(VideoFile, "get_crop_template", fake_get_crop_template)
     monkeypatch.setattr(
+        FakeModel, "labels", [label_a.name, label_b.name], raising=False
+    )
+    monkeypatch.setattr(
         "endoreg_db.utils.ai.MultiLabelClassificationNet",
         FakeMultilabelNet,
     )
@@ -200,6 +304,18 @@ def test_predict_video_stream_returns_frame_scores_without_extracted_state(
         fake_stream_predictions,
     )
 
+    if wrong_order:
+        from endoreg_db.models.metadata import VideoPredictionMeta
+
+        monkeypatch.setattr(FakeModel, "labels", [label_b.name, label_a.name])
+        with pytest.raises(RuntimeError, match="model construction failed") as exc:
+            video.predict_video(model_meta=model_meta, frame_source_mode="stream")
+        assert "label order" in str(exc.value.__cause__)
+        assert not VideoPredictionMeta.objects.filter(
+            video_file=video, model_meta=model_meta
+        ).exists()
+        return
+
     result = video.predict_video(
         model_meta=model_meta,
         return_frame_scores=return_frame_scores,
@@ -220,11 +336,9 @@ def test_predict_video_stream_returns_frame_scores_without_extracted_state(
     assert state.frames_extracted is False
 
 
-@pytest.mark.parametrize("limit", [2, 3])
-def test_stream_prediction_retains_only_observed_exclusive_boundary(
-    monkeypatch: MonkeyPatch,
-    limit: int,
-) -> None:
+def _stream_scores(
+    monkeypatch: MonkeyPatch, limit: int, value: float
+) -> tuple[list[list[float]], list[int], list[float], tuple[int, float] | None]:
     from endoreg_db.utils.frame_stream import FrameSample
 
     samples = [
@@ -234,9 +348,6 @@ def test_stream_prediction_retains_only_observed_exclusive_boundary(
 
     def frame_samples(*args: object, **kwargs: object) -> Iterator[FrameSample]:
         return iter(samples)
-
-    def identity[T](value: T) -> T:
-        return value
 
     monkeypatch.setattr(
         "endoreg_db.utils.frame_stream.iter_video_file_frame_samples",
@@ -249,24 +360,40 @@ def test_stream_prediction_retains_only_observed_exclusive_boundary(
         size_y=2,
         batchsize=2,
         num_workers=0,
-        activation=identity,
+        activation=torch.nn.Identity(),
         labels=["finding"],
     )
-    predictions, numbers, timestamps, boundary = (
-        video_file_ai._stream_predictions_from_video(
-            video=VideoFile(),
-            model=torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(12, 1)),
-            classifier_config=config,
-            crop_template=(0, 2, 0, 2),
-            device="cpu",
-            test_run=True,
-            n_test_frames=limit,
-            frame_source_file_type="raw",
-        )
+    head = torch.nn.Linear(12, 1)
+    torch.nn.init.constant_(head.bias, value)
+    return video_file_ai._stream_predictions_from_video(
+        video=VideoFile(),
+        model=torch.nn.Sequential(torch.nn.Flatten(), head),
+        classifier_config=config,
+        crop_template=(0, 2, 0, 2),
+        device="cpu",
+        test_run=True,
+        n_test_frames=limit,
+        frame_source_file_type="raw",
     )
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -0.1, 1.1])
+def test_stream_rejects_bad_scores(monkeypatch: MonkeyPatch, value: float) -> None:
+    with pytest.raises(ValueError, match="logits|probabilities"):
+        _stream_scores(monkeypatch, 1, value)
+
+
+@pytest.mark.no_db
+@pytest.mark.parametrize("limit", [2, 3])
+def test_stream_prediction_retains_only_observed_exclusive_boundary(
+    monkeypatch: MonkeyPatch,
+    limit: int,
+) -> None:
+    predictions, numbers, timestamps, boundary = _stream_scores(monkeypatch, limit, 0.0)
     assert len(predictions) == limit
     assert numbers == list(range(limit))
-    assert timestamps == [sample.timestamp for sample in samples[:limit]]
+    assert timestamps == [2.0, 2.1, 2.7][:limit]
     assert boundary == ((2, 2.7) if limit == 2 else None)
 
 

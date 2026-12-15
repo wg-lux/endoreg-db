@@ -8,7 +8,7 @@ boundaries:
 - Workflow implementations belong in the service layer; validate persisted payloads at the model boundary.
 files:
 - file: aidataset.py
-  role: Dataset lifecycle rows and existing service compatibility wrappers.
+  role: Dataset lifecycle rows, training-run label policy and existing service compatibility wrappers.
 - file: ai_dataset_split_plan.py
   role: Validated deterministic split-plan persistence.
 dependencies:

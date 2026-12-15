@@ -25,7 +25,11 @@ from endoreg_db.services.video_storage.provenance_cleaner import (
     create_frame_cleaner as FrameCleaner,
 )
 from lx_dtypes.models import SensitiveMeta
-from lx_anonymizer.processing_contracts import ModelExecutionSummary
+from endoreg_db.utils.structured_logging import emit_structured_event
+from lx_anonymizer.processing_contracts import (
+    MetadataAnalysisCoverage,
+    ModelExecutionSummary,
+)
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 from lx_dtypes.models.contracts.media_streaming import (
     FfmpegStreamProbeEntry,
@@ -778,6 +782,45 @@ def _require_staged_anonymization_output(
         )
 
 
+def _validate_model_evidence(metadata: JsonObject) -> None:
+    try:
+        execution = ModelExecutionSummary.model_validate(
+            metadata.get("model_execution")
+        )
+        coverage = MetadataAnalysisCoverage.model_validate(
+            metadata.get("metadata_analysis")
+        )
+    except ValidationError:
+        raise ValueError("Invalid video anonymization model evidence.") from None
+    if (
+        not {"configured_mask_fallback", "reprocessing_required"}
+        <= execution.model_fields_set
+    ):
+        raise ValueError("Missing video anonymization fallback decision.")
+
+    # Deadline-limited metadata does not interrupt whole-video overlay masking.
+    requires_retry = (
+        execution.reprocessing_required
+        or execution.configured_mask_fallback
+        or coverage.cap_reason == "model_failure"
+    )
+    emit_structured_event(
+        logger,
+        "video_anonymization.model_execution",
+        failed_model_count=len(execution.failed_models),
+        configured_mask_fallback=execution.configured_mask_fallback,
+        reprocessing_required=requires_retry,
+        coverage_complete=coverage.complete,
+        cap_reason=coverage.cap_reason,
+    )
+    if requires_retry:
+        raise RuntimeError(
+            "Video anonymization requires reprocessing after model failure."
+        )
+    if not coverage.complete and coverage.cap_reason is None:
+        raise ValueError("Incomplete video metadata analysis without a cap reason.")
+
+
 class VideoAnonymizer:
     def anonymize_video(self, ctx: ImportContext) -> ImportContext:
         _ensure_ffmpeg_tools_on_path()
@@ -803,19 +846,7 @@ class VideoAnonymizer:
             temp_result_path,
             anonymized_output_path=anonymized_output_path,
         )
-        execution_payload = extracted_metadata.get("model_execution")
-        if execution_payload is not None:
-            try:
-                execution = ModelExecutionSummary.model_validate(execution_payload)
-            except ValidationError:
-                raise ValueError(
-                    "Video anonymization model execution evidence is invalid."
-                ) from None
-            if execution.reprocessing_required:
-                raise RuntimeError(
-                    "Video anonymization requires reprocessing after model failure; "
-                    "the candidate cannot be published."
-                )
+        _validate_model_evidence(extracted_metadata)
         logger.info(
             "Retained anonymized video in attempt-local staging pending validation: "
             "video=%s attempt=%s path=%s",

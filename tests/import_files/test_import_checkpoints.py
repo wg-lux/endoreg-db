@@ -2,6 +2,7 @@
 # pyright: reportPrivateUsage=false
 
 from collections.abc import Callable
+import json
 from contextlib import nullcontext, AbstractContextManager
 from pathlib import Path
 from uuid import uuid4
@@ -17,6 +18,7 @@ import pytest
 from cryptography.exceptions import InvalidTag
 from rest_framework.test import APIRequestFactory, force_authenticate
 from lx_dtypes.models.contracts.report_anonymization import (
+    ReportAnonymizationErrorCode,
     ReportExtractionEvidence,
     ReportExtractionReceipt,
 )
@@ -123,7 +125,8 @@ def prepare(ctx: ImportContext) -> ImportContext:
                 outcome="fallback",
                 backend="spacy_regex",
                 finding_count=0,
-                provider_attempted=False,
+                provider_attempted=True,
+                provider_failure=ReportAnonymizationErrorCode.PROVIDER_UNAVAILABLE,
             ),
         )
         ctx.current_report.raw_meta = {
@@ -192,8 +195,16 @@ def test_checkpoint_survives_restart_and_removes_scoped_plaintext(
             assert path.read_bytes() == b"prepared output"
             assert path.stat().st_mode & 0o777 == 0o600
             if resumed.current_report is not None:
-                adopted = ReportExtractionReceipt.model_validate(
-                    (resumed.current_report.raw_meta or {})["report_extraction_receipt"]
+                adopted = ReportExtractionReceipt.model_validate_json(
+                    json.dumps(
+                        (resumed.current_report.raw_meta or {})[
+                            "report_extraction_receipt"
+                        ]
+                    )
+                )
+                assert (
+                    adopted.extraction_evidence.provider_failure
+                    is ReportAnonymizationErrorCode.PROVIDER_UNAVAILABLE
                 )
                 assert adopted.attempt_id == resumed.attempt_id
                 assert (

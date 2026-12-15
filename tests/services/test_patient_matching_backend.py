@@ -113,6 +113,62 @@ def test_worker_output_envelope_and_sanitized_errors() -> None:
         parse_backend_output(b"LX_MATCH_RESULT=0\n\xff", party=1, candidate_count=1)
 
 
+@pytest.mark.parametrize(
+    "count,tapes,suffix,error",
+    [
+        ("٢", "a:1\x1fb:2", "", "Missing enrolled peer certificate"),
+        ("1", "a", " ", "Backend schedule does not match approved dimensions"),
+        ("x", "a", "", "Invalid backend schedule"),
+        ("0", "", "", "Invalid backend tape inventory"),
+        ("2", "unknown", "", "Invalid backend tape inventory"),
+        ("1", "unknown", "", "Unpinned backend bytecode"),
+        ("1", "nested/a", "", "Unpinned backend bytecode"),
+        ("1", "nested\\a", "", "Unpinned backend bytecode"),
+    ],
+)
+def test_schedule_admission_before_certificates(
+    count: str, tapes: str, suffix: str, error: str
+) -> None:
+    directory = f"matching-schedule-{uuid4().hex}"
+    root = resolve_runtime_path(directory)
+    epoch = "a" * 64
+    schedule = (
+        f"1\r\n{count}\u2028{tapes}\n0\n0\n"
+        f"compile.py -M -X patient_matching_resolver 32 8,9 {epoch}{suffix}\nextra"
+    )
+    files = (
+        "mascot-party.x",
+        "Programs/Source/patient_matching_resolver.mpc",
+        "Programs/Circuits/sha256.txt",
+        "Programs/Bytecode/a.bc",
+        "Programs/Bytecode/b.bc",
+        "Programs/Bytecode/nested/a.bc",
+        "Programs/Bytecode/nested\\a.bc",
+        "Programs/Schedules/worker.sch",
+    )
+    try:
+        for name in files:
+            atomic_write_file(
+                destination=root / name,
+                content=[schedule.encode() if name.endswith(".sch") else b""],
+            )
+        job = BackendJob(
+            party=0,
+            runtime_directory=directory,
+            program="worker",
+            key_size=32,
+            payload_sizes=(8, 9),
+            public_epoch=epoch,
+            peer_ip="127.0.0.1",
+            port=1024,
+            artifacts=tuple((name, get_file_hash(root / name)) for name in files),
+        )
+        with pytest.raises(MatchingBackendError, match=f"^{error}$"):
+            run_local_party(job, bytes(job.key_size + 64))
+    finally:
+        safe_rmtree(root)
+
+
 @pytest.fixture(scope="module")
 def native_jobs() -> Iterator[tuple[BackendJob, BackendJob]]:
     configured = os.environ.get("LX_MPSPDZ_ROOT")

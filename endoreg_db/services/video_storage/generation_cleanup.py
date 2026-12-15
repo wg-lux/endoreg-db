@@ -16,6 +16,7 @@ from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 from pydantic import ValidationError
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.storage_placement import StorageArtifactPlacement
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
@@ -41,8 +42,6 @@ logger = logging.getLogger(__name__)
 
 
 def _raw_validation_blocker(video: VideoFile) -> str | None:
-    from endoreg_db import endoreg_rust_backend as native
-
     state = video.state
     if state is None or not state.anonymization_validated:
         return "anonymization_not_validated"
@@ -531,30 +530,90 @@ def cleanup_processed_video_generations(
         )
 
 
-@transaction.atomic
-def _cleanup_processed_video_generations_owned(
-    video_id: int, *, apply: bool
-) -> ProcessedGenerationCleanupResult:
-    """Clean only journaled generations with a verified, committed replacement."""
-    video = VideoFile.objects.select_for_update().get(pk=video_id)
-    receipts = cleanup_receipts(video.meta)
-    result = ProcessedGenerationCleanupResult(
-        video_id=video_id, pending=len(receipts), reason="nothing_pending"
+def retirement_sources(
+    video: VideoFile,
+    receipts: list[ProcessedGenerationCleanupReceipt],
+    *,
+    explicit: bool,
+) -> list[ProcessedGenerationCleanupReceipt] | None:
+    plan = native.retirement_sources(
+        (video.raw_file.name, video.processed_file.name, video.processed_video_hash),
+        [
+            (
+                item.source_name,
+                item.replacement_name,
+                item.replacement_sha256,
+                item.committed,
+            )
+            for item in receipts
+        ],
+        explicit,
     )
-    if not receipts:
-        return result
-    result.reason = "active_media_lease"
-    from endoreg_db.services.media.operation_gate import (
-        video_has_active_media_operation_leases,
-    )
+    if plan is None:
+        return None
+    if not explicit:
+        return receipts
+    return [
+        receipts[i].model_copy(
+            update={
+                "source_name": receipts[i].replacement_name,
+                "source_sha256": receipts[i].replacement_sha256,
+                "source_kind": "processed",
+            }
+        )
+        if replacement
+        else receipts[i]
+        for i, replacement in plan
+    ]
 
-    if video_has_active_media_operation_leases(video_id):
-        return result
+
+def _remove_retired_generations(
+    video_id: int,
+    plans: list[
+        tuple[
+            ProcessedGenerationCleanupReceipt,
+            FieldFile | Path,
+            list[VideoHlsArtifact],
+            list[Path],
+        ]
+    ],
+) -> None:
+    from endoreg_db.services.streaming.hls_media import cleanup_transient_hls_artifact
+
+    for receipt, field, artifacts, paths in plans:
+        for artifact in artifacts:
+            cleanup_transient_hls_artifact(video_id=video_id, key_id=artifact.key_id)
+        for path in paths:
+            safe_rmtree(path, missing_ok=True)
+            if path.exists():
+                raise OSError("Superseded HLS deletion did not remove its directory")
+        if isinstance(field, Path):
+            safe_unlink_file(field, missing_ok=True)
+            if field.exists():
+                raise OSError("Legacy playback deletion did not remove its file")
+        else:
+            safe_delete_field_file(field, missing_ok=True)
+            if field.storage.exists(receipt.source_name):
+                raise OSError(
+                    "Superseded master deletion did not remove its storage object"
+                )
+        VideoHlsArtifact.objects.filter(
+            pk__in=[artifact.pk for artifact in artifacts]
+        ).delete()
+
+
+def _reconcile_abandoned_receipts(
+    video: VideoFile,
+    receipts: list[ProcessedGenerationCleanupReceipt],
+    apply: bool,
+    result: ProcessedGenerationCleanupResult,
+) -> list[ProcessedGenerationCleanupReceipt] | None:
+    video_id = video.pk
     abandoned = [item for item in receipts if _abandoned_replacement(video, item)]
     if abandoned:
         if not apply:
             result.reason = "dry_run"
-            return result
+            return None
         receipts = [item for item in receipts if item not in abandoned]
         video.meta = {
             **(video.meta or {}),
@@ -575,14 +634,34 @@ def _cleanup_processed_video_generations_owned(
         )
         if not receipts:
             result.reason = "nothing_pending"
-            return result
+            return None
+    return receipts
+
+
+@transaction.atomic
+def _cleanup_processed_video_generations_owned(
+    video_id: int, *, apply: bool
+) -> ProcessedGenerationCleanupResult:
+    """Clean only journaled generations with a verified, committed replacement."""
+    video = VideoFile.objects.select_for_update().get(pk=video_id)
+    receipts = cleanup_receipts(video.meta)
+    result = ProcessedGenerationCleanupResult(
+        video_id=video_id, pending=len(receipts), reason="nothing_pending"
+    )
+    if not receipts:
+        return result
+    result.reason = "active_media_lease"
+    from endoreg_db.services.media.operation_gate import (
+        video_has_active_media_operation_leases,
+    )
+
+    if video_has_active_media_operation_leases(video_id):
+        return result
+    receipts = _reconcile_abandoned_receipts(video, receipts, apply, result)
+    if not receipts:
+        return result
     result.reason = "replacement_not_committed"
-    if any(
-        not item.committed
-        or item.replacement_name != video.processed_file.name
-        or item.replacement_sha256 != video.processed_video_hash
-        for item in receipts
-    ):
+    if retirement_sources(video, receipts, explicit=False) is None:
         return result
     # Database blockers are cheap; do not decrypt/hash a large replacement when
     # a referenced source already makes this cleanup attempt ineligible.
@@ -602,10 +681,10 @@ def _cleanup_processed_video_generations_owned(
         digest = verified_video_source_hash(video.processed_file)
     except (FileNotFoundError, VideoHlsArtifact.DoesNotExist):
         return result
-    if (
-        digest != video.processed_video_hash
-        or ready.source_content_hash != digest
-        or ready.source_file_name != video.processed_file.name
+    if not native.retirement_playback_matches(
+        (video.processed_file.name, video.processed_video_hash),
+        digest,
+        (ready.source_file_name, ready.source_content_hash),
     ):
         return result
 
@@ -645,28 +724,7 @@ def _cleanup_processed_video_generations_owned(
     result.reason = "dry_run"
     if not apply:
         return result
-    from endoreg_db.services.streaming.hls_media import cleanup_transient_hls_artifact
-
-    for receipt, field, artifacts, paths in plans:
-        for artifact in artifacts:
-            cleanup_transient_hls_artifact(video_id=video_id, key_id=artifact.key_id)
-        for path in paths:
-            safe_rmtree(path, missing_ok=True)
-            if path.exists():
-                raise OSError("Superseded HLS deletion did not remove its directory")
-        if isinstance(field, Path):
-            safe_unlink_file(field, missing_ok=True)
-            if field.exists():
-                raise OSError("Legacy playback deletion did not remove its file")
-        else:
-            safe_delete_field_file(field, missing_ok=True)
-            if field.storage.exists(receipt.source_name):
-                raise OSError(
-                    "Superseded master deletion did not remove its storage object"
-                )
-        VideoHlsArtifact.objects.filter(
-            pk__in=[artifact.pk for artifact in artifacts]
-        ).delete()
+    _remove_retired_generations(video_id, plans)
     video.meta = {**(video.meta or {}), "processed_generation_cleanup": []}
     video.save(update_fields=["meta", "date_modified"])
     result.cleaned = len(plans)

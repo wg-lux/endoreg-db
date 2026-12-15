@@ -944,6 +944,21 @@ def _export_videos_from_annotations(
     return exported_count
 
 
+def _require_export_frame_paths(
+    generated_frame_root: Path | None, use_frame_pk_paths: bool
+) -> None:
+    if local_study_server_mode_enabled() and generated_frame_root is None:
+        raise ValueError(
+            "local_study_server frame media export requires export-scoped "
+            "generated frames from processed_file"
+        )
+    if local_study_server_mode_enabled() and not use_frame_pk_paths:
+        raise ValueError(
+            "local_study_server frame media export requires frame-pk paths "
+            "generated from processed_file"
+        )
+
+
 def _export_frames_from_annotations(
     annotations: QuerySet[ImageClassificationAnnotation]
     | list[ImageClassificationAnnotation],
@@ -956,16 +971,7 @@ def _export_frames_from_annotations(
 ) -> int:
     if output_dir is None:
         return 0
-    if local_study_server_mode_enabled() and generated_frame_root is None:
-        raise ValueError(
-            "local_study_server frame media export requires export-scoped "
-            "generated frames from processed_file"
-        )
-    if local_study_server_mode_enabled() and not use_frame_pk_paths:
-        raise ValueError(
-            "local_study_server frame media export requires frame-pk paths "
-            "generated from processed_file"
-        )
+    _require_export_frame_paths(generated_frame_root, use_frame_pk_paths)
 
     exported_count = 0
     copied_frames: set[tuple[int, str]] = set()

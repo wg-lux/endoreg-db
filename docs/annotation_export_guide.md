@@ -310,8 +310,10 @@ devenv shell -- python scripts/export_frame_annotations.py \
   --output-dir /data/endoreg-training/gastronet_run_002
 ```
 
-`load_base_data: true` calls `load_base_db_data()` before export. Use it when the
-target environment may not already have the base labels and information sources.
+`load_base_data: true` calls `load_base_db_data()` before export. This can write
+registry entries and database rows for the pinned application catalogue and its
+dependencies. Review the [data loading guide](wiki/dataloader_yaml_authoring.md)
+before enabling it. Provision study-specific labels separately.
 
 ## Output Layout
 

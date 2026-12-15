@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import F
-from django.db.models.functions import Now
+from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.schemas.import_processing import ImportProcessingStack
@@ -57,13 +57,16 @@ def recover_persisted_import_stacks(*, limit: int = 100) -> int:
                 attempt = (
                     ReportImportAttempt.objects.select_for_update(skip_locked=True)
                     .filter(content_hash=source_hash)
-                    .exclude(
-                        status=ReportImportAttempt.STATUS_ACTIVE,
-                        lease_expires_at__gt=Now(),
-                    )
                     .first()
                 )
-                if attempt is None:
+                if attempt is None or (
+                    attempt.status == ReportImportAttempt.STATUS_ACTIVE
+                    and lease_phase(
+                        attempt.lease_expires_at,
+                        database_now(ReportImportAttempt.objects.filter(pk=attempt.pk)),
+                    )
+                    == LeaseVerdict.LIVE
+                ):
                     continue
             job = reports.select_for_update().filter(pk=job_id).first()
             if job is None or not file_exists(job.file):

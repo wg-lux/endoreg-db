@@ -5,7 +5,7 @@ from typing import Protocol, cast
 
 from lx_dtypes.models.contracts import DocumentType as DocumentTypeContract
 from lx_dtypes.models.contracts import ReportContext
-from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.center.center import Center
@@ -15,12 +15,11 @@ from endoreg_db.models.media.pdf.report_file import (
     DocumentType as DocumentTypeModel,
 )
 
-DOCUMENT_TYPE_VALUES = [
-    DocumentTypeContract.report_draft.value,
-    DocumentTypeContract.report_final.value,
-    DocumentTypeContract.histology_draft.value,
-    DocumentTypeContract.histology_final.value,
-]
+DOCUMENT_TYPE_VALUES = tuple(
+    DocumentTypeContract(option.value).value
+    for option in load_study_vocabulary().groups["document_type"]
+    if option.selectable
+)
 
 
 def _positive_id(value: int, *, field_name: str) -> int:
@@ -104,19 +103,13 @@ def resolve_report_text(
 def resolve_pdf_document_type_name(
     pdf: RawPdfFile, document_type_name: str | DocumentTypeContract | None = None
 ) -> str:
-    if document_type_name:
-        if isinstance(document_type_name, DocumentTypeContract):
-            return document_type_name.value
-        return document_type_name
-
-    raw_meta: JsonObject
-    if isinstance(pdf.raw_meta, dict):
-        raw_meta = pdf.raw_meta
-    else:
-        raw_meta = cast(JsonObject, {})
-    candidate = raw_meta.get("document_type")
-    if isinstance(candidate, str) and candidate in DOCUMENT_TYPE_VALUES:
-        return candidate
+    candidate: object = document_type_name
+    if candidate is None and isinstance(pdf.raw_meta, dict):
+        candidate = pdf.raw_meta.get("document_type")
+    if candidate is not None:
+        if not isinstance(candidate, str) or candidate not in DOCUMENT_TYPE_VALUES:
+            raise ValueError("Unsupported document_type for PDF materialization")
+        return str(candidate)
 
     raise ValueError(
         "document_type is required to materialize a report; "

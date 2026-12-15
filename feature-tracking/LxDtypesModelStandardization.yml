@@ -166,7 +166,7 @@ definition_of_done:
         werden laut und ohne stillen Fallback abgelehnt.
       - Öffentliche API-Felder bleiben snake_case; Kompatibilitätsnormalisierung findet ausschließlich in
         einem benannten Boundary-Adapter statt.
-      - Die veröffentlichte lx-dtypes-Version 0.6.5 wird über den Projekt-Lock installiert; strikte
+      - Die in pyproject.toml festgelegte veröffentlichte lx-dtypes-Version wird über den Projekt-Lock installiert; strikte
         Typprüfung und Laufzeit-Importtests verwenden dieselbe Distribution ohne vorgelagerte
         lx-data-models-Quellkopie. Bestehende Uhrzeit-Zuordnungen delegieren die Ankerinterpolation
         an lx_dtypes.evaluation.electrical und bewahren Fehlerbudget, Unsicherheit und Provenienz.
@@ -428,6 +428,52 @@ definition_of_done:
         are in the audit YAML.'
       assessed_by: codex-dtypes-parity-20261013
       assessed_at: '2026-10-13T09:00:38.552651Z'
+  - id: annotation_mapping_consistency
+    category: functionality
+    title: Annotation proposals and comparisons use the same release
+    acceptance:
+      - Proposals and comparisons use the same version-checked mapping and reject mismatches.
+      - Final report hints preserve intervention specificity without writing labels.
+    required: true
+    verification:
+      kind: manual
+      instructions: Exercise matching and mismatched releases in annotation comparisons and confirm that
+        final report hints leave persisted labels unchanged.
+      timeout_seconds: 600
+    assessment:
+      status: in_progress
+      evidence:
+      - kind: test
+        reference: '2026-12-14: tests/services/test_annotation_comparisons.py and test_video_review_requires_model_predictions_and_matching_mapping
+          passed in the 251-test isolated candidate run. Forward-only comparison and prediction mapping
+          tests also passed with published 0.8.2.'
+      note: Verify intervention-specific hints again after pinning the published mapping contract.
+      assessed_by: codex-release-d4e29
+      assessed_at: '2026-12-14T14:31:45.745096Z'
+  - id: idle_retraining_eligibility
+    category: functionality
+    title: Idle retraining respects review status and label coverage
+    acceptance:
+      - Only approved media count toward the retraining threshold. Withdrawing approval removes
+        the media from the count before the next scheduling decision.
+      - Training masks unobserved classes instead of treating them as negative labels.
+    required: true
+    verification:
+      kind: manual
+      instructions: Exercise approval withdrawal in tests/services/test_idle_active_learning.py and
+        verify masked loss in tests/ai/test_trainer_multilabel_unit.py.
+      timeout_seconds: 600
+    assessment:
+      status: in_progress
+      evidence:
+      - kind: test
+        reference: '2026-12-14: test_withdrawn_prediction_review_drops_below_training_threshold passed with
+          published 0.8.2. After withdrawal the eligible count falls from two to one and the idle tick queues
+          no run. The same invocation had 11 passes and one separate failure on missing tag_assignments.
+          Candidate run passed idle scheduling and masked loss tests before the withdrawal case was added.'
+      note: Repeat with the published candidate and verify the full training path before sign-off.
+      assessed_by: codex-release-d4e29
+      assessed_at: '2026-12-14T14:31:50.556933Z'
   - id: persisted_model_validation
     category: data_integrity
     title: Persistierte Modellzustände und JSON-Payloads besitzen eine zentrale Validierungsgrenze

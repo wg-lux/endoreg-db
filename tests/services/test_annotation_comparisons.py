@@ -234,6 +234,17 @@ def test_service_preserves_tracks_and_uses_only_final_snapshots(
         ("report", report.pk),
     ]
     assert all(row.matching == ["colon_polyp"] for row in result.findings)
+    # Older pinned lx-dtypes releases can only perform forward comparisons.
+    if hasattr(mapping(), "segment_labels"):
+        (hint,) = result.segment_label_hints
+        assert (hint.report, hint.finding_index, hint.finding, hint.labels) == (
+            report.pk,
+            0,
+            "colon_polyp",
+            ["polyp"],
+        )
+    else:
+        assert not result.segment_label_hints
     assert (
         list(
             ImageClassificationAnnotation.objects.values_list(

@@ -570,3 +570,193 @@ definition_of_done:
   assessment:
     status: not_assessed
     evidence: []
+- id: native_lease_fence_decisions
+  category: data_integrity
+  title: Lease and fencing decisions are made by one native contract
+  acceptance:
+  - One typed native contract decides lease claim, takeover, renewal and completion from database time,
+    the persisted owner, fencing token and expiry, and the caller's fence. It returns a typed verdict
+    and never writes to the database.
+  - The Python expiry, owner and fencing-token comparisons in services/hub/transfers.py, services/jobs/model_training_jobs.py,
+    services/reports/import_fencing.py, services/hub/upload_job_import_lease.py, services/hub/upload_job_state_machine.py,
+    services/hub/cleanup.py, services/hub/upload_job_cancellation.py, services/hub/upload_job_files.py,
+    services/hub/ingest.py, services/imports/recovery.py, services/media/recovery/facts.py and services/media/source_deletion.py
+    call it instead of deciding locally. Python keeps the row lock and the conditional update.
+  - Database-time semantics, the domain-specific ownership exceptions, and the rejection of stale, expired
+    and foreign-owner completions are unchanged. A missing or incompatible native capability fails startup.
+  - Parity tests compare the previous Python decisions with the native verdict over expired, live, foreign-owner,
+    stale-token and boundary-time inputs. Real PostgreSQL concurrency tests cover competing claims and
+    late completions.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review the native contract, every listed call site, the parity tests and the PostgreSQL
+      concurrency results.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/runtime/leases.rs
+    - kind: command
+      reference: '2026-12-14 UTC, working tree based on 0cc7945b. Reproduced nine decide_lease unknown-type
+        diagnostics. After fixing stub generation, devenv tasks run rust:stubs regenerated the typed signature
+        without a snapshot change. Pinned focused Pyright 0 errors, 0 warnings. Native API surface, lease
+        safety and quality guard suites: 29 passed, 1 warning. scripts/run_rust_tests.sh --locked: 178
+        passed.'
+    - kind: test
+      reference: The 251-test local wheel run recorded under dtypes_study_definitions/reference_data_projection
+        passed all four PostgreSQL tests in tests/services/test_training_concurrency.py plus import lease,
+        media gate and transfer decision tests.
+    note: The lease typing and snapshot regressions are resolved. Complete call-site and race coverage
+      remains under review. scripts/check_state_mutation_owners.py exits 0 with one locked writer and
+      two unreviewed writes in views/anonymization/validate.py (anonymized) and overview.py (next_retry_at).
+    assessed_by: codex-release-d4e29
+    assessed_at: '2026-12-14T14:29:51.615045Z'
+- id: shared_native_heartbeat
+  category: operations
+  title: One shared heartbeat replaces the per-domain heartbeat threads
+  acceptance:
+  - The heartbeat threads in services/imports/lease.py, services/hub/transfers.py, services/jobs/model_training_jobs.py
+    and services/media/frame_annotation_export_jobs.py are replaced by one shared heartbeat. A native
+    component decides timing and the failure verdict, and Python renews through native_lease_fence_decisions.
+  - Each renewal uses its own autocommit database connection and never closes a connection owned by the
+    calling thread. A renewal failure blocks further mutations through the domain-specific ownership exception;
+    detected database failures remain visible as the original exception.
+  - Celery warm shutdown keeps the heartbeat running until the task finishes or its lease is released,
+    so a task allowed to finish cannot lose ownership mid-run.
+  - Tests cover renewal loss, database outage, stop during renewal, warm shutdown and thread cleanup.
+    No duplicate heartbeat implementation remains.
+  required: true
+  verification:
+    kind: manual
+    instructions: Search for remaining heartbeat threads and review the shared implementation, tests and
+      warm-shutdown evidence.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: code
+      reference: endoreg_db/services/imports/lease.py
+    note: Implementation and focused tests prepared in the working tree. The user will rebuild the native
+      extension and run verification. No pass or readiness result claimed.
+    assessed_by: codex-state-f4c98
+    assessed_at: '2026-12-14T13:00:27.707013Z'
+- id: native_media_operation_gate
+  category: maintainability
+  title: Media operation lease conflicts are decided natively
+  acceptance:
+  - The conflict and expiry rules of MediaOperationLease in services/media/operation_gate.py, including
+    artifact_write, come from one native table with typed Python bindings. Python keeps persistence and
+    row locks only.
+  - Playback, playlist, key and segment access still renew leases and still defer transcoding, HTTP Live
+    Streaming (HLS) regeneration, generation replacement and cleanup.
+  - Parity tests cover every operation-kind pair, expiry boundaries and renewal under conflict. A missing
+    native capability fails startup.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare the native table with the previous Python rules and review the parity and streaming-lease
+      tests.
+    timeout_seconds: 900
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: code
+      reference: endoreg_db/services/media/operation_gate.py
+    note: Implementation and focused tests prepared in the working tree. The user will rebuild the native
+      extension and run verification. No pass or readiness result claimed.
+    assessed_by: codex-state-f4c98
+    assessed_at: '2026-12-14T13:00:31.105962Z'
+- id: native_core_safety_verification
+  category: security
+  title: Native state decisions have audited memory and concurrency safety evidence
+  acceptance:
+  - Lifecycle, status-transition, lease and retry reducers live in a crate or modules without PyO3 types,
+    Python objects, database access, clocks or process-global mutable state, with the crate attribute
+    forbid(unsafe_code). At 2026-12-14 only endoreg_state, endoreg_crypto, endoreg_atomic_stage and endoreg_hub_gateway
+    forbid unsafe code; the reducers in endoreg_rust_backend/src/runtime do not.
+  - Unsafe code in endoreg_rust_backend stays confined to reviewed Foreign Function Interface (FFI) boundaries.
+    At 2026-12-14 that is the Python buffer handling in storage/binary_digest.rs. Each block has a safety
+    comment and a test, and a new unsafe block fails review until it is audited.
+  - The binary_digest.rs audit records that non-bytes buffers are requested as PyBUF_SIMPLE, copied into
+    owned bytes while the GIL is held and released exactly once, and that the GIL is released only while
+    hashing immutable bytes. Tests cover a bytearray mutated by another thread, a non-contiguous memoryview,
+    a zero-length buffer and an export failure. An AddressSanitizer run of these tests is recorded where
+    the toolchain supports it.
+  - Property-based tests (proptest) check decide_lease and fence handling. A foreign owner or attempt
+    is never Owned. A stale fence never completes. The exact expiry boundary has one defined verdict.
+    Identical inputs give identical verdicts. Invalid input combinations raise instead of granting. Fence
+    increments never wrap or reuse a value, and fail visibly at the database column limit.
+  - Fence range is tested end to end. The columns are PositiveBigIntegerField (PostgreSQL bigint with
+    a non-negative check, 0 to 2^63-1) and the native Identity carries Option<i64>. Tests cover 0, a negative
+    value, the maximum, the maximum minus one and an increment past the maximum at every increment site
+    (model_training_jobs.py, transfers.py, upload_job_import_lease.py twice, upload_job_cancellation.py).
+    The overflow raises, rolls back and leaves ownership unchanged. Exhaustion (NativeValidationError from
+    the claim decision, or a PostgreSQL numeric range error) is a permanent integrity failure. It is never
+    classified as a database retry, consumes no dispatch-retry attempt, dispatches no new attempt and stays
+    visible until an operator intervenes. At 2026-12-14 the training claim path reaches the dispatch-retry
+    budget through a broad exception handler.
+  - Miri runs the pure state core's tests. Clippy with warnings denied, cargo-deny and cargo-audit run
+    in a pinned devenv task. The same commands are recorded as evidence.
+  - Binding tests cover concurrent calls from Python threads, Celery prefork processes after fork, invalid
+    and out-of-range arguments, and a Rust panic, which must surface as a Python exception without process
+    abort or corrupted state.
+  required: true
+  verification:
+    kind: manual
+    instructions: Review crate boundaries, the unsafe inventory, the proptest invariants and the recorded
+      Miri, Clippy, cargo-deny, cargo-audit and binding test results. Each evidence entry names the source
+      commit and the Cargo.lock and uv.lock hashes it was produced from.
+    timeout_seconds: 1200
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: postgres_race_and_fault_matrix
+  category: testing
+  title: Remaining race and infrastructure-fault cases are tested on real PostgreSQL
+  acceptance:
+  - Barrier-synchronized tests, using threads and separate processes with independent connections, cover
+    at least 16 simultaneous claimants of one job, renewal racing expiry reconciliation, and cancellation
+    racing publication. Each case has a defined single outcome.
+  - A rolled-back admission transaction dispatches nothing (transaction.on_commit). A broker failure after
+    commit leaves a durable, recoverable intent.
+  - A PostgreSQL restart during a heartbeat never extends ownership without a successful renewal. Work
+    resumes only through reconciliation.
+  - Lease time is read after the row lock in a separate statement. On PostgreSQL, Django Now() compiles
+    to STATEMENT_TIMESTAMP(), not transaction start time. A test holds the row lock past the remaining
+    lease of a waiting claimant and proves that the waiter evaluates expiry against post-lock time. A
+    test also proves that no lease decision uses a snapshot read before the lock.
+  - A stale worker whose lease was taken over cannot overwrite the new owner's artifacts, update model
+    metadata, delete the new owner's files or trigger promotion. Tests assert the side effects, not only
+    the final status.
+  - Cases already required by transition_and_failure_tests and concurrency_and_recovery are referenced,
+    not duplicated.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the matrix against pytest-postgresql and record per-case results with the source
+      commit and lock-file hashes. SQLite results are not evidence.
+    timeout_seconds: 1800
+  assessment:
+    status: not_assessed
+    evidence: []
+- id: lease_protocol_model
+  category: maintainability
+  title: Bounded formal model of admission and job leases
+  acceptance:
+  - A TLA+ model with at least two workers, one job, finite fencing tokens and nondeterministic crash,
+    partition, admission-expiry and job-expiry events is checked with the TLC model checker.
+  - The invariants hold. An accepted completion carries the current fence; a new admission requires a
+    valid admission lease; fences never decrease; at most one authoritative result per job.
+  - The model's actions map to named native decisions and service functions. Model results are not counted
+    as implementation evidence.
+  required: false
+  verification:
+    kind: manual
+    instructions: Run TLC with the recorded bounds and review the action-to-code mapping. Optional until
+      an owner accepts it as a release gate.
+    timeout_seconds: 1800
+  assessment:
+    status: not_assessed
+    evidence: []

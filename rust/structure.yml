@@ -11,6 +11,7 @@ boundaries:
 - State reducers are pure; persistence, locking and compare-and-swap writes stay in Python services.
 - Python keeps one typed mirror per vocabulary, verified at startup by endoreg_db/services/runtime/native_state_vocabulary.py.
 - Domain folders under endoreg_rust_backend/src mirror the consuming endoreg_db domain. New native code joins its domain folder, and the crate root holds lib.rs, capabilities, errors, state_token and stubs.
+- Each domain mod.rs owns a register function that adds its Python functions and classes, grouped by submodule; lib.rs only declares modules and calls each register. A new binding joins its domain's register, never lib.rs.
 - Production code raises through crate::errors and never panics; lib.rs denies unwrap, expect, panic and unreachable outside tests. Messages copied from CPython built-ins keep their built-in class.
 entrypoints:
 - name: Hub media intake gateway
@@ -20,6 +21,8 @@ entrypoints:
   file: endoreg_rust_backend/src/runtime/state_vocabulary.rs
   purpose: Export every native vocabulary for fail-closed Python mirror verification.
 files:
+- file: endoreg_state/src/lease.rs
+  role: Pure database-time lease, ownership and checked fencing proposals without Python or I/O.
 - file: Cargo.toml
   role: Workspace for the Python extension, platform, encryption, state, atomic staging and gateway crates.
 - file: Cargo.lock
@@ -59,15 +62,17 @@ files:
 - file: endoreg_rust_backend/src/video_storage/frame_provenance.rs
   role: Stream encoder ancestry evidence and classify exact presentation timestamp identity.
 - file: endoreg_rust_backend/src/annotations/archive_index.rs
-  role: Build an ordered annotation ZIP member index after canonical path validation.
+  role: Build an ordered annotation ZIP member index after canonical path validation. Index annotation and segment identities incrementally during table decoding.
 - file: endoreg_rust_backend/src/annotations/segment_frame_rows.rs
   role: Index persisted frame rows for half-open annotation segments in video and database order.
 - file: endoreg_rust_backend/src/imports/study_exchange_migration.rs
-  role: Project release replacements and stable replay identities for study exchange requirements.
+  role: Project release replacements and stable replay identities for study exchange requirements. Resolve exact or newer compatible study packages.
 - file: endoreg_rust_backend/src/reports/history_projection.rs
   role: Validate history limits and assemble ordered report and finding context.
 - file: endoreg_rust_backend/src/runtime/transient_staging_name.rs
   role: Classify process staging names and recover embedded raw video hashes.
+- file: endoreg_rust_backend/src/runtime/idle_gate.rs
+  role: Pure idle retraining gate, quiet-window observer and watched-queue counter; unknown signals fail closed.
 - file: endoreg_rust_backend/src/runtime/workload_metrics.rs
   role: Normalize workload task families and retry buckets and validate metric durations.
 - file: endoreg_rust_backend/src/video_files/temporal_score_timeline.rs
@@ -75,27 +80,29 @@ files:
 - file: endoreg_rust_backend/src/video_files/segment_coordinates.rs
   role: Project exact segment boundaries onto processed and original recording presentation timestamps.
 - file: endoreg_rust_backend/src/video_storage/processed_transcode_policy.rs
-  role: Classify candidate rejection and aggregate processed transcode outcomes.
+  role: Classify candidate rejection and aggregate processed transcode outcomes. Guard queued generations and stage transitions.
 - file: endoreg_rust_backend/Cargo.toml
   role: Native crate build and dependencies
 - file: endoreg_rust_backend/src/capabilities.rs
   role: Versioned native capability contracts checked by Python before use.
 - file: endoreg_rust_backend/src/errors.rs
-  role: Typed native failures and shared conversion of filesystem errors to Python exceptions with the failing path.
+  role: Typed native failures, registration of their Python exception classes, and shared conversion of filesystem errors to Python exceptions with the failing path.
 - file: endoreg_rust_backend/src/lib.rs
-  role: Python extension registration
+  role: Python module entry point; declares domains and calls errors::register and each domain register.
 - file: endoreg_rust_backend/src/state_token.rs
   role: Re-export the shared Rust state token macro and vocabulary interface.
+- file: endoreg_rust_backend/pyproject.toml
+  role: Stage the unqualified pyo3-stub-gen module inside the crate for comparison with the packaged stub.
 - file: endoreg_rust_backend/src/stubs.rs
   role: Stub gatherer and manual declarations where pyo3-stub-gen 0.6 would publish weaker or invalid signatures. Other bindings use gen_stub_pyfunction.
 - file: endoreg_rust_backend/src/annotations/annotation_status.rs
   role: Segment rebuild history and flag precedence, frame annotation status derivation; frame task-mode and sampling tokens reject unknown input.
 - file: endoreg_rust_backend/src/annotations/active_learning.rs
-  role: Group candidates by frame coordinates and enforce selection identity, quality, and sampling limits.
+  role: Group candidates by frame coordinates and enforce selection identity, quality, and sampling limits. Validate persisted frame identity and compute segment sampling weights.
 - file: endoreg_rust_backend/src/annotations/frame_buckets.rs
   role: Plan ordered video frame queries, match segment coverage through merged half-open bounds, and count distinct frames by label.
 - file: endoreg_rust_backend/src/annotations/comparisons.rs
-  role: Compute frame agreement and project and compare selected report findings.
+  role: Compute frame agreement and project and compare selected report findings. Collapse conflicting author observations and group prediction intervals by run.
 - file: endoreg_rust_backend/src/annotations/queue_selection.rs
   role: Maintain ordered frame candidate pools and rank annotation queue labels.
 - file: endoreg_rust_backend/src/annotations/training_manifest.rs
@@ -121,13 +128,13 @@ files:
 - file: endoreg_rust_backend/src/encryption/stream_records.rs
   role: Advance bounded sequential LXENC records, validate lengths and mark terminal authentication before encryption or decryption.
 - file: endoreg_rust_backend/src/hub/transfer_state.rs
-  role: Python binding over the shared Rust hub transfer decision and retry vocabulary.
+  role: Python binding over the shared Rust hub transfer decision and retry vocabulary. Validate inbound and outbound resource bindings, receipts and exact replay.
 - file: endoreg_rust_backend/src/hub/storage_placement.rs
-  role: Exact storage placement ranking, capacity admission, pressure evaluation and rotation relief accounting.
+  role: Exact storage placement ranking, capacity admission, pressure evaluation and rotation relief accounting. Order node candidates and apply global retry and work limits.
 - file: endoreg_rust_backend/src/hub/storage_reconciliation.rs
   role: Classify observation discrepancies, request missing-copy evidence, and project ordered node health and capacity alerts.
 - file: endoreg_rust_backend/src/hub/storage_rotation.rs
-  role: Declare storage state vocabularies and decide rotation transitions, receipt requirements and retry admission.
+  role: Declare storage state vocabularies and decide rotation transitions, receipt requirements and retry admission. Check cleanup evidence windows and lease subject requirements.
 - file: endoreg_rust_backend/src/hub/electrical_sample_alignment.rs
   role: Select electrical sample indices for canonical frame targets using exact clock error and budget comparisons.
 - file: endoreg_rust_backend/src/hub/watcher_handoff.rs
@@ -137,7 +144,7 @@ files:
 - file: endoreg_rust_backend/src/imports/attempt_policy.rs
   role: Separate report retry and video reuse or reset decisions from fenced workflow side effects.
 - file: endoreg_rust_backend/src/imports/processing_stack.rs
-  role: Canonical durable import stack, typed stage and event tokens, fixed checkpoint reference and priority.
+  role: Canonical durable import stack, typed stage and event tokens, fixed checkpoint reference and priority. Validate resumed checkpoint identity and classify report dispatch outcomes.
 - file: endoreg_rust_backend/src/imports/study_prefill.rs
   role: Match study table headers by ordered field and synonym precedence.
 - file: endoreg_rust_backend/src/imports/study_projection.rs
@@ -183,9 +190,11 @@ files:
 - file: endoreg_rust_backend/src/interoperability/medical_ledger_request.rs
   role: Preserve medical-ledger receipt bytes, admit normalized keys and classify database lock retries.
 - file: endoreg_rust_backend/src/interoperability/sap_ish_projection.rs
-  role: Group admitted SAP IS-H rows and select report text carriers and case summary anchors.
+  role: Group admitted SAP IS-H rows and select report text carriers and case summary anchors. Select the earliest clinical row for each resolved patient and case.
 - file: endoreg_rust_backend/src/media/csv_export.rs
   role: Neutralize spreadsheet formulas and encode export rows in the default comma-separated wire dialect.
+- file: endoreg_rust_backend/src/media/evidence.rs
+  role: Check video and report flags, media lease conflicts and persistent barriers, frame batch completeness and video export evidence.
 - file: endoreg_rust_backend/src/media/decisions.rs
   role: Validation admission, direct identifier erasure fields, raw video purge evidence and outbound processed-media integrity decisions.
 - file: endoreg_rust_backend/src/media/evaluation_manifest.rs
@@ -203,7 +212,7 @@ files:
 - file: endoreg_rust_backend/src/media/phi_regions.rs
   role: Count ordered greedy matches of proposed and human sensitive regions using frame-local overlap.
 - file: endoreg_rust_backend/src/reports/finding_extraction.rs
-  role: Apply report finding containment, mention ordering and same-sentence classification association.
+  role: Apply report finding containment, mention ordering and same-sentence classification association. Match prediction modalities and aggregate finding presence.
 - file: endoreg_rust_backend/src/reports/document_policy.rs
   role: Assemble ordered localized PDF document blocks and select linked report findings from candidate identities.
 - file: endoreg_rust_backend/src/reports/completion_policy.rs
@@ -224,8 +233,14 @@ files:
   role: Stream lines with Python Unicode boundary semantics for playlist and matching output parsers.
 - file: endoreg_rust_backend/src/patient_identity/mod.rs
   role: Register native patient identity primitives.
+- file: endoreg_rust_backend/src/patient_identity/matching_schedule.rs
+  role: Verify pinned worker bytecode and exact compiler arguments from borrowed schedule text.
+- file: endoreg_rust_backend/src/patient_identity/session.rs
+  role: Validate single-use worker claims, source success, countersigning, completion and consumption.
 - file: endoreg_rust_backend/src/patient_identity/matching_output.rs
-  role: Enforce the worker output budget and parse typed aggregate results without retaining subprocess diagnostics.
+  role: Enforce the worker output budget and parse typed aggregate results without retaining subprocess diagnostics. Check role, dimensions and candidate index before returning an outcome.
+- file: endoreg_rust_backend/src/runtime/leases.rs
+  role: Bind pure lease proposals and owner classification, choose heartbeat cadence and route renewal failures.
 - file: endoreg_rust_backend/src/runtime/lifecycle_state.rs
   role: Service and bounded-operation lifecycle reducers with idempotent redelivery.
 - file: endoreg_rust_backend/src/runtime/log_redaction.rs
@@ -237,15 +252,25 @@ files:
 - file: endoreg_rust_backend/src/runtime/retry_policy.rs
   role: Shared retry counters and capped backoff schedules for upload, database recovery and model training.
 - file: endoreg_rust_backend/src/runtime/staging_inventory.rs
-  role: Plan wheel, transient and upload staging inventories and measure staging size, age and identity without following child links.
+  role: Plan wheel, transient and upload staging inventories and measure staging size, age and identity without following child links. Distinguish rotation staging, unmanaged ciphertext and eligible files.
 - file: endoreg_rust_backend/src/runtime/startup_reconciliation.rs
   role: Admit runtime commands to startup reconciliation while suppressing test entrypoints.
 - file: endoreg_rust_backend/src/runtime/workflow_validation.rs
   role: Validate offline workflow references, generations, formats and clocks and plan receipt targets and thread budgets.
 - file: endoreg_rust_backend/src/runtime/state_vocabulary.rs
   role: Aggregates all native vocabularies; unique-name and snake_case token tests.
+- file: endoreg_rust_backend/src/runtime/status_transition/imports.rs
+  role: Upload and report attempt transitions, lease recovery and bounded upload retries.
+- file: endoreg_rust_backend/src/runtime/status_transition/reports.rs
+  role: Report inference and examination publication transitions.
+- file: endoreg_rust_backend/src/runtime/status_transition/exports.rs
+  role: Frame annotation, dataset and DICOM export transitions.
+- file: endoreg_rust_backend/src/runtime/status_transition/hub.rs
+  role: Inbound transfer, case resolution and local cleanup transitions.
+- file: endoreg_rust_backend/src/runtime/status_transition/training.rs
+  role: Model training run transitions and bounded dispatch retries.
 - file: endoreg_rust_backend/src/runtime/status_transition.rs
-  role: Native lifecycle status tables and bounded dispatch retry decisions for upload and model training.
+  role: Dispatch domain tables, govern processing history and quarantine, order preanonymized report events and test shared invariants.
 - file: endoreg_rust_backend/src/storage/file_copy.rs
   role: Copy from a validated, owned descriptor duplicate to a caller-owned target and calculate capacity headroom.
 - file: endoreg_rust_backend/src/storage/mod.rs
@@ -253,7 +278,7 @@ files:
 - file: endoreg_rust_backend/src/storage/binary_digest.rs
   role: Hash contiguous and streamed buffers with SHA-256 and HMAC-SHA-256, and project UUIDv8 bits from digest bytes.
 - file: endoreg_rust_backend/src/storage/identity_encoding.rs
-  role: Encode persisted versioned identity tuples, validate pseudonym scopes and reproduce historical concatenated digests for recovery.
+  role: Encode persisted versioned identity tuples, validate pseudonym scopes and reproduce historical concatenated digests for recovery. Classify current and legacy reader candidates and enforce rotation and link admission.
 - file: endoreg_rust_backend/src/storage/file_identity.rs
   role: Stable plaintext file identity hashing, single and batched, with one-pass hashing and copying between caller-owned snapshot descriptors.
 - file: endoreg_rust_backend/src/storage/path_policy.rs
@@ -261,7 +286,7 @@ files:
 - file: endoreg_rust_backend/src/recovery/mod.rs
   role: Group native recovery policy and file evidence collection without unsafe code.
 - file: endoreg_rust_backend/src/recovery/inventory.rs
-  role: Classify upload inventory references for guarded deletion and recovery with the same native rules.
+  role: Classify upload inventory references for guarded deletion and recovery with the same native rules. Select recorded generation retirement sources and map source cleanup blockers.
 - file: endoreg_rust_backend/src/recovery/facts.rs
   role: Decode bounded typed recovery facts while preserving path bytes and private evidence.
 - file: endoreg_rust_backend/src/recovery/file_probe.rs
@@ -273,7 +298,7 @@ files:
 - file: endoreg_rust_backend/src/storage/salt_validation.rs
   role: Validate identity salt entropy and share Unicode line checks and Base64 alphabet translation with the keyring.
 - file: endoreg_rust_backend/src/streaming/hls_state.rs
-  role: Streaming playlist reservation, publication and stale-attempt reconciliation decisions; exhaustive artifact status transition table.
+  role: Streaming playlist reservation, publication and stale-attempt reconciliation decisions; exhaustive artifact status transition table. Classify existing attempts and verify claim ownership.
 - file: endoreg_rust_backend/src/streaming/hls_playlist.rs
   role: HTTP Live Streaming playlist line selection and validation rewrite planning with protected path resolution and writes in Python.
 - file: endoreg_rust_backend/src/streaming/hls_progress.rs
@@ -295,19 +320,19 @@ files:
 - file: endoreg_rust_backend/src/video_files/roi_filters.rs
   role: Render the ordered outside-mask expressions for validated video regions of interest.
 - file: endoreg_rust_backend/src/video_files/transcode_policy.rs
-  role: Classify timestamp diagnostics and select bounded repair, refusal and software fallback decisions.
+  role: Classify timestamp diagnostics and select bounded repair, refusal and software fallback decisions. Bound retries for outside-frame blackening.
 - file: endoreg_rust_backend/src/video_files/temporal_options.rs
-  role: Validate legacy temporal inference options and project the canonical presentation-time configuration.
+  role: Validate legacy temporal inference options and project the canonical presentation-time configuration. Classify reservations and active rebuild blockers.
 - file: endoreg_rust_backend/src/video_files/frame_ancestry.rs
   role: Compose source_frame_indices from the recording to the final generation
 - file: endoreg_rust_backend/src/video_files/frames.rs
   role: Extracted frame number parsing and frame record construction.
 - file: endoreg_rust_backend/src/video_files/timeline_index.rs
-  role: Scalar mapping and TimelineIndex share canonical bounds, nearest-frame ordering, constant-rate rules, and exclusive terminal boundaries.
+  role: Scalar mapping and TimelineIndex share canonical bounds, nearest-frame ordering, constant-rate rules, and exclusive terminal boundaries. Resolve canonical evidence by operation and stream ordered frame facts into the timestamp recovery plan.
 - file: endoreg_rust_backend/src/video_files/timeline_arithmetic.rs
   role: Exact arbitrary-precision presentation tick conversion, decoder tolerance and observed adjacent-frame durations.
 - file: endoreg_rust_backend/src/video_files/timeline_arithmetic/timeline_remapping.rs
-  role: Exact sequence equivalence, nearest frame boundary and processed timeline drift and remapping policy.
+  role: Exact sequence equivalence, nearest frame boundary and processed timeline drift and remapping policy. Resolve legacy frame coordinates and reject ambiguous or excessive annotation corrections.
 - file: endoreg_rust_backend/src/video_storage/storage_profile.rs
   role: Exhaustive storage profile policy table.
 - file: endoreg_rust_backend/src/video_storage/frame_probe.rs
@@ -317,7 +342,7 @@ files:
 - file: endoreg_rust_backend/src/video_storage/integrity_probe.rs
   role: Select trusted frame-rate evidence and project measured integrity metadata with compatible numeric parsing.
 - file: endoreg_rust_backend/src/video_storage/timeline_validation.rs
-  role: Validate temporal equivalence, duration limits and explicit annotation resampling outcomes.
+  role: Validate temporal equivalence, duration limits and explicit annotation resampling outcomes. Admit unpublished source repairs and pristine placeholder extensions.
 contracts:
 - name: Hub intake gateway
   doc: docs/hub_intake_gateway.md

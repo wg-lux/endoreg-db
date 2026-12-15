@@ -1,5 +1,11 @@
 from .base import BASE_DIR as BASE_DIR
-from endoreg_db.config.env import env_bool, env_str
+from endoreg_db.config.env import (
+    EnvironmentValueError,
+    env_bool,
+    env_choice,
+    env_int,
+    env_str,
+)
 from . import keycloak as KEYCLOAK
 
 DEBUG = env_bool("DJANGO_DEBUG", True)
@@ -7,26 +13,24 @@ SECRET_KEY = env_str("DJANGO_SECRET_KEY", "dev-insecure-key")
 ALLOWED_HOSTS = env_str("DJANGO_ALLOWED_HOSTS", "*").split(",")
 
 
-# -----------------------------------------------------------------------------
-# 3. DATABASE — pytest-managed PostgreSQL
-# -----------------------------------------------------------------------------
+_postgresql = "django.db.backends.postgresql"
+_database_name = env_str("DEV_DB_NAME", "endoreg_dev")
+if not _database_name.strip():
+    raise EnvironmentValueError("DEV_DB_NAME", "a nonempty database name")
+_database_port = env_int("DEV_DB_PORT", 5432, minimum=1)
+if _database_port > 65535:
+    raise EnvironmentValueError("DEV_DB_PORT", "a port between 1 and 65535")
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": "lx_test",
-        # Replaced by the session fixture before test-database setup.
-        "USER": "pytest_not_configured",
-        "PASSWORD": "",
-        "HOST": "127.0.0.1",
-        "PORT": "1",
+        "ENGINE": env_choice("DEV_DB_ENGINE", (_postgresql,), _postgresql),
+        "NAME": _database_name,
+        "USER": env_str("DEV_DB_USER"),
+        "PASSWORD": env_str("DEV_DB_PASSWORD"),
+        "HOST": env_str("DEV_DB_HOST", "127.0.0.1"),
+        "PORT": str(_database_port),
         "CONN_MAX_AGE": 0,
-        "OPTIONS": {
-            "connect_timeout": 5,
-        },
-        "TEST": {
-            "NAME": "test_lx_test",
-        },
+        "OPTIONS": {"connect_timeout": 5},
     }
 }
 

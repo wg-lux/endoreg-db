@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+from django.db import transaction
 from django.test import TestCase
 from django.utils import timezone
 from PIL import Image
@@ -142,18 +143,16 @@ class AIDataSetTrainingManifestTests(TestCase):
             ("ready_for_export", False),
             ("processing_error", True),
         ):
-            with self.subTest(field_name=field_name):
-                original_value = getattr(state, field_name)
+            with self.subTest(field_name=field_name), transaction.atomic():
+                state.refresh_from_db()
                 invalid_state = {field_name: invalid_value, "ready_for_export": False}
                 update_media_state(state, changes=invalid_state)
                 with self.assertRaisesRegex(ValueError, "no extracted or validated"):
                     build_frame_multilabel_training_manifest(
                         self.dataset, label_set=self.label_set, check_frame_format=False
                     )
-                update_media_state(
-                    state,
-                    changes={field_name: original_value, "ready_for_export": True},
-                )
+                # A failed generation cannot regain export approval during a reset.
+                transaction.set_rollback(True)
 
     def test_extracted_frames_require_processed_artifact_and_usable_integrity(self):
         for updates in (

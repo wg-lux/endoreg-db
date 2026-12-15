@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.storage.files import canonical_media_name
 
 import logging
@@ -8,6 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from endoreg_db.schemas.video_storage import (
+    CanonicalFrameTimeline,
+    VideoArtifactProbe,
+    VideoStorageNormalizationEvidence,
+)
 from endoreg_db.schemas.processed_video_cleanup import OutsideFrameBlackeningCheckpoint
 
 from endoreg_db.models.label.annotation.image_classification import (
@@ -174,6 +180,123 @@ def _complete_processed_publication(
     schedule_processed_generation_cleanup(int(video.pk))
 
 
+class _BlackeningEncodingError(RuntimeError):
+    """The encoder produced no output."""
+
+
+def _cleanup_blackening_stage(
+    video: VideoFile, staged_output_path: Path | None, replace_completed: bool
+) -> None:
+    if staged_output_path is not None:
+        if replace_completed:
+            logger.info(
+                "Cleaning up staged outside-frame rebuild output for video %s: %s",
+                video.raw_video_hash,
+                staged_output_path,
+            )
+        else:
+            logger.warning(
+                "Cleaning failed staged outside-frame rebuild output for video %s: %s",
+                video.raw_video_hash,
+                staged_output_path,
+            )
+        safe_unlink_file(staged_output_path, missing_ok=True)
+
+
+def _resume_blackening(
+    video: VideoFile,
+    previous_name: str,
+    previous_hash: str | None,
+    only_validated: bool,
+    intervals: Sequence[tuple[int, int]],
+    verify_output: Callable[[VideoFile], None] | None,
+) -> bool:
+    checkpoint_data = (video.meta or {}).get("outside_frame_blackening")
+    if checkpoint_data is not None:
+        checkpoint = OutsideFrameBlackeningCheckpoint.model_validate(checkpoint_data)
+        if (
+            checkpoint.output_name == previous_name
+            and checkpoint.output_sha256 == previous_hash
+            and checkpoint.only_validated == only_validated
+            and checkpoint.intervals == tuple(intervals)
+        ):
+            _complete_processed_publication(video, verify_output=verify_output)
+            return True
+    return False
+
+
+def _encode_blackened_candidate(
+    video: VideoFile,
+    processed_path: Path,
+    staged_output_path: Path,
+    intervals: Sequence[tuple[int, int]],
+    source_probe: VideoArtifactProbe,
+    source_timestamps: CanonicalFrameTimeline,
+) -> tuple[Path, VideoStorageNormalizationEvidence]:
+    profile = configured_video_storage_profile()
+    segments = segment_timeline_references(video, timeline=source_probe.timeline)
+    bitrate_cap: int | None = None
+    for attempt in range(3):
+        # Always retry from the original, never a lossy rejected encode.
+        rebuilt_path = blacken_video_frame_intervals(
+            processed_path,
+            staged_output_path,
+            intervals=intervals,
+            max_bit_rate_bps=bitrate_cap,
+        )
+        if rebuilt_path is None:
+            raise _BlackeningEncodingError(
+                "Failed to rebuild processed video with FFmpeg."
+            )
+        try:
+            normalization_evidence = validate_canonical_output(
+                source=source_probe,
+                output=probe_video_artifact(rebuilt_path),
+                profile=profile,
+                segments=segments,
+                before=source_timestamps,
+                output_path=rebuilt_path,
+                validate_output=validate_normalized_output,
+                artifact_kind=VideoArtifactKind.PROCESSED,
+            )
+        except VideoBitrateExceeded as exc:
+            bitrate_cap = native.blackening_retry_cap(
+                attempt,
+                bitrate_cap or profile.max_bit_rate_bps,
+                exc.maximum,
+                exc.observed,
+            )
+            if bitrate_cap is None:
+                raise
+            emit_structured_event(
+                logger,
+                "outside_blackening_bitrate_retry",
+                video_id=video.pk,
+                attempt=attempt + 2,
+                observed_bit_rate_bps=exc.observed,
+                max_bit_rate_bps=bitrate_cap,
+            )
+        else:
+            return rebuilt_path, normalization_evidence
+    raise RuntimeError("Outside blackening retry budget exhausted")
+
+
+def _blackening_intervals(
+    video: VideoFile,
+    outside_intervals: Sequence[tuple[int, int]] | None,
+    only_validated: bool,
+) -> list[tuple[int, int]]:
+    intervals = (
+        list(outside_intervals)
+        if outside_intervals is not None
+        else merge_outside_frame_intervals(
+            video,
+            only_validated=only_validated,
+        )
+    )
+    return intervals
+
+
 def _rebuild_processed_video_owned(
     video: VideoFile,
     *,
@@ -203,14 +326,7 @@ def _rebuild_processed_video_owned(
         )
         return False
 
-    intervals = (
-        list(outside_intervals)
-        if outside_intervals is not None
-        else merge_outside_frame_intervals(
-            video,
-            only_validated=only_validated,
-        )
-    )
+    intervals = _blackening_intervals(video, outside_intervals, only_validated)
     if not intervals:
         logger.info(
             "No applicable outside segments found for video %s. Skipping rebuild.",
@@ -220,19 +336,15 @@ def _rebuild_processed_video_owned(
 
     try:
         intervals = merge_half_open_frame_intervals(intervals)
-        checkpoint_data = (video.meta or {}).get("outside_frame_blackening")
-        if checkpoint_data is not None:
-            checkpoint = OutsideFrameBlackeningCheckpoint.model_validate(
-                checkpoint_data
-            )
-            if (
-                checkpoint.output_name == previous_name
-                and checkpoint.output_sha256 == previous_hash
-                and checkpoint.only_validated == only_validated
-                and checkpoint.intervals == tuple(intervals)
-            ):
-                _complete_processed_publication(video, verify_output=verify_output)
-                return True
+        if _resume_blackening(
+            video,
+            previous_name,
+            previous_hash,
+            only_validated,
+            intervals,
+            verify_output,
+        ):
+            return True
         reconcile_previous_processed_cleanup(video)
         with ensure_local_processed_video_file(video) as processed_path:
             if get_file_hash(processed_path) != previous_hash:
@@ -249,59 +361,14 @@ def _rebuild_processed_video_owned(
             atomic_create_file(
                 destination=staged_output_path, content=(), file_mode=0o600
             )
-            profile = configured_video_storage_profile()
-            segments = segment_timeline_references(
-                video, timeline=source_probe.timeline
+            rebuilt_path, normalization_evidence = _encode_blackened_candidate(
+                video,
+                processed_path,
+                staged_output_path,
+                intervals,
+                source_probe,
+                source_timestamps,
             )
-            bitrate_cap: int | None = None
-            for attempt in range(3):
-                # Always retry from the original, never a lossy rejected encode.
-                rebuilt_path = blacken_video_frame_intervals(
-                    processed_path,
-                    staged_output_path,
-                    intervals=intervals,
-                    max_bit_rate_bps=bitrate_cap,
-                )
-                if rebuilt_path is None:
-                    raise AssertionError(
-                        "Failed to rebuild processed video with FFmpeg."
-                    )
-                try:
-                    normalization_evidence = validate_canonical_output(
-                        source=source_probe,
-                        output=probe_video_artifact(rebuilt_path),
-                        profile=profile,
-                        segments=segments,
-                        before=source_timestamps,
-                        output_path=rebuilt_path,
-                        validate_output=validate_normalized_output,
-                        artifact_kind=VideoArtifactKind.PROCESSED,
-                    )
-                except VideoBitrateExceeded as exc:
-                    if attempt == 2:
-                        raise
-                    previous_cap = bitrate_cap or profile.max_bit_rate_bps
-                    if previous_cap <= 1:
-                        raise
-                    bitrate_cap = max(
-                        1,
-                        min(
-                            previous_cap * 4 // 5,
-                            previous_cap * exc.maximum * 9 // (exc.observed * 10),
-                        ),
-                    )
-                    emit_structured_event(
-                        logger,
-                        "outside_blackening_bitrate_retry",
-                        video_id=video.pk,
-                        attempt=attempt + 2,
-                        observed_bit_rate_bps=exc.observed,
-                        max_bit_rate_bps=bitrate_cap,
-                    )
-                else:
-                    break
-            else:
-                raise RuntimeError("Outside blackening retry budget exhausted")
             new_processed_hash = get_file_hash(rebuilt_path)
             if (
                 type(video)
@@ -371,7 +438,7 @@ def _rebuild_processed_video_owned(
         _complete_processed_publication(video, verify_output=verify_output)
         replace_completed = True
         return True
-    except AssertionError as ae:
+    except _BlackeningEncodingError as ae:
         logger.exception(
             "Assertion error while streaming outside-frame rebuild for VideoFile %s: %s",
             video.raw_video_hash,
@@ -405,17 +472,4 @@ def _rebuild_processed_video_owned(
             safe_delete_field_file(video.processed_file, missing_ok=True)
             video.processed_file.name = previous_name
             video.processed_video_hash = previous_hash
-        if staged_output_path is not None:
-            if replace_completed:
-                logger.info(
-                    "Cleaning up staged outside-frame rebuild output for video %s: %s",
-                    video.raw_video_hash,
-                    staged_output_path,
-                )
-            else:
-                logger.warning(
-                    "Cleaning failed staged outside-frame rebuild output for video %s: %s",
-                    video.raw_video_hash,
-                    staged_output_path,
-                )
-            safe_unlink_file(staged_output_path, missing_ok=True)
+        _cleanup_blackening_stage(video, staged_output_path, replace_completed)

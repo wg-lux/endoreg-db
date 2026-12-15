@@ -33,6 +33,7 @@ models:
   - job:endoreg_db/management/commands/load_legacy_data.py
   - job:endoreg_db/management/commands/model_input.py
   - job:endoreg_db/management/commands/train_image_multilabel_model.py
+  - job:endoreg_db/services/jobs/idle_active_learning.py
   - job:endoreg_db/services/jobs/model_training_jobs.py
   - service:endoreg_db/services/annotations/buckets.py
   - service:endoreg_db/services/annotations/segments_bulk_mutation.py
@@ -44,6 +45,7 @@ models:
   - service:endoreg_db/services/datasets/training_manifests.py
   - service:endoreg_db/services/datasets/training_selection.py
   - service:endoreg_db/services/queue/frame_annotation_queue.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/utils/ai/model_training/trainer_gastronet_multilabel.py
   - service:endoreg_db/utils/ai/multilabel_dataset_builder.py
   - service:endoreg_db/utils/set_default_center.py
@@ -104,6 +106,7 @@ models:
   - export:endoreg_db/services/application_settings/ai_dataset_export.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract
@@ -151,7 +154,8 @@ models:
   ownership_evidence:
   - endoreg_db/models/aidataset/ai_dataset_split_plan.py:AIDatasetSplitPlan
   - endoreg_db/schemas/ai_dataset_splits.py:SplitSnapshot
-  boundary_consumers: []
+  boundary_consumers:
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
@@ -187,9 +191,11 @@ models:
   - endoreg_db/schemas/persisted_json.py:validate_ai_model_training_command_kwargs
   boundary_consumers:
   - api:endoreg_db/views/misc/application_settings_model_training.py
+  - job:endoreg_db/services/jobs/idle_active_learning.py
   - job:endoreg_db/services/jobs/model_training_jobs.py
   - service:endoreg_db/services/media/integrity.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract
@@ -393,6 +399,7 @@ models:
   - service:endoreg_db/services/reports/frame_selection.py
   - service:endoreg_db/services/reports/materialization.py
   - service:endoreg_db/services/reports/persistence.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
@@ -425,6 +432,7 @@ models:
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
   boundary_consumers:
   - service:endoreg_db/services/media/recovery/video_actions.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
@@ -517,9 +525,39 @@ models:
   - service:endoreg_db/admin.py
   - service:endoreg_db/services/centers/defaults.py
   - service:endoreg_db/services/runtime/deployment_setup.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/utils/set_default_center.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.AuditIntegrityStatus
+  kind: registered
+  python_path: endoreg_db.models.state.audit_ledger.AuditIntegrityStatus
+  source_path: endoreg_db/models/state/audit_ledger.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_auditintegritystatus
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: false
+  custom_save: false
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Django persists a singleton observation of ledger verification across processes. The row
+    does not define the audit event contract.
+  ownership_evidence:
+  - endoreg_db/models/state/audit_ledger.py:AuditIntegrityStatus
+  boundary_consumers:
+  - service:endoreg_db/services/audit/integrity.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.audit_ledger.AuditLedgerHashPayload
+  - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports: []
   exception_owner: null
   exception_review_by: null
@@ -617,6 +655,7 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/case.py
   - api:endoreg_db/views/case.py
+  - api:endoreg_db/views/misc/gender.py
   - export:endoreg_db/services/studies/revision_export.py
   - job:endoreg_db/management/commands/materialize_video_hls.py
   - service:endoreg_db/services/cases/documents.py
@@ -741,6 +780,7 @@ models:
   - service:endoreg_db/services/reports/patient_context.py
   - service:endoreg_db/services/reports/persistence.py
   - service:endoreg_db/services/runtime/deployment_setup.py
+  - service:endoreg_db/services/secret_rotation/historical_resolution.py
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
   - service:endoreg_db/services/studies/presets.py
@@ -979,6 +1019,32 @@ models:
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.contraindication.ContraindicationCore
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.DatasetMigrationLink
+  kind: registered
+  python_path: endoreg_db.models.other.reference_review.DatasetMigrationLink
+  source_path: endoreg_db/models/other/reference_review.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_datasetmigrationlink
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: false
+  custom_save: false
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Track local source and destination identifiers for dataset migration.
+  ownership_evidence:
+  - endoreg_db/models/other/reference_review.py:DatasetMigrationLink
+  boundary_consumers:
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
   exception_owner: null
   exception_review_by: null
@@ -1502,9 +1568,6 @@ models:
   - endoreg_db/models/medical/event.py:Event
   - import:endoreg_db/services/hub/upload_job_import_lease.py
   boundary_consumers:
-  - job:endoreg_db/services/jobs/model_training_jobs.py
-  - job:endoreg_db/services/media/frame_annotation_export_jobs.py
-  - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/imports/lease.py
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/media/operation_gate.py
@@ -1619,11 +1682,13 @@ models:
   - service:endoreg_db/services/patient_identity/examination_hashes.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/studies/presets.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   - endoreg_db/schemas/clinical_reference.py
+  - endoreg_db/services/reference_data/terminology_review.py
   - endoreg_db/services/studies/presets.py
   - endoreg_db/services/studies/table_mappings.py
   module_lx_dtypes_imports: []
@@ -1960,11 +2025,13 @@ models:
   - api:endoreg_db/serializers/finding/finding.py
   - api:endoreg_db/serializers/patient_examination/patient_examination.py
   - api:endoreg_db/serializers/video_examination.py
+  - api:endoreg_db/views/examination/finding_tags.py
   - service:endoreg_db/admin.py
   - service:endoreg_db/integrations/lx_dtypes_host_models.py
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/frame_selection.py
@@ -1974,6 +2041,7 @@ models:
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   - endoreg_db/schemas/clinical_reference.py
+  - endoreg_db/services/reference_data/terminology_review.py
   - endoreg_db/services/studies/table_mappings.py
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
@@ -2009,6 +2077,7 @@ models:
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
@@ -2051,6 +2120,7 @@ models:
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
@@ -2092,6 +2162,37 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.FindingFeedback
+  kind: registered
+  python_path: endoreg_db.models.report.finding_feedback.FindingFeedback
+  source_path: endoreg_db/models/report/finding_feedback.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_findingfeedback
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields:
+  - event
+  custom_clean: true
+  custom_save: true
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The typed FindingReviewEvent contract validates immutable feedback and source provenance
+    before save.
+  ownership_evidence:
+  - endoreg_db/models/report/finding_feedback.py:FindingFeedback.clean
+  - lx-dtypes:lx_dtypes.models.contracts.finding_extraction
+  boundary_consumers:
+  - service:endoreg_db/services/reports/finding_recommendations.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.finding_extraction.FindingReviewEvent
+  - lx_dtypes.models.contracts.json_types.JsonObject
+  module_endoreg_schema_imports: []
   exception_owner: null
   exception_review_by: null
   exception_exit_criteria: null
@@ -2157,6 +2258,35 @@ models:
   - service:endoreg_db/services/reference_data/clinical_projection.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
+  module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.FindingTagAssignment
+  kind: registered
+  python_path: endoreg_db.models.medical.finding.finding.FindingTagAssignment
+  source_path: endoreg_db/models/medical/finding/finding.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_findingtagassignment
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: false
+  custom_save: false
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Django enforces per-source tag uniqueness and creator attribution. The clinical vocabulary
+    stays in the shared knowledge base.
+  ownership_evidence:
+  - endoreg_db/models/medical/finding/finding.py:FindingTagAssignment
+  boundary_consumers:
+  - api:endoreg_db/views/examination/finding_tags.py
+  - service:endoreg_db/services/reference_data/clinical_projection.py
+  - service:endoreg_db/services/reports/finding_ner.py
+  dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
   exception_owner: null
@@ -2256,6 +2386,7 @@ models:
   - job:endoreg_db/management/commands/load_legacy_data.py
   - job:endoreg_db/management/commands/profile_segment_updates.py
   - job:endoreg_db/services/hub/upload_job_files.py
+  - job:endoreg_db/services/jobs/idle_active_learning.py
   - job:endoreg_db/services/jobs/model_training_jobs.py
   - service:endoreg_db/services/annotations/buckets.py
   - service:endoreg_db/services/annotations/segment_annotations.py
@@ -2270,12 +2401,7 @@ models:
   - service:endoreg_db/services/video_files/_frames/_bulk_create_frames.py
   - service:endoreg_db/services/video_files/_frames/_create_frame_object.py
   - service:endoreg_db/services/video_files/_frames/_delete_frames.py
-  - service:endoreg_db/services/video_files/_frames/_get_frame.py
-  - service:endoreg_db/services/video_files/_frames/_get_frame_range.py
-  - service:endoreg_db/services/video_files/_frames/_get_frames.py
-  - service:endoreg_db/services/video_files/_frames/_initialize_frames.py
   - service:endoreg_db/services/video_files/_frames/_mark_frames_extracted_status.py
-  - service:endoreg_db/services/video_files/_segments.py
   - service:endoreg_db/services/video_files/annotation_timeline_recovery.py
   - service:endoreg_db/services/video_files/timestamp_backfill.py
   - service:endoreg_db/services/video_storage/processed_timelines.py
@@ -2287,7 +2413,6 @@ models:
   dynamic_model_references:
   - endoreg_db/services/video_files/_frames/_bulk_create_frames.py
   - endoreg_db/services/video_files/_frames/_create_frame_object.py
-  - endoreg_db/services/video_files/_frames/_get_frame.py
   - endoreg_db/services/video_files/_frames/_initialize_frames.py
   - endoreg_db/services/video_files/frames.py
   - endoreg_db/services/video_storage/timelines.py
@@ -2390,17 +2515,20 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/administration/gender.py
   - api:endoreg_db/serializers/patient/patient.py
-  - api:endoreg_db/views/media/table_mappings.py
   - api:endoreg_db/views/misc/gender.py
   - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/data/case_template/rule/01_patient-set-gender.yaml
+  - service:endoreg_db/data/study_import/prefill.yml
   - service:endoreg_db/helpers/default_objects.py
   - service:endoreg_db/services/patient_identity/sensitive_meta_ingestion.py
   - service:endoreg_db/services/patient_identity/update.py
   - service:endoreg_db/services/reference_data/catalog_models.py
+  - service:endoreg_db/services/reference_data/migration_review.py
   - service:endoreg_db/services/reports/patient_context.py
   - service:endoreg_db/services/reports/persistence.py
   - service:endoreg_db/services/studies/presets.py
+  - service:endoreg_db/services/studies/vocabulary.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   module_lx_dtypes_imports: []
@@ -2777,6 +2905,7 @@ models:
   - export:endoreg_db/services/datasets/exports.py
   - import:endoreg_db/services/datasets/annotation_import.py
   - job:endoreg_db/management/commands/profile_segment_updates.py
+  - job:endoreg_db/services/jobs/idle_active_learning.py
   - job:endoreg_db/services/jobs/model_training_jobs.py
   - service:endoreg_db/services/annotations/buckets.py
   - service:endoreg_db/services/annotations/comparisons.py
@@ -2956,6 +3085,7 @@ models:
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/media/operation_gate.py
   - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/video_files/timestamp_backfill.py
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
@@ -3272,6 +3402,7 @@ models:
   - import:endoreg_db/services/jobs/video_reimport_jobs.py
   - job:endoreg_db/management/commands/create_model_meta_from_huggingface.py
   - job:endoreg_db/management/commands/create_multilabel_model_meta.py
+  - job:endoreg_db/management/commands/idle_active_learning.py
   - job:endoreg_db/management/commands/register_ai_model.py
   - job:endoreg_db/management/commands/setup_endoreg_db.py
   - service:endoreg_db/helpers/default_objects.py
@@ -3377,12 +3508,15 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/hub/transfer_job.py
   - api:endoreg_db/views/media/hub/transfers.py
+  - api:endoreg_db/views/media/study_vocabulary_publication.py
   - api:endoreg_db/views/misc/application_settings_network_nodes.py
   - service:endoreg_db/services/hub/network_nodes.py
   - service:endoreg_db/services/hub/storage_placement.py
   - service:endoreg_db/services/hub/storage_telemetry.py
   - service:endoreg_db/services/hub/transfer_cleanup.py
   - service:endoreg_db/services/hub/transfers.py
+  - service:endoreg_db/services/studies/vocabulary_publication.py
+  - service:endoreg_db/services/studies/vocabulary_sender.py
   dynamic_model_references:
   - endoreg_db/views/media/hub/transfers.py
   module_lx_dtypes_imports: []
@@ -3501,9 +3635,11 @@ models:
   - endoreg_db/models/hub/outbound_hub_transfer_job.py:OutboundHubTransferJob
   - lx-dtypes:lx_dtypes.models.contracts.hub_media_envelope.HubMediaEnvelopeReceipt
   boundary_consumers:
+  - import:endoreg_db/services/jobs/video_reimport_jobs.py
   - service:endoreg_db/services/hub/outbound_transfer_state.py
   - service:endoreg_db/services/hub/transfer_cleanup.py
   - service:endoreg_db/services/media/recovery/facts.py
+  - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
   dynamic_model_references: []
@@ -3569,6 +3705,7 @@ models:
   - service:endoreg_db/services/secret_rotation/historical_resolution.py
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   - service:endoreg_db/utils/case_generator/lab_sample_factory.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
@@ -3712,7 +3849,10 @@ models:
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/examination_hashes.py
   - service:endoreg_db/services/patient_identity/validated_media_identity.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/concept_embeddings.py
+  - service:endoreg_db/services/reports/finding_recommendations.py
+  - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/frame_selection.py
   - service:endoreg_db/services/reports/history.py
@@ -3727,6 +3867,7 @@ models:
   - service:endoreg_db/services/studies/cohort.py
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
@@ -3888,7 +4029,9 @@ models:
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/interoperability/fhir_r4.py
   - service:endoreg_db/services/interoperability/fhir_r4_api.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/concept_embeddings.py
+  - service:endoreg_db/services/reports/finding_ner.py
   - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/frame_selection.py
@@ -3931,6 +4074,7 @@ models:
   - service:endoreg_db/integrations/lx_dtypes_host_models.py
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/interoperability/fhir_r4.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/reports/concept_embeddings.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/history.py
@@ -4761,6 +4905,7 @@ models:
   - import:endoreg_db/services/studies/table_import.py
   - job:endoreg_db/management/commands/emergency_storage_relief.py
   - job:endoreg_db/management/commands/evaluate_lx_anonymizer_performance.py
+  - job:endoreg_db/management/commands/idle_active_learning.py
   - job:endoreg_db/management/commands/migrate_media_storage.py
   - job:endoreg_db/management/commands/report_concept_embeddings.py
   - job:endoreg_db/services/hub/upload_job_files.py
@@ -4792,6 +4937,7 @@ models:
   - service:endoreg_db/services/reports/completion.py
   - service:endoreg_db/services/reports/concept_embeddings.py
   - service:endoreg_db/services/reports/finding_extraction.py
+  - service:endoreg_db/services/reports/finding_ner.py
   - service:endoreg_db/services/reports/finding_review.py
   - service:endoreg_db/services/reports/frame_selection.py
   - service:endoreg_db/services/reports/materialization.py
@@ -4799,6 +4945,7 @@ models:
   - service:endoreg_db/services/reports/text_finding_approval.py
   - service:endoreg_db/services/studies/cohort.py
   - service:endoreg_db/services/studies/collections.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   dynamic_model_references:
   - endoreg_db/services/raw_pdf_files/imports.py
   - endoreg_db/services/raw_pdf_files/integrity.py
@@ -4843,6 +4990,7 @@ models:
   - service:endoreg_db/services/media/state.py
   - service:endoreg_db/services/raw_pdf_files/state.py
   - service:endoreg_db/services/reports/concept_embeddings.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/reconciliation.py
   dynamic_model_references:
   - endoreg_db/services/raw_pdf_files/state.py
@@ -4913,6 +5061,32 @@ models:
   exception_owner: null
   exception_review_by: null
   exception_exit_criteria: null
+- label: endoreg_db.ReferenceReview
+  kind: registered
+  python_path: endoreg_db.models.other.reference_review.ReferenceReview
+  source_path: endoreg_db/models/other/reference_review.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_referencereview
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: false
+  custom_save: false
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Track local reference package identities awaiting explicit approval.
+  ownership_evidence:
+  - endoreg_db/models/other/reference_review.py:ReferenceReview
+  boundary_consumers:
+  - service:endoreg_db/services/reference_data/migration_review.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
 - label: endoreg_db.Report
   kind: registered
   python_path: endoreg_db.models.report.report.Report
@@ -4965,6 +5139,7 @@ models:
   boundary_consumers:
   - job:endoreg_db/management/commands/report_concept_embeddings.py
   - service:endoreg_db/services/reports/concept_embeddings.py
+  - service:endoreg_db/services/reports/finding_ner.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
@@ -5279,6 +5454,7 @@ models:
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
   - service:endoreg_db/services/secret_rotation/migration.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
   - service:endoreg_db/services/video_files/_metadata/text_meta.py
   - service:endoreg_db/services/video_files/clinical_contracts.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
@@ -6121,10 +6297,18 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.cohort_definition.CohortDefinition
   - lx-dtypes:lx_dtypes.models.contracts.study_setup.StudySetupDefinition
   boundary_consumers:
+  - api:endoreg_db/views/media/study_vocabulary_entries.py
   - service:endoreg_db/services/annotations/label_presentation.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
-  - service:endoreg_db/services/studies/table_mappings.py
+  - service:endoreg_db/services/studies/vocabulary.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
+  - service:endoreg_db/services/studies/vocabulary_impact.py
+  - service:endoreg_db/services/studies/vocabulary_publication.py
+  - service:endoreg_db/services/studies/vocabulary_review.py
+  - service:endoreg_db/services/studies/vocabulary_sender.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.cohort_definition.CohortDefinition
@@ -6156,15 +6340,73 @@ models:
   - endoreg_db/models/other/study_collection_entry.py:StudyCollectionEntry.validated_record
   - lx-dtypes:lx_dtypes.models.contracts.study_collection
   boundary_consumers:
+  - api:endoreg_db/views/media/study_vocabulary_entries.py
   - service:endoreg_db/services/hub/study_transfer.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
+  - service:endoreg_db/services/studies/vocabulary_impact.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_collection.StudyCollectionRecord
   module_endoreg_schema_imports:
   - endoreg_db.schemas.clinical_reference.ClinicalReferenceReceipt
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.StudyCollectionVocabularyProjection
+  kind: registered
+  python_path: endoreg_db.models.other.study_collection_vocabulary.StudyCollectionVocabularyProjection
+  source_path: endoreg_db/models/other/study_collection_vocabulary.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_studycollectionvocabularyprojection
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: true
+  custom_save: true
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Link study entry or cohort field interpretations to approved local decisions.
+  ownership_evidence:
+  - endoreg_db/models/other/study_collection_vocabulary.py:StudyCollectionVocabularyProjection
+  boundary_consumers: []
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.StudyCollectionVocabularyReview
+  kind: registered
+  python_path: endoreg_db.models.other.study_collection_vocabulary.StudyCollectionVocabularyReview
+  source_path: endoreg_db/models/other/study_collection_vocabulary.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_studycollectionvocabularyreview
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: true
+  custom_save: true
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Record attributable review corrections without rewriting study snapshots.
+  ownership_evidence:
+  - endoreg_db/models/other/study_collection_vocabulary.py:StudyCollectionVocabularyReview
+  boundary_consumers:
+  - api:endoreg_db/views/media/study_vocabulary_entries.py
+  - service:endoreg_db/services/studies/vocabulary_impact.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
+  module_endoreg_schema_imports: []
   exception_owner: null
   exception_review_by: null
   exception_exit_criteria: null
@@ -6261,6 +6503,105 @@ models:
   exception_owner: null
   exception_review_by: null
   exception_exit_criteria: null
+- label: endoreg_db.StudyVocabularyClinicalChange
+  kind: registered
+  python_path: endoreg_db.models.other.study_vocabulary_clinical.StudyVocabularyClinicalChange
+  source_path: endoreg_db/models/other/study_vocabulary_clinical.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_studyvocabularyclinicalchange
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: true
+  custom_save: true
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Audit clinical record changes and subsequent corrections by authorized users.
+  ownership_evidence:
+  - endoreg_db/models/other/study_vocabulary_clinical.py:StudyVocabularyClinicalChange
+  boundary_consumers:
+  - service:endoreg_db/services/studies/cohort.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.StudyVocabularyReceipt
+  kind: registered
+  python_path: endoreg_db.models.other.study_vocabulary_publication.StudyVocabularyReceipt
+  source_path: endoreg_db/models/other/study_vocabulary_publication.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_studyvocabularyreceipt
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields:
+  - payload
+  custom_clean: true
+  custom_save: true
+  target: local_boundary_schema
+  owner: endoreg_db maintainers
+  rationale: Peer receipt validation binds a portable vocabulary to authenticated node and revision metadata.
+  ownership_evidence:
+  - endoreg_db/models/other/study_vocabulary_publication.py:StudyVocabularyReceipt.validated_publication
+  - endoreg_db/schemas/study_vocabulary_publication.py:StudyVocabularyPublication
+  boundary_consumers:
+  - service:endoreg_db/services/studies/vocabulary.py
+  - service:endoreg_db/services/studies/vocabulary_publication.py
+  - service:endoreg_db/services/studies/vocabulary_review.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.json_types.JsonObject
+  - lx_dtypes.models.contracts.study_metadata.StudyMetadata
+  - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
+  module_endoreg_schema_imports:
+  - endoreg_db.schemas.study_vocabulary_publication.StudyVocabularyPublication
+  - endoreg_db.schemas.study_vocabulary_publication.VocabularyDecisions
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.StudyVocabularyResolution
+  kind: registered
+  python_path: endoreg_db.models.other.study_vocabulary_publication.StudyVocabularyResolution
+  source_path: endoreg_db/models/other/study_vocabulary_publication.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_studyvocabularyresolution
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields:
+  - decisions
+  - effective_vocabulary
+  custom_clean: true
+  custom_save: true
+  target: local_boundary_schema
+  owner: endoreg_db maintainers
+  rationale: Bind validated review decisions to a single immutable local snapshot and dataset strategy.
+  ownership_evidence:
+  - endoreg_db/models/other/study_vocabulary_publication.py:StudyVocabularyResolution.validated_decisions
+  boundary_consumers:
+  - service:endoreg_db/services/reference_data/migration_review.py
+  - service:endoreg_db/services/reference_data/terminology_review.py
+  - service:endoreg_db/services/studies/vocabulary_clinical.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
+  - service:endoreg_db/services/studies/vocabulary_impact.py
+  - service:endoreg_db/services/studies/vocabulary_review.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports:
+  - lx_dtypes.models.contracts.json_types.JsonObject
+  - lx_dtypes.models.contracts.study_metadata.StudyMetadata
+  - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
+  module_endoreg_schema_imports:
+  - endoreg_db.schemas.study_vocabulary_publication.StudyVocabularyPublication
+  - endoreg_db.schemas.study_vocabulary_publication.VocabularyDecisions
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
 - label: endoreg_db.Tag
   kind: registered
   python_path: endoreg_db.models.other.tag.Tag
@@ -6282,8 +6623,35 @@ models:
   - api:endoreg_db/views/anonymization/validate.py
   - endoreg_db/models/other/tag.py:Tag
   boundary_consumers:
+  - api:endoreg_db/serializers/anonymization.py
   - api:endoreg_db/views/anonymization/validate.py
+  - api:endoreg_db/views/examination/finding_tags.py
   - service:endoreg_db/services/reference_data/catalog_models.py
+  dynamic_model_references: []
+  module_lx_dtypes_imports: []
+  module_endoreg_schema_imports: []
+  exception_owner: null
+  exception_review_by: null
+  exception_exit_criteria: null
+- label: endoreg_db.TerminologyReviewEntry
+  kind: registered
+  python_path: endoreg_db.models.other.terminology_review.TerminologyReviewEntry
+  source_path: endoreg_db/models/other/terminology_review.py
+  base_classes:
+  - django.db.models.base.Model
+  db_table: endoreg_db_terminologyreviewentry
+  abstract: false
+  proxy: false
+  managed: true
+  json_fields: []
+  custom_clean: true
+  custom_save: true
+  target: persistence_only
+  owner: endoreg_db maintainers
+  rationale: Record correction decisions for individual terminology references.
+  ownership_evidence:
+  - endoreg_db/models/other/terminology_review.py:TerminologyReviewEntry
+  boundary_consumers: []
   dynamic_model_references: []
   module_lx_dtypes_imports: []
   module_endoreg_schema_imports: []
@@ -6740,6 +7108,7 @@ models:
   - service:endoreg_db/services/secret_rotation/storage.py
   - service:endoreg_db/services/streaming/hls_media.py
   - service:endoreg_db/services/studies/cohort.py
+  - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/services/video_files/_ai.py
   - service:endoreg_db/services/video_files/_anonymization.py
   - service:endoreg_db/services/video_files/annotation_timeline_recovery.py
@@ -6778,12 +7147,6 @@ models:
   - endoreg_db/services/video_files/_frames/_create_frame_object.py
   - endoreg_db/services/video_files/_frames/_delete_frames.py
   - endoreg_db/services/video_files/_frames/_extract_frames.py
-  - endoreg_db/services/video_files/_frames/_get_frame.py
-  - endoreg_db/services/video_files/_frames/_get_frame_number.py
-  - endoreg_db/services/video_files/_frames/_get_frame_path.py
-  - endoreg_db/services/video_files/_frames/_get_frame_paths.py
-  - endoreg_db/services/video_files/_frames/_get_frame_range.py
-  - endoreg_db/services/video_files/_frames/_get_frames.py
   - endoreg_db/services/video_files/_frames/_initialize_frames.py
   - endoreg_db/services/video_files/_frames/_manage_frame_range.py
   - endoreg_db/services/video_files/_frames/_mark_frames_extracted_status.py
@@ -7201,7 +7564,9 @@ models:
   - service:endoreg_db/services/media/state.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/video_revalidation.py
+  - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/reconciliation.py
+  - service:endoreg_db/services/video_files/_frames/_mark_frames_extracted_status.py
   - service:endoreg_db/services/video_files/state.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references:

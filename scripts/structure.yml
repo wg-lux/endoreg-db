@@ -15,6 +15,10 @@ submodules:
   manifest: reidentification/structure.yml
   summary: Isolated synthetic incremental reidentification and baseline comparison.
 files:
+- file: check_quality_boundaries.py
+  role: Fingerprint broad exception handlers and type suppressions by qualified scope.
+- file: check_lx_dtypes_model_inventory.py
+  role: Compare registered Django models and their consumers with the reviewed lx-dtypes inventory and refresh discovered metadata.
 - file: release_wheel.sh
   role: Single local and CI recipe that builds Linux wheels in pinned manylinux containers, macOS wheels on a matching host and the sdist, then checks metadata and smokes the installed wheel.
 - file: smoke_native_wheel.py
@@ -28,7 +32,7 @@ files:
 - file: run_rust_tests.sh
   role: Native workspace cargo test (no linker flags; extension-module is maturin-only); shared by CI, the rust-tests pre-commit hook and check_report_native_runtime.sh.
 - file: check_state_mutation_owners.py
-  role: AST scan of status/state field writes in endoreg_db against quality/state_mutation_owners.yml; state-mutation-owners pre-commit hook.
+  role: AST scan of lifecycle, authority and guarded media progress flag writes in endoreg_db against quality/state_mutation_owners.yml; state-mutation-owners pre-commit hook.
 - file: evaluate_patient_hmac.py
   role: Synthetic complete candidate scans through production HMAC helpers with shared/local keys; exports measurements and scientific figures.
 - file: benchmark_sha256.py

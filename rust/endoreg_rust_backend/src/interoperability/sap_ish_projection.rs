@@ -156,3 +156,25 @@ mod tests {
         );
     }
 }
+
+/// Choose the earliest clinical row per resolved patient and case, retaining input order on ties.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn sap_case_start_indices(rows: Vec<(i64, String, i64)>) -> Vec<usize> {
+    let mut starts: HashMap<(i64, &str), usize> = HashMap::new();
+    for (index, (patient, case, time)) in rows.iter().enumerate() {
+        let first = starts.entry((*patient, case.as_str())).or_insert(index);
+        if *time < rows[*first].2 {
+            *first = index;
+        }
+    }
+    rows.iter()
+        .enumerate()
+        .map(|(index, (patient, case, _))| {
+            starts
+                .get(&(*patient, case.as_str()))
+                .copied()
+                .unwrap_or(index)
+        })
+        .collect()
+}

@@ -13,7 +13,7 @@ entrypoints:
 - name: ImportExecutionFence
   file: execution.py
   purpose: Check ownership between stages and hold it through short database mutations.
-- name: ImportLeaseHeartbeat
+- name: LeaseHeartbeat
   file: lease.py
   purpose: Renew on a worker connection; surface failure before the next mutation.
 files:
@@ -28,7 +28,7 @@ files:
 - file: execution.py
   role: Shared execution authority; ownership and renewal remain domain responsibilities.
 - file: lease.py
-  role: Shared import lease mechanics; domain adapters own persistence and policy.
+  role: Database time, typed native lease verdicts and a shared autocommit heartbeat for import, transfer, training, frame export and exclusive media operations.
 - file: tabular_import_formats.py
   role: Load tabular import templates and adapt Unicode headers around native template ranking, ordered row and preanonymized payload projection, and scalar normalization.
 dependencies:
@@ -40,8 +40,10 @@ dependencies:
   - endoreg_db/utils
   - endoreg_db/services/jobs
   - endoreg_db/services/hub
+  - rust/endoreg_rust_backend/src/runtime/leases.rs
   - rust/endoreg_rust_backend/src/imports/tabular.rs
   - rust/endoreg_rust_backend/src/imports/anonymization_status.rs
+  - rust/endoreg_rust_backend/src/imports/processing_stack.rs
   external:
   - django
   - yaml
@@ -58,5 +60,7 @@ tests:
   files:
   - tests/services/test_service_structure.py
   - tests/services/test_hub_ingest_import_job_contract.py
+  - tests/services/test_import_lease.py
+  - tests/services/test_upload_job_import_lease_postgresql.py
   - tests/services/test_import_execution.py
   - tests/services/test_tabular_import_formats.py

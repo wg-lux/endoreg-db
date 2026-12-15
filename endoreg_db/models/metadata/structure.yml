@@ -16,7 +16,7 @@ files:
 - file: pdf_meta.py
   role: Document parser metadata and flags.
 - file: video_prediction_meta.py
-  role: Prediction persistence; temporal windows delegate to video coordinate services.
+  role: Persist bounded binary decisions checksummed against video generation, model and ordered labels. Delegate temporal windows to video coordinate services.
 - file: model_meta.py
   role: Model metadata persistence.
 dependencies:
@@ -24,6 +24,7 @@ dependencies:
   - endoreg_db/schemas
   - endoreg_db/services
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/storage/identity_encoding.rs
   external:
   - django
   - numpy
@@ -33,6 +34,8 @@ contracts:
   doc: docs/model_layer_map_for_agents.md
 tests:
   directory: tests/models/metadata
+  files:
+  - tests/models/metadata/test_video_prediction_meta.py
   fast_lane_command: .devenv/state/venv/bin/pytest tests/models/metadata
 parent: ../structure.yml
 submodules: []

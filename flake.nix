@@ -95,8 +95,43 @@
           program = "${server}/bin/endoreg-db-server";
         };
 
+        devShells.state-nightly =
+          let
+            overlay = import (
+              builtins.fetchTarball {
+                url = "https://github.com/oxalica/rust-overlay/archive/860d7c835ab91bfc8972b67092f5f2db8e9390a0.tar.gz";
+                sha256 = "sha256-BTFrmyh0oaVDsvA9NNw0YpbbeppTwU0t70iVx672Ew8=";
+              }
+            );
+            rust = (pkgs.extend overlay).rust-bin.nightly."2026-08-25".minimal.override {
+              extensions = [
+                "miri"
+                "clippy"
+                "rust-src"
+              ];
+            };
+          in
+          pkgs.mkShell {
+            packages = [
+              rust
+              pkgs.cargo-audit
+              pkgs.cargo-deny
+              pkgs.cargo-geiger
+            ];
+          };
+
         checks = {
           endoreg-db = base;
+          rust-state-properties = pkgs.rustPlatform.buildRustPackage {
+            pname = "endoreg-state-properties";
+            version = "0.1.0";
+            src = ./rust/endoreg_state;
+            cargoLock.lockFile = ./rust/Cargo.lock;
+            # Cargo prunes unrelated workspace packages in the isolated offline build.
+            postPatch = "install -m 0644 ${./rust/Cargo.lock} Cargo.lock";
+            installPhase = "touch $out";
+            doCheck = true;
+          };
         };
       }
     );

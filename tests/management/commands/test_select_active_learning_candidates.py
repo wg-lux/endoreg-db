@@ -176,6 +176,95 @@ class ActiveLearningShortlistCommandTests(TestCase):
         self._run()
         assert self.output_path.exists()
 
+    def test_staged_selection_uses_pinned_model_and_real_worker_inspection(self):
+        import os
+        from unittest.mock import patch
+        from celery import current_app
+        from celery.contrib.testing.worker import start_worker
+
+        root = self.output_path.parent
+        self._write(root / "activity.lock", "")
+        self._write(
+            root / "review.json",
+            json.dumps(
+                {
+                    "kind": "imaging",
+                    "dataset_id": self.dataset.pk,
+                    "model_name": self.model.name,
+                    "metadata_name": self.model_meta.name,
+                    "model_version": self.model_meta.version,
+                    "candidates_json": str(self.candidates_path),
+                    "config_yaml": str(self.config_path),
+                    "output_json": str(self.output_path),
+                }
+            ),
+        )
+        # Celery's Django worker initialization closes connections in its
+        # calling thread. Keep it outside the test transaction's thread.
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import ExitStack
+
+        with (
+            self.settings(
+                MODEL_TRAINING_STAGING_ROOT=root,
+                LX_ANNOTATE_REQUEST_THROTTLE_DIRECTORY=root,
+            ),
+            patch.dict(os.environ, {"CELERY_BROKER_URL": "memory://"}),
+            ThreadPoolExecutor(max_workers=1) as executor,
+        ):
+            stack = ExitStack()
+            try:
+                hostname = "maintenance-test@localhost"
+                executor.submit(
+                    stack.enter_context,
+                    start_worker(
+                        current_app,
+                        hostname=hostname,
+                        queues=["maintenance"],
+                        pool="solo",
+                        perform_ping_check=False,
+                    ),
+                ).result()
+                call_command(
+                    "idle_active_learning",
+                    request=Path("review.json"),
+                    worker=[hostname],
+                    stdout=StringIO(),
+                )
+            finally:
+                executor.submit(stack.close).result()
+        assert (
+            json.loads(self.output_path.read_text())["model_meta_id"]
+            == self.model_meta.pk
+        )
+
+    def test_broad_segment_has_lower_priority_than_equivalent_direct_annotation(self):
+        broad_frame = Frame.objects.create(
+            video=self.video,
+            frame_number=0,
+            timestamp=0.0,
+            relative_path="frame_0000000.jpg",
+        )
+        self.dataset.video_annotations.add(
+            LabelVideoSegment.objects.create(
+                video_file=self.video,
+                label=self.label,
+                start_frame_number=0,
+                end_frame_number=200,
+            )
+        )
+        self._approve_segment_fixture()
+        broad = dict(
+            self.candidate, frame_id=broad_frame.pk, frame_number=0, timestamp=0.0
+        )
+        self._write(
+            self.candidates_path,
+            json.dumps([broad, dict(self.candidate, sample_index=1)]),
+        )
+        self._run(weight_segments=True)
+        payload = json.loads(self.output_path.read_text())
+        assert payload["selection"]["selected_frame_ids"] == [self.frame.pk]
+
     def test_same_video_frame_outside_attached_segment_is_rejected(self):
         self.dataset.image_annotations.clear()
         segment = LabelVideoSegment.objects.create(

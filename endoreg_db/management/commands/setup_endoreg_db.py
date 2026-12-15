@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
 from django.core.management import call_command
-from django.core.management.base import BaseCommand, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db.models.fields.files import FieldFile
 from lx_dtypes.models.contracts.management_command import (
     SetupEndoregDbCommandOptionsPayload,
@@ -112,8 +112,7 @@ class Command(BaseCommand):
         ):
             return
 
-        if not self._run_verification():
-            return
+        self._run_verification()
         self._write_completion()
 
     def _call_management_command(
@@ -131,12 +130,16 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(success_message))
         return True
 
+    @staticmethod
+    def _uses_database_cache() -> bool:
+        from django.core.cache import caches
+        from django.core.cache.backends.db import DatabaseCache
+
+        return isinstance(caches["default"], DatabaseCache)
+
     def _setup_cache(self) -> bool:
         self.stdout.write("\n💾 Step 2: Setting up caching...")
-        from django.conf import settings
-
-        cache_backend = settings.CACHES.get("default", {}).get("BACKEND", "")
-        if "db" not in cache_backend and "database" not in cache_backend:
+        if not self._uses_database_cache():
             self.stdout.write("Using in-memory caching - skipping cache table creation")
             return True
         self.stdout.write("Using database caching - creating cache table...")
@@ -236,17 +239,12 @@ class Command(BaseCommand):
         )
         return True
 
-    def _run_verification(self) -> bool:
+    def _run_verification(self) -> None:
         self.stdout.write("\n🔍 Step 6: Verifying setup...")
-        try:
-            self._verify_setup()
-        except Exception as exc:
-            self.stdout.write(self.style.ERROR(f"❌ Setup verification failed: {exc}"))
-            return False
+        self._verify_setup()
         self.stdout.write(
             self.style.SUCCESS("✅ Setup verification completed successfully")
         )
-        return True
 
     def _write_completion(self) -> None:
         self.stdout.write(
@@ -295,40 +293,27 @@ class Command(BaseCommand):
         self.stdout.write("Model weights file not found in configured locations")
         return None
 
-    def _verify_setup(self):
+    def _verify_setup(self) -> None:
         """Verify that the setup was successful."""
         from django.conf import settings
         from django.db import connection
 
-        # Check that required tables exist
-        required_tables = [
-            "endoreg_db_aimodel",
-            "endoreg_db_modelmeta",
-        ]
+        from endoreg_db.models.administration.ai.ai_model import AiModel
 
-        # Only check for cache table if using database caching
-        cache_backend = settings.CACHES.get("default", {}).get("BACKEND", "")
-        if "db" in cache_backend or "database" in cache_backend:
-            required_tables.append("django_cache_table")
+        required_tables = [AiModel._meta.db_table, ModelMeta._meta.db_table]
+        if self._uses_database_cache():
+            required_tables.append(settings.CACHES["default"]["LOCATION"])
 
-        cursor = connection.cursor()
-        existing_tables = [row[0] for row in cursor.fetchall()]
+        existing_tables = connection.introspection.table_names()
 
         missing_tables = [
             table for table in required_tables if table not in existing_tables
         ]
         if missing_tables:
-            raise Exception(f"Missing required tables: {missing_tables}")
+            raise CommandError(f"Missing required tables: {missing_tables}")
 
-        # Check that AI models exist (if AI setup was performed)
-        from endoreg_db.models.administration.ai.ai_model import AiModel
-
-        if AiModel.objects.exists():
-            ai_model_count = AiModel.objects.count()
+        if ai_model_count := AiModel.objects.count():
             self.stdout.write(f"Found {ai_model_count} AI model(s)")
-
-            # Check for model metadata
-            from endoreg_db.models.metadata.model_meta import ModelMeta
 
             meta_count = ModelMeta.objects.count()
             self.stdout.write(f"Found {meta_count} model metadata record(s)")
@@ -436,18 +421,11 @@ class Command(BaseCommand):
 
     @staticmethod
     def _resolve_generation_labelset(primary_labelset_name: str) -> LabelSet:
-        from endoreg_db.models.label.label_set import LabelSet
+        from endoreg_db.models.label.label_set import LabelSet, LabelSetManager
 
-        try:
-            return LabelSet.objects.get(name=primary_labelset_name)
-        except LabelSet.DoesNotExist:
-            labelset = LabelSet.objects.first()
-            if labelset:
-                return labelset
-            return LabelSet.objects.create(
-                name="default_colonoscopy_labels",
-                description="Default colonoscopy classification labels",
-            )
+        return cast(LabelSetManager, LabelSet.objects).get_by_natural_key(
+            primary_labelset_name
+        )
 
     def _optional_weights_path(self, *, copied_indent: str) -> str:
         weights_file = self._find_model_weights_file()

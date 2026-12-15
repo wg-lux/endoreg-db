@@ -15,10 +15,13 @@ fn all_vocabularies() -> Vec<Vocabulary> {
     [
         workflow::vocabularies(),
         decisions::vocabularies(),
+        crate::patient_identity::session::vocabularies(),
         inventory::vocabularies(),
         run_state::vocabularies(),
         processing_stack::vocabularies(),
         anonymization_status::vocabularies(),
+        super::leases::vocabularies(),
+        crate::media::evidence::vocabularies(),
         lifecycle_state::vocabularies(),
         hls_state::vocabularies(),
         annotation_status::vocabularies(),

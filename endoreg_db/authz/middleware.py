@@ -61,6 +61,11 @@ type GetResponse = Callable[[HttpRequest], HttpResponse]
 
 
 def _is_node_authenticated_path(path: str) -> bool:
+    if path in {
+        "/api/media/studies/vocabulary/receive/",
+        "/endoreg-api/media/studies/vocabulary/receive/",
+    }:
+        return True
     return any(
         path == prefix or path.startswith(f"{prefix}/")
         for prefix in NODE_AUTHENTICATED_PATH_PREFIXES

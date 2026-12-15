@@ -23,6 +23,12 @@ from endoreg_db.services.video_files.anonymization import (
     rebuild_processed_video_without_outside_frames,
 )
 from endoreg_db.services.video_files.frames import (
+    get_video_frame,
+    get_video_frames,
+    get_video_frame_number,
+    get_video_frame_range,
+    get_video_frame_path,
+    get_video_frame_paths,
     delete_video_frame_range,
     extract_video_frame_range,
     extract_video_frames,
@@ -393,3 +399,56 @@ def test_application_code_uses_video_file_services_for_high_risk_facade_methods(
                     offenders.append(f"{relative}:{line_number}: {line.strip()}")
 
     assert offenders == []
+
+
+@pytest.mark.django_db
+def test_frame_reads_keep_order_and_inclusive_range(video: VideoFile) -> None:
+    from endoreg_db.models.media.frame.frame import Frame
+
+    for number in (3, 1, 2):
+        Frame.objects.create(video=video, frame_number=number)
+
+    assert get_video_frame_number(video) == 3
+    assert get_video_frame(video, 2).frame_number == 2
+    assert list(get_video_frames(video).values_list("frame_number", flat=True)) == [
+        1,
+        2,
+        3,
+    ]
+    assert list(
+        get_video_frame_range(video, 2, 3).values_list("frame_number", flat=True)
+    ) == [2, 3]
+    with pytest.raises(Frame.DoesNotExist):
+        get_video_frame(video, 4)
+
+
+def test_frame_reads_reject_unsaved_video() -> None:
+    video = VideoFile()
+    with pytest.raises(ValueError, match="primary key"):
+        get_video_frames(video)
+    with pytest.raises(ValueError, match="primary key"):
+        get_video_frame(video, 1)
+    with pytest.raises(ValueError, match="primary key"):
+        get_video_frame_range(video, 1, 2)
+
+
+def test_frame_paths_sort_numerically_and_handle_missing_directory(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from endoreg_db.services.video_files import io
+
+    video = VideoFile(raw_video_hash="frame-paths")
+    directory: Path | None = tmp_path
+
+    def frame_dir(video: VideoFile) -> Path | None:
+        return directory
+
+    monkeypatch.setattr(io, "get_video_frame_dir_path", frame_dir)
+    assert get_video_frame_path(video, 2) == tmp_path / "frame_0000002.jpg"
+    names = ["frame_2.jpg", "frame_10.jpg"]
+    for name in names:
+        file_operations.atomic_create_file(destination=tmp_path / name, content=())
+    assert [path.name for path in get_video_frame_paths(video)] == names
+    directory = None
+    assert get_video_frame_path(video, 2) is None
+    assert get_video_frame_paths(video) == []

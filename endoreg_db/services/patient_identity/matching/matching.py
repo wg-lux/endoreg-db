@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.db import transaction
 from django.views.decorators.debug import sensitive_variables
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.patient_matching import PatientMatchingSession
 from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.schemas.patient_matching import (
@@ -22,7 +23,9 @@ from endoreg_db.schemas.patient_matching import (
 )
 from endoreg_db.services.patient_identity.matching import matching_backend
 from endoreg_db.services.patient_identity.matching.matching_acceptance import (
+    MatchingEvent,
     MatchingOperator,
+    validate_session,
     MatchingPolicy,
     authorize_operator,
     record_completion,
@@ -79,13 +82,39 @@ def _claim(request: MatchingRequest, actor: str) -> None:
     )
     if MatchingRequest.model_validate_json(session.request_json) != request:
         raise ValueError("Worker request differs from registered session")
+    validate_session(session, MatchingEvent.CLAIM)
     if (
         PatientMatchingSession.objects.filter(
-            pk=session.pk, execution_started=False, consumed=False, completion_json=""
+            pk=session.pk,
+            execution_started=False,
+            worker_succeeded=False,
+            consumed=False,
+            completion_json="",
         ).update(execution_started=True, completed_by=actor)
         != 1
     ):
         raise ValueError("Matching execution already claimed or consumed")
+
+
+@transaction.atomic
+def _record_source_success(request: MatchingRequest, actor: str) -> None:
+    session = PatientMatchingSession.objects.select_for_update().get(
+        pk=request.metadata.session_id
+    )
+    validate_session(session, MatchingEvent.SOURCE_SUCCESS)
+    if (
+        MatchingRequest.model_validate_json(session.request_json) != request
+        or PatientMatchingSession.objects.filter(
+            pk=session.pk,
+            completed_by=actor,
+            execution_started=True,
+            worker_succeeded=False,
+            consumed=False,
+            completion_json="",
+        ).update(worker_succeeded=True)
+        != 1
+    ):
+        raise ValueError("Matching source claim no longer current")
 
 
 @sensitive_variables()
@@ -107,14 +136,25 @@ def run_matching_worker(
     validate_matching_request(request, policy, require_epoch=True)
     records.validate(request)
     pins = dict(job.artifacts)
-    if (
-        job.public_epoch != request.metadata.key_epoch
-        or len(job.payload_sizes) != len(request.candidates)
-        or pins.get("Programs/Source/patient_matching_resolver.mpc") != policy.circuit
-    ):
-        raise ValueError(
-            "Worker artifacts or dimensions differ from authorized request"
-        )
+    source = isinstance(records, SourceMatchingRecords)
+    native.admit_matching_worker(
+        (
+            job.public_epoch == request.metadata.key_epoch,
+            len(job.payload_sizes) == len(request.candidates),
+            pins.get("Programs/Source/patient_matching_resolver.mpc") == policy.circuit,
+        ),
+        source,
+        job.party,
+        policy.local_centre
+        == (
+            request.metadata.source_centre
+            if source
+            else request.metadata.receiver_centre
+        ),
+        job.key_size == len(records.snapshot.key)
+        if isinstance(records, SourceMatchingRecords)
+        else job.payload_sizes == tuple(len(s.payload) for s in records.snapshots),
+    )
     context = bytes.fromhex(
         get_bytes_hash(
             b"endoreg-patient-matching-request-v1\n"
@@ -122,16 +162,8 @@ def run_matching_worker(
         )
     )
     if isinstance(records, SourceMatchingRecords):
-        if job.party != 0 or policy.local_centre != request.metadata.source_centre:
-            raise ValueError("Source role mismatch")
-        if job.key_size != len(records.snapshot.key):
-            raise ValueError("Source key length mismatch")
         private_input = records.snapshot.key + records.snapshot.target + context
     else:
-        if job.party != 1 or policy.local_centre != request.metadata.receiver_centre:
-            raise ValueError("Candidate role mismatch")
-        if job.payload_sizes != tuple(len(s.payload) for s in records.snapshots):
-            raise ValueError("Candidate payload dimensions mismatch")
         private_input = context + b"".join(s.payload for s in records.snapshots)
     _claim(request, actor)
     try:
@@ -147,37 +179,28 @@ def run_matching_worker(
     else:
         records.validate(request)
         validate_matching_request(request, policy, require_epoch=True)
+        try:
+            outcome, index = native.matching_completion(
+                job.party,
+                output.outcome,
+                len(request.candidates),
+                output.candidate_index,
+            )
+        except native.NativeValidationError as exc:
+            raise matching_backend.MatchingBackendError(str(exc)) from None
         if job.party == 0:
-            if output.outcome != "complete":
-                raise matching_backend.MatchingBackendError("Invalid source completion")
-            PatientMatchingSession.objects.filter(
-                pk=request.metadata.session_id,
-                execution_started=True,
-                consumed=False,
-            ).update(worker_succeeded=True)
+            _record_source_success(request, actor)
             return None
-        outcomes = {
-            "no_match": MatchingOutcome.NO_MATCH,
-            "single_match": MatchingOutcome.SINGLE_MATCH,
-            "ambiguous_matches": MatchingOutcome.AMBIGUOUS_MATCHES,
-            "key_epoch_invalid": MatchingOutcome.KEY_EPOCH_UNAVAILABLE,
-            "context_invalid": MatchingOutcome.ABORTED_OR_INCOMPLETE,
-        }
-        if output.outcome not in outcomes:
-            raise matching_backend.MatchingBackendError("Invalid candidate completion")
-        matches = ()
-        if output.outcome == "single_match":
-            index = output.candidate_index
-            if index is None or not 0 <= index < len(request.candidates):
-                raise matching_backend.MatchingBackendError("Invalid candidate index")
-            matches = (request.candidates[index],)
+        matches = () if index is None else (request.candidates[index],)
         result = MatchingResult(
             metadata=request.metadata,
             source=request.source,
-            outcome=outcomes[output.outcome],
+            outcome=MatchingOutcome(outcome),
             matches=matches,
         )
-    record_completion(result, worker=worker, policy=policy, records=records)
+    record_completion(
+        result, worker=worker, policy=policy, records=records, receiver_claim=request
+    )
     return result
 
 
@@ -203,8 +226,7 @@ def countersign_source_result(
     session = PatientMatchingSession.objects.select_for_update().get(
         pk=result.metadata.session_id
     )
-    if not session.execution_started or not session.worker_succeeded:
-        raise ValueError("No successful local source worker completion")
+    validate_session(session, MatchingEvent.COUNTERSIGN)
     signature = sign_result(
         result, centre=policy.local_centre, key_id=key_id, private_key=private_key
     )

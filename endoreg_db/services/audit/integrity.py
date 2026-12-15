@@ -1,131 +1,132 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any
 
-from django.core.cache import cache
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from endoreg_db.models.state.audit_ledger import AuditLedger, LedgerHead
-from endoreg_db.utils.structured_logging import (
-    emit_structured_event,
-    safe_log_value,
+from endoreg_db.config.env import get_celery_audit_ledger_integrity_interval_seconds
+from endoreg_db.models.state.audit_ledger import (
+    AuditIntegrityStatus,
+    AuditLedger,
+    LedgerHead,
 )
+from endoreg_db.utils.structured_logging import emit_structured_event
 
-
-AUDIT_LEDGER_INTEGRITY_CACHE_KEY = "audit-ledger:integrity-status:v1"
-AUDIT_LEDGER_INTEGRITY_LOCK_KEY = "audit-ledger:integrity-refresh-lock:v1"
-AUDIT_LEDGER_INTEGRITY_LOCK_TIMEOUT_SECONDS = 60 * 30
 logger = logging.getLogger(__name__)
 
 
-def _ledger_head_snapshot() -> dict[str, Any]:
-    head = LedgerHead.objects.first()
-    if head is None:
-        return {
-            "ledger_head_hash": "0" * 64,
-            "last_entry_id": None,
-        }
+def _result(row: AuditIntegrityStatus, source: str) -> dict[str, Any]:
+    if row.error:
+        status = "error"
+    elif row.verified is None:
+        status = "unknown"
+    elif not row.verified:
+        status = "failed"
+    else:
+        status = "verified"
     return {
-        "ledger_head_hash": head.current_hash,
-        "last_entry_id": str(head.last_entry.pk)
-        if head.last_entry is not None
-        else None,
+        "status": status,
+        "verified": status == "verified",
+        "checked_at": row.checked_at.isoformat() if row.checked_at else None,
+        "entry_count": row.entry_count,
+        "error": row.error,
+        "source": source,
+        "ledger_head_hash": row.ledger_head_hash,
+        "last_entry_id": str(row.last_entry_id) if row.last_entry_id else None,
     }
 
 
 def get_audit_ledger_integrity_status() -> dict[str, Any]:
-    """
-    Return the cached ledger integrity status without running a full chain scan.
-
-    The frontend can use `verified` for the green tick. A missing cache is
-    reported as `unknown`, not as verified.
-    """
-    cached = cache.get(AUDIT_LEDGER_INTEGRITY_CACHE_KEY)
-    if isinstance(cached, dict):
-        return {**cached, "source": "cache"}
-
-    return {
-        "status": "unknown",
-        "verified": False,
-        "checked_at": None,
-        "entry_count": None,
-        "error": None,
-        "source": "default",
-        **_ledger_head_snapshot(),
-    }
-
-
-def refresh_audit_ledger_integrity_status() -> dict[str, Any]:
-    """
-    Run the expensive O(N) chain verification and cache the resulting status.
-
-    This function is intended for Celery beat, management commands, or explicit
-    operator-triggered checks, not request-time dashboard rendering.
-    """
-    checked_at = timezone.now().isoformat()
+    """Read the last committed scan. Never scan or acquire a writer lock here."""
     try:
-        verified = AuditLedger.verify_chain()
-        payload = {
-            "status": "verified" if verified else "failed",
-            "verified": verified,
-            "checked_at": checked_at,
-            "entry_count": AuditLedger.objects.count(),
-            "error": None,
-            **_ledger_head_snapshot(),
-        }
-    except Exception as exc:  # pragma: no cover - defensive operational guard
-        payload = {
-            "status": "error",
-            "verified": False,
-            "checked_at": checked_at,
-            "entry_count": None,
-            "error": str(exc),
-            **_ledger_head_snapshot(),
-        }
-
-    if payload["status"] == "failed":
+        return _read_observation()
+    except DatabaseError as exc:
+        error = type(exc).__name__
         emit_structured_event(
-            logger,
-            "audit_ledger.integrity_failed",
-            level=logging.ERROR,
-            entry_count=payload["entry_count"],
-            ledger_head_hash=payload["ledger_head_hash"],
-            last_entry_id=payload["last_entry_id"],
+            logger, "audit_ledger.status_unavailable", level=logging.ERROR, error=error
         )
-    elif payload["status"] == "error":
-        emit_structured_event(
-            logger,
-            "audit_ledger.integrity_error",
-            level=logging.ERROR,
-            error=safe_log_value(payload["error"]),
-            ledger_head_hash=payload["ledger_head_hash"],
-            last_entry_id=payload["last_entry_id"],
+        return _result(AuditIntegrityStatus(error=error), "unavailable")
+
+
+def _read_observation() -> dict[str, Any]:
+    row = AuditIntegrityStatus.objects.filter(pk=1).first()
+    if row is not None and row.verified is not True:
+        return _result(row, "database")
+
+    head = LedgerHead.objects.filter(pk=1).first()
+    digest = head.current_hash if head else "0" * 64
+    last_id = head.last_entry_id if head else None
+    if row is None:
+        return _result(
+            AuditIntegrityStatus(ledger_head_hash=digest, last_entry_id=last_id),
+            "default",
         )
 
-    cache.set(AUDIT_LEDGER_INTEGRITY_CACHE_KEY, payload, timeout=None)
-    return {**payload, "source": "refresh"}
+    result = _result(row, "database")
+    max_age = timedelta(
+        seconds=2 * get_celery_audit_ledger_integrity_interval_seconds()
+    )
+    if (
+        not row.checked_at
+        or not timedelta() <= timezone.now() - row.checked_at <= max_age
+    ):
+        result.update(status="unknown", verified=False, source="stale")
+    elif (row.ledger_head_hash, row.last_entry_id) != (digest, last_id):
+        result.update(status="unknown", verified=False, source="head_changed")
+    return result
+
+
+def public_audit_integrity_status() -> dict[str, Any]:
+    """Only expose the verification outcome and observation time to browsers."""
+    result = get_audit_ledger_integrity_status()
+    return {key: result[key] for key in ("status", "verified", "checked_at", "source")}
+
+
+@transaction.atomic
+def refresh_audit_ledger_integrity_status(
+    *, skip_locked: bool = False
+) -> dict[str, Any]:
+    """Serialize scans across workers. Publish the observation with the transaction."""
+    AuditIntegrityStatus.objects.get_or_create(pk=1)
+    row = (
+        AuditIntegrityStatus.objects.select_for_update(skip_locked=skip_locked)
+        .filter(pk=1)
+        .first()
+    )
+    if row is None:
+        return {**get_audit_ledger_integrity_status(), "source": "skipped_locked"}
+    try:
+        snapshot = AuditLedger.verify_snapshot()
+    except Exception as exc:
+        # Keep operational diagnostics free of SQL, clinical data and credentials.
+        row.verified = row.entry_count = row.ledger_head_hash = row.last_entry_id = None
+        row.error = type(exc).__name__[:100]
+        emit_structured_event(
+            logger, "audit_ledger.integrity_error", level=logging.ERROR, error=row.error
+        )
+    else:
+        row.verified = snapshot.verified
+        row.entry_count = snapshot.entry_count
+        row.ledger_head_hash = snapshot.ledger_head_hash
+        row.last_entry_id = snapshot.last_entry_id
+        row.error = None
+        if not snapshot.verified:
+            emit_structured_event(
+                logger,
+                "audit_ledger.integrity_failed",
+                level=logging.ERROR,
+                entry_count=snapshot.entry_count,
+                ledger_head_hash=snapshot.ledger_head_hash,
+                last_entry_id=snapshot.last_entry_id,
+            )
+    row.checked_at = timezone.now()
+    row.save()
+    return _result(row, "refresh")
 
 
 def refresh_audit_ledger_integrity_status_once() -> dict[str, Any]:
-    """
-    Refresh integrity status unless another beat/worker is already doing it.
-
-    This protects the maintenance queue from overlapping O(N) verification runs
-    when a previous scan takes longer than the beat interval.
-    """
-    lock_acquired = cache.add(
-        AUDIT_LEDGER_INTEGRITY_LOCK_KEY,
-        timezone.now().isoformat(),
-        timeout=AUDIT_LEDGER_INTEGRITY_LOCK_TIMEOUT_SECONDS,
-    )
-    if not lock_acquired:
-        return {
-            **get_audit_ledger_integrity_status(),
-            "source": "skipped_locked",
-        }
-
-    try:
-        return refresh_audit_ledger_integrity_status()
-    finally:
-        cache.delete(AUDIT_LEDGER_INTEGRITY_LOCK_KEY)
+    """Skip a concurrent refresh without waiting for its full scan."""
+    return refresh_audit_ledger_integrity_status(skip_locked=True)

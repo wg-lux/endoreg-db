@@ -28,9 +28,9 @@ files:
 - file: matching/matching_inputs.py
   role: Read-only authorized record snapshots, exact production encoding and explicit key-generation selection.
 - file: matching/matching_backend.py
-  role: Pinned MP-SPDZ worker artifacts, TLS trust directory and bounded execution using the native output limit and aggregate result parser.
+  role: Pinned MP-SPDZ worker artifacts, TLS trust directory and bounded execution using native schedule verification, output limit and aggregate result parser.
 - file: matching/matching_acceptance.py
-  role: Permission and query-budget checks, signed session completion and atomic UUID relationship acceptance.
+  role: Native session admission, permission and query-budget checks, signed session completion and atomic UUID relationship acceptance.
 - file: examination_hashes.py
   role: Transactional center-scoped examination lookup through canonical patient aliases, rejecting conflicting ownership.
 - file: hash_aliases.py
@@ -55,7 +55,9 @@ dependencies:
   - endoreg_db/schemas
   - endoreg_db/services/cases
   - endoreg_db/utils
+  - rust/endoreg_rust_backend/src/patient_identity/matching_schedule.rs
   - rust/endoreg_rust_backend/src/patient_identity/matching_output.rs
+  - rust/endoreg_rust_backend/src/patient_identity/session.rs
   external:
   - django
   - lx_dtypes

@@ -408,3 +408,32 @@ def test_seconds_to_frame_number_rejects_invalid_timestamps(timestamp: float) ->
             timestamp,
             neighboring_timestamps={},
         )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("frame_count", "last"), [(4, 1.75), (5, None)])
+def test_streamed_index_keeps_sparse_ordinals_and_terminal_evidence(
+    frame_count: int, last: float | None
+) -> None:
+    from endoreg_db.models import Center, Frame
+
+    center = Center.objects.create(name="sparse-index", display_name="Sparse index")
+    video = VideoFile.objects.create(center=center, raw_video_hash="sparse-index")
+    for number, timestamp in [(3, 1.75), (0, 0.0), (1, 0.25)]:
+        Frame.objects.create(video=video, frame_number=number, timestamp=timestamp)
+    mapping = VideoTimelineMapping(
+        fps=None,
+        frame_count=frame_count,
+        duration_seconds=2.0,
+        requires_persisted_pts=True,
+    )
+    with patch(
+        "endoreg_db.services.video_files.timeline_index.resolve_video_timeline_mapping",
+        return_value=mapping,
+    ):
+        index = load_video_timeline_index(video)
+
+    assert index.last_persisted_timestamp == last
+    assert index.frame_numbers_to_seconds([3, 0, 1]) == [1.75, 0.0, 0.25]
+    with pytest.raises(VideoTimelineMappingError):
+        index.frame_number_to_seconds(2)

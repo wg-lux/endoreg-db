@@ -32,6 +32,7 @@ from endoreg_db.utils.video.timeline import (
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
+    from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.media.video.video_file import VideoFile
 
 logger = logging.getLogger(__name__)
@@ -132,81 +133,17 @@ def map_segment_boundary(
     return SegmentTimelineRemapping(before=segment, after=mapped)
 
 
-def publish_processed_coordinates(
-    video: VideoFile, evidence: VideoStorageNormalizationEvidence
-) -> None:
-    """Run inside the generation publication transaction; never delete annotations."""
-    from endoreg_db.models.media.frame.frame import Frame
-    from endoreg_db.models.label.label_video_segment.label_video_segment import (
-        LabelVideoSegment,
-    )
+def _publish_time_segments(
+    video: VideoFile,
+    evidence: VideoStorageNormalizationEvidence,
+    rows: list[Frame],
+    before: list[float],
+    after: list[float],
+) -> list[SegmentTimelineRemapping]:
     from endoreg_db.models.label.annotation.video_segmentation_annotation import (
         VideoSegmentationAnnotation,
     )
     from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-    from endoreg_db.services.video_files.frames import initialize_video_frames
-
-    if not connection.in_atomic_block:
-        raise RuntimeError("Processed coordinates require the publication transaction")
-    timestamps = evidence.canonical_timestamps
-    if (
-        timestamps is None
-        or timestamps.after.content_hash != video.processed_video_hash
-    ):
-        raise VideoStorageNormalizationError(
-            "Processed coordinate proof does not match published identity"
-        )
-    before = frame_boundaries(timestamps.before, evidence.source)
-    after = frame_boundaries(timestamps.after, evidence.output)
-    rows = list(
-        Frame.objects.select_for_update().filter(video=video).order_by("frame_number")
-    )
-    if not rows:
-        video.frame_count = len(after) - 1
-        initialize_video_frames(video)
-        rows = list(Frame.objects.filter(video=video).order_by("frame_number"))
-    if len(rows) != len(after) - 1 or any(
-        row.frame_number != index for index, row in enumerate(rows)
-    ):
-        raise VideoStorageNormalizationError(
-            "Persisted frame identities do not match processed frame count"
-        )
-
-    segments = list(
-        LabelVideoSegment.objects.select_for_update()
-        .filter(video_file=video)
-        .prefetch_related("label")
-    )
-    mappings = {item.before.segment_id: item for item in evidence.segment_mappings}
-    if {row.pk for row in segments} != mappings.keys():
-        raise VideoStorageNormalizationError(
-            "Segments changed during processed generation preparation"
-        )
-    for row in segments:
-        mapping = mappings[row.pk]
-        if (row.start_frame_number, row.end_frame_number) != (
-            mapping.before.start_frame,
-            mapping.before.end_frame,
-        ):
-            raise VideoStorageNormalizationError(
-                "Segment boundaries changed during processed generation preparation"
-            )
-        if (
-            row.label is not None
-            and row.label.name.lower() == "outside"
-            and (
-                mapping.after.start_frame < mapping.before.start_frame
-                or mapping.after.end_frame > mapping.before.end_frame
-            )
-        ):
-            raise VideoStorageNormalizationError(
-                "Processed mapping would extend outside-frame blackening coverage"
-            )
-        row.start_frame_number = mapping.after.start_frame
-        row.end_frame_number = mapping.after.end_frame
-    LabelVideoSegment.objects.bulk_update(
-        segments, ["start_frame_number", "end_frame_number"]
-    )
 
     time_segments = list(
         VideoSegmentationAnnotation.objects.select_for_update().filter(video_file=video)
@@ -245,6 +182,82 @@ def publish_processed_coordinates(
     VideoSegmentationAnnotation.objects.bulk_update(
         time_segments, ["start_time", "stop_time"]
     )
+    return recorded
+
+
+def publish_processed_coordinates(
+    video: VideoFile, evidence: VideoStorageNormalizationEvidence
+) -> None:
+    """Run inside the generation publication transaction; never delete annotations."""
+    from endoreg_db.models.media.frame.frame import Frame
+    from endoreg_db.models.label.label_video_segment.label_video_segment import (
+        LabelVideoSegment,
+    )
+    from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
+    from endoreg_db.services.video_files.frames import initialize_video_frames
+
+    if not connection.in_atomic_block:
+        raise RuntimeError("Processed coordinates require the publication transaction")
+    timestamps = evidence.canonical_timestamps
+    if (
+        timestamps is None
+        or timestamps.after.content_hash != video.processed_video_hash
+    ):
+        raise VideoStorageNormalizationError(
+            "Processed coordinate proof does not match published identity"
+        )
+    before = frame_boundaries(timestamps.before, evidence.source)
+    after = frame_boundaries(timestamps.after, evidence.output)
+    rows = list(
+        Frame.objects.select_for_update().filter(video=video).order_by("frame_number")
+    )
+    if not rows:
+        video.frame_count = len(after) - 1
+        initialize_video_frames(video)
+        rows = list(Frame.objects.filter(video=video).order_by("frame_number"))
+    if len(rows) != len(after) - 1 or any(
+        row.frame_number != index for index, row in enumerate(rows)
+    ):
+        raise VideoStorageNormalizationError(
+            "Persisted frame identities do not match processed frame count"
+        )
+
+    segments = list(
+        LabelVideoSegment.objects.select_for_update()
+        .filter(video_file=video)
+        .prefetch_related("label")
+    )
+    try:
+        plan = native.admit_processed_segments(
+            [
+                (
+                    row.pk,
+                    row.start_frame_number,
+                    row.end_frame_number,
+                    row.label is not None and row.label.name.lower() == "outside",
+                )
+                for row in segments
+            ],
+            [
+                (
+                    item.before.segment_id,
+                    item.before.start_frame,
+                    item.before.end_frame,
+                    item.after.start_frame,
+                    item.after.end_frame,
+                )
+                for item in evidence.segment_mappings
+            ],
+        )
+    except native.NativeTimelineError as exc:
+        raise VideoStorageNormalizationError(str(exc)) from exc
+    for row, (start, end) in zip(segments, plan, strict=True):
+        row.start_frame_number, row.end_frame_number = start, end
+    LabelVideoSegment.objects.bulk_update(
+        segments, ["start_frame_number", "end_frame_number"]
+    )
+
+    recorded = _publish_time_segments(video, evidence, rows, before, after)
     for index, row in enumerate(rows):
         row.timestamp = after[index]
         row.presentation_timestamp = timestamps.after.presentation_timestamps[index]

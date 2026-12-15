@@ -26,7 +26,7 @@ files:
 - file: clinical_workflow.py
   role: Stored clinical workflow state per media record (compare-and-swap version) and its append-only transition log.
 - file: audit_ledger.py
-  role: Audit ledger and head persistence.
+  role: Audit ledger, head and separate verification observation persistence.
 - file: frame_annotation.py
   role: Annotation queue contracts and compatibility wrappers delegating persisted media flags to services.
 - file: processing_history/processing_history.py

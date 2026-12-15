@@ -1,12 +1,29 @@
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
+from django.apps import apps
+from django.db.models import Field
 from pydantic import ValidationError
 
 from endoreg_db.schemas.anonymization import (
     normalize_categorical_distribution,
     normalize_direct_identifier_tombstone,
 )
+
+
+@pytest.mark.no_db
+def test_static_choice_defaults_pass_model_field_validation() -> None:
+    for model in apps.get_models():
+        if not model.__module__.startswith(("endoreg_db.", "lx_dtypes.")):
+            continue
+        fields = cast(
+            "list[Field[object, object]]", getattr(model._meta, "local_fields")
+        )
+        for field in fields:
+            if field.choices and field.has_default() and not callable(field.default):
+                field.clean(field.default, model())
 
 
 def test_categorical_distribution_is_sorted_and_preserves_float_values() -> None:

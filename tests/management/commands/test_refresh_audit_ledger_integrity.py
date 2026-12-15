@@ -98,6 +98,12 @@ class RefreshAuditLedgerIntegrityCommandTests(TestCase):
         payload = json.loads(output.getvalue())
         self.assertEqual(payload["source"], "skipped_locked")
         refresh_once_mock.assert_called_once_with()
+        with self.assertRaisesRegex(CommandError, "skipped_locked"):
+            call_command(
+                "refresh_audit_ledger_integrity",
+                stdout=output,
+                **_command_options(once=True, fail_on_non_verified=True),
+            )
 
     @patch(
         "endoreg_db.management.commands.refresh_audit_ledger_integrity.refresh_audit_ledger_integrity_status"

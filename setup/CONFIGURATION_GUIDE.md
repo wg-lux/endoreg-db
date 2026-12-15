@@ -4,10 +4,11 @@ This repository is a reusable Django app. It ships a small, robust settings pack
 
 ## Settings modules
 
-- `endoreg_db/config/settings/base.py`: shared defaults driven by environment variables.
-- `endoreg_db/config/settings/dev.py`: local development; SQLite by default.
-- `endoreg_db/config/settings/test.py`: tests; an isolated, process-specific SQLite database by default. Set `TEST_DB_REUSE=true` to reuse a stable file.
-- `endoreg_db/config/settings/prod.py`: production defaults; fully environment driven.
+- `endoreg_db/config/settings/base.py`: shared defaults driven by environment variables. It defines no `DATABASES`.
+- `endoreg_db/config/settings/dev.py`: development defaults (`DEBUG`, an insecure fallback `SECRET_KEY`, Keycloak/OIDC wiring, watcher inline fallback). Use `DEV_DB_*` for [local PostgreSQL](#running-management-commands-against-a-database).
+- `endoreg_db/config/settings/test.py` reserves a placeholder connection for pytest. The session fixture `django_db_modify_db_settings` in `tests/conftest.py` replaces it with a temporary PostgreSQL server. pytest-django creates and migrates the test database.
+- `endoreg_db/config/settings/prod.py` reads production connection variables (`DB_*`).
+- `endoreg_db/config/settings/keycloak.py` and `dataloader.py` are helper modules imported by the profiles above, not settings modules to select.
 
 For a concise downstream upgrade checklist covering center identity, hub-role
 transfer gating, and cleanup semantics, see
@@ -16,8 +17,14 @@ transfer gating, and cleanup semantics, see
 ## Centralized environment handling
 
 - Use helpers in `endoreg_db/config/env.py` (env_str, env_bool, env_int, env_path).
-- .env is not loaded during pytest to prevent test runs from picking up dev settings.
-- Under pytest, `DJANGO_SETTINGS_MODULE` is forced to `endoreg_db.config.settings.test`.
+- Python code does not read `.env`. The devenv shell (`dotenv.enable` in
+  `devenv.nix`) exports the variables of an untracked `.env` file in the
+  repository root, so they reach every process started from that shell,
+  including pytest. The repository ships no `.env` template; none is needed to
+  run the tests.
+- Under pytest, `tests/plugins/runtime_paths.py` forces `DJANGO_SETTINGS_MODULE` to
+  `endoreg_db.config.settings.test` and `LX_RUNTIME_ROOT` to a per-run test
+  directory, whatever the shell exports.
 
 ## Key environment variables
 
@@ -30,21 +37,29 @@ General
 
 Path roles
 
-- `endoreg_db/data/`: package-owned seed and setup data shipped with the app. Use this for YAML/bootstrap content loaded by commands such as `load_base_db_data`.
+- `endoreg_db/data/` contains application setup configuration and table-import rules.
+- `lx_dtypes/data/` supplies versioned reference catalogues, clinical terminology and the shared study vocabulary. Follow the [data loading guide](../docs/wiki/dataloader_yaml_authoring.md) to provision packages and change dropdowns.
 - `LX_RUNTIME_ROOT`: single canonical protected runtime root. This is the top-level contract for deployment-owned data in this project.
 
 Development (endoreg_db.config.settings.dev)
 
-- DEV_DB_ENGINE: default django.db.backends.postgresql
-- DEV_DB_USER, DEV_DB_PASSWORD, DEV_DB_HOST, DEV_DB_PORT: used for non-SQLite engines.
+- DJANGO_DEBUG (default true), DJANGO_SECRET_KEY (default an insecure development key), DJANGO_ALLOWED_HOSTS (default `*`), WATCHER_CELERY_INLINE_FALLBACK_ENABLED (default true).
+- `LX_RUNTIME_ROOT`: optional; defaults to `data/` in the repository.
+- `DEV_DB_NAME` defaults to `endoreg_dev`, `DEV_DB_HOST` to `127.0.0.1`, and `DEV_DB_PORT` to `5432`. Supply a nonblank name and a port from 1 through 65535.
+- `DEV_DB_USER` and `DEV_DB_PASSWORD` default to empty strings so PostgreSQL client defaults apply. Only `django.db.backends.postgresql` is supported for `DEV_DB_ENGINE`.
 
 Testing (endoreg_db.config.settings.test)
 
-- TEST_DB_ENGINE: default django.db.backends.postgresql
-- TEST_DB_NAME: overrides the database name. Under pytest, the default SQLite filename is process-specific unless `TEST_DB_REUSE=true`.
-- TEST_DB_FILE: alternative way to set SQLite DB path
-- TEST_DB_REUSE: true|false; defaults to false under pytest and true for ordinary management commands using test settings.
-- TEST_DISABLE_MIGRATIONS: true|false (default false)
+- DJANGO_DEBUG (default true), DJANGO_SECRET_KEY (default an insecure test key), TEST_CACHE_TIMEOUT (default 1800 seconds).
+- The database comes from the pytest-postgresql fixture described under
+  [Settings modules](#settings-modules); no variable configures it. Database
+  reuse follows pytest-django's `--reuse-db`, which `pytest.ini` always passes,
+  and `--create-db`.
+- These variables have no effect: `TEST_DB_ENGINE`, `TEST_DB_NAME`,
+  `TEST_DB_FILE`, `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, and
+  `TEST_DB_REUSE` (the devenv test tasks still export `TEST_DB_REUSE=true`, but
+  no code reads it). `TEST_DISABLE_MIGRATIONS=true` is read by `test.py` but
+  changes nothing: tests always run the real migration graph.
 
 Production (endoreg_db.config.settings.prod)
 
@@ -201,7 +216,7 @@ As an embedded app in a host project:
 
 After migrations, the `setup_endoreg_db` command performs repository setup:
 
-1. Loads base database data (medical vocabularies, centers, etc.)
+1. Runs `load_base_db_data` for the pinned application catalogue and its dependencies. Site provisioning and clinical package selection are separate steps.
 2. Creates Django cache table for API functionality (only when using database-backed caching)
 3. Sets up AI models and labels (unless --skip-ai-setup is used)
 4. Creates AI model metadata; weights are attached when a configured local file or Hugging Face fallback is available
@@ -217,16 +232,39 @@ Use `--skip-ai-setup` if AI video processing features are not needed, or `--forc
 
 This repo standalone (local):
 
-- Development server: DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py runserver
-- Tests (isolated process-specific test DB by default): pytest
-- Reused test DB (explicit opt-in): TEST_DB_REUSE=true pytest --reuse-db --create-db
-- Clean test DB: rm -f data/tests/db/test_db.postgresql
+- Tests: `devenv tasks run test:fast` (or `.devenv/state/venv/bin/pytest <path>`). Each session starts its own temporary PostgreSQL server; no database, `.env`, or `DJANGO_SETTINGS_MODULE` setup is required.
+- Recreate the test database: add `--create-db` to the pytest command.
+- Remove worker runtimes and temporary test files: `devenv tasks run test:clean`.
+- Checks that need no database connection: `DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py check`.
+- `migrate`, `setup_endoreg_db`, `runserver`, and other commands that connect to the database: see the next section.
+
+### Running management commands against a database
+
+Use a dedicated local PostgreSQL database with synthetic data. The development
+shell supplies PostgreSQL binaries. Start your own server and create the database
+once with a role that can create tables. For a server using the defaults above,
+
+```bash
+export DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev
+createdb -h 127.0.0.1 -p 5432 endoreg_dev
+python manage.py migrate
+python manage.py setup_endoreg_db --skip-ai-setup
+python manage.py runserver
+```
+
+For another connection, set the development variables before running Django.
+For example, set `DEV_DB_HOST` to your PostgreSQL socket directory. Use matching
+connection options with `createdb`, which does not read Django settings.
+Omit `--skip-ai-setup` to initialize model metadata too.
+
+Keep real credentials out of version control. `manage.py runserver` also tries
+to start `start-token-validator.sh` from the parent directory of the checkout
+and prints a warning when that script is missing.
 
 CI tips
 
-- Use DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.test
-- Set `TEST_DB_REUSE=true` before using `--reuse-db`; otherwise pytest selects a process-specific database file.
-- Override TEST_DB_NAME to a workspace cache path if needed.
+- pytest selects `endoreg_db.config.settings.test` through `pytest.ini` and `tests/plugins/runtime_paths.py`; CI runs `devenv tasks run ci:tests`.
+- `PATH` must provide the PostgreSQL server binaries for `pytest-postgresql`.
 
 ## Direnv/Devenv
 
@@ -235,11 +273,11 @@ CI tips
 ## Settings selection
 
 - The repository contains only the `endoreg_db.config.settings.prod`, `.dev`,
-  `.test`, and `.case_gen` settings modules; it does not ship legacy settings
-  wrappers.
-- Run maintenance through the registered Django management commands with
-  `DJANGO_SETTINGS_MODULE` set to `endoreg_db.config.settings.dev` or
-  `endoreg_db.config.settings.test` as appropriate.
+  and `.test` settings modules; it does not ship legacy settings wrappers.
+- `manage.py` sets no default, so every management command needs an explicit
+  `DJANGO_SETTINGS_MODULE`. Commands that touch the database need a settings
+  module with a reachable database, as described in
+  [Running management commands against a database](#running-management-commands-against-a-database).
 
 ## AI Model Setup (for video processing features)
 

@@ -28,6 +28,7 @@ from endoreg_db.models.administration.person.patient.patient import (
     canonical_pseudo_patient_name,
 )
 from endoreg_db.utils.hashs import get_bytes_hash, get_patient_identity_fingerprint
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.file_operations import ensure_directory, get_file_hash
 from endoreg_db.utils.structured_logging import emit_structured_event
@@ -90,10 +91,28 @@ def persist_report_anonymization_result(
         report.anonymized_text = result.anonymized_text
         updates.append("anonymized_text")
 
+    previous = report.sensitive_meta
     sensitive_meta = persist_sensitive_meta_candidate(
         instance=report,
         candidate=result.extracted_metadata,
     )
+    if previous is not None and (
+        (
+            previous.pseudo_patient_id is not None
+            and previous.pseudo_patient_id != sensitive_meta.pseudo_patient_id
+        )
+        or (
+            previous.pseudo_examination_id is not None
+            and previous.pseudo_examination_id != sensitive_meta.pseudo_examination_id
+        )
+        or (
+            previous.identity_fingerprint
+            and previous.identity_salt_fingerprint
+            == sensitive_meta.identity_salt_fingerprint
+            and previous.identity_fingerprint != sensitive_meta.identity_fingerprint
+        )
+    ):
+        raise IdentityReviewRequired("Report extraction conflicts with linked identity")
     if report.sensitive_meta_id != sensitive_meta.pk:
         report.sensitive_meta = sensitive_meta
         updates.append("sensitive_meta")
@@ -125,6 +144,7 @@ def _validate_report_result(
     *,
     request: ReportAnonymizationRequest,
     output_directory: Path,
+    local_enabled: bool,
 ) -> ReportAnonymizationResult:
     """Validate library evidence against the host-owned attempt before mutation."""
     # A type annotation (or a model constructed without validation) is not a
@@ -144,6 +164,12 @@ def _validate_report_result(
         raise ValueError(
             "Report extraction invoked a provider outside the requested policy"
         )
+
+    outcome = result.extraction_evidence.outcome
+    if outcome == "empty" and local_enabled:
+        raise ValueError("Empty provider result bypassed configured local extraction")
+    if outcome == "fallback" and not local_enabled:
+        raise ValueError("Report extraction used an unconfigured local fallback")
 
     artifact = result.artifact_path
     if ".." in artifact.parts:
@@ -194,7 +220,10 @@ class ReportAnonymizer:
 
         anonymized_dir = ensure_directory(_report_staging_dir())
         report_reader = self._instantiate_report_reader(report_model)
-        use_llm = report_reader.llm_available
+        from lx_anonymizer.config import settings
+
+        order = settings.METADATA_MODEL_ORDER
+        use_llm = order[0] == "llm" and report_reader.llm_available
         emit_structured_event(
             logger,
             (
@@ -202,7 +231,7 @@ class ReportAnonymizer:
                 if use_llm
                 else "report_anonymization.spacy_fallback_selected"
             ),
-            llm_available=use_llm,
+            llm_available=report_reader.llm_available,
             selected_backend="configured_llm" if use_llm else "spacy_regex",
         )
 
@@ -228,6 +257,7 @@ class ReportAnonymizer:
                 report_reader.process_report(request),
                 request=request,
                 output_directory=attempt_directory,
+                local_enabled="spacy" in order,
             )
         evidence = anonymization_result.extraction_evidence
         emit_structured_event(

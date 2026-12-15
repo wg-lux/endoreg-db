@@ -199,6 +199,7 @@ class PatientExaminationReportSubmissionSchema(Schema):
     rendered_text: str = ""
     editor_payload: ReportJsonObject = Field(default_factory=_empty_report_json_object)
     patient_data: ReportJsonObject = Field(default_factory=_empty_report_json_object)
+    patient_interventions: list[str] = Field(default_factory=list)
     indications: list[ReportJsonObject] = Field(default_factory=_empty_report_json_list)
     findings: list[ReportJsonObject] = Field(default_factory=_empty_report_json_list)
 

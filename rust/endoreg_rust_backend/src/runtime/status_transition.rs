@@ -6,10 +6,25 @@
 //! persisted status and ask `decide_status_transition` before assigning.
 
 use crate::errors::{state_transition_error, validation_error};
-use crate::runtime::retry_policy::{model_training_retry_delay_seconds, next_retry_count};
 use crate::state_token::{state_tokens, StateToken, Vocabulary};
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
+
+mod exports;
+mod hub;
+mod imports;
+mod reports;
+mod training;
+
+use exports::{dataset_export, dicom_export, frame_export};
+use hub::{case_resolution, inbound_transfer, outbound_local_cleanup, source_cleanup};
+pub(crate) use imports::decide_upload_job_retry;
+use imports::{
+    report_import_attempt, report_import_lease_recovery, upload_job, upload_job_lease_recovery,
+};
+use reports::{examination_report, report_llm};
+pub(crate) use training::decide_model_training_dispatch_retry;
+use training::model_training_run;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Decision {
@@ -42,32 +57,6 @@ state_tokens! {
         ModelTrainingRun => "model_training_run",
         ReportImportAttempt => "report_import_attempt",
         ReportImportLeaseRecovery => "report_import_lease_recovery",
-    }
-}
-
-state_tokens! {
-    enum ReportLlm {
-        Queued => "queued",
-        Running => "running",
-        Success => "success",
-        Failure => "failure",
-        Lost => "lost",
-        Cancelled => "cancelled",
-    }
-}
-
-fn report_llm(current: Option<ReportLlm>, target: ReportLlm) -> Verdict {
-    use ReportLlm::*;
-    match (current, target) {
-        (None, Queued) => Some(Apply),
-        // Broker redelivery restarts a failed or lost attempt of the same job.
-        (Some(Queued | Failure | Lost), Running) => Some(Apply),
-        (Some(Queued), Queued) | (Some(Running), Running) => Some(Ignore),
-        (Some(Queued | Running), Success | Failure | Lost | Cancelled) => Some(Apply),
-        (Some(Success | Cancelled), Failure | Lost) => Some(Ignore),
-        (Some(Success), Success) | (Some(Failure), Failure) | (Some(Lost), Lost) => Some(Ignore),
-        (Some(Cancelled), Cancelled) => Some(Ignore),
-        _ => None,
     }
 }
 
@@ -127,394 +116,28 @@ fn quarantine(current: Option<Quarantine>, target: Quarantine) -> Verdict {
     }
 }
 
-state_tokens! {
-    enum FrameExport {
-        Queued => "queued",
-        Running => "running",
-        Completed => "completed",
-        Failed => "failed",
-        Lost => "lost",
-    }
-}
-
-fn frame_export(current: Option<FrameExport>, target: FrameExport) -> Verdict {
-    use FrameExport::*;
-    match (current, target) {
-        (None, Queued) => Some(Apply),
-        (Some(Queued), Running | Failed | Lost) => Some(Apply),
-        (Some(Queued), Queued) | (Some(Running), Running) => Some(Ignore),
-        (Some(Running), Completed | Failed | Lost) => Some(Apply),
-        (Some(Completed | Failed | Lost), Completed | Failed | Lost) => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum DatasetExport {
-        Running => "running",
-        Completed => "completed",
-        Failed => "failed",
-    }
-}
-
-fn dataset_export(current: Option<DatasetExport>, target: DatasetExport) -> Verdict {
-    use DatasetExport::*;
-    match (current, target) {
-        (None, Running) => Some(Apply),
-        (Some(Running), Completed | Failed) => Some(Apply),
-        (Some(Running), Running) => Some(Ignore),
-        // A completed artifact whose file vanished or left the export root fails.
-        (Some(Completed), Failed) => Some(Apply),
-        (Some(Completed), Completed) | (Some(Failed), Failed) => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum DicomExport {
-        Received => "received",
-        Imported => "imported",
-        Failed => "failed",
-    }
-}
-
-fn dicom_export(current: Option<DicomExport>, target: DicomExport) -> Verdict {
-    use DicomExport::*;
-    match (current, target) {
-        (None, Received) => Some(Apply),
-        (Some(Received), Imported | Failed) => Some(Apply),
-        (Some(Received), Received) => Some(Ignore),
-        (Some(Imported | Failed), Imported | Failed) => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum ExaminationReport {
-        Draft => "draft",
-        Final => "final",
-    }
-}
-
-fn examination_report(current: Option<ExaminationReport>, target: ExaminationReport) -> Verdict {
-    use ExaminationReport::*;
-    match (current, target) {
-        (None, Draft | Final) => Some(Apply),
-        (Some(Draft), Final) => Some(Apply),
-        // Reopening a final report for correction is an explicit product decision.
-        (Some(Final), Draft) => Some(Apply),
-        (Some(Draft), Draft) | (Some(Final), Final) => Some(Ignore),
-    }
-}
-
-state_tokens! {
-    enum InboundTransfer {
-        Pending => "pending",
-        Claimed => "claimed",
-        Running => "running",
-        RetryWait => "retry_wait",
-        AwaitingMedia => "awaiting_media",
-        Applied => "applied",
-        Failed => "failed",
-        Inconsistent => "inconsistent",
-        Lost => "lost",
-    }
-}
-
-fn inbound_transfer(current: Option<InboundTransfer>, target: InboundTransfer) -> Verdict {
-    use InboundTransfer::*;
-    match (current, target) {
-        (None, Pending | AwaitingMedia) => Some(Apply),
-        // Claims: initial, retry, reconcile, or reclaim of an expired owner.
-        (
-            Some(Pending | AwaitingMedia | Claimed | RetryWait | Failed | Lost | Running),
-            Running,
-        ) => Some(Apply),
-        (Some(Pending | AwaitingMedia | Claimed | Running), Applied | Failed | AwaitingMedia) => {
-            Some(Apply)
-        }
-        // An integrity or ownership conflict outranks every other outcome.
-        (
-            Some(Pending | AwaitingMedia | Claimed | Running | RetryWait | Applied | Failed | Lost),
-            Inconsistent,
-        ) => Some(Apply),
-        (Some(Applied), Lost) => Some(Apply),
-        (Some(Lost), Failed) => Some(Apply),
-        (Some(Pending), Pending)
-        | (Some(Applied), Applied)
-        | (Some(Failed), Failed)
-        | (Some(Lost), Lost) => Some(Ignore),
-        (Some(Inconsistent), Inconsistent) => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum CaseResolution {
-        Pending => "pending",
-        Linked => "linked",
-        Ambiguous => "ambiguous",
-        Unresolved => "unresolved",
-    }
-}
-
-fn case_resolution(current: Option<CaseResolution>, target: CaseResolution) -> Verdict {
-    use CaseResolution::*;
-    match (current, target) {
-        (None, _) => Some(Apply),
-        (Some(previous), next) if previous == next => Some(Ignore),
-        // Each applied delivery resolves the case again from current evidence.
-        (Some(_), Linked | Ambiguous | Unresolved) => Some(Apply),
-        (Some(_), Pending) => None,
-    }
-}
-
-state_tokens! {
-    enum SourceCleanup {
-        Pending => "pending",
-        Eligible => "eligible",
-        Deleting => "deleting",
-        Completed => "completed",
-        Skipped => "skipped",
-    }
-}
-
-fn source_cleanup(current: Option<SourceCleanup>, target: SourceCleanup) -> Verdict {
-    use SourceCleanup::*;
-    match (current, target) {
-        (None, _) => Some(Apply),
-        (Some(Pending | Skipped), Eligible) => Some(Apply),
-        (Some(Pending | Eligible), Deleting) => Some(Apply),
-        (Some(Pending | Eligible | Deleting | Skipped), Completed) => Some(Apply),
-        (Some(Pending | Eligible), Skipped) => Some(Apply),
-        // Deleted sources stay deleted; a late skip or eligibility is stale.
-        (Some(Completed), Skipped | Eligible) => Some(Ignore),
-        (Some(previous), next) if previous == next => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum OutboundLocalCleanup {
-        NotApplicable => "not_applicable",
-        Retained => "retained",
-        Eligible => "eligible",
-        Cleaning => "cleaning",
-        Cleaned => "cleaned",
-    }
-}
-
-fn outbound_local_cleanup(
-    current: Option<OutboundLocalCleanup>,
-    target: OutboundLocalCleanup,
-) -> Verdict {
-    use OutboundLocalCleanup::*;
-    match (current, target) {
-        (None, NotApplicable) => Some(Apply),
-        // The completion policy may be re-applied until cleaning starts.
-        (Some(NotApplicable | Retained | Eligible), Retained | Eligible) => Some(Apply),
-        (Some(NotApplicable), NotApplicable) => Some(Ignore),
-        (Some(Eligible), Cleaning) => Some(Apply),
-        (Some(Cleaning), Cleaning) => Some(Ignore),
-        // The caller authenticated a fresh hub receipt before reclaiming files.
-        (Some(NotApplicable | Retained | Eligible | Cleaning), Cleaned) => Some(Apply),
-        (Some(Cleaned), Cleaned) => Some(Ignore),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum UploadJobStatus {
-        Pending => "pending",
-        Processing => "processing",
-        Retrying => "retrying",
-        Anonymized => "anonymized",
-        Error => "error",
-        Lost => "lost",
-        CancelRequested => "cancel_requested",
-        Cancelled => "cancelled",
-    }
-}
-
-fn upload_job(current: Option<UploadJobStatus>, target: UploadJobStatus) -> Verdict {
-    use UploadJobStatus::*;
-    match (current, target) {
-        (None, Pending) => Some(Apply),
-        (Some(previous), next) if previous == next => Some(Ignore),
-        (Some(Lost | Cancelled), _) => None,
-        // Cancellation intent is irreversible; execution only unwinds.
-        (Some(CancelRequested), Error | Lost | Cancelled) => Some(Apply),
-        (Some(CancelRequested), _) => None,
-        // Claims and cancellation requests, including retries of an outcome.
-        (Some(_), Processing | CancelRequested) => Some(Apply),
-        (Some(Pending | Processing | Error), Retrying) => Some(Apply),
-        (Some(Processing), Anonymized) => Some(Apply),
-        (Some(Pending | Processing | Retrying | Anonymized), Error | Lost) => Some(Apply),
-        (Some(Pending | Processing | Retrying), Cancelled) => Some(Apply),
-        _ => None,
-    }
-}
-
-/// Return the next counter only when the upload can schedule another retry.
-#[gen_stub_pyfunction]
-#[pyfunction]
-pub(crate) fn decide_upload_job_retry(
-    current: &str,
-    retry_count: i64,
-    max_retries: i64,
-) -> PyResult<Option<i64>> {
-    if max_retries < 1 {
-        return Err(validation_error("max_retries must be positive"));
-    }
-    let current_status = UploadJobStatus::parse(current)
-        .ok_or_else(|| validation_error(format!("unknown UploadJob status: {current}")))?;
-    let next_count = next_retry_count(retry_count, max_retries)?;
-    let target = if next_count.is_some() {
-        UploadJobStatus::Retrying
-    } else {
-        UploadJobStatus::Error
-    };
-    if upload_job(Some(current_status), target).is_none() {
-        return Err(state_transition_error(format!(
-            "invalid UploadJob status transition: {current} -> {}",
-            target.token()
-        )));
-    }
-    Ok(next_count)
-}
-
-/// Transitions forced by an expired import lease owner; status writes still
-/// go through `upload_job`.
-fn upload_job_lease_recovery(current: Option<UploadJobStatus>, target: UploadJobStatus) -> Verdict {
-    use UploadJobStatus::*;
-    match (current, target) {
-        // Fencing the expired owner records the interrupted execution.
-        (Some(Processing | CancelRequested), Error) => Some(Apply),
-        // A new owner reclaims an attempt whose previous owner expired.
-        (Some(Pending | Processing | Retrying), Processing) => Some(Apply),
-        _ => None,
-    }
-}
-
-state_tokens! {
-    enum TrainingRun {
-        Queued => "queued",
-        Running => "running",
-        RetryWait => "retry_wait",
-        Completed => "completed",
-        Failed => "failed",
-        Lost => "lost",
-    }
-}
-
-fn model_training_run(current: Option<TrainingRun>, target: TrainingRun) -> Verdict {
-    use TrainingRun::*;
-    match (current, target) {
-        (None, Queued) => Some(Apply),
-        (Some(Queued), Queued)
-        | (Some(RetryWait), RetryWait)
-        | (Some(Failed), Failed)
-        | (Some(Lost), Lost) => Some(Ignore),
-        (Some(Queued | RetryWait), Running | Failed) => Some(Apply),
-        (Some(Queued), RetryWait | Lost) => Some(Apply),
-        (Some(RetryWait), Queued) => Some(Apply),
-        (Some(Running), Completed | Failed | Lost) => Some(Apply),
-        // Integrity loss of the dataset invalidates a completed run.
-        (Some(Completed), Lost) => Some(Apply),
-        (Some(Lost), RetryWait) => Some(Apply),
-        _ => None,
-    }
-}
-
-/// Return the next counter and delay, or None to fail a queued training run.
-#[gen_stub_pyfunction]
-#[pyfunction]
-pub(crate) fn decide_model_training_dispatch_retry(
-    current: &str,
-    retry_count: i64,
-    max_retries: i64,
-) -> PyResult<Option<(i64, i64)>> {
-    let current_status = TrainingRun::parse(current)
-        .ok_or_else(|| validation_error(format!("unknown training status: {current}")))?;
-    let next_count = next_retry_count(retry_count, max_retries)?;
-    let target = if next_count.is_some() {
-        TrainingRun::RetryWait
-    } else {
-        TrainingRun::Failed
-    };
-    if current_status != TrainingRun::Queued
-        || model_training_run(Some(current_status), target) != Some(Apply)
-    {
-        return Err(state_transition_error(format!(
-            "invalid model training dispatch retry transition: {current} -> {}",
-            target.token()
-        )));
-    }
-    Ok(next_count.map(|count| (count, model_training_retry_delay_seconds(retry_count))))
-}
-
-state_tokens! {
-    enum ReportImport {
-        Idle => "idle",
-        Active => "active",
-        Succeeded => "succeeded",
-        Failed => "failed",
-        Lost => "lost",
-    }
-}
-
-fn report_import_attempt(current: Option<ReportImport>, target: ReportImport) -> Verdict {
-    use ReportImport::*;
-    match (current, target) {
-        (None, Idle) => Some(Apply),
-        // A claim fences a new attempt; a live attempt is never reclaimed.
-        (Some(Idle | Succeeded | Failed | Lost), Active) => Some(Apply),
-        (Some(Active), Succeeded | Failed | Lost) => Some(Apply),
-        (Some(Idle), Failed | Lost) => Some(Apply),
-        (Some(Succeeded), Succeeded) | (Some(Failed), Failed) | (Some(Lost), Lost) => Some(Ignore),
-        _ => None,
-    }
-}
-
-// Only the caller holding the expired attempt fence may use this table.
-fn report_import_lease_recovery(current: Option<ReportImport>, target: ReportImport) -> Verdict {
-    match (current, target) {
-        (Some(ReportImport::Active), ReportImport::Active) => Some(Apply),
-        (_, ReportImport::Active) => report_import_attempt(current, target),
-        _ => None,
-    }
-}
-
 pub(crate) fn vocabularies() -> Vec<Vocabulary> {
     vec![
         ("status_machine", Machine::tokens()),
-        ("report_llm_inference_job_status", ReportLlm::tokens()),
         (
             "video_processing_history_status",
             ProcessingHistory::tokens(),
         ),
         ("quarantine_item_status", Quarantine::tokens()),
-        ("frame_annotation_export_job_status", FrameExport::tokens()),
-        ("ai_dataset_export_artifact_status", DatasetExport::tokens()),
-        ("dicom_export_job_status", DicomExport::tokens()),
-        (
-            "patient_examination_report_status",
-            ExaminationReport::tokens(),
-        ),
-        ("hub_inbound_transfer_status", InboundTransfer::tokens()),
-        (
-            "hub_inbound_case_resolution_status",
-            CaseResolution::tokens(),
-        ),
-        ("upload_job_source_cleanup_status", SourceCleanup::tokens()),
-        (
-            "hub_outbound_local_cleanup_status",
-            OutboundLocalCleanup::tokens(),
-        ),
-        ("upload_job_status", UploadJobStatus::tokens()),
-        ("model_training_run_status", TrainingRun::tokens()),
-        ("report_import_attempt_status", ReportImport::tokens()),
     ]
+    .into_iter()
+    .chain(
+        [
+            imports::vocabularies(),
+            reports::vocabularies(),
+            exports::vocabularies(),
+            hub::vocabularies(),
+            training::vocabularies(),
+        ]
+        .into_iter()
+        .flatten(),
+    )
+    .collect()
 }
 
 fn run<S: StateToken>(
@@ -576,6 +199,11 @@ pub(crate) fn decide_status_transition(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use exports::{DatasetExport, DicomExport, FrameExport};
+    use hub::{CaseResolution, InboundTransfer, OutboundLocalCleanup, SourceCleanup};
+    use imports::{ReportImport, UploadJobStatus};
+    use reports::ReportLlm;
+    use training::TrainingRun;
 
     #[test]
     fn upload_retry_spends_only_the_remaining_budget() {
@@ -842,4 +470,15 @@ mod tests {
             assert!(decide_status_transition(machine.as_str(), "", "").is_err());
         }
     }
+}
+
+/// Bind the authenticated artifact before accepting approval for this generation.
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn preanonymized_report_events(approved: bool) -> Vec<&'static str> {
+    let mut events = vec!["reset", "start", "anonymize", "metadata", "bind"];
+    if approved {
+        events.push("approve");
+    }
+    events
 }

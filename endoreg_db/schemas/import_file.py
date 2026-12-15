@@ -3,12 +3,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
+import json
 import re
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import AwareDatetime, field_validator, model_validator
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
 from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
+
+
+def decode_report_extraction_receipt(value: object) -> ReportExtractionReceipt:
+    """Decode a stored receipt with its strict JSON contract."""
+    if isinstance(value, ReportExtractionReceipt):
+        value = value.model_dump(mode="json")
+    return ReportExtractionReceipt.model_validate_json(json.dumps(value))
 
 
 class ImportCheckpoint(BaseModel):
@@ -30,6 +38,11 @@ class ImportCheckpoint(BaseModel):
     completed_at: AwareDatetime
     normalization: VideoStorageNormalizationEvidence | None = None
     extraction: ReportExtractionReceipt | None = None
+
+    @field_validator("extraction", mode="before")
+    @classmethod
+    def _decode_extraction(cls, value: object) -> ReportExtractionReceipt | None:
+        return None if value is None else decode_report_extraction_receipt(value)
 
     @field_validator("artifact_name")
     @classmethod

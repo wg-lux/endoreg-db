@@ -19,11 +19,12 @@ from typing import (
     TypeAlias,
     cast,
 )
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 
 import cv2
 import numpy as np
 from lx_dtypes.models.contracts.ai_prediction import AiPredictionConfigPayload
+from lx_dtypes.models.contracts.multilabel_classification import MultiLabelBackboneName
 from lx_dtypes.models.contracts.video_file import FrameSourceMode
 from numpy.typing import NDArray
 from safetensors import safe_open
@@ -59,8 +60,14 @@ class _TensorPredictionLike(Protocol):
 PredictionActivation: TypeAlias = Callable[[object], _TensorPredictionLike]
 
 
+class _SafeTensorSlice(Protocol):
+    def get_shape(self) -> list[int]: ...
+
+
 class _SafeTensorHandle(Protocol):
-    def get_tensor(self, name: str) -> torch.Tensor: ...
+    def keys(self) -> list[str]: ...
+
+    def get_slice(self, name: str) -> _SafeTensorSlice: ...
 
 
 logger = logging.getLogger(__name__)
@@ -107,14 +114,6 @@ class VideoFrameScoreResult:
     terminal_boundary: tuple[int, float] | None = None
 
 
-empty_scores: NDArray[np.float64] = np.empty((0, 0), dtype=np.float64)
-
-
-# ==========================================
-# PIPELINE UTILITIES
-# ==========================================
-
-
 def _frame_score_result_from_merged_predictions(
     merged_predictions: dict[str, Any],
     labels: list[str],
@@ -124,35 +123,28 @@ def _frame_score_result_from_merged_predictions(
     timestamps: list[float] | None = None,
     terminal_boundary: tuple[int, float] | None = None,
 ) -> VideoFrameScoreResult:
-    columns: list[np.ndarray[Any, Any]] = []
-    for label in labels:
-        values = merged_predictions.get(label)
-        if values is None:
-            columns.append(np.asarray([], dtype=float))
-        else:
-            columns.append(np.asarray(values, dtype=float).reshape(-1))
-
-    if not columns:
-        return VideoFrameScoreResult(
-            labels=labels,
-            frame_scores=empty_scores,
-            device=device,
-            frame_count=0,
-            frame_numbers=[] if frame_numbers is not None else None,
-            timestamps=[] if timestamps is not None else None,
-        )
-
-    frame_count = min((len(column) for column in columns), default=0)
-    frame_scores: NDArray[np.float64] = np.column_stack(columns).astype(np.float64)
+    if not labels or any(label not in merged_predictions for label in labels):
+        raise ValueError("Missing prediction columns")
+    columns = [
+        np.asarray(merged_predictions[label], dtype=float).reshape(-1)
+        for label in labels
+    ]
+    frame_scores: NDArray[np.float64] = np.column_stack(columns)
+    frame_count = len(frame_scores)
+    if not frame_count or not np.isfinite(frame_scores).all():
+        raise ValueError("Inference requires non-empty finite scores")
+    if any(
+        values is not None and len(values) != frame_count
+        for values in (frame_numbers, timestamps)
+    ):
+        raise ValueError("Prediction rows must align with frame coordinates")
     return VideoFrameScoreResult(
         labels=labels,
         frame_scores=frame_scores,
         device=device,
         frame_count=frame_count,
-        frame_numbers=(
-            frame_numbers[:frame_count] if frame_numbers is not None else None
-        ),
-        timestamps=timestamps[:frame_count] if timestamps is not None else None,
+        frame_numbers=frame_numbers,
+        timestamps=timestamps,
         terminal_boundary=terminal_boundary,
     )
 
@@ -180,20 +172,9 @@ def _is_stub_weights_file(weights_path: Path) -> bool:
     if "stub" in name_hint:
         return True
 
-    try:
-        size_bytes = weights_path.stat().st_size
-    except OSError:
-        return False
-
-    if size_bytes < 4096:
-        try:
-            with weights_path.open("rb") as fh:
-                header = fh.read(32)
-        except OSError:
-            return False
-        return header.startswith(b"stub-weights") or not header
-
-    return False
+    with weights_path.open("rb") as fh:
+        header = fh.read(32)
+    return header.startswith(b"stub-weights") or not header
 
 
 def _resolve_label_names(model_meta: ModelMeta) -> list[str]:
@@ -208,35 +189,6 @@ def _resolve_label_names(model_meta: ModelMeta) -> list[str]:
         return [
             cast(str, label.name) for label in labelset.labels.all().order_by("name")
         ]
-
-
-def _infer_model_type(model_meta: ModelMeta, weights_path: Path) -> str:
-    """Best-effort detection of the backbone expected by the safetensors weights."""
-    model_obj: Any = getattr(model_meta, "model", None)
-    candidates: list[Any] = [
-        getattr(model_obj, "model_subtype", None) if model_obj else None,
-        getattr(model_obj, "name", None) if model_obj else None,
-        model_meta.name,
-        model_meta.description,
-        weights_path.stem,
-    ]
-
-    for value in candidates:
-        if not value:
-            continue
-        text = str(value).lower()
-        if "regnet" in text:
-            return "RegNetX800MF"
-        if "efficientnet" in text and "b4" in text:
-            return "EfficientNetB4"
-        if "efficientnet" in text:
-            return "EfficientNetB4"
-
-    logger.warning(
-        "Unable to infer model backbone for %s; defaulting to EfficientNetB4.",
-        weights_path,
-    )
-    return "EfficientNetB4"
 
 
 LEGACY_CLASS_LABELS = [
@@ -266,66 +218,100 @@ LEGACY_LABEL_ALIASES = {
 LEGACY_IGNORED_LABELS = {"diverticule"}
 
 
-def _infer_output_classes(weights_path: Path) -> Optional[int]:
+def _inference_contract(
+    weights_path: Path, label_names: list[str]
+) -> tuple[list[str], dict[str, object]]:
+    """Read the classifier head shape without loading untrusted tensor data."""
+    if _is_stub_weights_file(weights_path):
+        raise ValueError("Empty or stub model weights cannot be used for inference")
     if weights_path.suffix.lower() != ".safetensors":
-        return None
+        return label_names, {"strict": True}
 
-    try:
-        context = cast(
-            AbstractContextManager[_SafeTensorHandle],
-            safe_open(weights_path, framework="pt", device="cpu"),
-        )
-        with context as handle:
-            return int(handle.get_tensor("model.fc.weight").shape[0])
-    except Exception as exc:
-        logger.debug("Unable to infer output classes from %s: %s", weights_path, exc)
-        return None
+    heads = {
+        "model.fc.weight": (MultiLabelBackboneName.REGNET_X_800MF, 672),
+        "model.classifier.1.weight": (MultiLabelBackboneName.EFFICIENT_NET_B4, 1792),
+    }
+    context = cast(
+        AbstractContextManager[_SafeTensorHandle],
+        safe_open(weights_path, framework="np"),
+    )
+    with context as handle:
+        matches = heads.keys() & set(handle.keys())
+        if len(matches) != 1:
+            raise ValueError("Expected exactly one supported classifier head")
+        key = matches.pop()
+        backbone, width = heads[key]
+        shape = handle.get_slice(key).get_shape()
+    if len(shape) != 2 or shape[1] != width:
+        raise ValueError("Unsupported classifier head dimensions")
+    if backbone is MultiLabelBackboneName.REGNET_X_800MF and shape[0] == len(
+        LEGACY_CLASS_LABELS
+    ):
+        network_labels = LEGACY_CLASS_LABELS
+    elif shape[0] == len(label_names):
+        network_labels = label_names
+    else:
+        raise ValueError("Model outputs do not match the configured label count")
+    return network_labels, {
+        "labels": network_labels,
+        "model_type": backbone,
+        "load_imagenet_weights": False,
+        "strict": True,
+    }
 
 
 def _build_label_mapping(
     source_labels: list[str], target_labels: list[str]
 ) -> dict[str, list[str]]:
-    if source_labels == target_labels:
-        return {label: [label] for label in target_labels}
+    for labels in (source_labels, target_labels):
+        if (
+            not labels
+            or len(set(labels)) != len(labels)
+            or not all(label.strip() for label in labels)
+        ):
+            raise ValueError("Inference labels must be non-empty and unique")
 
     mapping: dict[str, list[str]] = {label: [] for label in target_labels}
 
     for label in source_labels:
-        alias = LEGACY_LABEL_ALIASES.get(label, label)
+        alias = label if label in mapping else LEGACY_LABEL_ALIASES.get(label, label)
         if alias in mapping:
             mapping[alias].append(label)
         elif label not in LEGACY_IGNORED_LABELS:
-            logger.debug("Label '%s' from source set has no mapping; dropping.", label)
+            raise ValueError(f"Unmapped model output: {label}")
 
     for label in target_labels:
         if not mapping[label]:
-            mapping[label] = [label]
+            raise ValueError(f"No model output for required label: {label}")
 
     return mapping
+
+
+def _validate_probabilities(rows: Iterable[list[float]]) -> None:
+    if any(not 0.0 <= score <= 1.0 for row in rows for score in row):
+        raise ValueError(
+            "Prediction probabilities must be finite and between zero and one"
+        )
 
 
 def _remap_prediction_dict(
     predictions: dict[str, list[float]], mapping: dict[str, list[str]]
 ) -> dict[str, list[float]]:
-    if not predictions:
-        raise ValueError("Cannot remap an empty prediction dictionary.")
+    if not predictions or not mapping:
+        raise ValueError("Cannot remap empty predictions or labels.")
 
     score_count = len(next(iter(predictions.values())))
-    if any(len(scores) != score_count for scores in predictions.values()):
+    if not score_count or any(
+        len(scores) != score_count for scores in predictions.values()
+    ):
         raise ValueError("Prediction score lists must have equal lengths.")
 
+    _validate_probabilities(predictions.values())
     remapped: dict[str, list[float]] = {}
     for target, sources in mapping.items():
-        values: list[list[float]] = []
-        for source in sources:
-            value = predictions.get(source)
-            if value is not None:
-                values.append(value)
-        if not values:
-            remapped[target] = [0.0] * score_count
-            continue
-
-        stacked = np.asarray(values, dtype=float)
+        if not sources or any(source not in predictions for source in sources):
+            raise ValueError(f"Missing prediction source for required label: {target}")
+        stacked = np.asarray([predictions[source] for source in sources], dtype=float)
         remapped[target] = stacked.max(axis=0).tolist()
 
     return remapped
@@ -577,12 +563,19 @@ def _stream_predictions_from_video(
             return
         batch = torch.stack(batch_tensors).to(device, non_blocking=True)
         prediction = model(batch)
+        if not torch.isfinite(prediction).all():
+            raise ValueError("Non-finite model logits")
         activation_fn = classifier_config.activation
         if activation_fn is None:
             raise RuntimeError("Classifier activation function is not configured.")
         activation_fn_typed = cast(PredictionActivation, activation_fn)
         activated_prediction = activation_fn_typed(prediction)
         prediction_rows: list[list[float]] = activated_prediction.cpu().tolist()
+        if len(prediction_rows) != len(batch_tensors) or any(
+            len(row) != len(classifier_config.labels) for row in prediction_rows
+        ):
+            raise ValueError("Prediction dimensions must match frames and labels")
+        _validate_probabilities(prediction_rows)
         predictions.extend(prediction_rows)
         batch_tensors.clear()
 
@@ -802,46 +795,6 @@ def _prediction_label_names(model_meta: ModelMeta) -> list[str]:
     )
 
 
-def _network_label_names(
-    *,
-    model_meta: ModelMeta,
-    weights_path: Path,
-    label_names: list[str],
-) -> list[str]:
-    outputs_hint = _infer_output_classes(weights_path)
-    if not outputs_hint or outputs_hint == len(label_names):
-        return label_names
-    if outputs_hint == len(LEGACY_CLASS_LABELS):
-        logger.info(
-            "Detected legacy multilabel checkpoint with %d classes; using legacy label ordering.",
-            outputs_hint,
-        )
-        return LEGACY_CLASS_LABELS
-    logger.warning(
-        "Weights %s expect %d outputs while label set '%s' defines %d labels.",
-        weights_path.name,
-        outputs_hint,
-        getattr(model_meta.labelset, "name", "unknown"),
-        len(label_names),
-    )
-    return label_names
-
-
-def _stub_prediction_result(
-    *,
-    label_names: list[str],
-    return_frame_scores: bool,
-) -> dict[str, list[tuple[int, int]]] | VideoFrameScoreResult:
-    if return_frame_scores:
-        return VideoFrameScoreResult(
-            labels=label_names,
-            frame_scores=empty_scores,
-            device="stub",
-            frame_count=0,
-        )
-    return {}
-
-
 def _cached_frame_paths(video: VideoFile, frame_dir: Path | None) -> list[Path]:
     try:
         paths = video.get_frame_paths()
@@ -913,22 +866,6 @@ def _cache_inference_inputs(
         n_test_frames=n_test_frames,
     )
     return _CacheInferenceInputs(string_paths, crops, crop_template)
-
-
-def _model_load_kwargs(
-    *,
-    model_meta: ModelMeta,
-    weights_path: Path,
-    network_labels: list[str],
-) -> dict[str, Any]:
-    if weights_path.suffix.lower() != ".safetensors":
-        return {}
-    return {
-        "labels": network_labels,
-        "model_type": _infer_model_type(model_meta, weights_path),
-        "load_imagenet_weights": False,
-        "strict": False,
-    }
 
 
 def _model_activation(model_meta: ModelMeta) -> object:
@@ -1026,7 +963,7 @@ def _load_model_on_device(
     components: _AiPipelineComponents,
     weights_path: Path,
     device: Any,
-    load_kwargs: dict[str, Any],
+    load_kwargs: dict[str, object],
 ) -> Any:
     model_instance = components.model_loader.load_from_checkpoint(
         checkpoint_path=weights_path.as_posix(),
@@ -1042,7 +979,7 @@ def _load_inference_model(
     weights_path: Path,
     components: _AiPipelineComponents,
     classifier_config: AiPredictionConfigPayload,
-    load_kwargs: dict[str, Any],
+    load_kwargs: dict[str, object],
 ) -> _LoadedInferenceModel:
     try:
         import torch
@@ -1082,6 +1019,10 @@ def _load_inference_model(
                 weights_path=weights_path,
                 device=device,
                 load_kwargs=load_kwargs,
+            )
+        if model_instance.labels != classifier_config.labels:
+            raise ValueError(
+                "Checkpoint label order differs from configured network labels"
             )
         _ = model_instance.eval()
         classifier = components.classifier_factory(
@@ -1480,27 +1421,10 @@ def _predict_video_pipeline(
         frame_source_file_type=frame_source_file_type,
     )
     _validate_prediction_model(video, model_meta)
-    _ensure_video_prediction_meta(video, model_meta)
     with _materialized_prediction_weights(video, model_meta) as weights_path:
         label_names = _prediction_label_names(model_meta)
-        network_labels = _network_label_names(
-            model_meta=model_meta,
-            weights_path=weights_path,
-            label_names=label_names,
-        )
+        network_labels, load_kwargs = _inference_contract(weights_path, label_names)
         label_mapping = _build_label_mapping(network_labels, label_names)
-
-        if _is_stub_weights_file(weights_path):
-            logger.info(
-                "Detected stub model weights for model %s and video %s; "
-                "skipping model inference.",
-                model_meta.name,
-                video.raw_video_hash,
-            )
-            return _stub_prediction_result(
-                label_names=label_names,
-                return_frame_scores=return_frame_scores,
-            )
 
         cache_inputs = _cache_inference_inputs(
             video=video,
@@ -1525,11 +1449,7 @@ def _predict_video_pipeline(
             weights_path=weights_path,
             components=components,
             classifier_config=runtime_classifier_config,
-            load_kwargs=_model_load_kwargs(
-                model_meta=model_meta,
-                weights_path=weights_path,
-                network_labels=network_labels,
-            ),
+            load_kwargs=load_kwargs,
         )
         inference_output = _run_inference_with_fallback(
             video=video,
@@ -1542,7 +1462,7 @@ def _predict_video_pipeline(
             test_run=test_run,
             n_test_frames=n_test_frames,
         )
-        return _postprocess_predictions(
+        result = _postprocess_predictions(
             video=video,
             inference_output=inference_output,
             label_names=label_names,
@@ -1552,3 +1472,5 @@ def _predict_video_pipeline(
             binarize_threshold=binarize_threshold,
             components=components,
         )
+    _ensure_video_prediction_meta(video, model_meta)
+    return result

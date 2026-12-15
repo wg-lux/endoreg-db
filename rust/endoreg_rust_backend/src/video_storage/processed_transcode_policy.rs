@@ -93,3 +93,36 @@ pub(crate) fn evaluate_processed_transcode_candidate<'py>(
     }
     Ok((None, new_hash, ""))
 }
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn admit_transcode_generation(
+    name: &str,
+    hash: &str,
+    expected: (Option<String>, Option<String>),
+) -> PyResult<bool> {
+    if expected.0.as_deref().is_some_and(|v| v != name)
+        || expected.1.as_deref().is_some_and(|v| v != hash)
+    {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(
+            "Queued processed source generation no longer matches.",
+        ));
+    }
+    Ok(!name.is_empty())
+}
+
+#[pyo3_stub_gen::derive::gen_stub_pyfunction]
+#[pyfunction]
+pub(crate) fn transcode_stage(current: &str, next: &str) -> PyResult<String> {
+    match (current, next) {
+        ("materializing", "cleanup" | "materializing" | "transcoding")
+        | ("cleanup", "materializing")
+        | ("transcoding", "validating")
+        | ("validating", "publishing")
+        | ("publishing", "rebuilding_playback")
+        | ("rebuilding_playback", "cleanup") => Ok(next.to_owned()),
+        _ => Err(crate::errors::state_transition_error(
+            "Invalid processed transcode stage",
+        )),
+    }
+}

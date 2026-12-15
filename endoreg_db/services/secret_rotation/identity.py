@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import (
     current_identity_keyring,
     identity_keyring_snapshot,
@@ -37,6 +38,10 @@ if TYPE_CHECKING:
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+class IdentityReviewRequired(ValueError):
+    """Existing identity evidence must be reviewed before processing can resume."""
 
 
 class IdentitySource(BaseModel):
@@ -139,6 +144,26 @@ def calculate_modern_patient_hash(
     return identity_fingerprint(source, center_key, salt=salt)
 
 
+def patient_reader_candidates(
+    source: IdentitySource,
+    center_name: str,
+    center_key: str,
+    readers: tuple[bytes, ...],
+    *,
+    legacy_inventory: bool = False,
+) -> list[tuple[str, int, bool]]:
+    return native.identity_reader_candidates(
+        [
+            (
+                calculate_legacy_hash(source, center_name, salt),
+                calculate_modern_patient_hash(source, center_key, salt),
+            )
+            for salt in readers
+        ],
+        legacy_inventory,
+    )
+
+
 def calculate_modern_examination_hash(
     source: IdentitySource, center_key: str, salt: bytes
 ) -> str:
@@ -200,13 +225,12 @@ def legacy_source_matches_ring(instance: SensitiveMeta) -> bool:
     if ring is None or instance.center is None:
         return False
     source = _source(instance, {})
-    valid_hashes: set[str] = set()
-    for salt in ring.readers:
-        valid_hashes.add(calculate_legacy_hash(source, instance.center.name, salt))
-        valid_hashes.add(
-            calculate_modern_patient_hash(source, instance.center.center_key, salt)
+    return any(
+        instance.patient_hash == digest
+        for digest, _, _ in patient_reader_candidates(
+            source, instance.center.name, instance.center.center_key, ring.readers
         )
-    return instance.patient_hash in valid_hashes
+    )
 
 
 def _validate_group_identity(
@@ -229,11 +253,12 @@ def _validate_group_identity(
     ):
         raise ValueError("Identity links or ownership are inconsistent")
 
-    valid_old_hashes = {
-        calculate_legacy_hash(item, center.name, old_salt),
-        calculate_modern_patient_hash(item, center.center_key, old_salt),
-    }
-    if old_hash not in valid_old_hashes:
+    if not any(
+        old_hash == digest
+        for digest, _, _ in patient_reader_candidates(
+            item, center.name, center.center_key, (old_salt,)
+        )
+    ):
         raise ValueError("Legacy identity collision or incompatible source mapping")
 
     expected_new_hash = calculate_modern_patient_hash(
@@ -256,7 +281,7 @@ def _validate_group_identity(
         row.identity_fingerprint
         and row.identity_fingerprint not in expected_old_fingerprints
     ):
-        raise ValueError(
+        raise IdentityReviewRequired(
             "Persisted identity evidence does not authenticate the source mapping"
         )
 
@@ -332,7 +357,9 @@ def _validate_group_examinations(
         .filter(patient_id=patient.pk)
     )
     if {int(exam.pk) for exam in linked_exams} != set(examinations):
-        raise ValueError("Every linked examination requires migration source evidence")
+        raise IdentityReviewRequired(
+            "Every linked examination requires migration source evidence"
+        )
     for exam in linked_exams:
         if not any(
             row.pseudo_examination_id == exam.pk and row.examination_hash == exam.hash
@@ -369,6 +396,42 @@ def _refresh_rotated_identity(
         )
 
 
+def _locked_identity_match(candidates: dict[str, bytes]) -> Patient | None:
+    from endoreg_db.models.administration.person.patient.patient import Patient
+
+    matches = list(
+        Patient.objects.select_for_update().filter(patient_hash__in=candidates.keys())
+    )
+    if len(matches) > 1:
+        raise ValueError(
+            "Salt generations resolve to different patients; explicit collision review required"
+        )
+    return matches[0] if matches else None
+
+
+def _audit_rotated_group(
+    evidence: dict[int, ReviewedIdentity],
+    updates: list[tuple[SensitiveMeta, IdentitySource, str | None]],
+) -> None:
+    changed_ids: set[int] = (
+        {int(row.pk) for row, _, _ in updates} if evidence else set()
+    )
+    reviewed_refs = [
+        hash_identifier(item.review_reference)
+        for item in evidence.values()
+        if item.sensitive_meta_id in changed_ids
+    ]
+    changed_rows = len(updates)
+    transaction.on_commit(
+        lambda: emit_structured_event(
+            logger,
+            "identity_salt_rotation_committed",
+            metadata_rows=changed_rows,
+            review_references=[*reviewed_refs],
+        )
+    )
+
+
 @identity_rotation_transaction
 def migrate_identity_group(
     instance: SensitiveMeta,
@@ -399,25 +462,17 @@ def migrate_identity_group(
     if center is None:
         raise ValueError("Identity rotation requires a persisted center")
 
-    # Match against both legacy double-SHA-256 hashes and previous HMAC generations
-    candidates: dict[str, bytes] = {}
-    for salt in ring.readers:
-        candidates[calculate_legacy_hash(source, center.name, salt)] = salt
-        candidates[calculate_modern_patient_hash(source, center.center_key, salt)] = (
-            salt
+    readers = ring.readers
+    candidates = {
+        digest: readers[index]
+        for digest, index, _ in patient_reader_candidates(
+            source, center.name, center.center_key, readers
         )
+    }
 
-    matches = list(
-        Patient.objects.select_for_update().filter(patient_hash__in=candidates.keys())
-    )
-    if len(matches) > 1:
-        raise ValueError(
-            "Salt generations resolve to different patients; explicit collision review required"
-        )
-    if not matches:
+    patient = _locked_identity_match(candidates)
+    if patient is None:
         return 0
-
-    patient = matches[0]
     if patient.center_id != center.pk:
         raise ValueError("Salt rotation cannot cross center ownership")
 
@@ -437,7 +492,9 @@ def migrate_identity_group(
         .select_related("center")
     )
     if not rows:
-        raise ValueError("Patient identity has no source metadata for migration")
+        raise IdentityReviewRequired(
+            "Patient identity has no source metadata for migration"
+        )
 
     new_hash = target_modern_hash
     prior_owner = resolve_patient_hash(center=center, patient_hash=new_hash)
@@ -485,20 +542,7 @@ def migrate_identity_group(
         _refresh_rotated_identity(
             instance, source, center, ring.active, new_hash, updates
         )
-        reviewed_refs = [
-            hash_identifier(item.review_reference)
-            for item in evidence.values()
-            if any(row.pk == item.sensitive_meta_id for row, _, _ in updates)
-        ]
-        changed_rows = len(updates)
-        transaction.on_commit(
-            lambda: emit_structured_event(
-                logger,
-                "identity_salt_rotation_committed",
-                metadata_rows=changed_rows,
-                review_references=[*reviewed_refs],
-            )
-        )
+        _audit_rotated_group(evidence, updates)
     return len(updates)
 
 
@@ -524,19 +568,38 @@ def examiner_identity_fields(
     }
 
 
+def examiner_reader_candidates(
+    first_name: str, last_name: str, center: Center, readers: tuple[bytes, ...]
+) -> list[tuple[str, int, bool]]:
+    return native.identity_reader_candidates(
+        [
+            (
+                legacy_hash(
+                    first_name,
+                    last_name,
+                    None,
+                    center.name,
+                    None,
+                    salt,
+                    double_hash=False,
+                ),
+                get_examiner_hash(
+                    first_name, last_name, center_key=center.center_key, salt=salt
+                ),
+            )
+            for salt in readers
+        ],
+        False,
+    )
+
+
 def _examiner_hash_candidates(
     first_name: str, last_name: str, center: Center, salts: tuple[bytes, ...]
 ) -> dict[str, bytes]:
     return {
-        candidate: salt
-        for salt in salts
-        for candidate in (
-            legacy_hash(
-                first_name, last_name, None, center.name, None, salt, double_hash=False
-            ),
-            get_examiner_hash(
-                first_name, last_name, center_key=center.center_key, salt=salt
-            ),
+        digest: salts[index]
+        for digest, index, _ in examiner_reader_candidates(
+            first_name, last_name, center, salts
         )
     }
 

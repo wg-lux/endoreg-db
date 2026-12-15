@@ -1,201 +1,72 @@
-"""
-Data Loader Helpers and others
-"""
+"""Test fixtures share command dispatch with the application orchestrator."""
 
 from pathlib import Path
 
-
-from django.core.management import call_command
 from endoreg_db.config.settings import dataloader
-from endoreg_db.helpers import data_loader as application_loader
-from endoreg_db.models import Label, LabelSet
-from endoreg_db.models.label import LabelType
+from endoreg_db.helpers import data_load_orchestrator as loader
+from endoreg_db.models.label.label import Label
+from endoreg_db.models.label.label_set import LabelSet
+from endoreg_db.models.label.label_type import LabelType
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
 
+load_qualification_data = loader.load_qualification_data
+load_shift_data = loader.load_shift_data
+load_base_db_data = loader.load_base_db_data
+load_information_source_data = loader.load_information_source
+load_risk_data = loader.load_risk_data
+load_center_data = loader.load_center_data
+load_endoscope_data = loader.load_endoscope_data
+load_distribution_data = loader.load_distribution_data
+load_gender_data = loader.load_gender_data
+load_report_reader_flag_data = loader.load_report_reader_flag_data
+load_pdf_type_data = loader.load_pdf_type_data
+load_unit_data = loader.load_unit_data
+load_disease_data = loader.load_disease_data
+load_event_data = loader.load_event_data
+load_organ_data = loader.load_organ_data
+load_contraindication_data = loader.load_contraindication_data
+load_lab_value_data = loader.load_lab_value_data
+load_medication_data = loader.load_medication_data
+load_green_endoscopy_wuerzburg_data = loader.load_green_endoscopy_wuerzburg_data
 
-def load_default_ai_model():
-    """
-    Loads the default AI model into the application using a predefined checkpoint file.
 
-    The function constructs the path to the default AI model checkpoint and invokes the
-    Django management command `create_multilabel_model_meta` to register the model.
-    """
-    model_path = f"{ASSET_DIR.as_posix()}/colo_segmentation_RegNetX800MF_6.safetensors"
-    # Pass arguments individually to call_command
-    call_command(
-        "create_multilabel_model_meta",
-        "--model_path",
-        model_path,
-        "--bump_version",  # Handle existing models by bumping version
+def load_default_ai_model() -> None:
+    loader.load_default_ai_model(
+        model_path=ASSET_DIR / "colo_segmentation_RegNetX800MF_6.safetensors",
+        bump_version=True,
     )
 
 
-def load_qualification_data():
-    """
-    Loads qualification data into the application using the corresponding management command.
-    """
-    call_command(
-        "load_qualification_data",
-    )
+def load_examination_data() -> None:
+    loader.load_examination_data(dataloader.CLINICAL_PACKAGE)
 
 
-def load_shift_data():
-    """
-    Loads shift data into the application by invoking the corresponding Django management command.
-    """
-    call_command(
-        "load_shift_data",
-    )
+def load_finding_data() -> None:
+    loader.load_finding_data(dataloader.CLINICAL_PACKAGE)
 
 
-def load_base_db_data():
-    """
-    Loads the base database data using the corresponding Django management command.
-    """
-    call_command(
-        "load_base_db_data",
-    )
+def load_examination_indication_data() -> None:
+    loader.load_examination_indication_data(dataloader.CLINICAL_PACKAGE)
 
 
-def load_information_source_data():
-    """Load Information Source Data"""
-    call_command(
-        "load_information_source",
-    )
-
-
-def load_risk_data():
-    """Load Risk Data"""
-    call_command(
-        "load_risk_data",
-    )
-
-
-def load_center_data():
-    """Load Center Data"""
-    call_command(
-        "load_center_data",
-    )
-
-
-def load_endoscope_data():
-    """Load Endoscope Data"""
-    call_command(
-        "load_endoscope_data",
-    )
-
-
-def load_distribution_data():
-    """Load Distribution Data"""
-    call_command(
-        "load_distribution_data",
-    )
-
-
-def load_gender_data():
-    """Load Gender Data"""
-    call_command(
-        "load_gender_data",
-    )
-
-
-def load_report_reader_flag_data():
-    """Load Report Reader Flag Data"""
-    call_command(
-        "load_report_reader_flag_data",
-    )
-
-
-def load_pdf_type_data():
-    """Load report Type Data"""
-    call_command(
-        "load_pdf_type_data",
-    )
-
-
-def load_unit_data():
-    call_command(
-        "load_unit_data",
-    )
-
-
-def load_disease_data():
-    call_command(
-        "load_disease_data",
-    )
-
-
-def load_event_data():
-    call_command(
-        "load_event_data",
-    )
-
-
-def load_organ_data():
-    call_command(
-        "load_organ_data",
-    )
-
-
-def load_contraindication_data():
-    call_command(
-        "load_contraindication_data",
-    )
-
-
-def load_examination_data():
-    application_loader.load_examination_data(dataloader.CLINICAL_PACKAGE)
-
-
-def load_lab_value_data():
-    call_command(
-        "load_lab_value_data",
-    )
-
-
-def load_finding_data():
-    application_loader.load_finding_data(dataloader.CLINICAL_PACKAGE)
-
-
-def load_examination_indication_data():
-    application_loader.load_examination_indication_data(dataloader.CLINICAL_PACKAGE)
-
-
-def load_medication_data():
-    call_command(
-        "load_medication_data",
-    )
-
-
-def load_ai_model_label_data():
+def load_ai_model_label_data() -> None:
     if (
         LabelType.objects.exists()
         and Label.objects.exists()
         and LabelSet.objects.exists()
     ):
         return
-    call_command(
-        "load_ai_model_label_data",
-    )
+    loader.load_ai_model_label_data()
 
 
-def load_ai_model_data():
+def load_ai_model_data() -> None:
     load_ai_model_label_data()
-    call_command(
-        "load_ai_model_data",
-    )
+    loader.load_ai_model_data()
 
 
-def load_green_endoscopy_wuerzburg_data():
-    """Load Green Endoscopy Wuerzburg Data"""
-    call_command(
-        "load_green_endoscopy_wuerzburg_data",
-    )
-
-
-def load_data():
-    """Load all data in correct order"""
+def load_data() -> None:
+    """Load fixture dependencies in order, including the selected clinical graph."""
 
     load_information_source_data()
     load_risk_data()

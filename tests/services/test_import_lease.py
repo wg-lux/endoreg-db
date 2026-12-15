@@ -76,3 +76,76 @@ def test_nonpositive_heartbeat_interval_is_rejected(interval: float) -> None:
             name="invalid-heartbeat",
             interval_seconds=interval,
         )
+
+
+@pytest.mark.parametrize(
+    ("owner", "remaining_us", "reservation", "verdict"),
+    [
+        ("", None, None, "free"),
+        ("worker", None, None, "takeover"),
+        ("worker", -1, None, "takeover"),
+        ("worker", 0, None, "takeover"),
+        ("worker", 1, None, "busy"),
+        ("queued-task:a", 1, "queued-task:b", "busy"),
+        ("queued-task:a", 1, "queued-task:a", "handoff"),
+    ],
+)
+def test_claim_at_database_boundary(
+    owner: str, remaining_us: int | None, reservation: str | None, verdict: str
+) -> None:
+    from endoreg_db.services.imports.lease import claim_lease
+
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    expiry = (
+        None if remaining_us is None else now + timedelta(microseconds=remaining_us)
+    )
+    assert claim_lease(owner, 3, expiry, now, reservation).value == verdict
+
+
+@pytest.mark.django_db(transaction=True)
+def test_warm_shutdown_keeps_renewing_until_task_exit_and_joins_worker() -> None:
+    from threading import Thread
+    from django.db import connection
+
+    caller = connection.cursor()
+    caller.close()
+    original = connection.connection
+    entered, finish, stopping, stopped = Event(), Event(), Event(), Event()
+    observations: list[tuple[bool, bool]] = []
+
+    def renew() -> None:
+        observations.append(
+            (connection.get_autocommit(), connection.connection is not original)
+        )
+        entered.set()
+        if not finish.wait(timeout=5):
+            raise TimeoutError("Renewal was never released")
+
+    heartbeat = ImportLeaseHeartbeat(
+        renew=renew,
+        lost_error=RuntimeError,
+        name="warm-shutdown-test",
+        interval_seconds=0.01,
+    )
+    heartbeat.start()
+
+    def end_task() -> None:
+        stopping.set()
+        heartbeat.stop()
+        stopped.set()
+
+    worker = Thread(target=end_task)
+    try:
+        assert entered.wait(timeout=3)
+        worker.start()
+        assert stopping.wait(timeout=2)
+        assert not stopped.wait(timeout=0.05)
+    finally:
+        finish.set()
+        heartbeat.stop()
+        if worker.ident is not None:
+            worker.join(timeout=3)
+    heartbeat.check()
+    assert stopped.is_set()
+    assert observations == [(True, True)]
+    assert connection.connection is original

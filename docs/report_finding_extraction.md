@@ -193,6 +193,43 @@ vector index is not required for this initial corpus. The command validates all
 selected evidence before writing CSV. Exported files contain anonymized report
 fragments and remain subject to the report's access and retention policy.
 
+## Generate finding NER examples from clinical review
+
+Use the center-scoped command on the protected host. The two operations below
+read one report and write JSON Lines to standard output. Both require validated
+anonymized text. They do not update clinical findings.
+
+```bash
+python manage.py report_concept_embeddings ner-candidates --center-id 1 --report-id 42
+python manage.py report_concept_embeddings ner-example --center-id 1 --report-id 42
+```
+
+**Review candidates.** The first operation looks for active findings attributed
+to a user on the report's examination. It includes manual entries and report-text
+approvals linked to this report. It runs the examination's pinned terminology
+rules against the current anonymized text. A present mention produces a candidate
+for each matching finding instance. Already captured alignments are omitted.
+Candidates can be absent even when the clinical finding is valid, for example
+when the package has no matching rule. Review the wording, exact character
+boundaries and intended finding instance in the report. Pass the reviewed
+`capture` object to the existing `capture` command, correcting offsets as
+needed. Capture also accepts manually selected spans that the rules missed.
+
+**Examples.** The second operation emits one document when at least one finding
+span was explicitly captured. Each entity contains Unicode character offsets
+(`start` inclusive and `end` exclusive) and the canonical finding name as its
+label. The example carries the source text digest, terminology identity and
+current definition tags with their human or system source. Multiple embedding
+revisions for the same span and label yield one entity. A changed text, inactive
+finding or invalid source causes the command to fail. An empty result emits no
+document.
+
+Treat `explicit_partial_spans` as partial supervision: unmarked text is
+unreviewed. Preserve overlapping entities during review and resolve them before
+conversion to a flat NER format. Keep documents from the same patient in the same
+training or evaluation split within the authorized host. These operations do not
+infer a reviewer's professional role or identify who captured a historical span.
+
 ## Study cohort text extraction and approval
 
 Study cohorts can carry their own matcher rules (`StudyMetadata.text_extraction`
@@ -221,3 +258,33 @@ ledgers unchanged. No PDF hash or report text is written to the ledger.
 TXT reports are converted to PDF from their text alone. Earlier versions
 prepended a `txt_sha256:` digest of the unanonymized source, which could reach
 `anonymized_text`; reports imported that way keep it until they are reimported.
+
+## Interactive review in the report editor
+
+Authenticated readers can request
+`GET /patient-examinations/{id}/finding-recommendations/` within their
+authorized centers. The server verifies the saved revision, published template
+hash, graph context and terminology identity. It scans section notes and
+eligible, anonymization-validated source documents. It excludes rendered
+report text, including generated text, and does not search other examinations.
+Evidence offsets are half-open Unicode code point indices in the original
+source. Rule matches have no probability estimate. Confidence is null.
+
+A positive finding rule can include a `classifications` list using the existing
+classification, choice and pattern fields of `ClassificationTextRule`. The
+choice must belong to the classification in the active template and graph.
+A choice is shown only when one occurrence of the finding and one matching
+choice can be resolved in the same sentence. Conflicting or nonpositive
+assertions suppress recommendations for that finding in the document.
+
+Writers submit `revision`, `suggestion_id` and `action` to the same URL with
+POST. An accept also supplies the new occurrence's `local_id`. A classification
+accept or edit includes the bound occurrence, `classification` and `choice`
+(an empty edit clears the choice). The server recomputes suggestions and
+rejects stale decisions with 409. It records local provenance without evidence
+text. An accept only resolves after a matching occurrence appears in a saved
+draft. A recorded decision alone does not establish a clinical annotation,
+template validation, segment validation or permission to train. No feedback
+is automatically exported. Future model providers must bind model and version
+to the source fingerprint and offsets, distinguish generated sources, and
+keep training and uncertainty review outside the report editor.

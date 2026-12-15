@@ -59,6 +59,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         from endoreg_db.utils.ai.model_training.config import (
             DEFAULT_LABELSET_VERSION_TO_TRAIN,
+            DEFAULT_TREAT_UNLABELED_AS_NEGATIVE,
         )
 
         parser.add_argument(
@@ -142,7 +143,9 @@ class Command(BaseCommand):
             action="store_false",
             help="Keep unlabeled entries masked out of the loss and metrics.",
         )
-        parser.set_defaults(treat_unlabeled_as_negative=True)
+        parser.set_defaults(
+            treat_unlabeled_as_negative=DEFAULT_TREAT_UNLABELED_AS_NEGATIVE
+        )
 
     def handle(self, *args: object, **options: object) -> None:
         try:

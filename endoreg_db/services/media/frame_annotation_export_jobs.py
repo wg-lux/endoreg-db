@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 import uuid
 from collections.abc import Mapping
 from contextlib import ExitStack
@@ -38,8 +37,9 @@ from uuid import UUID
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
+from django.db.models.functions import Now
 from django.utils import timezone
 from kombu.exceptions import OperationalError as BrokerOperationalError
 from lx_dtypes.models.contracts.json_types import JsonValue
@@ -50,6 +50,11 @@ from lx_dtypes.models.contracts.video_frame_export import (
 )
 from pydantic import ValidationError as PydanticValidationError
 
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    database_now,
+    owns_live_lease,
+)
 from endoreg_db.services.runtime.status_writers import update_frame_export_job_status
 from endoreg_db.export.frames.export_frames_with_labels import (
     AnnotationExporterClient,
@@ -194,12 +199,12 @@ def run_frame_annotation_export_job(
                 error=str(exc),
             )
 
-        stop_heartbeat = _start_heartbeat(job.pk, token)
+        heartbeat = _export_heartbeat(job.pk, token)
         try:
-            result = (client or AnnotationExporterClient()).run_export(config)
-        # run_export wraps unexpected failures in ExportJobFailedError; anything
-        # else propagates and the missing heartbeat marks the job lost.
+            with heartbeat:
+                result = (client or AnnotationExporterClient()).run_export(config)
         except (ExportJobFailedError, ValueError) as exc:
+            heartbeat.check()
             logger.warning("Frame annotation export job %s failed: %s", job.pk, exc)
             return _finish(
                 job,
@@ -207,8 +212,7 @@ def run_frame_annotation_export_job(
                 status=FrameAnnotationExportJob.Status.FAILED,
                 error=str(exc),
             )
-        finally:
-            stop_heartbeat.set()
+        heartbeat.check()
 
         return _finish(
             job,
@@ -227,7 +231,7 @@ def recover_stale_frame_annotation_export_jobs() -> int:
     now = timezone.now()
     running = update_frame_export_job_status(
         FrameAnnotationExportJob.objects.filter(
-            heartbeat_at__lt=now - FRAME_ANNOTATION_EXPORT_RUNNING_STALE_AFTER,
+            heartbeat_at__lte=Now() - FRAME_ANNOTATION_EXPORT_RUNNING_STALE_AFTER,
         ),
         expected=FrameAnnotationExportJob.Status.RUNNING,
         target=FrameAnnotationExportJob.Status.LOST,
@@ -413,9 +417,9 @@ def _run_lock_busy(job: FrameAnnotationExportJob) -> FrameAnnotationExportJob:
 def _claim(job: FrameAnnotationExportJob) -> UUID | None:
     """Claim a queued job under the held run lock and return its fencing token."""
     token = uuid.uuid4()
-    now = timezone.now()
     with transaction.atomic():
         current = FrameAnnotationExportJob.objects.select_for_update().get(pk=job.pk)
+        now = database_now(FrameAnnotationExportJob.objects.filter(pk=job.pk))
         if current.status == FrameAnnotationExportJob.Status.QUEUED.value:
             update_frame_export_job_status(
                 FrameAnnotationExportJob.objects.filter(pk=job.pk),
@@ -441,6 +445,30 @@ def _claim(job: FrameAnnotationExportJob) -> UUID | None:
     return None
 
 
+def _owned_export(job_id: UUID, token: UUID) -> QuerySet[FrameAnnotationExportJob]:
+    jobs = FrameAnnotationExportJob.objects.filter(pk=job_id)
+    current = jobs.select_for_update().get()
+    if not owns_live_lease(
+        current_owner=current.claim_token,
+        expected_owner=token,
+        current_token=None,
+        expected_token=None,
+        expires_at=(
+            current.heartbeat_at + FRAME_ANNOTATION_EXPORT_RUNNING_STALE_AFTER
+            if current.heartbeat_at is not None
+            else None
+        ),
+        now=database_now(jobs),
+    ):
+        return jobs.none()
+    return jobs.filter(
+        claim_token=token,
+        status=FrameAnnotationExportJob.Status.RUNNING,
+        heartbeat_at__gt=Now() - FRAME_ANNOTATION_EXPORT_RUNNING_STALE_AFTER,
+    )
+
+
+@transaction.atomic
 def _finish(
     job: FrameAnnotationExportJob,
     token: UUID,
@@ -451,7 +479,7 @@ def _finish(
 ) -> FrameAnnotationExportJob:
     now = timezone.now()
     updated = update_frame_export_job_status(
-        FrameAnnotationExportJob.objects.filter(pk=job.pk, claim_token=token),
+        _owned_export(job.pk, token),
         expected=FrameAnnotationExportJob.Status.RUNNING,
         target=status,
         result=dump_frame_annotation_export_job_result(result),
@@ -469,26 +497,20 @@ def _finish(
     return job
 
 
-def _start_heartbeat(job_id: UUID, token: UUID) -> threading.Event:
-    stop = threading.Event()
+def _export_heartbeat(job_id: UUID, token: UUID) -> LeaseHeartbeat:
+    @transaction.atomic
+    def renew() -> None:
+        if _owned_export(job_id, token).update(heartbeat_at=Now()) != 1:
+            raise RuntimeError("Frame export claim lost")
 
-    def beat() -> None:
-        try:
-            while not stop.wait(
-                FRAME_ANNOTATION_EXPORT_HEARTBEAT_INTERVAL.total_seconds()
-            ):
-                FrameAnnotationExportJob.objects.filter(
-                    pk=job_id,
-                    claim_token=token,
-                    status=FrameAnnotationExportJob.Status.RUNNING,
-                ).update(heartbeat_at=timezone.now())
-        finally:
-            connection.close()
-
-    threading.Thread(
-        target=beat, name=f"frame-export-heartbeat-{job_id}", daemon=True
-    ).start()
-    return stop
+    return LeaseHeartbeat(
+        renew=renew,
+        name=f"frame-export-heartbeat-{job_id}",
+        interval_seconds=FRAME_ANNOTATION_EXPORT_HEARTBEAT_INTERVAL.total_seconds(),
+        lost_error=RuntimeError,
+        failure_message="Frame export heartbeat failed",
+        require_committed_claim=False,
+    )
 
 
 def _dispatch(job: FrameAnnotationExportJob) -> None:
