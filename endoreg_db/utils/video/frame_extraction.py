@@ -3,7 +3,10 @@ import logging
 import subprocess
 from fractions import Fraction
 from pathlib import Path
+import numpy as np
+from PIL import Image
 
+from ..transcode_execution import get_stream_info
 import cv2
 from tqdm import tqdm
 
@@ -564,3 +567,171 @@ def extract_frames_by_presentation_timestamp(
             f"frame: expected={len(timestamps)} actual={len(extracted_files)}"
         )
     return extracted_files
+
+
+def extract_selected_frames_streamed(
+    video_path: Path,
+    output_dir: Path,
+    *,
+    frame_numbers: list[int],
+    quality: int,
+    ext: str = "jpg",
+    fps: float | None = None,
+) -> dict[int, Path]:
+    """
+    Extract selected sampled frame numbers in one FFmpeg pass.
+
+    Frame indices correspond to the output of the fps filter,
+    preserving the previous frame-number mapping.
+    """
+    ffmpeg_executable = _resolve_ffmpeg_executable()
+    if not ffmpeg_executable:
+        raise FileNotFoundError(
+            "ffmpeg command not found. Ensure FFmpeg is installed and in PATH."
+        )
+
+    requested_numbers = sorted({int(n) for n in frame_numbers if int(n) >= 0})
+    if not requested_numbers:
+        return {}
+
+    ensure_directory(output_dir)
+
+    requested_set = set(requested_numbers)
+    max_requested = requested_numbers[-1]
+
+    stream_info = get_stream_info(video_path)
+    if not stream_info or "streams" not in stream_info:
+        raise RuntimeError(f"Could not read video stream info for {video_path}")
+
+    video_stream = next(
+        (
+            stream
+            for stream in stream_info["streams"]
+            if stream.get("codec_type") == "video"
+        ),
+        None,
+    )
+    if not video_stream:
+        raise RuntimeError(f"No video stream found in {video_path}")
+
+    width = int(video_stream["width"])
+    height = int(video_stream["height"])
+    frame_size = width * height * 3
+
+    filters = []
+    if fps is not None:
+        filters.append(f"fps={fps}")
+    filters.append("format=rgb24")
+
+    command = [
+        ffmpeg_executable,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(video_path),
+        "-vf",
+        ",".join(filters),
+        "-an",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "pipe:1",
+    ]
+
+    logger.info(
+        "Running streamed extraction: video=%s requested=%d fps=%s",
+        video_path,
+        len(requested_numbers),
+        fps,
+    )
+
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=10**8,
+    )
+
+    if process.stdout is None:
+        process.kill()
+        process.wait()
+        raise RuntimeError("FFmpeg stdout pipe was not created")
+
+    extracted: dict[int, Path] = {}
+    sampled_index = 0
+
+    try:
+        while True:
+            raw = process.stdout.read(frame_size)
+
+            if not raw:
+                break
+
+            if len(raw) != frame_size:
+                raise RuntimeError(
+                    f"Incomplete raw frame: expected={frame_size}, got={len(raw)}"
+                )
+
+            if sampled_index in requested_set:
+                array = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 3))
+
+                image = Image.fromarray(array, mode="RGB")
+
+                output_path = output_dir / f"selected_{sampled_index:07d}.{ext}"
+
+                save_kwargs = {}
+
+                if ext.lower() in {"jpg", "jpeg"}:
+                    save_kwargs["quality"] = max(
+                        1, min(95, int((32 - quality) / 31 * 95))
+                    )
+                    save_kwargs["subsampling"] = 0
+
+                image.save(output_path, **save_kwargs)
+                extracted[sampled_index] = output_path
+
+                if len(extracted) == len(requested_set):
+                    break
+
+            sampled_index += 1
+
+            if sampled_index > max_requested:
+                break
+
+        if process.poll() is None:
+            process.terminate()
+
+        try:
+            _, stderr_bytes = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            _, stderr_bytes = process.communicate()
+
+        stderr = (stderr_bytes or b"").decode("utf-8", errors="replace")
+
+        if process.returncode not in (0, -15, -9):
+            raise RuntimeError(f"FFmpeg streamed extraction failed: {stderr}")
+
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+    missing = sorted(requested_set - set(extracted))
+
+    if missing:
+        raise RuntimeError(
+            f"Streamed extraction missing {len(missing)} frames. "
+            f"First missing: {missing[:20]}"
+        )
+
+    logger.info(
+        "Streamed extraction completed: %d/%d frames",
+        len(extracted),
+        len(requested_set),
+    )
+
+    return extracted
