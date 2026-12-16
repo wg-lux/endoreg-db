@@ -870,7 +870,6 @@ def test_stale_hls_worker_cannot_overwrite_new_owner(
         )
     marked_failed = cast(Any, hls_media)._mark_artifact_failed(
         artifact_id=artifact.pk,
-        error="late stale worker failure",
         expected_key_id=stale_key_id,
         expected_status=VideoHlsArtifact.Status.MATERIALIZING.value,
     )
@@ -896,7 +895,7 @@ def test_stale_recovery_cleans_only_once_and_only_while_owned(
     artifact = VideoHlsArtifact.objects.create(
         video=video, artifact_kind="processed", status="materializing"
     )
-    artifact.updated_at = hls_media._materialization_stale_before() - timedelta(
+    artifact.updated_at = hls_media.hls_materialization_stale_before() - timedelta(
         seconds=1
     )
     if not owns_attempt:
@@ -1193,7 +1192,7 @@ def test_failed_forced_queue_attempt_preserves_previous_ready_artifact(
     )
 
     def fail_ffmpeg(**_kwargs: object) -> None:
-        raise RuntimeError("forced retry failed")
+        raise RuntimeError("forced retry failed: private.mp4 token=secret")
 
     monkeypatch.setattr(hls_media, "_run_ffmpeg_hls", fail_ffmpeg)
 
@@ -1223,7 +1222,7 @@ def test_failed_forced_queue_attempt_preserves_previous_ready_artifact(
         ready_artifact.segment_directory_relative_path
         == ready_result.segment_directory_relative_path
     )
-    assert "forced retry failed" in failed_artifact.last_error
+    assert failed_artifact.last_error == "materialization_failed"
 
 
 def test_materialized_playlist_uses_api_rooted_relative_key_and_segment_uris(
@@ -1693,7 +1692,7 @@ def test_stale_queued_output_is_never_restored_as_ready(
     artifact = video.hls_artifacts.get()
     video.hls_artifacts.filter(pk=artifact.pk).update(
         status="queued",
-        updated_at=hls_media._materialization_stale_before() - timedelta(seconds=1),
+        updated_at=hls_media.hls_materialization_stale_before() - timedelta(seconds=1),
     )
     reservation = hls_media.reserve_hls_materialization_dispatch(video_id=video.pk)
     artifact.refresh_from_db()
@@ -2066,3 +2065,166 @@ def test_hls_model_rejects_invalid_failure_state_and_initialization_vector(
     else:
         with pytest.raises(ValidationError):
             artifact.clean()
+
+
+def test_disappearing_source_settles_only_its_queued_attempt(
+    hls_center: Center,
+) -> None:
+    from endoreg_db.tasks import video_hls_materialization
+
+    video = _create_processed_video(center=hls_center)
+    other = VideoFile.objects.create(center=hls_center, raw_video_hash="other")
+    reservation = hls_media.reserve_hls_materialization_dispatch(video_id=video.pk)
+    artifact = VideoHlsArtifact.objects.get(pk=reservation.artifact_id)
+    VideoFile.objects.filter(pk=video.pk).update(processed_file="missing-private.mp4")
+    key = str(reservation.attempt_key_id)
+    for video_id, kind, token in (
+        (other.pk, "processed", key),
+        (video.pk, "raw", key),
+        (video.pk, "processed", str(uuid4())),
+    ):
+        with pytest.raises(hls_media.HlsSourceMissing):
+            hls_media.materialize_video_hls(
+                video_id,
+                artifact_kind=kind,
+                reserved_artifact_id=artifact.pk,
+                reservation_key_id=token,
+            )
+        artifact.refresh_from_db()
+        assert artifact.status == VideoHlsArtifact.Status.QUEUED
+
+    task = cast(Any, video_hls_materialization)
+    with pytest.raises(RuntimeError, match="^missing_source$"):
+        task.run(video.pk, "processed", False, artifact.pk, key)
+    artifact.refresh_from_db()
+    assert artifact.status == VideoHlsArtifact.Status.FAILED
+    assert artifact.last_error == "inconsistent_artifact"
+    assert (
+        task.run(video.pk, "processed", False, artifact.pk, key)["status"]
+        == "already_settled"
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.integration
+@pytest.mark.expensive
+@pytest.mark.ffmpeg
+def test_lost_hls_dispatch_recovers_once_after_worker_kill(
+    hls_center: Center,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Commit without publishing, race two sweepers, then kill the first encoder."""
+    from concurrent.futures import ThreadPoolExecutor
+    import os
+    import shutil
+    import signal
+    import sys
+    from threading import Barrier
+    import time
+    from celery import Celery
+    from django.conf import settings
+    from django.db import connections
+    from endoreg_db.tasks import recover_stale_hls_dispatches_task
+
+    redis_server = shutil.which("redis-server")
+    if not redis_server or sys.platform != "linux":
+        pytest.skip("requires a local Redis server and Linux prefork workers")
+
+    schedule = settings.CELERY_BEAT_SCHEDULE["recover-stale-hls-dispatches"]
+    assert schedule["options"]["queue"] == settings.CELERY_MAINTENANCE_QUEUE
+    assert schedule["options"]["expires"] < schedule["schedule"]
+    clip = tmp_path / "synthetic.mp4"
+    _write_tiny_ffmpeg_mp4(clip)
+    video = _create_processed_video(center=hls_center, payload=clip.read_bytes())
+    original = hls_media.reserve_hls_materialization_dispatch(video_id=video.pk)
+    attempts = VideoHlsArtifact.objects.filter(video=video)
+    assert hls_media.recover_stale_hls_dispatches()["queued"] == 0
+    attempts.update(updated_at=hls_media.hls_materialization_stale_before())
+
+    with tempfile.TemporaryDirectory() as root:
+        socket = Path(root) / "broker.sock"
+        broker = f"redis+socket://{socket}"
+        monkeypatch.setenv("CELERY_BROKER_URL", broker)
+        barrier = Barrier(2, timeout=30)
+
+        def sweep() -> int:
+            try:
+                with Celery("hls-recovery", broker=broker) as app:
+                    assert (
+                        not app.conf.task_always_eager and app.conf.broker_url == broker
+                    )
+                    barrier.wait()
+                    return recover_stale_hls_dispatches_task.run()["queued"]
+            finally:
+                connections.close_all()
+
+        server = subprocess.Popen(
+            [
+                redis_server,
+                "--port",
+                "0",
+                "--unixsocket",
+                str(socket),
+                "--unixsocketperm",
+                "700",
+                "--dir",
+                root,
+                "--save",
+                "",
+                "--appendonly",
+                "no",
+            ],
+            stdout=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while not socket.is_socket():
+                assert server.poll() is None and time.monotonic() < deadline
+                time.sleep(0.05)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = [pool.submit(sweep) for _ in range(2)]
+                assert sorted(result.result(timeout=60) for result in results) == [0, 1]
+
+            assert attempts.get(pk=original.artifact_id).error_code == "stale_attempt"
+            replacement = attempts.get(status="queued")
+            assert replacement.key_id != original.attempt_key_id
+            database = settings.DATABASES["default"]
+            repo = Path(__file__).resolve().parents[2]
+            worker = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(repo / "tests/helpers/hls_worker.py"),
+                    str(socket),
+                    database["NAME"],
+                    database["USER"],
+                    str(database["PORT"]),
+                    str(replacement.key_id),
+                ],
+                env={**os.environ, "PYTHONPATH": str(repo)},
+                start_new_session=True,
+            )
+            try:
+                deadline = time.monotonic() + 150
+                while not attempts.filter(pk=replacement.pk, status="ready").exists():
+                    assert worker.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.25)
+                assert Path(str(socket) + ".claimed").exists()
+                assert Path(str(socket) + ".redelivered").exists()
+                assert attempts.count() == 2
+                assert (
+                    hls_media.get_ready_hls_artifact(
+                        video=video, artifact_kind="processed"
+                    )
+                    == replacement
+                )
+            finally:
+                worker.terminate()
+                try:
+                    worker.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(worker.pid, signal.SIGKILL)
+                    worker.wait(timeout=10)
+        finally:
+            server.terminate()
+            server.wait(timeout=10)

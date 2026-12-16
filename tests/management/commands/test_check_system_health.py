@@ -60,11 +60,13 @@ def _health_command_patches(
         ),
         patch.object(
             health_command,
-            "_hls_materialization_stats",
+            "hls_materialization_stats",
             return_value={
                 "queued": 0,
                 "materializing": 0,
                 "ready": 0,
+                "repair_attempted": 0,
+                "unresolved_failed": 0,
                 "failed": 0,
                 "stale_in_flight": 0,
                 "stale_timeout_seconds": 30 * 60,
@@ -277,3 +279,68 @@ def test_check_system_health_fails_closed_for_upload_source_cleanup_attention(
 
     payload = cast(dict[str, Any], json.loads(output.getvalue()))
     assert payload["local_study_server"]["upload_source_cleanup"] == cleanup_stats
+
+
+@pytest.mark.django_db
+def test_hls_health_uses_one_snapshot_and_worker_deadline() -> None:
+    from datetime import timedelta
+    from endoreg_db.models import Center, VideoFile
+    from endoreg_db.services.streaming.hls_media import HLS_IN_FLIGHT_STATUSES
+
+    center = Center.objects.create(name="hls-health")
+    stale = health_command.hls_materialization_stale_before() - timedelta(seconds=1)
+    artifacts = health_command.VideoHlsArtifact.objects
+    for status in HLS_IN_FLIGHT_STATUSES:
+        video = VideoFile.objects.create(
+            center=center, raw_video_hash=f"health-{status}"
+        )
+        artifacts.create(video=video, artifact_kind="processed", status=status)
+        artifacts.create(video=video, artifact_kind="raw", status=status)
+    artifacts.filter(artifact_kind="processed").update(updated_at=stale)
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as queries:
+        stats = health_command.hls_materialization_stats()
+    assert len(queries) == 1
+    assert stats["stale_in_flight"] == len(HLS_IN_FLIGHT_STATUSES)
+    assert all(stats[status] == 2 for status in HLS_IN_FLIGHT_STATUSES)
+
+
+@pytest.mark.django_db
+def test_hls_health_requires_later_ready_repair_of_same_kind() -> None:
+    from endoreg_db.models import Center, VideoFile
+
+    video = VideoFile.objects.create(
+        center=Center.objects.create(name="hls-repair"), raw_video_hash="repair"
+    )
+    attempts = health_command.VideoHlsArtifact.objects.filter(video=video)
+
+    def fail() -> None:
+        attempts.create(
+            video=video,
+            artifact_kind="processed",
+            status="failed",
+            error_code="stale_attempt",
+        )
+
+    def snapshot() -> tuple[object, ...]:
+        stats = health_command.hls_materialization_stats()
+        return stats["failed"], stats["repair_attempted"], stats["unresolved_failed"]
+
+    fail()
+    attempts.create(
+        video=video, artifact_kind="raw", status="ready", source_content_hash="a" * 64
+    )
+    assert snapshot() == (1, 0, 1)
+    repair = attempts.create(
+        video=video,
+        artifact_kind="processed",
+        status="queued",
+        source_content_hash="b" * 64,
+    )
+    assert snapshot() == (1, 1, 1)
+    attempts.filter(pk=repair.pk).update(status="ready")
+    assert snapshot() == (1, 1, 0)
+    fail()
+    assert snapshot() == (2, 1, 1)
