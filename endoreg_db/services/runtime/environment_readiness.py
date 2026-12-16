@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,10 +89,54 @@ def _check_report_native_snapshot_contract() -> list[ReadinessIssue]:
     ]
 
 
-def _check_runtime_topology_contract() -> list[ReadinessIssue]:
+def _public_static_roots() -> Iterator[tuple[str, Path]]:
+    for name in ("STATIC_ROOT", "WHITENOISE_ROOT"):
+        root = getattr(settings, name, None)
+        if root:
+            yield name, Path(root).resolve()
+
+    # Django accepts both bare directories and (URL prefix, directory) pairs.
+    sources: list[str | Path | tuple[str, str | Path]] = getattr(
+        settings, "STATICFILES_DIRS", []
+    )
+    for source in sources:
+        directory = source[1] if isinstance(source, (tuple, list)) else source
+        yield "STATICFILES_DIRS", Path(directory).resolve()
+
+
+def check_static_media_separation() -> list[ReadinessIssue]:
+    """Keep clinical directories out of public static collection and serving."""
     issues: list[ReadinessIssue] = []
     paths = get_runtime_paths()
 
+    protected = (
+        paths.storage,
+        paths.import_dir,
+        paths.export_dir,
+        paths.quarantine,
+        paths.migration_staging,
+        paths.logs,
+    )
+    private_roots = tuple(root.resolve() for root in protected)
+    for setting, public in _public_static_roots():
+        if any(
+            public.is_relative_to(private) or private.is_relative_to(public)
+            for private in private_roots
+        ):
+            issues.append(
+                ReadinessIssue(
+                    severity="critical",
+                    code="static_media_overlap",
+                    message=f"{setting} must be separate from protected runtime directories.",
+                )
+            )
+
+    return issues
+
+
+def _check_runtime_topology_contract() -> list[ReadinessIssue]:
+    issues = check_static_media_separation()
+    paths = get_runtime_paths()
     runtime_paths = {
         "runtime_root": paths.runtime_root,
         "storage_root": paths.storage,

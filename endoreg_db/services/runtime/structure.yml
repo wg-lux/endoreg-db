@@ -24,7 +24,7 @@ files:
 - file: deployment_setup.py
   role: Reviewed v2 deployments assemble persisted facts and use native catalogue, site, default and activation decisions before atomic provisioning; package roles must match their registry kinds.
 - file: environment_readiness.py
-  role: Check canonical runtime topology using native directory access and protected-media mount diagnostics.
+  role: Check canonical runtime topology, public static directory separation, native directory access and protected-media mounts.
 - file: lifecycle_state_machine.py
   role: Exports typed single-event transition_service_lifecycle and transition_operation_lifecycle adapters.
 - file: native_state_vocabulary.py
