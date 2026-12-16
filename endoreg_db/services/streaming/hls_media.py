@@ -11,7 +11,7 @@ from endoreg_db.utils.file_operations import atomic_create_file
 
 import logging
 import os
-import re
+import stat
 import subprocess
 import threading
 import time
@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from django.conf import settings
 from django.db import transaction
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.jobs.error_handling import database_recovery_reason
@@ -191,6 +192,14 @@ HLS_IN_FLIGHT_STATUSES = (
 _HLS_KEY_WRAP_AAD_PREFIX = b"endoreg-db:hls-content-key:v1"
 
 
+class HlsSourceMissing(FileNotFoundError):
+    """The source for this delivery disappeared before the worker claim."""
+
+
+class HlsAttemptSettledError(RuntimeError):
+    """Another delivery already ended this fenced attempt; nothing is left to do."""
+
+
 @dataclass(frozen=True)
 class HlsMaterializationResult:
     video_id: int
@@ -250,7 +259,7 @@ class HlsMaterializationDispatchReservation:
     artifact_id: int
     attempt_key_id: UUID
     artifact_kind: HlsArtifactKind
-    status: Literal["queued", "already_queued", "already_ready"]
+    status: Literal["queued", "promoted", "already_queued", "already_ready"]
 
 
 @dataclass(frozen=True)
@@ -287,6 +296,7 @@ class _HlsTaskDispatcher(Protocol):
         args: list[object],
         queue: str,
         routing_key: str,
+        **options: int,
     ) -> _AsyncTaskResult: ...
 
 
@@ -351,6 +361,20 @@ def resolve_hls_source(
         source_file_name=str(field_file.name),
         field_file=field_file,
     )
+
+
+def check_hls_source_readable(video: VideoFile, kind: VideoArtifactKind) -> None:
+    """Authenticate the first encrypted chunk. The worker verifies the full generation."""
+    source = resolve_hls_source(video, kind)
+    field = source.field_file
+    ensure_within_protected_media_root(field.path)
+    if not video_source_hash_is_reusable(field) or not stat.S_ISREG(
+        Path(field.path).lstat().st_mode
+    ):
+        raise VideoStorageNormalizationError("Invalid encrypted HLS source")
+    with _open_hls_source(source) as stream:
+        if not stream.read(1):
+            raise VideoStorageNormalizationError("Empty HLS source")
 
 
 def _source_content_hash(source: _HlsSource) -> str:
@@ -492,7 +516,6 @@ def _artifact_snapshot(artifact: VideoHlsArtifact) -> _ArtifactSnapshot:
 def _mark_artifact_failed(
     *,
     artifact_id: int,
-    error: str,
     expected_key_id: UUID | None = None,
     expected_status: str | None = None,
     error_code: str = VideoHlsArtifact.ErrorCode.MATERIALIZATION_FAILED,
@@ -528,7 +551,7 @@ def _mark_artifact_failed(
         artifact.playlist_relative_path = ""
         artifact.segment_directory_relative_path = ""
         artifact.segment_count = 0
-        artifact.last_error = _redacted_hls_error(error, error_code)
+        artifact.last_error = VideoHlsArtifact.ErrorCode(error_code).value
         artifact.error_code = error_code
         artifact.save(
             update_fields=[
@@ -547,7 +570,7 @@ def _mark_artifact_failed(
         return True
 
 
-def _materialization_stale_before() -> datetime:
+def hls_materialization_stale_before() -> datetime:
     return timezone.now() - timedelta(
         seconds=get_ffmpeg_transcode_timeout_seconds()
         + HLS_MATERIALIZATION_STALE_GRACE_SECONDS
@@ -560,14 +583,24 @@ def hls_materialization_is_active(*, video_id: int, key_id: str) -> bool:
         video_id=video_id,
         key_id=UUID(key_id),
         status=VideoHlsArtifact.Status.MATERIALIZING.value,
-        updated_at__gt=_materialization_stale_before(),
+        updated_at__gt=hls_materialization_stale_before(),
     ).exists()
 
 
-def _redacted_hls_error(error: str, error_code: str) -> str:
-    """Keep operator context while preventing storage paths from being persisted."""
-    redacted = re.sub(r"(?:[A-Za-z]:)?/[^\s]+", "<redacted-path>", str(error))
-    return f"{error_code}: {redacted[:3900]}"
+def hls_attempt_is_settled(*, artifact_id: int, key_id: UUID) -> bool:
+    """Return whether this exact fenced attempt already ended without output.
+
+    READY is excluded so redelivery still completes post-publication cleanup.
+    Unknown attempts are excluded so ownership checks still reject them.
+    """
+    return VideoHlsArtifact.objects.filter(
+        pk=artifact_id,
+        key_id=key_id,
+        status__in=(
+            VideoHlsArtifact.Status.FAILED.value,
+            VideoHlsArtifact.Status.SUPERSEDED.value,
+        ),
+    ).exists()
 
 
 def _recover_stale_in_flight_artifact(
@@ -578,19 +611,14 @@ def _recover_stale_in_flight_artifact(
 ) -> bool:
     action = derive_hls_reconciliation_action(
         status=str(artifact.status),
-        is_stale=artifact.updated_at <= _materialization_stale_before(),
+        is_stale=artifact.updated_at <= hls_materialization_stale_before(),
     )
     if action is not HlsReconciliationAction.FAIL_AND_CLEANUP:
         return False
 
     stale_status = str(artifact.status)
-    recovery_error = (
-        f"Recovered stale HLS {stale_status} attempt after exceeding the "
-        "configured FFmpeg timeout."
-    )
     if not _mark_artifact_failed(
         artifact_id=int(artifact.pk),
-        error=recovery_error,
         expected_key_id=artifact.key_id,
         expected_status=stale_status,
         error_code=VideoHlsArtifact.ErrorCode.STALE_ATTEMPT.value,
@@ -634,6 +662,7 @@ def reserve_hls_materialization_dispatch(
     video_id: int,
     artifact_kind: object = VideoArtifactKind.PROCESSED,
     force: bool = False,
+    bulk_backfill: bool = False,
 ) -> HlsMaterializationDispatchReservation:
     """Atomically reserve one HLS task per video and artifact kind."""
     parsed_kind = coerce_hls_artifact_kind(artifact_kind)
@@ -665,7 +694,8 @@ def reserve_hls_materialization_dispatch(
         )
         active_status = str(active.status) if active is not None else ""
         active_is_stale = bool(
-            active is not None and active.updated_at <= _materialization_stale_before()
+            active is not None
+            and active.updated_at <= hls_materialization_stale_before()
         )
         action = derive_hls_reservation_action(
             active_status=active_status,
@@ -677,11 +707,21 @@ def reserve_hls_materialization_dispatch(
             case HlsReservationAction.ALREADY_IN_FLIGHT:
                 if active is None:
                     raise RuntimeError("native HLS reservation saw no in-flight row")
+                promoted = bool(
+                    not bulk_backfill
+                    and active.bulk_backfill
+                    and active_status == VideoHlsArtifact.Status.QUEUED.value
+                )
+                if promoted:
+                    # The row lock admits one promotion for repeated polling.
+                    VideoHlsArtifact.objects.filter(pk=active.pk).update(
+                        bulk_backfill=False
+                    )
                 return HlsMaterializationDispatchReservation(
                     artifact_id=int(active.pk),
                     attempt_key_id=active.key_id,
                     artifact_kind=parsed_kind.value,
-                    status="already_queued",
+                    status="promoted" if promoted else "already_queued",
                 )
             case HlsReservationAction.ALREADY_READY:
                 if ready is None:
@@ -699,21 +739,99 @@ def reserve_hls_materialization_dispatch(
                         video_id=int(video.pk),
                         artifact_kind=parsed_kind,
                     )
-        artifact = VideoHlsArtifact.objects.create(
-            video=video,
-            artifact_kind=parsed_kind.value,
-            status=VideoHlsArtifact.Status.QUEUED.value,
+        return _queue_hls_attempt(
+            video_id=video_id,
+            kind=parsed_kind,
             source_file_name=source_file_name,
             source_generation_id=source_generation_id,
             source_content_hash=source_content_hash,
-            encoding_profile_name=encoding_profile.name.value,
+            profile=encoding_profile.name.value,
+            bulk_backfill=bulk_backfill,
         )
-        return HlsMaterializationDispatchReservation(
-            artifact_id=int(artifact.pk),
-            attempt_key_id=artifact.key_id,
-            artifact_kind=parsed_kind.value,
-            status="queued",
+
+
+def _queue_hls_attempt(
+    *,
+    video_id: int,
+    kind: VideoArtifactKind,
+    source_file_name: str,
+    source_generation_id: UUID,
+    source_content_hash: str,
+    profile: str,
+    bulk_backfill: bool,
+) -> HlsMaterializationDispatchReservation:
+    artifact = VideoHlsArtifact.objects.create(
+        video_id=video_id,
+        artifact_kind=kind.value,
+        status=VideoHlsArtifact.Status.QUEUED.value,
+        source_file_name=source_file_name,
+        source_generation_id=source_generation_id,
+        source_content_hash=source_content_hash,
+        encoding_profile_name=profile,
+        bulk_backfill=bulk_backfill,
+    )
+    return HlsMaterializationDispatchReservation(
+        artifact_id=int(artifact.pk),
+        attempt_key_id=artifact.key_id,
+        artifact_kind=kind.value,
+        status="queued",
+    )
+
+
+def recover_stale_hls_dispatches() -> dict[str, int]:
+    """Recover lost broker publications without claiming work owned by an encoder."""
+    counts = {"queued": 0, "dispatch_failed": 0}
+    stale = VideoHlsArtifact.objects.filter(
+        status=VideoHlsArtifact.Status.QUEUED,
+        updated_at__lte=hls_materialization_stale_before(),
+    )
+    # Do not keep database locks across broker I/O. Both the scan and the
+    # replacement are bounded, even when a prior dispatcher crashed mid-batch.
+    candidates = stale.order_by("updated_at", "pk").values_list(
+        "video_id", "pk", "key_id"
+    )[:25]
+    for video_id, artifact_id, key_id in candidates:
+        queue = _hls_dispatch_queue()
+        with transaction.atomic(durable=True):
+            if (
+                not VideoFile.objects.select_for_update(skip_locked=True)
+                .filter(pk=video_id)
+                .exists()
+            ):
+                continue
+            attempt = (
+                stale.select_for_update(skip_locked=True)
+                .filter(pk=artifact_id, key_id=key_id)
+                .first()
+            )
+            if attempt is None:
+                continue
+            kind = coerce_hls_artifact_kind(attempt.artifact_kind)
+            if not _recover_stale_in_flight_artifact(
+                attempt, video_id=video_id, artifact_kind=kind
+            ):
+                continue
+            # Preserve the reserved generation. Only a worker may verify and
+            # claim it, and changed source bytes must still fail admission.
+            replacement = _queue_hls_attempt(
+                video_id=video_id,
+                kind=kind,
+                source_file_name=attempt.source_file_name,
+                source_generation_id=attempt.source_generation_id,
+                source_content_hash=attempt.source_content_hash,
+                profile=attempt.encoding_profile_name,
+                bulk_backfill=attempt.bulk_backfill,
+            )
+        result = _publish_hls_reservation(
+            replacement,
+            video_id=video_id,
+            queue=queue,
+            bulk_backfill=attempt.bulk_backfill,
+            force=False,
+            task_dispatcher=None,
         )
+        counts[result.status] += 1
+    return counts
 
 
 def mark_hls_materialization_dispatch_failed(
@@ -722,18 +840,14 @@ def mark_hls_materialization_dispatch_failed(
     expected_key_id: UUID,
     error: str,
 ) -> None:
-    """Release a reservation when publishing its Celery task failed."""
-    with transaction.atomic():
-        artifact = VideoHlsArtifact.objects.select_for_update().get(pk=artifact_id)
-        if artifact.status != VideoHlsArtifact.Status.QUEUED.value:
-            return
-        _mark_artifact_failed(
-            artifact_id=artifact_id,
-            error=error,
-            expected_key_id=expected_key_id,
-            expected_status=VideoHlsArtifact.Status.QUEUED.value,
-            error_code=VideoHlsArtifact.ErrorCode.DISPATCH_FAILED.value,
-        )
+    """Release only this queued attempt. Never persist broker exception text."""
+    del error  # Compatibility with existing dispatch callers.
+    _mark_artifact_failed(
+        artifact_id=artifact_id,
+        expected_key_id=expected_key_id,
+        expected_status=VideoHlsArtifact.Status.QUEUED.value,
+        error_code=VideoHlsArtifact.ErrorCode.DISPATCH_FAILED.value,
+    )
 
 
 def dispatch_video_hls_materialization(
@@ -741,25 +855,58 @@ def dispatch_video_hls_materialization(
     video_id: int,
     artifact_kind: object = VideoArtifactKind.PROCESSED,
     force: bool = False,
+    bulk_backfill: bool = False,
     task_dispatcher: _HlsTaskDispatcher | None = None,
 ) -> HlsMaterializationDispatchResult:
-    """Reserve and dispatch one bounded HLS task for an authenticated demand."""
+    """Reserve and dispatch one bounded HLS task for an authenticated demand.
+
+    Demand for a video still waiting in a bulk backfill publishes one extra
+    delivery at playback priority for the same fenced attempt. Whichever
+    delivery runs second finds the attempt claimed or settled.
+    """
+    parsed_kind = coerce_hls_artifact_kind(artifact_kind)
+    queue = _hls_dispatch_queue()
+    reservation = reserve_hls_materialization_dispatch(
+        video_id=int(video_id),
+        artifact_kind=parsed_kind,
+        force=force,
+        bulk_backfill=bulk_backfill,
+    )
+    return _publish_hls_reservation(
+        reservation,
+        video_id=video_id,
+        queue=queue,
+        bulk_backfill=bulk_backfill,
+        force=force,
+        task_dispatcher=task_dispatcher,
+    )
+
+
+def _hls_dispatch_queue() -> str:
     from endoreg_db.services.jobs.heavy_jobs import (
         HeavyJobKind,
         ensure_secure_transport_for_job_kind,
         queue_for_job_kind,
     )
 
-    parsed_kind = coerce_hls_artifact_kind(artifact_kind)
     job_kind = HeavyJobKind.VIDEO_HLS_MATERIALIZATION
     ensure_secure_transport_for_job_kind(job_kind)
-    queue = queue_for_job_kind(job_kind)
-    reservation = reserve_hls_materialization_dispatch(
-        video_id=int(video_id),
-        artifact_kind=parsed_kind,
-        force=force,
-    )
-    if reservation.status != "queued":
+    return queue_for_job_kind(job_kind)
+
+
+def _publish_hls_reservation(
+    reservation: HlsMaterializationDispatchReservation,
+    *,
+    video_id: int,
+    queue: str,
+    bulk_backfill: bool,
+    force: bool,
+    task_dispatcher: _HlsTaskDispatcher | None,
+) -> HlsMaterializationDispatchResult:
+    from endoreg_db.services.jobs.heavy_jobs import MediaJobPriority
+
+    promoted = reservation.status == "promoted"
+    if reservation.status == "already_queued" or reservation.status == "already_ready":
         return HlsMaterializationDispatchResult(
             video_id=int(video_id),
             artifact_kind=reservation.artifact_kind,
@@ -773,6 +920,15 @@ def dispatch_video_hls_materialization(
 
         dispatcher = cast(_HlsTaskDispatcher, video_hls_materialization)
     try:
+        # Kombu Redis drains priority 0 before 9. Keep demand on the default
+        # queue tier and leave transports with different ordering unchanged.
+        options: dict[str, int] = {}
+        if bulk_backfill and urlsplit(str(settings.CELERY_BROKER_URL)).scheme in {
+            "redis",
+            "rediss",
+            "redis+socket",
+        }:
+            options["priority"] = MediaJobPriority.BULK_BACKFILL.value
         async_result = dispatcher.apply_async(
             args=[
                 int(video_id),
@@ -783,13 +939,21 @@ def dispatch_video_hls_materialization(
             ],
             queue=queue,
             routing_key=queue,
+            **options,
         )
     except Exception as exc:
-        mark_hls_materialization_dispatch_failed(
-            artifact_id=reservation.artifact_id,
-            expected_key_id=reservation.attempt_key_id,
-            error="Celery HLS dispatch failed",
-        )
+        if promoted:
+            # The bulk delivery is still queued; let the next poll retry.
+            VideoHlsArtifact.objects.filter(
+                pk=reservation.artifact_id,
+                status=VideoHlsArtifact.Status.QUEUED.value,
+            ).update(bulk_backfill=True)
+        else:
+            mark_hls_materialization_dispatch_failed(
+                artifact_id=reservation.artifact_id,
+                expected_key_id=reservation.attempt_key_id,
+                error="Celery HLS dispatch failed",
+            )
         from endoreg_db.utils.structured_logging import (
             emit_structured_event,
             hash_identifier,
@@ -808,13 +972,13 @@ def dispatch_video_hls_materialization(
         return HlsMaterializationDispatchResult(
             video_id=int(video_id),
             artifact_kind=reservation.artifact_kind,
-            status="dispatch_failed",
+            status="already_queued" if promoted else "dispatch_failed",
             queue=queue,
         )
     return HlsMaterializationDispatchResult(
         video_id=int(video_id),
         artifact_kind=reservation.artifact_kind,
-        status="queued",
+        status="already_queued" if promoted else "queued",
         queue=queue,
         task_id=str(async_result.id),
     )
@@ -849,7 +1013,7 @@ def _prepare_reserved_artifact(
             raise RuntimeError("Completed HLS reservation artifacts are missing")
         return _PreparedArtifact.from_artifact(artifact)
     if artifact.status == VideoHlsArtifact.Status.MATERIALIZING.value:
-        if artifact.updated_at > _materialization_stale_before():
+        if artifact.updated_at > hls_materialization_stale_before():
             return _PreparedArtifact.from_artifact(artifact)
         logger.warning(
             "Reclaiming stale HLS delivery with matching attempt identity: video=%s kind=%s artifact=%s",
@@ -1698,25 +1862,30 @@ def _ready_artifact_paths_exist(artifact: VideoHlsArtifact) -> bool:
         playlist_text = playlist_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return False
-    referenced_segments = [
-        urlsplit(reference).path
-        for reference in native.hls_playlist_segment_references(playlist_text)
-    ]
-    referenced_segment_names = [
-        Path(segment_path).name for segment_path in referenced_segments
-    ]
-    if any(
-        urlsplit(segment_path).scheme or urlsplit(segment_path).netloc
-        for segment_path in referenced_segments
+    lines = playlist_text.splitlines()
+    if not lines or lines[0] != "#EXTM3U" or lines[-1] != "#EXT-X-ENDLIST":
+        return False
+    key_path = build_video_hls_key_path(artifact.video_id, str(artifact.key_id))
+    keys = [line for line in lines if line.startswith("#EXT-X-KEY:")]
+    if len(keys) != 1 or not keys[0].startswith(
+        f'#EXT-X-KEY:METHOD=AES-128,URI="{key_path}"'
     ):
         return False
-    if len(referenced_segment_names) != int(artifact.segment_count):
+    base = build_video_hls_segment_base_path(artifact.video_id, str(artifact.key_id))
+    references = native.hls_playlist_segment_references(playlist_text)
+    if len(references) != int(artifact.segment_count):
         return False
-    for segment_name in referenced_segment_names:
-        if (
-            not native.is_hls_segment_name(segment_name, allow_backslash=True)
-            or not (segment_dir / segment_name).is_file()
+    for reference in references:
+        name = reference.removeprefix(base)
+        if not reference.startswith(base) or not native.is_hls_segment_name(
+            name, allow_backslash=False
         ):
+            return False
+        path = segment_dir / name
+        try:
+            if not path.is_file() or path.stat().st_size == 0:
+                return False
+        except FileNotFoundError:
             return False
     return True
 
@@ -1764,7 +1933,6 @@ def _existing_ready_result(
     if not _ready_artifact_paths_exist(artifact):
         _mark_artifact_failed(
             artifact_id=int(artifact.pk),
-            error="HLS artifact was marked ready but playlist or segments are missing.",
             expected_key_id=artifact.key_id,
             expected_status=VideoHlsArtifact.Status.READY.value,
             error_code=VideoHlsArtifact.ErrorCode.INCONSISTENT_ARTIFACT.value,
@@ -2083,6 +2251,15 @@ def _materialize_video_hls_impl(
     if existing is not None:
         return existing
 
+    if (
+        reserved_artifact_id is not None
+        and expected_reservation_key_id is not None
+        and hls_attempt_is_settled(
+            artifact_id=reserved_artifact_id, key_id=expected_reservation_key_id
+        )
+    ):
+        raise HlsAttemptSettledError("HLS reserved attempt is no longer active")
+
     _retry_failed_hls_cleanup(video_id=int(video_id), artifact_kind=parsed_kind)
     _retry_superseded_hls_cleanup(video_id=int(video_id), artifact_kind=parsed_kind)
 
@@ -2091,9 +2268,28 @@ def _materialize_video_hls_impl(
     defer_if_video_media_busy(video_id=int(video_id))
 
     video = VideoFile.objects.get(pk=int(video_id))
-    source_ref = resolve_hls_source(video, parsed_kind)
+    try:
+        source_ref = resolve_hls_source(video, parsed_kind)
+        source_content_hash = _source_content_hash(source_ref)
+    except FileNotFoundError:
+        # A source may disappear after dispatch. Only settle our own queued
+        # reservation, never a concurrent worker or a different video/kind.
+        if (
+            reserved_artifact_id is not None
+            and VideoHlsArtifact.objects.filter(
+                pk=reserved_artifact_id,
+                video_id=video.pk,
+                artifact_kind=parsed_kind.value,
+            ).exists()
+        ):
+            _mark_artifact_failed(
+                artifact_id=reserved_artifact_id,
+                expected_key_id=expected_reservation_key_id,
+                expected_status=VideoHlsArtifact.Status.QUEUED.value,
+                error_code=VideoHlsArtifact.ErrorCode.INCONSISTENT_ARTIFACT.value,
+            )
+        raise HlsSourceMissing("missing_source") from None
     timeline_validation = resolve_hls_timeline_validation(video, parsed_kind)
-    source_content_hash = _source_content_hash(source_ref)
     timeline_validation = replace(
         timeline_validation,
         source_content_hash=source_content_hash,
@@ -2117,7 +2313,6 @@ def _materialize_video_hls_impl(
         ):
             _mark_artifact_failed(
                 artifact_id=int(reserved.pk),
-                error="HLS reserved source identity changed before claim",
                 expected_key_id=expected_reservation_key_id,
                 expected_status=VideoHlsArtifact.Status.QUEUED.value,
                 error_code=VideoHlsArtifact.ErrorCode.VALIDATION_FAILED.value,
@@ -2245,16 +2440,8 @@ def _materialize_video_hls_impl(
         safe_rmtree(temp_output_dir, missing_ok=True)
         _cleanup_partial_output(target_dir)
         try:
-            # Erzeuge eine saubere Fehlermeldung auch für leere SystemExits
-            error_msg = (
-                f"System termination or unhandled exception: {type(exc).__name__}"
-            )
-            if str(exc):
-                error_msg += f" - {exc}"
-
             _mark_artifact_failed(
                 artifact_id=prepared.artifact_id,
-                error=error_msg,
                 expected_key_id=prepared.key_id,
                 expected_status=None,
                 error_code=(
@@ -2263,12 +2450,10 @@ def _materialize_video_hls_impl(
                     else VideoHlsArtifact.ErrorCode.MATERIALIZATION_FAILED.value
                 ),
             )
-        except Exception as mark_exc:
+        except Exception:
             logger.warning(
-                "Failed to persist failed state for HLS artifact %s: %s",
+                "HLS failure state could not be persisted: artifact=%s",
                 prepared.artifact_id,
-                mark_exc,
-                exc_info=True,
             )
         raise
     finally:

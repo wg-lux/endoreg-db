@@ -17,8 +17,6 @@ let
     mv ${reportEmbeddingModelDirectory} "$out"
   '';
   
-  numbaSupport = pkgs.callPackage ./nix/numba-support.nix { };
-
   buildInputs = with pkgs; [
     python312
     stdenv.cc.cc
@@ -36,8 +34,6 @@ let
     rustc
     rustfmt
     maturin
-    onetbb
-    numbaSupport
   ];
   runtimeLibraries = with pkgs; [
     stdenv.cc.cc
@@ -59,7 +55,6 @@ let
     tesseract
     uvPackage
     ollama.out
-    tesseract
     # ------------------------------------------
     cargo
     rustc
@@ -169,20 +164,6 @@ in
           }).overrideScope (lib.composeManyExtensions [
             inputs.pyproject-build-systems.overlays.default
             overlay
-            (
-              final: prev: {
-                numba = prev.numba.overrideAttrs (old: {
-                  buildInputs = (old.buildInputs or [ ]) ++ [
-                    pkgs.onetbb
-                    numbaSupport
-                  ];
-                  preFixup = (old.preFixup or "") + ''
-                    addAutoPatchelfSearchPath ${lib.getLib pkgs.onetbb}/lib
-                    addAutoPatchelfSearchPath ${numbaSupport}/lib
-                  '';
-                });
-              }
-            )
           ]);
 
         pythonApp = pythonSet.mkVirtualEnv "endoreg_db-env" workspace.deps.default;
@@ -263,8 +244,8 @@ in
     runtests-medical.exec = "uv run python runtests.py 'medical'";
     pyshell.exec = "uv run python manage.py shell";
         mkdocs.exec = ''
-      uv run make -C docs html
-      uv run make -C docs linkcheck
+      uv run --extra docs make -C docs html
+      uv run --extra docs make -C docs linkcheck
     '';
     uvsnc.exec = ''
       sync_cmd="${SYNC_CMD}"

@@ -428,3 +428,25 @@ def test_refresh_audit_ledger_integrity_task_delegates_to_locked_refresh() -> No
 
     assert result == payload
     refresh.assert_called_once_with()
+
+
+def test_hls_worker_failure_hides_media_details(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import traceback
+    from endoreg_db.utils.structured_logging import hash_identifier
+
+    invalid_kind = "private.mp4 /path/to/secret token=private"
+    with pytest.raises(RuntimeError, match="^hls_materialization_failed$") as failure:
+        cast(Any, tasks.video_hls_materialization).run(
+            42,
+            artifact_kind=invalid_kind,
+            reserved_artifact_id=1,
+            reservation_key_id="11111111-1111-1111-1111-111111111111",
+        )
+    event = getattr(caplog.records[-1], "structured_event", {})
+    assert event["subject_id_sha256"] == hash_identifier(42)
+    assert event["error_code"] == "hls_materialization_failed"
+    assert "private" not in caplog.text + "".join(
+        traceback.format_exception(failure.value)
+    )

@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any
 from celery import shared_task, current_app
 from celery.signals import worker_ready
 
+from endoreg_db.services.jobs.heavy_jobs import MediaJobPriority
+
 
 @worker_ready.connect
 def resume_import_stacks_on_worker_restart(**_kwargs: object) -> None:
@@ -25,6 +27,7 @@ if TYPE_CHECKING:
 
 @shared_task(
     name="endoreg_db.video_upload_import",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     max_retries=None,
     acks_late=True,
@@ -66,6 +69,7 @@ def run_video_upload_import_task(_task: Task[[str], bool], job_id: str) -> bool:
 
 @shared_task(
     name="endoreg_db.video_reimport",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
@@ -98,6 +102,7 @@ def run_video_reimport_task(
 
 @shared_task(
     name="endoreg_db.frame_annotation_export",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
@@ -113,6 +118,7 @@ def run_frame_annotation_export_task(_task: Task[[str], str], job_id: str) -> st
 
 @shared_task(
     name="endoreg_db.video_fps_normalization",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
@@ -134,6 +140,7 @@ def run_video_fps_normalization_task(
 
 @shared_task(
     name="endoreg_db.video_anonymization_correction",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
@@ -165,6 +172,7 @@ def run_video_anonymization_correction_task(
 
 @shared_task(
     name="endoreg_db.video_post_validation_rebuild",
+    priority=MediaJobPriority.BACKGROUND,
     bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
@@ -222,6 +230,8 @@ def video_hls_materialization(
 
     from endoreg_db.exceptions import MediaOperationDeferred
     from endoreg_db.services.streaming.hls_media import (
+        HlsAttemptSettledError,
+        HlsSourceMissing,
         hls_result_is_ready,
         materialize_video_hls,
     )
@@ -231,6 +241,7 @@ def video_hls_materialization(
     )
     from endoreg_db.utils.structured_logging import (
         emit_structured_event,
+        hash_identifier,
     )
 
     if reserved_artifact_id is None or reservation_key_id is None:
@@ -244,6 +255,19 @@ def video_hls_materialization(
             reserved_artifact_id=int(reserved_artifact_id),
             reservation_key_id=str(reservation_key_id),
         )
+    except HlsAttemptSettledError:
+        # A promoted playback delivery and its bulk original share one attempt.
+        emit_structured_event(
+            logging.getLogger("endoreg_db.jobs"),
+            "job.skipped_settled_attempt",
+            job_name="video_hls_materialization",
+            subject_id_sha256=hash_identifier(video_id),
+        )
+        return {
+            "video_id": int(video_id),
+            "artifact_kind": str(artifact_kind),
+            "status": "already_settled",
+        }
     except DatabaseError as exc:
         retry_database_operation(
             retry=_task.retry,
@@ -259,17 +283,25 @@ def video_hls_materialization(
             job_name="video_hls_materialization",
             video_id=video_id,
         )
-    except VideoStorageNormalizationError as exc:
+    except Exception as exc:
+        # Celery records exception strings and tracebacks in its result backend.
+        if isinstance(exc, VideoStorageNormalizationError):
+            reason = "video_storage_validation_failed"
+        elif isinstance(exc, HlsSourceMissing):
+            reason = "missing_source"
+        else:
+            reason = "hls_materialization_failed"
         emit_structured_event(
             logging.getLogger("endoreg_db.jobs"),
             "job.failed_terminal",
             level=logging.ERROR,
             job_name="video_hls_materialization",
-            subject_id_sha256=video_id,
-            error_code="video_storage_validation_failed",
-            error_type=type(exc).__name__,
+            subject_id_sha256=hash_identifier(video_id),
+            error_code=reason,
             retryable=False,
         )
+        if not isinstance(exc, VideoStorageNormalizationError):
+            raise RuntimeError(reason) from None
         return {
             "video_id": int(video_id),
             "artifact_kind": str(artifact_kind),
@@ -799,3 +831,14 @@ def recover_stale_media_recovery_task() -> int:
     from endoreg_db.services.media.recovery.runs import recover_stale_runs
 
     return recover_stale_runs()
+
+
+@shared_task(
+    name="endoreg_db.recover_stale_hls_dispatches",
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def recover_stale_hls_dispatches_task() -> dict[str, int]:
+    from endoreg_db.services.streaming.hls_media import recover_stale_hls_dispatches
+
+    return recover_stale_hls_dispatches()

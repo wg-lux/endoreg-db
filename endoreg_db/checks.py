@@ -13,6 +13,9 @@ from endoreg_db.config.env import (
     celery_broker_transport_error,
     celery_broker_url_uses_secure_transport,
 )
+from endoreg_db.services.runtime.environment_readiness import (
+    check_static_media_separation,
+)
 from endoreg_db.utils.video.executable_discovery import assert_media_tools_available
 
 
@@ -51,6 +54,17 @@ ALWAYS_CELERY_LABELS = ("upload pipeline ingest",)
 type AppConfigSequence = Sequence[AppConfig] | None
 type DatabaseAliasSequence = Sequence[str] | None
 type CheckKwargValue = str | bool | int | AppConfigSequence | DatabaseAliasSequence
+
+
+@register(Tags.staticfiles)
+def check_static_storage_configuration(
+    **kwargs: CheckKwargValue,
+) -> list[CheckMessage]:
+    """Stop collectstatic before it reads or clears a clinical directory."""
+    return [
+        Error(issue.message, id="endoreg_db.E005")
+        for issue in check_static_media_separation()
+    ]
 
 
 @register("media", deploy=True)

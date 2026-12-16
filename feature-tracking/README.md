@@ -5,8 +5,50 @@ major EndoReg-DB features. Production readiness requires every required criterio
 to be `verified` with traceable evidence. Percentages summarize progress.
 
 To choose an area to explore, see the
-[project development guide](../docs/README.md#project-development). Use `overview`
-to find a feature, then `show` to read its criteria and evidence.
+[project development guide](../docs/README.md#project-development).
+
+## Choose an outcome
+
+Lead the feature description with who benefits and what they can finish.
+When choosing between improvements, consider how often the problem occurs,
+how much work it costs and whether it blocks the next step. Prefer the
+smallest change that delivers a usable result.
+
+Use an existing acceptance criterion where possible. Measure a delay or
+manual step before and after the change, or reproduce a blocked workflow
+and show it succeeds. For playback recovery, verify that the reviewer can
+open the recording and that a late worker cannot replace the repaired copy.
+Record the evidence in the owning YAML. A readiness percentage measures
+criteria verified, not the benefit to users.
+
+## Recall before work
+
+`recall` searches every feature, lock and message at once. Give it the files you
+intend to change, or terms from the problem:
+
+```bash
+./feature-tracking/tracker.py recall endoreg_db/services/imports/recovery.py
+./feature-tracking/tracker.py recall torch cuDNN --limit 3
+./feature-tracking/tracker.py show storage_security
+./feature-tracking/tracker.py show storage_security storage_contract
+```
+
+Matches in identifiers and titles, and rare terms, rank first. A path is
+shortened from the left until the registry mentions it. Recall includes
+messages to other owners, so findings survive the session that received them
+until they expire. No match exits `1`.
+
+Agents connected to the `wg-lux` Model Context Protocol (MCP) server can recall
+across repositories, for example `recall_features(repo="lx-annotate",
+query="hls lease")`, then `get_committed_requirement` for one criterion. These
+tools read YAML committed at HEAD. Uncommitted assessments, locks and messages
+appear only in this command. Commit assessments to share them through MCP. See
+the [LuxNix server](https://github.com/wg-lux/luxnix), `wg-lux-mcp/README.md`.
+
+`show <feature>` lists criteria and blockers. Add a criterion for its
+acceptance, evidence and notes, or `--full` for everything; large features
+exceed 100 KB. Bullet numbers match `update --acceptance-bullet`. Feature names
+accept the identifier or YAML file name.
 
 ## Quick start
 

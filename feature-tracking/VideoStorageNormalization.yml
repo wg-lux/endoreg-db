@@ -440,6 +440,8 @@ definition_of_done:
   category: functionality
   title: Einheitlicher Zugriff auf HLS-Derivate ohne Legacy-Adoption
   acceptance:
+  - Malformed playlists and empty segments trigger one fenced repair on demand. Redis bulk backfill yields to interactive playback requests.
+  - A playback request promotes a video waiting in the bulk backfill once, ahead of other media jobs. A second delivery of a settled attempt ends without an error.
   - Playlist-, Schlüssel- und Segmentzugriffe laden im lokalen Wiedergabepfad keine vollständigen Video-Timeline-Metadaten.
     Lease-Erwerb sperrt dieselbe Videozeile über ihre ID, ohne Medienpayloads zu laden. Bereichsübergreifende
     Autorisierung liest erforderliche Integritätsdaten weiterhin; wiederholte Wiedergabe nutzt den bestehenden
@@ -1995,14 +1997,17 @@ definition_of_done:
     - kind: command
       reference: .devenv/state/venv/bin/pytest tests/services/test_hls_media.py tests/management/commands/test_materialize_video_hls.py
         tests/views/video/test_hls_stream.py -q (50 passed)
-    note: Durable artifact ID and immutable key_id continue to gate claim, validation, publication and
-      failure. A redelivered MATERIALIZING attempt may now resume only after the shared stale threshold
-      and only with the identical reservation key; its in-memory state is normalized into the common claim
-      path instead of being misclassified as already_materializing. Unowned direct force calls do not
-      bypass a queued reservation. Production deployment plus real broker-loss, hard-worker-kill and concurrent-dispatch
-      evidence remain outstanding.
-    assessed_by: codex-state-machine-tracker
-    assessed_at: '2026-09-02T13:12:25.929587Z'
+    - kind: test
+      reference: 2026-12-16 tests/services/test_hls_media.py::test_lost_hls_dispatch_recovers_once_after_worker_kill
+        passed. Two PostgreSQL sessions raced after publication was omitted. A prefork child died after
+        claim, Redis redelivered and the replacement became playable. Deadlines advanced by backdating
+        test rows.
+    note: Beat replaces up to 25 overdue queued reservations per sweep under video and attempt locks.
+      Each replacement retains source, profile and priority with a fresh key. Workers can reclaim stale
+      materializing attempts with the same key. Explicit broker rejection still requires a retry. Deployment
+      and live broker outage testing remain outstanding.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T13:15:58.950645Z'
 - id: hls_source_generation_and_publication_integrity
   category: data_integrity
   title: WP-ER-02 READY HLS is bound to the current source generation
@@ -2118,7 +2123,7 @@ definition_of_done:
     - -q
     timeout_seconds: 1200
   assessment:
-    status: blocked
+    status: in_progress
     evidence:
     - kind: code
       reference: endoreg_db/import_files/file_storage/state_management.py:144-161,411-430; endoreg_db/services/jobs/video_correction_jobs.py:410-416;
@@ -2129,10 +2134,18 @@ definition_of_done:
       reference: tests/import_files/test_video_finalize_success.py:52-75; tests/services/test_video_correction_jobs.py:121-130
       note: Existing tests mock only materialized or the impossible ready status and do not exercise the
         real negative result contract.
-    note: The current caller/materializer contract permits false import success and guaranteed correction-job
-      failure after successful HLS publication.
-    assessed_by: codex-gc10-hls-investigate
-    assessed_at: '2026-09-02T09:00:00Z'
+    - kind: test
+      reference: 2026-12-16. Same 279-test run as hls_backfill_admission_and_accounting. tests/import_files/test_video_finalize_success.py,
+        tests/services/test_video_reimport_jobs.py, tests/services/test_video_correction_jobs.py and tests/test_tasks.py
+        passed. Reviewed endoreg_db/import_files/video_import_service.py, endoreg_db/import_files/file_storage/state_management.py
+        and endoreg_db/services/jobs/video_correction_jobs.py.
+    note: The earlier caller mismatch has been corrected. Import waits for required raw and processed
+      derivatives. Reimport and correction check materialized or already_ready. Correction persists the
+      processed content hash before publication. Validation failures produce a terminal event. Complete
+      duplicate-import and correction integration with real generation changes and broker delivery is
+      still outstanding.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T12:58:07.756433Z'
 - id: hls_backfill_admission_and_accounting
   category: operations
   title: WP-ER-04 Backfill admits viable sources and reports truthful outcomes
@@ -2184,13 +2197,21 @@ definition_of_done:
         Pyright: 0 errors, 0 warnings; Ruff und git diff --check bestanden. Priorisierung, Review-Flags,
         stabile Reihenfolge, Limit, Video-/Artefaktfilter, Dry-Run/Inline/Dispatch und Fail-fast geprüft.
         Keine Produktionsabnahme.'
-    note: 'Processed-Priorisierung vor dem Videolimit und vor allen Raw-Artefakten ist lokal regressionsgetestet.
-      Bestehende Blocker bleiben offen: produktionsnahe Quellenzulassung und vollständige Ergebniszählung,
-      Deployment auf gc-10 und PostgreSQL-Prozessfehlerinjektion. Die vorhandene Datenbank-Recovery bewahrt
-      eingezäunte Ausgaben und wiederholt identifizierte Datenbankfehler; Reservierungsfehler brechen
-      den restlichen Batch nicht ab.'
-    assessed_by: codex-processed-priority-20260908
-    assessed_at: '2026-09-08T11:05:43.189695Z'
+    - kind: command
+      reference: 2026-12-16. RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false pytest -n 0 tests/management/commands/test_materialize_video_hls.py
+        tests/management/commands/test_check_system_health.py tests/services/test_hls_media.py tests/services/test_hls_encoder_preflight.py
+        tests/views/video/test_hls_stream.py tests/import_files/test_video_finalize_success.py tests/services/test_video_correction_jobs.py
+        tests/services/test_video_reimport_jobs.py tests/services/test_video_recovery_actions.py tests/services/test_database_recovery.py
+        tests/test_tasks.py yielded 279 passed, 1 pytest plugin warning in 309.65s. Includes real FFmpeg,
+        encrypted storage, missing and empty sources, repeated historical failures, database publication
+        errors, readiness and reservation fencing.
+    note: Backfill checks the protected regular file and reads through encrypted storage before admission.
+      Dry runs report missing and unreadable sources. Apply reports unresolved failures and keeps the
+      existing one-attempt processed recovery. Audit counts prioritize an active attempt, then READY,
+      then the latest historical row per video and kind. Full generation verification remains with the
+      worker. Deployment and process-level database failure injection remain outstanding.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T12:57:59.446928Z'
 - id: hls_privacy_safe_observability
   category: security
   title: WP-ER-05 HLS failures are actionable without exposing media paths
@@ -2214,10 +2235,21 @@ definition_of_done:
         endoreg_db/management/commands/check_system_health.py:228-259
       note: Raw exception strings can contain absolute encrypted-storage paths, while health reporting
         and materializer recovery use different stale clocks.
-    note: Observability currently leaks source-path context and cannot reliably distinguish an orphaned
-      reservation from live broker work.
-    assessed_by: codex-gc10-hls-investigate
-    assessed_at: '2026-09-02T09:00:00Z'
+    - kind: test
+      reference: 2026-12-16. Same 279-test PostgreSQL run as hls_backfill_admission_and_accounting. tests/services/test_hls_media.py
+        covers safe failure persistence and source loss before claim. tests/test_tasks.py covers redacted
+        terminal traceback and logs. tests/management/commands/test_check_system_health.py verifies one
+        query across all three active states.
+    - kind: test
+      reference: 2026-12-16 .devenv/state/venv/bin/pytest -n 0 tests/management/commands/test_check_system_health.py
+        (7 passed, 1 plugin warning, 74.04s). Includes one-query snapshot and failed rebuild after successful
+        recovery.
+    note: New failure rows retain codes only. Terminal worker exceptions use stable reasons and hashed
+      event subjects. A single health query uses the worker deadline and reports historical failures,
+      subsequent attempts and unresolved failures. Only a later source-bound READY row of the same kind
+      clears a failure. Worker-loss and retry-exhaustion metrics and deployment verification remain outstanding.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T13:20:55.851787Z'
 - id: hls_failure_injection_release_gate
   category: testing
   title: WP-ER-06 Failure-injection coverage gates HLS release readiness
@@ -2249,13 +2281,16 @@ definition_of_done:
     - kind: command
       reference: .devenv/state/venv/bin/pytest tests/rust_backend/test_rust_backend_fallbacks.py tests/services/test_lifecycle_state_machine.py
         tests/services/test_upload_job_state_machine.py -q (51 passed)
-    note: Die fokussierte HLS-Service-, Command- und Playback-Suite besteht vollständig mit 50 Tests;
-      zusätzlich bestehen Rust-Capability-, gemeinsamer Lifecycle- und UploadJob-Adapter mit 51 Tests.
-      Same-key stale Redelivery und der fenced Force-Fehlerpfad sind abgedeckt. Das finale Release-Gate
-      bleibt wegen fehlender echter Broker-Loss-, Hard-Worker-Kill-, Mehrprozess-Concurrency- und lx-annotate-Packaged-Runtime-Evidenz
-      blockiert.
-    assessed_by: codex-state-machine-tracker
-    assessed_at: '2026-09-02T13:12:28.803565Z'
+    - kind: command
+      reference: 2026-12-16 RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false .devenv/state/venv/bin/pytest
+        -n 0 tests/services/test_hls_media.py tests/views/video/test_hls_stream.py tests/management/commands/test_materialize_video_hls.py
+        tests/management/commands/test_check_system_health.py tests/test_tasks.py tests/test_celery_worker.py
+        tests/services/test_heavy_jobs.py (211 passed, 1 plugin warning, 266.74s).
+    note: Real Redis redelivery and prefork worker death covered. Missing publication simulated by stopping
+      at reservation. Multiprocess dispatcher death, broker outage, lease exhaustion and packaged lx-annotate
+      and LuxNix runtime acceptance remain open.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T13:16:00.535298Z'
 - id: frame_materialization_boundary
   category: functionality
   title: Frame-Dateien entstehen ausschließlich an notwendigen Exportgrenzen
@@ -2268,6 +2303,8 @@ definition_of_done:
     und den Streaming-Pfad.
   - Exportdateien behalten persistierte Frame-Identitäten und entstehen ausschließlich innerhalb der geschützten
     Speichergrenze.
+  - Sparse export groups at most 64 exact presentation timestamps within one second per decode, preserves
+    timestamp order and rejects missing frames and existing output collisions.
   required: true
   verification:
     kind: manual
@@ -2336,8 +2373,16 @@ definition_of_done:
         178 + 111 passed; breite Regression 2232 passed, 2 Fehler außerhalb dieser Änderung (test_secret_resolution
         Keyring-Bindung; test_profiling durch parallele logger.exception-Änderung). Pyright geänderter
         Dateien 0 Fehler.'
-    assessed_by: claude-pts-export-20261027
-    assessed_at: '2026-10-28T09:36:43.471417Z'
+    - kind: command
+      reference: 2026-12-16 codex-edb-7f28bd. RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false pytest -n
+        0 tests/utils/video/test_ffmpeg_wrapper.py tests/services/test_export_frames_contract.py tests/services/test_annotation_export_import.py
+        tests/views/misc/test_export_annotated_contract.py::ExportAnnotatedPresentationTimestampEndToEndTests
+        tests/services/test_model_training_jobs.py::test_training_events_are_opt_in_and_serialized yielded
+        156 passed, 1 plugin warning. Full Pyright clean. FFmpeg 9.0.1 rejected sums of 128 and 256 comparisons.
+        Two batches of 64 preserved all 128 RGB frame hashes on synthetic 64 fps media. Regressions cover
+        variable cadence, nonzero origin, missing ticks and output collisions.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T12:37:30.169757Z'
 - id: decoder_timestamp_authority
   category: data_integrity
   title: Every frame decoder exposes authoritative generation-bound presentation timestamps

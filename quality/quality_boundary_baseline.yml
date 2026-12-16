@@ -7,8 +7,8 @@ scan:
     - migrations
     - __pycache__
 broad_exception:
-  count: 324
-  fingerprint: 6c6ec8a01a6618cacf10501ee532fbf790f5879f1b4e1dcc53dc3a1f5272072e
+  count: 326
+  fingerprint: 5623710b6d507f9d49579fb09e97090457934f977f929aef1dd68dc494e79aed
   owner: endoreg_db maintainers
   reason: >-
     Reviewed inventory after the exception-reduction cohort, the extraction of
@@ -125,6 +125,13 @@ broad_exception:
     Review 2026-12-15. Removing video_files/_ai.py's _infer_output_classes
     eliminated its catch-all that returned None on weight inspection errors.
     Restoring that signature alone reproduces the 325-handler fingerprint.
+    Review 2026-12-16 of the HLS dispatch recovery against a687632d: three added
+    and one removed signature. The broker publication handler moved from
+    dispatch_video_hls_materialization to _publish_hls_reservation.
+    materialize_video_hls._source_failure isolates one video of a batch and
+    reports an explicit failure with a fixed code. The Celery boundary in
+    video_hls_materialization logs a fixed code and re-raises it without the
+    original text, because Celery stores exception text in its result backend.
   review_after: 2026-12-24
 type_suppression:
   count: 77

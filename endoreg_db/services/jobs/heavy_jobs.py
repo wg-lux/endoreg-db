@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from endoreg_db.config.env import (
     celery_broker_transport_error,
     celery_ffmpeg_media_requires_secure_transport,
@@ -23,6 +23,14 @@ class WorkloadQueue(StrEnum):
     MODEL_TRAINING = "model_training"
     LLM_INFERENCE = "llm_inference"
     MAINTENANCE = "maintenance"
+
+
+class MediaJobPriority(IntEnum):
+    """Order within the shared media queue; Kombu Redis drains 0 before 9."""
+
+    PLAYBACK = 0
+    BACKGROUND = 3
+    BULK_BACKFILL = 9
 
 
 class HeavyJobKind(StrEnum):

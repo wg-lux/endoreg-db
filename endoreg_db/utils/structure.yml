@@ -60,7 +60,7 @@ files:
 - file: frame_stream.py
   role: Shared exact-timestamp JPEG and lossless pixel decoding, including persisted-frame identity validation and authenticated ranges.
 - file: video/frame_extraction.py
-  role: Sparse exact-timestamp frame extraction using shared rational timeline validation and container-relative seek translation, plus single-decode selected-frame extraction by zero-based decode index.
+  role: Bounded exact-timestamp frame batches with rational container-relative seeks and output collision checks, plus single-decode selected-frame extraction by zero-based decode index.
 - file: video/masking_filters.py
   role: Validate region-of-interest and frame bounds, use native mask expressions, and execute blackening through audited filesystem wrappers.
 - file: transcode_execution.py

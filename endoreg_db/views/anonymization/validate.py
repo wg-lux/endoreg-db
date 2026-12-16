@@ -57,7 +57,10 @@ from endoreg_db.services.reports.materialization import (
     build_report_context_from_validation,
     upsert_anonym_examination_report_from_pdf,
 )
-from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
+from endoreg_db.services.secret_rotation.identity import (
+    IdentityReviewRequired,
+    identity_rotation_transaction,
+)
 from endoreg_db.services.studies.vocabulary import request_study_vocabulary
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.utils.operation_log import (
@@ -535,6 +538,18 @@ def _video_integrity_error(
     )
 
 
+def _identity_review_conflict(file_id: int) -> Response:
+    transaction.set_rollback(True)
+    logger.warning("Anonymization approval requires identity review for id=%s", file_id)
+    return Response(
+        {
+            "error": "Patient identity requires review. Approval was not saved.",
+            "error_code": "identity_review_required",
+        },
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
 def _run_video_metadata_validation(
     *,
     video_obj: _VideoValidationLike,
@@ -544,6 +559,8 @@ def _run_video_metadata_validation(
     prepared_payload = _prepare_video_validation_payload(payload, video_obj)
     try:
         ok = video_obj.validate_metadata_annotation(prepared_payload)
+    except IdentityReviewRequired:
+        return _identity_review_conflict(file_id)
     except (RuntimeError, ValueError):
         transaction.set_rollback(True)
         logger.exception("Video validation crashed for id=%s", file_id)
@@ -733,6 +750,8 @@ def _run_pdf_metadata_validation(
             prepared_payload,
             enforce_processed_artifact=True,
         )
+    except IdentityReviewRequired:
+        return _identity_review_conflict(file_id)
     except ProcessedReportIntegrityError:
         transaction.set_rollback(True)
         logger.warning(

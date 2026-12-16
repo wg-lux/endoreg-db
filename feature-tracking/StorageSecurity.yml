@@ -358,6 +358,9 @@ definition_of_done:
   category: observability
   title: Schutzverletzungen und Storagezustand sind vor und während des Betriebs sichtbar
   acceptance:
+  - Readiness rejects resolved Django static sources, collection destinations and WhiteNoise roots
+    that overlap clinical storage, intake, export, logs, quarantine or migration staging in either direction.
+    Django collectstatic rejects overlap before copying files. The runtime staticfiles sibling remains valid. Diagnostics identify settings without disclosing paths.
   - Startup- und Health-Checks melden öffentliche Mounts, Root-Flucht und ungeschützte Modi laut.
   - Dateioperationen erzeugen strukturierte, korrelierbare JSON-Ereignisse.
   required: true

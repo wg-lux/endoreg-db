@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
@@ -9,7 +10,9 @@ from django.db.models import Q
 from endoreg_db.config.identity_hashing import current_identity_keyring
 from endoreg_db.services.patient_identity.hash_aliases import resolve_patient_hash
 from endoreg_db.services.secret_rotation.identity import (
+    IdentityReviewRequired,
     IdentitySource,
+    matches_patient_fingerprint,
     patient_reader_candidates,
     identity_fingerprint,
     legacy_hash,
@@ -17,6 +20,9 @@ from endoreg_db.services.secret_rotation.identity import (
     salt_fingerprint,
 )
 from endoreg_db.utils.hashs import get_patient_examination_hash
+from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from endoreg_db.models.administration.center.center import Center
@@ -65,7 +71,9 @@ def _match_historical_examination(
         if len(examinations) > 1 or any(
             exam.patient_id != patient.pk for exam in examinations
         ):
-            raise ValueError("Historical examination identity requires explicit review")
+            raise IdentityReviewRequired(
+                "Historical examination identity requires explicit review"
+            )
         if examinations:
             instance.examination_hash = examinations[0].hash
 
@@ -74,7 +82,7 @@ def _validate_historical_links(
     rows: list[SensitiveMeta],
     patient: Patient,
     center: Center,
-    expected: str,
+    source: IdentitySource,
     salt: bytes,
 ) -> None:
     from endoreg_db.models.medical.patient.patient_examination import PatientExamination
@@ -86,35 +94,112 @@ def _validate_historical_links(
             or row.patient_hash != patient.patient_hash
             or row.external_id is not None
         ):
-            raise ValueError("Historical identity links or ownership are inconsistent")
+            raise IdentityReviewRequired(
+                "Historical identity links or ownership are inconsistent"
+            )
         if (
             not row.identity_fingerprint
-            or row.identity_fingerprint != expected
+            or not matches_patient_fingerprint(
+                row.identity_fingerprint,
+                source,
+                center,
+                salt,
+                str(patient.patient_hash),
+            )
             or row.identity_salt_fingerprint != salt_fingerprint(salt)
         ):
-            raise ValueError("Historical identity evidence requires explicit review")
+            raise IdentityReviewRequired(
+                "Historical identity evidence requires explicit review"
+            )
         if row.pseudo_examination_id is not None:
             if not PatientExamination.objects.filter(
                 pk=row.pseudo_examination_id,
                 patient_id=patient.pk,
                 hash=row.examination_hash,
             ).exists():
-                raise ValueError("Historical examination links are inconsistent")
+                raise IdentityReviewRequired(
+                    "Historical examination links are inconsistent"
+                )
         elif row.examination_hash:
-            raise ValueError("Historical examination links are inconsistent")
-    linked_examinations = set(
-        PatientExamination.objects.filter(patient_id=patient.pk).values_list(
-            "pk", flat=True
+            raise IdentityReviewRequired(
+                "Historical examination links are inconsistent"
+            )
+
+
+def _group_fingerprint(rows: list[SensitiveMeta], default: str) -> str:
+    """Keep the group's stored encoding so later equality checks stay exact."""
+    return next(
+        (row.identity_fingerprint for row in rows if row.identity_fingerprint), default
+    )
+
+
+def retain_unrotated_identity(instance: SensitiveMeta, source: IdentitySource) -> bytes:
+    """Keep an authenticated stored generation when group rotation lacks evidence.
+
+    Missing metadata for one linked examination must not block clinical work on
+    this record. No existing row is rewritten; a later save retries rotation.
+    Contradictory links or fingerprints still require explicit review.
+    """
+    from endoreg_db.models.administration.person.patient.patient import Patient
+    from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+
+    ring = current_identity_keyring()
+    center = instance.center
+    if ring is None or center is None:
+        raise IdentityReviewRequired("Retained identity requires a managed center")
+    hashes = patient_reader_candidates(
+        source, center.name, center.center_key, ring.readers
+    )
+    candidates = {digest: ring.readers[index] for digest, index, _ in hashes}
+    modern = {digest for digest, _, is_modern in hashes if is_modern}
+    patients = list(
+        Patient.objects.select_for_update().filter(patient_hash__in=candidates)
+    )
+    _check_historical_aliases(center, candidates, patients)
+    if len(patients) != 1 or patients[0].center_id != center.pk:
+        raise IdentityReviewRequired("Retained identity does not resolve uniquely")
+    patient = patients[0]
+    stored_hash = str(patient.patient_hash)
+    salt = candidates[stored_hash]
+    rows = list(
+        SensitiveMeta.objects.select_for_update(of=("self",)).filter(
+            Q(patient_hash=stored_hash) | Q(pseudo_patient_id=patient.pk)
         )
     )
-    if linked_examinations != {
-        row.pseudo_examination_id
-        for row in rows
-        if row.pseudo_examination_id is not None
-    }:
-        raise ValueError(
-            "Historical examination links require complete metadata evidence"
-        )
+    # Legacy concatenation is ambiguous without at least one source row.
+    if not rows and stored_hash not in modern:
+        raise IdentityReviewRequired("Retained legacy identity has no source evidence")
+    for row in rows:
+        if (
+            row.center_id != center.pk
+            or row.pseudo_patient_id != patient.pk
+            or row.patient_hash != stored_hash
+            or row.external_id is not None
+        ):
+            raise IdentityReviewRequired("Retained identity links are inconsistent")
+        if (
+            row.identity_salt_fingerprint
+            and row.identity_salt_fingerprint != salt_fingerprint(salt)
+        ) or (
+            row.identity_fingerprint
+            and not matches_patient_fingerprint(
+                row.identity_fingerprint, source, center, salt, stored_hash
+            )
+        ):
+            raise IdentityReviewRequired("Retained identity evidence is contradictory")
+    _match_historical_examination(instance, source, patient, center, ring)
+    instance.patient_hash = stored_hash
+    instance.identity_fingerprint = _group_fingerprint(
+        rows, identity_fingerprint(source, center.center_key, salt)
+    )
+    emit_structured_event(
+        logger,
+        "identity_salt_rotation_deferred",
+        level=logging.WARNING,
+        patient_id_sha256=hash_identifier(patient.pk),
+        reason="incomplete_group_evidence",
+    )
+    return salt
 
 
 def _check_historical_aliases(
@@ -126,7 +211,7 @@ def _check_historical_aliases(
             resolved.patient_hash not in candidates
             or not any(patient.pk == resolved.pk for patient in patients)
         ):
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Historical alias requires complete generation evidence and explicit review"
             )
 
@@ -153,7 +238,7 @@ def resolve_historical_identity(
             center=center, patient_hash=str(instance.patient_hash)
         )
         if resolved is not None and resolved.patient_hash != instance.patient_hash:
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Historical alias requires configured generation evidence and explicit review"
             )
         return None
@@ -172,14 +257,16 @@ def resolve_historical_identity(
     )
     _check_historical_aliases(center, candidates, patients)
     if len(patients) > 1:
-        raise ValueError(
+        raise IdentityReviewRequired(
             "Salt generations resolve to different patients; explicit review required"
         )
     if not patients:
         return None
     patient = patients[0]
     if patient.center_id != center.pk:
-        raise ValueError("Historical identity cannot cross center ownership")
+        raise IdentityReviewRequired(
+            "Historical identity cannot cross center ownership"
+        )
     rows = list(
         SensitiveMeta.objects.select_for_update(of=("self",)).filter(
             Q(patient_hash=patient.patient_hash) | Q(pseudo_patient_id=patient.pk)
@@ -188,15 +275,10 @@ def resolve_historical_identity(
     if not any(row.direct_identifiers_cleared_at is not None for row in rows):
         return None
     salt = candidates[str(patient.patient_hash)]
-    expected = identity_fingerprint(
-        source,
-        center.center_key
-        if patient.patient_hash in modern_candidates
-        else int(center.pk),
-        salt,
-    )
-    _validate_historical_links(rows, patient, center, expected, salt)
+    _validate_historical_links(rows, patient, center, source, salt)
     _match_historical_examination(instance, source, patient, center, ring)
     instance.patient_hash = patient.patient_hash
-    instance.identity_fingerprint = expected
+    instance.identity_fingerprint = _group_fingerprint(
+        rows, identity_fingerprint(source, center.center_key, salt)
+    )
     return salt

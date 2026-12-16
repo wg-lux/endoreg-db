@@ -5,14 +5,28 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
+from django.core.exceptions import SuspiciousFileOperation
 from django.core.management.base import CommandError, CommandParser
-from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    IntegerField,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Value,
+    When,
+)
 
 from endoreg_db.config.env import get_protected_media_url, nginx_offload_enabled
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.streaming.hls_media import (
+    HLS_IN_FLIGHT_STATUSES,
+    check_hls_source_readable,
     coerce_hls_artifact_kind,
     dispatch_video_hls_materialization,
     hls_result_is_ready,
@@ -38,7 +52,6 @@ _BOTH_ARTIFACT_KINDS = "both"
 class _PreflightResult:
     master_key_available: bool
     ffmpeg_available: bool
-    ffmpeg_executable: str
     nginx_offload_enabled: bool
     nginx_protected_media_url: str
     queue: str
@@ -49,7 +62,6 @@ class _PreflightResult:
         return {
             "master_key_available": self.master_key_available,
             "ffmpeg_available": self.ffmpeg_available,
-            "ffmpeg_executable": self.ffmpeg_executable,
             "nginx_offload_enabled": self.nginx_offload_enabled,
             "nginx_protected_media_url": self.nginx_protected_media_url,
             "queue": self.queue,
@@ -197,7 +209,7 @@ class Command(BaseVideoCommand):
         artifact_kinds: tuple[str, ...],
     ) -> int:
         return sum(
-            cls._video_has_source(video, artifact_kind=artifact_kind)
+            cls._expects_source(video, artifact_kind)
             for video in videos
             for artifact_kind in artifact_kinds
         )
@@ -263,35 +275,38 @@ class Command(BaseVideoCommand):
                 # A preceding processed pass may have completed validation cleanup.
                 if run_options.apply_changes:
                     video.refresh_from_db()
-                if not self._video_has_source(video, artifact_kind=artifact_kind):
-                    if (
-                        artifact_kind == VideoArtifactKind.PROCESSED
-                        and run_options.apply_changes
-                        and not run_options.inline
-                    ):
-                        from endoreg_db.services.jobs.video_reimport_jobs import (
-                            dispatch_missing_processed_generation,
-                        )
-
-                        reimport = dispatch_missing_processed_generation(int(video.pk))
-                        if reimport is not None:
-                            if reimport.status in {"queued", "already_queued", "busy"}:
-                                reimporting.add(video.pk)
-                            result = {
-                                **reimport.to_dict(),
-                                "artifact_kind": artifact_kind,
-                                "operation": "recover_missing_processed_generation",
-                            }
-                            results.append(result)
-                            if not run_options.json_output:
-                                self._write_result(result)
+                if not self._expects_source(video, artifact_kind):
                     continue
-                result, stop = self._process_artifact(
-                    video_id=int(video.pk),
-                    artifact_kind=artifact_kind,
-                    run_options=run_options,
-                    queue=queue,
-                )
+                try:
+                    check_hls_source_readable(
+                        video, coerce_hls_artifact_kind(artifact_kind)
+                    )
+                except FileNotFoundError:
+                    issue = "missing_source"
+                except (
+                    OSError,
+                    ValueError,
+                    RuntimeError,
+                    InvalidTag,
+                    SuspiciousFileOperation,
+                ):
+                    issue = "unreadable_source"
+                else:
+                    issue = None
+                if issue:
+                    result = self._source_failure(
+                        video.pk, artifact_kind, issue, run_options
+                    )
+                    if result["status"] in {"queued", "already_queued", "busy"}:
+                        reimporting.add(video.pk)
+                    stop = run_options.fail_fast and result["status"] == "failed"
+                else:
+                    result, stop = self._process_artifact(
+                        video_id=int(video.pk),
+                        artifact_kind=artifact_kind,
+                        run_options=run_options,
+                        queue=queue,
+                    )
                 results.append(result)
                 if not run_options.json_output:
                     self._write_result(result)
@@ -321,6 +336,7 @@ class Command(BaseVideoCommand):
                 video_id=video_id,
                 artifact_kind=artifact_kind,
                 force=run_options.force,
+                bulk_backfill=not run_options.video_ids and not run_options.force,
                 queue=queue,
             ),
             False,
@@ -368,6 +384,7 @@ class Command(BaseVideoCommand):
         video_id: int,
         artifact_kind: str,
         force: bool,
+        bulk_backfill: bool,
         queue: str,
     ) -> dict[str, Any]:
         try:
@@ -375,6 +392,7 @@ class Command(BaseVideoCommand):
                 video_id=video_id,
                 artifact_kind=artifact_kind,
                 force=force,
+                bulk_backfill=bulk_backfill,
             )
         except Exception as exc:
             reason = database_recovery_reason(exc)
@@ -391,7 +409,7 @@ class Command(BaseVideoCommand):
             )
         result = dispatch.as_dict()
         if dispatch.status == "dispatch_failed":
-            result["status"] = "failed"
+            result.update(status="failed", error="dispatch_failed")
         return result
 
     def _write_completion(
@@ -421,7 +439,9 @@ class Command(BaseVideoCommand):
 
     @staticmethod
     def _raise_on_failures(results: list[dict[str, Any]]) -> None:
-        failures = [result for result in results if result.get("status") == "failed"]
+        failures = [
+            result for result in results if result.get("status") in {"failed", "lost"}
+        ]
         if failures:
             raise CommandError(
                 f"HLS materialization failed for {len(failures)} artifact(s)."
@@ -445,19 +465,49 @@ class Command(BaseVideoCommand):
         )
 
     @staticmethod
-    def _video_has_source(video: VideoFile, *, artifact_kind: str) -> bool:
-        parsed_kind = coerce_hls_artifact_kind(artifact_kind)
-        source = (
-            video.raw_file
-            if parsed_kind == VideoArtifactKind.RAW
-            else video.processed_file
+    def _expects_source(video: VideoFile, artifact_kind: str) -> bool:
+        if artifact_kind == VideoArtifactKind.RAW:
+            return bool(video.raw_file.name)
+        if video.processed_file.name:
+            return True
+        state = getattr(video, "state", None)
+        return bool(
+            video.raw_file.name
+            and state
+            and (state.anonymized or state.anonymization_validated)
         )
-        if not source.name:
-            return False
-        try:
-            return source.storage.exists(source.name)
-        except OSError:
-            return False
+
+    @staticmethod
+    def _source_failure(
+        video_id: int, kind: str, issue: str, options: _RunOptions
+    ) -> dict[str, object]:
+        result: dict[str, object] = {
+            "video_id": video_id,
+            "artifact_kind": kind,
+            "status": "failed" if options.apply_changes else issue,
+            "error": issue,
+        }
+        if (
+            issue == "missing_source"
+            and kind == VideoArtifactKind.PROCESSED
+            and options.apply_changes
+            and not options.inline
+        ):
+            from endoreg_db.services.jobs.video_reimport_jobs import (
+                dispatch_missing_processed_generation,
+            )
+
+            result["operation"] = "recover_missing_processed_generation"
+            try:
+                recovery = dispatch_missing_processed_generation(video_id)
+            except Exception as exc:
+                result["error"] = (
+                    database_recovery_reason(exc) or "recovery_dispatch_failed"
+                )
+            else:
+                if recovery is not None:
+                    result.update(status=recovery.status, task_id=recovery.task_id)
+        return result
 
     @staticmethod
     def _queryset(
@@ -481,7 +531,11 @@ class Command(BaseVideoCommand):
                     & Q(raw_file__isnull=False)
                     & ~Q(raw_file="")
                 )
-        queryset = VideoFile.objects.filter(source_filter).order_by("pk")
+        queryset = (
+            VideoFile.objects.filter(source_filter)
+            .select_related("state")
+            .order_by("pk")
+        )
         if VideoArtifactKind.PROCESSED.value in artifact_kinds:
             has_processed = Q(processed_file__isnull=False) & ~Q(processed_file="")
             has_review_work = (
@@ -517,26 +571,35 @@ class Command(BaseVideoCommand):
         if video_ids:
             eligible_videos = eligible_videos.filter(pk__in=video_ids)
 
-        hls_artifacts = VideoHlsArtifact.objects.filter(
-            artifact_kind=artifact_kind,
-            video_id__in=eligible_videos.values("pk"),
+        # One current state per eligible video. A forced rebuild can coexist
+        # with a playable generation and any number of historical failures.
+        current = VideoHlsArtifact.objects.filter(
+            artifact_kind=artifact_kind, video_id=OuterRef("pk")
+        ).order_by(
+            Case(
+                When(status__in=HLS_IN_FLIGHT_STATUSES, then=Value(0)),
+                When(status=VideoHlsArtifact.Status.READY, then=Value(1)),
+                default=Value(2),
+            ),
+            "-pk",
         )
-        status_counter = Counter(
-            str(status) for status in hls_artifacts.values_list("status", flat=True)
+        counts = dict(
+            eligible_videos.order_by()
+            .annotate(current_status=Subquery(current.values("status")[:1]))
+            .values("current_status")
+            .annotate(total=Count("pk"))
+            .values_list("current_status", "total")
         )
-        status_counts = {
-            status: int(status_counter.get(status, 0)) for status in _HLS_STATUS_VALUES
-        }
+        status_counts = {status: counts.get(status, 0) for status in _HLS_STATUS_VALUES}
         total_count = all_videos.count()
-        eligible_count = eligible_videos.count()
-        hls_artifact_count = hls_artifacts.count()
+        eligible_count = sum(counts.values())
 
         return {
             "total_videos": total_count,
             f"eligible_{artifact_kind}_videos": eligible_count,
             f"videos_without_{artifact_kind}_file": total_count - eligible_count,
             "hls_artifacts": status_counts,
-            "missing_hls_artifacts": max(eligible_count - hls_artifact_count, 0),
+            "missing_hls_artifacts": counts.get(None, 0),
         }
 
     @staticmethod
@@ -547,9 +610,9 @@ class Command(BaseVideoCommand):
         try:
             load_master_key()
             master_key_available = True
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError):
             master_key_available = False
-            errors.append(str(exc))
+            errors.append("master_key_unavailable")
 
         ffmpeg_executable = ffmpeg_wrapper.resolve_ffmpeg_executable()
         if ffmpeg_executable is None:
@@ -565,7 +628,6 @@ class Command(BaseVideoCommand):
         return _PreflightResult(
             master_key_available=master_key_available,
             ffmpeg_available=ffmpeg_executable is not None,
-            ffmpeg_executable=ffmpeg_executable or "",
             nginx_offload_enabled=nginx_enabled,
             nginx_protected_media_url=get_protected_media_url(),
             queue=queue,
@@ -593,6 +655,14 @@ class Command(BaseVideoCommand):
             "selected_artifacts": selected_artifacts,
             "audit": audit,
             "preflight": preflight.as_dict(),
+            "outcomes": dict(
+                Counter(
+                    str(row.get("error") or row["status"])
+                    if row["status"] == "failed"
+                    else str(row["status"])
+                    for row in results
+                )
+            ),
             "results": results,
         }
 

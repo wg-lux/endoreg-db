@@ -3,14 +3,13 @@ import logging
 import os
 import unittest
 from logging import getLogger
-from typing import cast
 
 import pytest
 from django.conf import settings
 from django.test import TransactionTestCase
 from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
-from endoreg_db.models import Center, EndoscopyProcessor, VideoFile
+from endoreg_db.models import VideoFile
 
 from .mock_video_anonym_annotation import mock_video_manual_validation
 from .test_temporal_prediction_materialization import (
@@ -31,8 +30,9 @@ SKIP_EXPENSIVE_TESTS = os.environ.get("SKIP_EXPENSIVE_TESTS", "true").lower() ==
 logger = getLogger("video_file")
 logger.setLevel(logging.WARNING)
 
-from ...helpers.default_objects import get_latest_segmentation_model
-from ...helpers.optimized_video_fixtures import MockVideoFile, get_cached_or_create
+from ...helpers.default_objects import get_default_video_file
+from ...helpers.model_weights import local_inference_model
+from ...helpers.optimized_video_fixtures import MockVideoFile
 
 FFMPEG_AVAILABLE = is_ffmpeg_available()
 
@@ -40,41 +40,6 @@ FFMPEG_AVAILABLE = is_ffmpeg_available()
 @pytest.mark.usefixtures("base_db_data")
 class VideoFileModelExtractedTest(TransactionTestCase):
     video_file: VideoFile | MockVideoFile
-    video: "VideoFile"
-    center: Center | object
-    endo_processor: EndoscopyProcessor | object
-
-    class _VideoFileLike:
-        center: Center | object
-        processor: EndoscopyProcessor | object | None
-
-    def setUp(self):
-        """Initialize test with optimized fixtures"""
-        super().setUp()
-
-        # Use session-scoped AI model instead of loading every time
-        self.ai_model_meta = get_latest_segmentation_model()
-
-        # Use cached video file (mock for fast tests, real when needed)
-        skip_expensive = (
-            os.environ.get("SKIP_EXPENSIVE_TESTS", "true").lower() == "true"
-        )
-
-        if skip_expensive:
-            # Use mock for fast testing
-            self.video_file = MockVideoFile()
-        else:
-            # Use cached real video file for expensive tests
-            from ...helpers.default_objects import get_default_video_file
-
-            self.video_file = cast(
-                VideoFile | MockVideoFile,
-                get_cached_or_create("pipeline_test_video", get_default_video_file),
-            )
-
-        video_file = cast("VideoFileModelExtractedTest._VideoFileLike", self.video_file)
-        self.center = video_file.center
-        self.endo_processor = video_file.processor
 
     @pytest.mark.expensive
     @pytest.mark.video
@@ -125,21 +90,10 @@ class VideoFileModelExtractedTest(TransactionTestCase):
 
         self.enterContext(temporarily_disable_global_video_mocks())
 
-        # Force use of real video file for integration testing
-        from ...helpers.default_objects import get_default_video_file
-
-        self.video_file = cast(
-            VideoFile | MockVideoFile,
-            get_cached_or_create("real_pipeline_video", get_default_video_file),
-        )
+        self.ai_model_meta = self.enterContext(local_inference_model())
+        self.video_file = get_default_video_file()
+        self.addCleanup(self.video_file.delete_with_file)
 
         _test_temporal_prediction_materialization(self)
         mock_video_manual_validation(self)
         _test_video_anonymization(self)
-
-    def tearDown(self):
-        """Cleanup handled by OptimizedVideoTestCase"""
-        # Mock video files don't need file system cleanup
-        # Real video files are managed by session-scoped caching
-        super().tearDown()
-        return super().tearDown()

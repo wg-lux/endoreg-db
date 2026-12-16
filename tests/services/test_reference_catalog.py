@@ -83,7 +83,7 @@ def test_legacy_upgrade_preserves_all_primary_keys_and_relations():
     import_reference_catalog(source)
     ReferenceCatalogImport.objects.all().delete()
     before = {
-        kind: list(model._default_manager.values_list("pk", flat=True))
+        kind: list(model._default_manager.order_by("pk").values_list("pk", flat=True))
         for kind, model in CATALOG_MODELS.items()
     }
     assert canonical(export_reference_catalog()) == canonical(source.payload)
@@ -91,7 +91,7 @@ def test_legacy_upgrade_preserves_all_primary_keys_and_relations():
     plan = import_reference_catalog(source, adopt_existing=True)
     assert {change.action for change in plan.changes} == {"adopt"}
     assert before == {
-        kind: list(model._default_manager.values_list("pk", flat=True))
+        kind: list(model._default_manager.order_by("pk").values_list("pk", flat=True))
         for kind, model in CATALOG_MODELS.items()
     }
     assert import_reference_catalog(source).unchanged

@@ -287,6 +287,9 @@ definition_of_done:
     erschöpftes Budget und die Obergrenzen aller drei Wartezeiten.
   - Zwei konkurrierende Starter, Worker oder Reconciler sowie ein verspäteter alter Worker können zu keinem
     Zeitpunkt gleichzeitig gültiges Ownership oder Publikationsrecht besitzen.
+  - Trainings-Recovery prüft Fristen mit Datenbankzeit. Veröffentlichte Ergebnisse mit bestätigtem Artefaktverlust
+    bleiben auch nach erneuter Prüfung LOST. Abgelehnte Abschlüsse erfassen Metriken erst nach Verlassen
+    der eigenen Sperrtransaktion.
   required: true
   verification:
     kind: manual
@@ -316,12 +319,18 @@ definition_of_done:
     - kind: command
       reference: '2026-11-30: cargo check --locked --all-targets passed. Final Rust and pytest execution
         deferred at user request.'
+    - kind: test
+      reference: 2026-12-16 PostgreSQL pytest -n 0 tests/services/test_model_training_jobs.py tests/services/test_model_training_jobs_unit.py
+        tests/test_tasks.py::test_training_recovery_respects_artifact_visibility — 112 passed, 1 plugin
+        warning. Only recorded lease expiry without publication evidence permits LOST retry. Missing manifests,
+        changed hashes and empty artifacts stay LOST. Database-time dispatch and stale completion outside
+        the lock transaction covered.
     note: Der native Rust-Kern entscheidet beim fehlgeschlagenen Trainings-Dispatch zwischen RETRY_WAIT
       und FAILED. Der Maintenance-Worker versendet RETRY_WAIT mit begrenztem Backoff erneut. Abgelaufene
       Training- und Transfer-Leases werden als verlorene Ownership behandelt. Alte Worker verlieren Kandidaten-
       und Abschlussrecht. Bestätigte Artefaktverluste bleiben davon getrennt LOST.
-    assessed_by: codex-rust-20261130-7f3c
-    assessed_at: '2026-11-30T08:57:26.045861Z'
+    assessed_by: codex-db-7f28
+    assessed_at: '2026-12-16T12:39:37.379364Z'
 - id: security_boundaries
   category: security
   title: Zustandsübergänge bewahren Identitäts-, Mandanten- und Speichergrenzen

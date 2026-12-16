@@ -98,6 +98,11 @@ class VideoHlsArtifact(models.Model):
         default=ErrorCode.NONE,
         blank=True,
     )
+    bulk_backfill: models.BooleanField[bool, Any] = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Queued at bulk priority until a playback request promotes it.",
+    )
     created_at: models.DateTimeField[datetime, Any] = models.DateTimeField(
         auto_now_add=True
     )

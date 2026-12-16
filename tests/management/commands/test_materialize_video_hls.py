@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 from django.core.files.base import ContentFile
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 
 from endoreg_db.management.commands import materialize_video_hls as command_module
 from endoreg_db.models import Center, VideoFile
@@ -339,11 +340,10 @@ def test_backfill_prioritizes_reviewed_processed_videos_before_limit(
     assert selected_ids() == [reviewed.pk, reviewed_peer.pk, processed.pk, raw.pk]
     assert selected_ids(limit=1) == [reviewed.pk]
     assert selected_ids(video_ids=[raw.pk, processed.pk], limit=1) == [processed.pk]
-    assert selected_ids(artifact_kind="processed") == [
-        reviewed.pk,
-        reviewed_peer.pk,
-        processed.pk,
-    ]
+    expected_processed = [reviewed.pk, reviewed_peer.pk, processed.pk]
+    if review_flag == "anonymization_validated":
+        expected_processed.append(raw.pk)  # missing processed recovery candidate
+    assert selected_ids(artifact_kind="processed") == expected_processed
     assert selected_ids(artifact_kind="raw") == [raw.pk]
 
 
@@ -382,7 +382,7 @@ def test_backfill_finishes_processed_pass_before_any_raw_artifact(
         )
 
     def dispatch(
-        *, video_id: int, artifact_kind: str, force: bool
+        *, video_id: int, artifact_kind: str, force: bool, bulk_backfill: bool
     ) -> hls_media.HlsMaterializationDispatchResult:
         assert force is False
         calls.append((video_id, artifact_kind))
@@ -469,6 +469,7 @@ def test_materialize_video_hls_command_inline_apply_materializes_artifact(
 
 
 @pytest.mark.django_db
+@override_settings(CELERY_BROKER_URL="rediss://localhost")
 def test_materialize_video_hls_command_dispatches_each_artifact_once(
     hls_command_center: Center,
     monkeypatch: pytest.MonkeyPatch,
@@ -486,7 +487,9 @@ def test_materialize_video_hls_command_dispatches_each_artifact_once(
             args: list[object],
             queue: str,
             routing_key: str,
+            priority: int,
         ) -> SimpleNamespace:
+            assert priority == 9
             assert queue == "ffmpeg_media"
             assert routing_key == queue
             dispatched.append(tuple(args))
@@ -570,6 +573,15 @@ def test_materialize_video_hls_command_dry_run_reports_bulk_audit(
         error_code=VideoHlsArtifact.ErrorCode.MATERIALIZATION_FAILED.value,
     )
 
+    # Historical failures must neither erase missing videos nor mask readiness.
+    for previous in (ready_video, failed_video):
+        VideoHlsArtifact.objects.create(
+            video=previous,
+            artifact_kind="processed",
+            status="failed",
+            error_code=VideoHlsArtifact.ErrorCode.MATERIALIZATION_FAILED,
+        )
+
     stdout = StringIO()
     call_command(
         "materialize_video_hls",
@@ -640,3 +652,35 @@ def test_materialize_video_hls_command_apply_fails_closed_on_preflight_error(
     assert payload["preflight"]["errors"] == ["ffmpeg executable is not available"]
     assert payload["results"] == []
     assert not VideoHlsArtifact.objects.filter(video=video).exists()
+
+
+@pytest.mark.django_db
+def test_backfill_rejects_missing_and_empty_sources_without_dispatch(
+    hls_command_center: Center,
+) -> None:
+    missing = _create_processed_video(center=hls_command_center)
+    VideoFile.objects.filter(pk=missing.pk).update(processed_file="private-source.mp4")
+    _create_processed_video(center=hls_command_center, payload=b"")
+    for apply in (False, True):
+        stdout = StringIO()
+
+        def run() -> None:
+            call_command(
+                "materialize_video_hls",
+                "--json",
+                "--inline",
+                apply=apply,
+                stdout=stdout,
+                stderr=StringIO(),
+            )
+
+        if apply:
+            with pytest.raises(CommandError, match="2 artifact"):
+                run()
+        else:
+            run()
+        payload = json.loads(stdout.getvalue())
+        assert payload["selected_artifacts"] == 2
+        assert payload["outcomes"] == {"missing_source": 1, "unreadable_source": 1}
+        assert "private-source" not in stdout.getvalue()
+        assert not VideoHlsArtifact.objects.exists()

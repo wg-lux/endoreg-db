@@ -43,7 +43,8 @@ def record(event: Literal["retry", "stale", "failure"] | float) -> None:
         path = _path()
         with advisory_file_lock(
             lock_path=path.with_suffix(".lock"),
-            timeout_seconds=0.25,
+            # Allow a burst of workers to finish their durable writes under load.
+            timeout_seconds=2.0,
             poll_interval_seconds=0.005,
         ):
             events = _read(path)
@@ -60,6 +61,8 @@ def record(event: Literal["retry", "stale", "failure"] | float) -> None:
                 content=[events.model_dump_json().encode()],
                 file_mode=0o600,
             )
+    except TimeoutError:
+        logger.warning("Training telemetry update timed out")
     except (OSError, ValueError, RuntimeError):
         logger.warning("Training telemetry update failed")
 

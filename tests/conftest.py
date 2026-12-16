@@ -1248,6 +1248,15 @@ def auto_mock_ffmpeg_for_video_tests(
     if "tests/utils/video/test_ffmpeg_wrapper.py" in nodeid:
         return
 
+    # Real frame decoding and stream metadata must describe the same video.
+    if any(mark.name == "ffmpeg" for mark in node.iter_markers()):
+        from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
+
+        monkeypatch.setattr(
+            ffmpeg_wrapper, "get_stream_info", transcode_execution.get_stream_info
+        )
+        return
+
     # Check if this is a video test
     item_class = getattr(node, "cls", None)
     is_video_test = (

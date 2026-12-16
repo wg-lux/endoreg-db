@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol, cast
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from lx_dtypes.models.contracts.model_meta_logic import (
+    ModelMetaCreateFromFileKwargsData,
+    ModelMetaCreateFromFilePayload,
+)
 from endoreg_db.models import ModelMeta
 
 MANAGED_STUB_WEIGHT_PAYLOAD = b"stub-weights"
@@ -109,3 +115,51 @@ def ensure_managed_stub_weights(
                 "Managed stub weights were stored under an unexpected name"
             )
     cleanup_managed_stub_weight_collisions(weights_name)
+
+
+@contextmanager
+def local_inference_model() -> Generator[ModelMeta]:
+    """Own a real checkpoint independently of the suite's active model metadata."""
+    from tests.helpers.data_loader import load_ai_model_data, load_ai_model_label_data
+
+    load_ai_model_label_data()
+    load_ai_model_data()
+
+    fixture_path = Path(
+        "tests/assets/colo_segmentation_RegNetX800MF_6.safetensors"
+    ).resolve()
+    assert fixture_path.exists(), "Local safetensors fixture must exist"
+
+    meta_name = "test_local_colonoscopy_inference"
+
+    create_kwargs = cast(
+        ModelMetaCreateFromFileKwargsData,
+        ModelMetaCreateFromFilePayload(
+            activation="sigmoid",
+            mean="0.45211223,0.27139644,0.19264949",
+            std="0.31418097,0.21088019,0.16059452",
+            size_x=716,
+            size_y=716,
+            axes="2,0,1",
+            batchsize=4,
+            num_workers=0,
+            description="Local fixture weights for inference integration test",
+        ).model_dump(mode="python"),
+    )
+    model_meta = ModelMeta.create_from_file(
+        meta_name=meta_name,
+        model_name="image_multilabel_classification_colonoscopy_default",
+        labelset_name="multilabel_classification_colonoscopy_default",
+        labelset_version=2,
+        weights_file=str(fixture_path),
+        requested_version="1",
+        bump_if_exists=True,
+        **create_kwargs,
+    )
+
+    try:
+        yield model_meta
+    finally:
+        if model_meta.weights.name:
+            model_meta.weights.delete(save=False)
+        model_meta.delete()

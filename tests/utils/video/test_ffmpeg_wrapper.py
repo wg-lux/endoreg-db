@@ -958,8 +958,10 @@ def _patch_presentation_timestamp_tools(
             return subprocess.CompletedProcess(command, 0, f"{container_start}\n", "")
         captured_commands.append(command)
         output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "frame_0000000.jpg").write_bytes(b"first")
-        (output_dir / "frame_0000001.jpg").write_bytes(b"second")
+        start = int(command[command.index("-start_number") + 1])
+        count = int(command[command.index("-frames:v") + 1])
+        for index in range(start, start + count):
+            (output_dir / f"frame_{index:07d}.jpg").write_bytes(b"image")
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -1006,11 +1008,35 @@ def test_extract_frames_by_presentation_timestamp_seeks_relative_to_container_st
     assert second_command[second_command.index("-ss") + 1] == expected_seeks[1]
     assert first_command.index("-noaccurate_seek") < first_command.index("-ss")
     assert first_command[first_command.index("-map") + 1] == "0:v:0"
-    assert first_command[first_command.index("-vf") + 1] == ("select='eq(pts\\,45000)'")
+    assert first_command[first_command.index("-vf") + 1] == (
+        "trim=end_pts=45001,select='eq(pts\\,45000)'"
+    )
     assert second_command[second_command.index("-vf") + 1] == (
-        "select='eq(pts\\,144224)'"
+        "trim=end_pts=144225,select='eq(pts\\,144224)'"
     )
     assert first_command[first_command.index("-fps_mode") + 1] == "passthrough"
+
+
+@pytest.mark.unit
+def test_sparse_extraction_bounds_batches_and_orders_unique_ticks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    commands = _patch_presentation_timestamp_tools(
+        monkeypatch, tmp_path, container_start="0"
+    )
+    paths = ffmpeg_wrapper.extract_frames_by_presentation_timestamp(
+        tmp_path / "input.mp4",
+        tmp_path,
+        [1065, 1064, 0, *reversed(range(65))],
+        1,
+        1000,
+        2,
+    )
+    assert [int(cmd[cmd.index("-frames:v") + 1]) for cmd in commands] == [64, 2, 1]
+    assert [path.name for path in paths] == [f"frame_{i:07d}.jpg" for i in range(67)]
+    assert commands[1][commands[1].index("-vf") + 1] == (
+        "trim=end_pts=1065,select='eq(pts\\,64)+eq(pts\\,1064)'"
+    )
 
 
 @pytest.mark.unit
@@ -1195,6 +1221,23 @@ def test_real_presentation_timestamp_extraction_matches_decoded_frames(
     assert [_rgb_frame_digests(ffmpeg_executable, path)[0] for path in extracted] == [
         reference_digests[index] for index in selected_indices
     ]
+
+    with pytest.raises(FileExistsError, match="unused output paths"):
+        ffmpeg_wrapper.extract_frames_by_presentation_timestamp(
+            source, tmp_path / "frames", [timestamps[1]], 1, 90_000, 2, ext="png"
+        )
+    assert (
+        _rgb_frame_digests(ffmpeg_executable, extracted[0])[0] == reference_digests[0]
+    )
+
+    # An unrelated file must never fill a missing timestamp's output slot.
+    partial = tmp_path / "partial"
+    partial.mkdir()
+    (partial / "frame_0000009.png").write_bytes(b"stale")
+    with pytest.raises(RuntimeError, match="Incomplete presentation-timestamp"):
+        ffmpeg_wrapper.extract_frames_by_presentation_timestamp(
+            source, partial, [timestamps[0], timestamps[0] + 1], 1, 90_000, 2, ext="png"
+        )
 
 
 @pytest.mark.unit

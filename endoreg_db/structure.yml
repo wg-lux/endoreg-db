@@ -8,6 +8,8 @@ boundaries:
 - Clinical workflow ownership belongs to services and import_files; preserve encrypted media and typed
   boundaries.
 files:
+- file: migrations/0138_hls_bulk_backfill.py
+  role: Record bulk playback repairs so a playback request can promote them once.
 - file: migrations/0137_training_unknown_labels.py
   role: Default new image training runs to masked unknown labels while preserving existing run policies.
 - file: migrations/0136_study_vocabulary_live.py
@@ -83,7 +85,7 @@ files:
 - file: migrations/0102_patient_hash_alias.py
   role: Add center-scoped historical patient hash aliases without backfilling unauthenticated identity links.
 - file: tasks.py
-  role: Celery task adapters; there is no tasks directory.
+  role: Celery task adapters including periodic recovery of lost HLS dispatches, fenced delivery, deferred retries and redacted failures.
 - file: root_urls.py
   role: Deployment URL root.
 - file: celery.py
@@ -91,7 +93,7 @@ files:
 - file: celery_worker.py
   role: Pre-consumption media worker pool and executable validation.
 - file: checks.py
-  role: Django runtime checks.
+  role: Django runtime checks including public static directory separation before collectstatic.
 - file: integrations/lx_dtypes_host_models.py
   role: Host integration registration for shared clinical types.
 - file: migrations/__init__.py

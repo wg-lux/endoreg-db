@@ -36,6 +36,7 @@ from endoreg_db.services.secret_rotation.identity import (
     calculate_legacy_hash,
     calculate_modern_examination_hash as _examination_hash,
     calculate_modern_patient_hash as _patient_hash,
+    matches_patient_fingerprint,
     patient_reader_candidates,
     identity_rotation_transaction,
     examiner_reader_candidates,
@@ -323,10 +324,13 @@ def _plan_metadata_hashes(
             and row.identity_salt_fingerprint != generation
         ):
             raise ValueError("Patient salt evidence conflicts with its stored hash")
-        if row.identity_fingerprint and row.identity_fingerprint not in {
-            _patient_hash(source, center.center_key, old_salt),
-            _patient_hash(source, str(center.pk), old_salt),
-        }:
+        if row.identity_fingerprint and not matches_patient_fingerprint(
+            row.identity_fingerprint,
+            source,
+            center,
+            old_salt,
+            str(patient.patient_hash),
+        ):
             raise ValueError("Patient identity evidence conflicts with its source")
         target = _patient_hash(source, center.center_key, ring.active)
         _target(patient_targets, int(patient.pk), target)

@@ -109,9 +109,11 @@ class UploadEndpointTests(TestCase):
                 with (
                     # xdist/execnet can only serialize primitive subTest params.
                     self.subTest(result=repr(result)),
-                    patch.object(upload_views, "MAGIC_AVAILABLE", available),
-                    patch.object(upload_views, "_magic") as detector,
+                    patch.object(upload_views, "_mime_detector") as load_detector,
                 ):
+                    detector = load_detector.return_value
+                    if not available:
+                        load_detector.return_value = None
                     if isinstance(result, Exception):
                         detector.from_buffer.side_effect = result
                     else:
@@ -742,10 +744,8 @@ def test_mime_detection_reads_content_from_start_and_rewinds(mime_type: str) -> 
         "misleading.bin", MINIMAL_PDF_BYTES, content_type="text/plain"
     )
     uploaded.seek(10)
-    with (
-        patch.object(upload_views, "MAGIC_AVAILABLE", True),
-        patch.object(upload_views, "_magic") as detector,
-    ):
+    with patch.object(upload_views, "_mime_detector") as load_detector:
+        detector = load_detector.return_value
         detector.from_buffer.return_value = mime_type
         assert _MimeTestView().detect_mime_type(uploaded) == mime_type
         detector.from_buffer.assert_called_once_with(MINIMAL_PDF_BYTES, mime=True)
@@ -761,10 +761,10 @@ def test_mime_detection_rewinds_after_rejection(
 ) -> None:
     uploaded = SimpleUploadedFile("disguised.pdf", MINIMAL_PDF_BYTES)
     uploaded.seek(10)
-    with (
-        patch.object(upload_views, "MAGIC_AVAILABLE", failure is not None),
-        patch.object(upload_views, "_magic") as detector,
-    ):
+    with patch.object(upload_views, "_mime_detector") as load_detector:
+        detector = load_detector.return_value
+        if failure is None:
+            load_detector.return_value = None
         if isinstance(failure, Exception):
             detector.from_buffer.side_effect = failure
         else:

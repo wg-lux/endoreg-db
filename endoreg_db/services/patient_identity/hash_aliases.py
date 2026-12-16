@@ -11,6 +11,7 @@ from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.administration.person.patient.patient_hash_alias import (
     PatientHashAlias,
 )
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 
 
 def _validate_scope(
@@ -44,10 +45,12 @@ def resolve_patient_hash(
             center=center, patient_hash=patient_hash
         ).select_related("patient"):
             if alias.patient.center_id != center.pk:
-                raise ValueError("Historical identity center ownership is inconsistent")
+                raise IdentityReviewRequired(
+                    "Historical identity center ownership is inconsistent"
+                )
             patients[alias.patient_id] = alias.patient
     if len(patients) > 1:
-        raise ValueError("Historical hash resolves to conflicting patients")
+        raise IdentityReviewRequired("Historical hash resolves to conflicting patients")
     return next(iter(patients.values()), None)
 
 
@@ -59,10 +62,12 @@ def record_patient_hash_alias(
     _validate_scope(center, patient_hash)
     current = Patient.objects.select_for_update().get(pk=patient.pk)
     if current.center_id != center.pk:
-        raise ValueError("Historical identity belongs to a different center")
+        raise IdentityReviewRequired(
+            "Historical identity belongs to a different center"
+        )
     resolved = resolve_patient_hash(center=center, patient_hash=patient_hash)
     if resolved is not None and resolved.pk != current.pk:
-        raise ValueError("Historical hash belongs to a different patient")
+        raise IdentityReviewRequired("Historical hash belongs to a different patient")
     existing = PatientHashAlias.objects.filter(
         center=center, patient_hash=patient_hash
     ).first()
@@ -71,7 +76,7 @@ def record_patient_hash_alias(
             existing.patient_id != current.pk
             or existing.salt_fingerprint != salt_fingerprint
         ):
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Historical identity evidence conflicts with retained alias"
             )
         return existing
