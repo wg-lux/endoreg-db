@@ -38,6 +38,9 @@ def main() -> int:
 
         resolver = get_resolver("endoreg_db.root_urls")
         patterns = getattr(resolver, "url_patterns", [])
+        eager = {"magic", "scipy.stats"}.intersection(sys.modules)
+        if eager:
+            raise RuntimeError(f"Unexpected startup imports: {sorted(eager)}")
         print(f"startup-smoke: ok ({len(patterns)} root url pattern(s))")
         return 0
     except Exception as exc:

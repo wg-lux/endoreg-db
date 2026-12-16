@@ -5,7 +5,6 @@ from __future__ import annotations
 import numpy as np
 from django.db import models
 from endoreg_db.models.utils import NameNaturalKeyManager
-from scipy.stats import skewnorm
 from typing import TYPE_CHECKING, cast, Any
 from collections.abc import Callable
 
@@ -154,6 +153,8 @@ class NumericValueDistribution(BaseValueDistribution):
             assert self.mean is not None
             assert self.std_dev is not None
             assert self.skewness is not None
+            from scipy.stats import skewnorm
+
             value = cast(
                 float, skewnorm.rvs(a=self.skewness, loc=self.mean, scale=self.std_dev)
             )
