@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from typing import Protocol, cast
 
+import pytest
 from django.core.exceptions import ObjectDoesNotExist
 from django.test import TestCase
 
@@ -18,6 +19,7 @@ from endoreg_db.services.video_storage.workflow import persist_video_source_time
 from endoreg_db.utils.file_operations import safe_rmtree
 from lx_dtypes.models.contracts.video_segments import SegmentCrudPayload
 
+from ..conftest import temporarily_disable_global_video_mocks
 from ..helpers.data_loader import load_data
 from ..helpers.default_objects import (
     get_default_video_file,
@@ -72,6 +74,7 @@ def _segment_crud_data(
     ).serializer_payload()
 
 
+@pytest.mark.ffmpeg
 class LabelVideoSegmentModelTest(TestCase):
     prediction_meta: _VideoPredictionMetaWithModel
     video_file: VideoFile
@@ -86,9 +89,10 @@ class LabelVideoSegmentModelTest(TestCase):
         load_data()
 
         ai_model_meta = get_latest_segmentation_model()
-        cls.video_file = get_default_video_file()
-        with cls.video_file.ensure_local_raw_file() as source_path:
-            persist_video_source_timeline(cls.video_file, source_path)
+        with temporarily_disable_global_video_mocks():
+            cls.video_file = get_default_video_file()
+            with cls.video_file.ensure_local_raw_file() as source_path:
+                persist_video_source_timeline(cls.video_file, source_path)
         assert cls.video_file.frame_count is not None, (
             "VideoFile frame_count should be set"
         )

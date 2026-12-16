@@ -72,6 +72,7 @@ class FrameAnnotationExportDownloadApiTests(TestCase):
         }
         assert response["Cache-Control"] == "private, no-store"
 
+    @mock.patch.dict(os.environ, {"SERVE_WITH_NGINX": "false"})
     def test_streams_one_nested_file(self) -> None:
         response = self.client.get(self._url("files/frames/frame_1.jpg"))
 
