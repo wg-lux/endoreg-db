@@ -231,6 +231,7 @@ def video_hls_materialization(
     from endoreg_db.exceptions import MediaOperationDeferred
     from endoreg_db.services.streaming.hls_media import (
         HlsAttemptSettledError,
+        HlsSourceMissing,
         hls_result_is_ready,
         materialize_video_hls,
     )
@@ -282,17 +283,25 @@ def video_hls_materialization(
             job_name="video_hls_materialization",
             video_id=video_id,
         )
-    except VideoStorageNormalizationError as exc:
+    except Exception as exc:
+        # Celery records exception strings and tracebacks in its result backend.
+        if isinstance(exc, VideoStorageNormalizationError):
+            reason = "video_storage_validation_failed"
+        elif isinstance(exc, HlsSourceMissing):
+            reason = "missing_source"
+        else:
+            reason = "hls_materialization_failed"
         emit_structured_event(
             logging.getLogger("endoreg_db.jobs"),
             "job.failed_terminal",
             level=logging.ERROR,
             job_name="video_hls_materialization",
-            subject_id_sha256=video_id,
-            error_code="video_storage_validation_failed",
-            error_type=type(exc).__name__,
+            subject_id_sha256=hash_identifier(video_id),
+            error_code=reason,
             retryable=False,
         )
+        if not isinstance(exc, VideoStorageNormalizationError):
+            raise RuntimeError(reason) from None
         return {
             "video_id": int(video_id),
             "artifact_kind": str(artifact_kind),
@@ -822,3 +831,14 @@ def recover_stale_media_recovery_task() -> int:
     from endoreg_db.services.media.recovery.runs import recover_stale_runs
 
     return recover_stale_runs()
+
+
+@shared_task(
+    name="endoreg_db.recover_stale_hls_dispatches",
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def recover_stale_hls_dispatches_task() -> dict[str, int]:
+    from endoreg_db.services.streaming.hls_media import recover_stale_hls_dispatches
+
+    return recover_stale_hls_dispatches()

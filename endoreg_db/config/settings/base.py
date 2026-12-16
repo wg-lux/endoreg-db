@@ -164,6 +164,10 @@ CELERY_TASK_ROUTES = {
         "queue": CELERY_MAINTENANCE_QUEUE,
         "routing_key": CELERY_MAINTENANCE_QUEUE,
     },
+    "endoreg_db.recover_stale_hls_dispatches": {
+        "queue": CELERY_MAINTENANCE_QUEUE,
+        "routing_key": CELERY_MAINTENANCE_QUEUE,
+    },
     "endoreg_db.video_upload_import": {
         "queue": CELERY_FFMPEG_MEDIA_QUEUE,
         "routing_key": CELERY_FFMPEG_MEDIA_QUEUE,
@@ -228,15 +232,18 @@ CELERY_TASK_SOFT_TIME_LIMIT = 60 * 60 * 5
 CELERY_TIMEZONE = get_time_zone()
 CELERY_ENABLE_UTC = True
 CELERY_BEAT_SCHEDULE = {}
-CELERY_BEAT_SCHEDULE["recover-stale-media-recovery"] = DjangoBeatScheduleEntryPayload(
-    task="endoreg_db.recover_stale_media_recovery",
-    schedule=300,
-    options=DjangoBeatScheduleOptionsPayload(
-        queue=CELERY_MAINTENANCE_QUEUE,
-        routing_key=CELERY_MAINTENANCE_QUEUE,
-        expires=290,
-    ),
-).model_dump(by_alias=True, mode="python")
+for _recovery_task in ("recover_stale_media_recovery", "recover_stale_hls_dispatches"):
+    CELERY_BEAT_SCHEDULE[_recovery_task.replace("_", "-")] = (
+        DjangoBeatScheduleEntryPayload(
+            task=f"endoreg_db.{_recovery_task}",
+            schedule=300,
+            options=DjangoBeatScheduleOptionsPayload(
+                queue=CELERY_MAINTENANCE_QUEUE,
+                routing_key=CELERY_MAINTENANCE_QUEUE,
+                expires=290,
+            ),
+        ).model_dump(by_alias=True, mode="python")
+    )
 CELERY_BEAT_SCHEDULE["cleanup-media-sources"] = DjangoBeatScheduleEntryPayload(
     task="endoreg_db.cleanup_media_sources",
     schedule=900,

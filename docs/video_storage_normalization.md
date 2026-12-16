@@ -799,14 +799,10 @@ at import boundaries, and HLS remains a separate encrypted derivative. This
 change does not establish a single shared encode for canonical masters and HLS,
 change encoder settings, or authorize clinical-quality approval or deployment.
 
-Raw and processed HLS readiness is the required import, reimport, and
-reanonymization contract, but this is not yet enforced consistently by every
-caller. The materializer has typed results and atomically publishes complete
-generations; however, the feature tracker currently records caller/result
-mismatches that can allow false import success or cause a correction job to
-reject a successful publication. Completed-duplicate and repair paths must not
-be treated as production-ready until the `hls_callers_require_terminal_readiness`
-criterion is verified.
+Local imports, including completed duplicates, require raw and processed HLS.
+Received processed-only videos follow the receipt-bound rule above. Correction
+and reimport check processed HLS after updating the source. Only
+`materialized` and `already_ready` satisfy the readiness check.
 
 The authenticated playlist boundary retains its idempotent demand fallback for
 legacy, evicted, or reconciled records whose HLS is unexpectedly absent. While
@@ -821,15 +817,37 @@ demand fallback to reserve an identity-bound replacement. Direct key and segment
 lookups reject the legacy generation. The schema migration deliberately does not
 decrypt and hash the full production corpus. Enabled LuxNix hosts can dispatch
 automatic raw and processed replacement work, while the demand fallback covers
-requests arriving before replacement. This repository does not yet contain
-production evidence that the full corpus has converged, and the tracker records
-open backfill admission and accounting defects; therefore automatic dispatch
-must not be described as completed production backfill.
+requests arriving before replacement. Inspect the per-kind audit and outcome
+counts from `materialize_video_hls --json`. A queued task still needs worker
+verification and publication before playback.
 
 HLS provenance adoption is unsupported. Incompatible artifacts must be
 regenerated through `materialize_video_hls`; the previous published derivative
 is retained until its validated replacement is published and leases permit
 cleanup. Stale queued attempts are failed, never restored as READY artifacts.
+
+Celery Beat schedules `endoreg_db.recover_stale_hls_dispatches` every five
+minutes on the maintenance queue. Each run considers the oldest 25 queued
+reservations past the shared stale deadline (the configured FFmpeg transcode
+timeout plus 60 seconds). A queue backlog can also exceed this deadline.
+Recovery skips locked rows and rechecks ownership, status and age under lock.
+It fails the old reservation, commits a fresh attempt with the same source
+identity, encoding profile and priority, then publishes to the media queue.
+Late deliveries of the old attempt cannot claim the replacement. The worker
+verifies the source again. This sweep leaves materializing and validated
+attempts to their existing worker recovery paths.
+
+Health retains the historical `failed` count. Of these failures,
+`repair_attempted` counts those followed by another attempt for the same
+video and artifact kind. The server check uses `unresolved_failed`. Only a
+later READY row with a recorded source hash clears a failure. An older
+playable copy cannot hide a failed rebuild.
+
+Check both Beat and maintenance worker availability if queued work stays
+overdue. A broker rejection records `dispatch_failed`. After restoring the
+broker, rerun `materialize_video_hls --video-id <id> --artifact-kind <kind>
+--apply` for that source. A dispatcher crash before publication instead leaves
+a queued row discoverable on a future sweep.
 
 `VideoFile.hls_artifacts` is the typed relation for all source-bound derivatives
 and attempts. `get_ready_hls_artifact(video=video, artifact_kind=...)` resolves

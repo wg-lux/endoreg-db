@@ -11,6 +11,8 @@ files:
   role: Single source for pinned application and clinical fixture package identities.
 - file: settings/dev.py
   role: Local PostgreSQL settings from DEV_DB_* using native environment parsers, separate from the pytest database.
+- file: settings/base.py
+  role: Shared Django settings, Celery routes and maintenance schedules including HLS queue recovery.
 - file: settings/test.py
   role: Isolated test settings; configured identity salts take precedence over generated test material.
 - file: settings/prod.py
