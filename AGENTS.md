@@ -1,5 +1,11 @@
 # EndoReg DB agent guide
 
+Prioritize the result a user can achieve. When choosing work, fix the biggest
+obstacle to completing a workflow first. Demonstrate the result with a
+[measurable acceptance criterion](feature-tracking/README.md#choose-an-outcome).
+When a safeguard blocks valid work, fix the cause and test both the valid
+case and the unsafe case. Keep independent work moving.
+
 Use the video and report import services for ingestion. Rust state machines own
 every import stage. Preserve anonymization, streaming and concurrent operation.
 

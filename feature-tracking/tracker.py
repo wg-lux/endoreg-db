@@ -2186,6 +2186,7 @@ def print_criterion(criterion: DoneCriterion) -> None:
 def print_feature(feature: FeatureDefinition, *, full: bool = False) -> None:
     readiness = derive_readiness(feature)
     print(f"{feature.name} ({feature.id})")
+    print(f"{feature.description}\n")
     print("Evaluation: evaluiert")
     print(f"Tracking: {feature.tracking.state.value}")
     print(f"Status: {STATUS_LABELS[readiness.status]}")
@@ -2205,7 +2206,7 @@ def print_feature(feature: FeatureDefinition, *, full: bool = False) -> None:
         print("Quelldokumente:")
         for source in feature.source_documents:
             print(f"  - {source.path} ({source.disposition.value})")
-    print(f"\n{feature.description}\n")
+    print()
     for criterion in feature.definition_of_done:
         if full:
             print_criterion(criterion)
