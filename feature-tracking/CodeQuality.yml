@@ -2276,6 +2276,12 @@ definition_of_done:
       reference: '2026-12-15: tests/management/commands/test_setup_endoreg_db.py einschließlich Vorlagenversion
         und Auswahl der benannten Labelmenge im gemeinsamen Lauf mit 29 bestandenen Tests und 13 bestandenen
         Untertests. Pyright im gesamten Repository ohne Fehler und Warnungen.'
+    - kind: test
+      reference: '2026-12-16 codex-edb-7f28bd. USE_STUB_MODEL_META=true RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false
+        pytest -n 0 tests/media/video/test_video_file_extracted.py tests/media/video/test_video_inference_weights.py::test_predict_video_with_local_fixture_weights
+        tests/media/video/test_video_file_ai_stream.py tests/ai/test_multilabel_classification_net.py
+        (66 bestanden, 8 Warnungen, 392.75s). Die reale Pipeline verwendet die lokale RegNet-Datei
+        unabhängig vom globalen Testmodell.'
     note: Geprüft mit lokaler 14-Klassen-RegNet-Datei und Labelversion 2. Keine Prüfung entfernter Gewichte.
       Ohne eingebettete Labelnamen bleibt die semantische Reihenfolge von der Modellfreigabe abhängig.
     assessed_by: codex-load-74fa
