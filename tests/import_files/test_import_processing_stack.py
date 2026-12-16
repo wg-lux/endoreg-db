@@ -379,6 +379,48 @@ def test_restart_recovery_fences_expired_worker_and_retains_reference(
     assert recover_persisted_import_stacks() == 0
 
 
+@pytest.mark.parametrize("context", ["report"], indirect=True)
+def test_report_recovery_limits_candidates_after_ownership_checks(
+    context: ImportContext,
+) -> None:
+    old = timezone.now() - timedelta(minutes=5)
+    jobs: list[UploadJob] = []
+    for index, name in enumerate(("live", "missing", "abandoned", "next")):
+        job = failed_job(context)
+        job.content_type = "text/plain"
+        job.content_hash = get_bytes_hash(name.encode())
+        job.status = UploadJob.Status.PROCESSING
+        job.error_code = UploadJob.ErrorCode.NONE
+        job.last_attempt_at = old
+        job.save()
+        if index < 2:
+            update_import_processing_stack(
+                job.pk,
+                ImportProcessingEvent.BIND_SOURCE,
+                source_sha256=get_bytes_hash(f"normalized-{name}".encode()),
+            )
+        else:
+            update_import_processing_stack(job.pk, ImportProcessingEvent.VALIDATE)
+        UploadJob.objects.filter(pk=job.pk).update(
+            updated_at=old + timedelta(seconds=index)
+        )
+        jobs.append(job)
+
+    live = acquire_report_import_fence(get_bytes_hash(b"normalized-live"))
+    assert recover_persisted_import_stacks(limit=1) == 1
+    for job in jobs:
+        job.refresh_from_db()
+    assert [job.retry_count for job in jobs] == [0, 0, 1, 0]
+    assert jobs[2].status == UploadJob.Status.RETRYING
+    assert recover_persisted_import_stacks(limit=1) == 1
+    assert recover_persisted_import_stacks(limit=1) == 0
+    assert ReportImportAttempt.objects.get().owner_id == live.owner_id
+    for job in jobs[:2]:
+        job.refresh_from_db()
+        assert job.status == UploadJob.Status.PROCESSING
+        assert job.retry_count == 0
+
+
 def test_live_or_cancelled_report_cannot_be_recovered(
     tracked: tuple[ImportContext, UploadJob],
 ) -> None:

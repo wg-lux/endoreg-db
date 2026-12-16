@@ -17,7 +17,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
@@ -74,6 +74,7 @@ MODEL_TRAINING_SERVER_INSTANCE_ID = uuid4().hex
 MODEL_TRAINING_LOST_TIMEOUT = timedelta(hours=25)
 MODEL_TRAINING_DISPATCH_TIMEOUT = timedelta(minutes=10)
 MODEL_TRAINING_LEASE_SECONDS = 30 * 60
+_LEASE_EXPIRED = "Training ownership lease expired before completion."
 DEFAULT_MODEL_TRAINING_STAGING_ROOT = Path("/mnt/fast-nvme-cache/endoreg-training")
 
 
@@ -242,7 +243,6 @@ def _renew_model_training_fence(
         run.save(update_fields=["heartbeat_at", "lease_expires_at", "updated_at"])
 
 
-@transaction.atomic
 def _finish_model_training_run(
     fence: ModelTrainingFence,
     *,
@@ -263,16 +263,19 @@ def _finish_model_training_run(
             **updates,
         }
     )
-    run = AIModelTrainingRun.objects.select_for_update().get(run_id=fence.run_id)
-    owned = _owns_training_run(run, fence, _model_training_database_now(fence.run_id))
-    updated = owned and AIModelTrainingRun.objects.filter(
-        run_id=fence.run_id,
-        attempt_id=fence.attempt_id,
-        owner_id=fence.owner_id,
-        fencing_token=fence.fencing_token,
-        status=AIModelTrainingRun.STATUS_RUNNING,
-        lease_expires_at__gt=Now(),
-    ).update(**normalized)
+    with transaction.atomic():
+        run = AIModelTrainingRun.objects.select_for_update().get(run_id=fence.run_id)
+        owned = _owns_training_run(
+            run, fence, _model_training_database_now(fence.run_id)
+        )
+        updated = owned and AIModelTrainingRun.objects.filter(
+            run_id=fence.run_id,
+            attempt_id=fence.attempt_id,
+            owner_id=fence.owner_id,
+            fencing_token=fence.fencing_token,
+            status=AIModelTrainingRun.STATUS_RUNNING,
+            lease_expires_at__gt=Now(),
+        ).update(**normalized)
     if updated != 1:
         if status == AIModelTrainingRun.STATUS_COMPLETED:
             training_metrics.record("stale")
@@ -531,26 +534,29 @@ def prepare_model_training_inputs(
 
 
 def _mark_lost_model_training_runs() -> None:
-    now = timezone.now()
-    stale_before = now - MODEL_TRAINING_DISPATCH_TIMEOUT
-    candidate_ids = list(
-        AIModelTrainingRun.objects.filter(
+    # Legacy publications can lose their entire manifest. Require explicit expiry.
+    candidates = AIModelTrainingRun.objects.filter(
+        Q(
+            status=AIModelTrainingRun.STATUS_LOST,
+            error=_LEASE_EXPIRED,
+            result__isnull=True,
+            artifact_paths={},
+            retry_count__lt=F("max_retries"),
+        )
+        | Q(
             status__in=[
                 AIModelTrainingRun.STATUS_QUEUED,
                 AIModelTrainingRun.STATUS_RUNNING,
-                AIModelTrainingRun.STATUS_LOST,
-            ]
+            ],
+            updated_at__lt=Now() - MODEL_TRAINING_DISPATCH_TIMEOUT,
         )
-        .filter(
-            Q(status=AIModelTrainingRun.STATUS_LOST)
-            | Q(updated_at__lt=stale_before)
-            | Q(lease_expires_at__lte=now)
-        )
-        .values_list("run_id", flat=True)
+        | Q(status=AIModelTrainingRun.STATUS_RUNNING, lease_expires_at__lte=Now())
     )
-    for run_uuid in candidate_ids:
+    for run_uuid in candidates.values_list("run_id", flat=True):
         with transaction.atomic():
-            run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
+            run = candidates.select_for_update().filter(run_id=run_uuid).first()
+            if run is None:
+                continue
             database_now = _model_training_database_now(run_uuid)
             if run.status == AIModelTrainingRun.STATUS_RUNNING:
                 if lease_phase(run.lease_expires_at, database_now) == LeaseVerdict.LIVE:
@@ -565,7 +571,7 @@ def _mark_lost_model_training_runs() -> None:
                 run.heartbeat_at = None
                 run.lease_expires_at = None
                 run.finished_at = database_now
-                run.error = "Training ownership lease expired before completion."
+                run.error = _LEASE_EXPIRED
                 run.save(
                     update_fields=[
                         "status",
@@ -580,8 +586,6 @@ def _mark_lost_model_training_runs() -> None:
                 )
                 continue
             if run.status == AIModelTrainingRun.STATUS_LOST:
-                if run.retry_count >= run.max_retries:
-                    continue
                 _validate_model_training_status_transition(
                     current_status=run.status,
                     target_status=AIModelTrainingRun.STATUS_RETRY_WAIT,
@@ -854,23 +858,13 @@ def dispatch_due_model_training_retries(*, limit: int = 25) -> int:
     if limit < 1:
         raise ValueError("limit must be positive")
     dispatched = 0
-    now = timezone.now()
-    due_ids = list(
-        AIModelTrainingRun.objects.filter(
-            status=AIModelTrainingRun.STATUS_RETRY_WAIT,
-            next_retry_at__lte=now,
-        )
-        .order_by("next_retry_at")
-        .values_list("run_id", flat=True)[:limit]
-    )
-    for run_uuid in due_ids:
+    due = AIModelTrainingRun.objects.filter(
+        status=AIModelTrainingRun.STATUS_RETRY_WAIT, next_retry_at__lte=Now()
+    ).order_by("next_retry_at", "pk")
+    for run_uuid in due.values_list("run_id", flat=True)[:limit]:
         with transaction.atomic():
-            run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
-            if (
-                run.status != AIModelTrainingRun.STATUS_RETRY_WAIT
-                or run.next_retry_at is None
-                or run.next_retry_at > timezone.now()
-            ):
+            run = due.select_for_update().filter(run_id=run_uuid).first()
+            if run is None:
                 continue
             _validate_model_training_status_transition(
                 current_status=run.status,

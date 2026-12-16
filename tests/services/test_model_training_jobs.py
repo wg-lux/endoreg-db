@@ -1,14 +1,16 @@
 # pyright: reportMissingTypeStubs=false
 from __future__ import annotations
 
+import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
 import pytest
 from django.db import transaction
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from pytest import MonkeyPatch
 
@@ -25,6 +27,7 @@ from endoreg_db.models import (
     VideoState,
 )
 from endoreg_db.services.jobs import model_training_jobs, training_metrics
+from endoreg_db.utils.file_operations import advisory_file_lock
 from tests.helpers.media_states import create_media_state
 
 
@@ -156,9 +159,30 @@ def test_expired_running_model_training_run_is_lost_before_retry() -> None:
 
 
 @pytest.mark.django_db
+def test_dispatch_only_releases_due_training_retries() -> None:
+    due, future = (_phi_training_run({}) for _ in range(2))
+    for run, delta in [(due, -1), (future, 1)]:
+        run.status = AIModelTrainingRun.STATUS_RETRY_WAIT
+        run.next_retry_at = model_training_jobs._model_training_database_now(
+            run.run_id
+        ) + timedelta(minutes=delta)
+        run.save()
+    with TestCase.captureOnCommitCallbacks() as callbacks:
+        assert model_training_jobs.dispatch_due_model_training_retries() == 1
+        assert model_training_jobs.dispatch_due_model_training_retries() == 0
+    assert len(callbacks) == 1
+    due.refresh_from_db()
+    future.refresh_from_db()
+    assert due.status == AIModelTrainingRun.STATUS_QUEUED
+    assert due.next_retry_at is None
+    assert future.status == AIModelTrainingRun.STATUS_RETRY_WAIT
+
+
+@pytest.mark.django_db
 def test_lost_training_with_exhausted_budget_stays_lost() -> None:
     run = _phi_training_run({"_command_name": "train_phi_region_detector"})
     run.status = AIModelTrainingRun.STATUS_LOST
+    run.error = model_training_jobs._LEASE_EXPIRED
     run.retry_count = run.max_retries
     run.save()
     model_training_jobs._mark_lost_model_training_runs()
@@ -249,8 +273,15 @@ def test_live_model_training_claim_cannot_be_taken_twice() -> None:
     assert run.fencing_token == first_fence.fencing_token
 
 
-@pytest.mark.django_db
-def test_stale_model_training_completion_is_rejected(training_snapshot: Path) -> None:
+@pytest.mark.django_db(transaction=True)
+def test_stale_model_training_completion_is_rejected(
+    training_snapshot: Path, monkeypatch: MonkeyPatch
+) -> None:
+    def unlocked_path() -> Path:
+        assert not transaction.get_connection().in_atomic_block
+        return training_snapshot.with_name("events.json")
+
+    monkeypatch.setattr(training_metrics, "_path", unlocked_path)
     # Arrange
     run = _phi_training_run({"_command_name": "train_phi_region_detector"})
     stale_fence = model_training_jobs._claim_model_training_run(run.run_id)
@@ -982,11 +1013,37 @@ def test_training_metrics_commit_and_recovery(training_snapshot: Path) -> None:
     assert training_snapshot.read_text() == snapshot
 
 
+@pytest.mark.no_db
+def test_training_events_survive_brief_lock_contention(training_snapshot: Path) -> None:
+    state = training_snapshot.with_name("events.json")
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with advisory_file_lock(lock_path=state.with_suffix(".lock")):
+            pending = worker.submit(training_metrics.record, "stale")
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.5)
+            assert not state.exists()
+        pending.result(timeout=5)
+    assert json.loads(state.read_bytes())["stale"] == 1
+
+
+@pytest.mark.no_db
+def test_training_events_timeout_preserves_counters(
+    training_snapshot: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    state = training_snapshot.with_name("events.json")
+    training_metrics.record("retry")
+    previous = state.read_bytes()
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with advisory_file_lock(lock_path=state.with_suffix(".lock")):
+            worker.submit(training_metrics.record, "failure").result(timeout=5)
+    assert "Training telemetry update timed out" in caplog.text
+    assert state.read_bytes() == previous
+
+
+@pytest.mark.no_db
 def test_training_events_are_opt_in_and_serialized(
     training_snapshot: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    from concurrent.futures import ThreadPoolExecutor
-
     state = training_snapshot.with_name("events.json")
     monkeypatch.delenv("ENDOREG_TRAINING_METRICS")
     training_metrics.record("retry")
@@ -999,10 +1056,21 @@ def test_training_events_are_opt_in_and_serialized(
         futures = [workers.submit(training_metrics.record, "retry") for _ in range(20)]
         for future in futures:
             future.result()
-    import json
 
     assert json.loads(state.read_bytes())["retries"] == 20
     assert state.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.django_db
+def test_missing_training_manifest_stays_lost() -> None:
+    run = _phi_training_run({})
+    run.status = AIModelTrainingRun.STATUS_COMPLETED
+    run.save()
+    assert model_training_jobs.reconcile_model_training_artifacts() == 1
+    model_training_jobs._mark_lost_model_training_runs()
+    run.refresh_from_db()
+    assert run.status == AIModelTrainingRun.STATUS_LOST
+    assert run.retry_count == 0
 
 
 @pytest.mark.django_db
@@ -1066,3 +1134,12 @@ def test_reconcile_training_artifacts_rotates_and_rechecks_hashes(
         model.write_bytes(b"")
         assert reconcile(limit=1) == 1
         assert reconcile(limit=1) == 0
+
+        model_training_jobs._mark_lost_model_training_runs()
+        for run in (legacy, current):
+            run.refresh_from_db()
+            assert run.status == AIModelTrainingRun.STATUS_LOST
+            assert run.retry_count == 0
+            assert run.next_retry_at is None
+            assert run.artifact_paths == paths
+            assert run.result == (result if run == current else paths)
