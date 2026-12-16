@@ -2,9 +2,10 @@
 
 # EndoReg-DB
 
-EndoReg-DB helps clinical teams manage endoscopy data and prepare it for research.
-It is a reusable Django application with shared data models, terminology, report
-and video processing, and authenticated APIs.
+EndoReg-DB helps endoscopy teams turn reports and recordings into records
+they can review, annotate and reuse for research. Applications can import
+a report, link findings to an examination and stream anonymized video for
+review through a shared Django backend.
 
 Start with the [project overview](docs/project_overview.md). Then follow the
 [contributor roadmap](docs/README.md#contributor-roadmap) to explore the system,
@@ -80,6 +81,11 @@ the `pypi` environment on the PyPI project. See the [wheel release
 criteria](feature-tracking/MultiplatformPyPIWheels.yml).
 
 ## Explore and contribute
+
+Start with a task someone struggles to finish. For example, can a reviewer
+play a recording after a worker restarts without asking an operator to retry
+the import? [Choose an outcome](feature-tracking/README.md#choose-an-outcome)
+and show how your change improves it.
 
 | Your goal | Start here |
 | --- | --- |

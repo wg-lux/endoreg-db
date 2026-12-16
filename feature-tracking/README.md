@@ -7,6 +7,20 @@ to be `verified` with traceable evidence. Percentages summarize progress.
 To choose an area to explore, see the
 [project development guide](../docs/README.md#project-development).
 
+## Choose an outcome
+
+Lead the feature description with who benefits and what they can finish.
+When choosing between improvements, consider how often the problem occurs,
+how much work it costs and whether it blocks the next step. Prefer the
+smallest change that delivers a usable result.
+
+Use an existing acceptance criterion where possible. Measure a delay or
+manual step before and after the change, or reproduce a blocked workflow
+and show it succeeds. For playback recovery, verify that the reviewer can
+open the recording and that a late worker cannot replace the repaired copy.
+Record the evidence in the owning YAML. A readiness percentage measures
+criteria verified, not the benefit to users.
+
 ## Recall before work
 
 `recall` searches every feature, lock and message at once. Give it the files you

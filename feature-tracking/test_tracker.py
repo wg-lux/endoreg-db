@@ -519,6 +519,12 @@ def test_tracker_readme_documents_governance_contracts() -> None:
         "Commands are argument lists executed without a shell",
     ):
         assert required_readme_contract in readme
+    assert "## Choose an outcome" in readme
+    for guide in (
+        agent_rules,
+        (REPOSITORY_ROOT / "README.md").read_text(encoding="utf-8"),
+    ):
+        assert "feature-tracking/README.md#choose-an-outcome" in guide
     assert "Multi-repository checks use ordered commands" in readme
     assert (
         "Track scope, status and readiness exclusively in feature YAML" in agent_rules
@@ -1479,6 +1485,9 @@ def test_show_is_compact_and_numbers_bullets_of_one_criterion(
 
     assert main(["show", "type_safety", "--full"]) == 0
     full = capsys.readouterr().out
+    for output in (compact, full):
+        assert output.count(feature.description) == 1
+        assert output.index(feature.description) < output.index("Pflichtkriterien:")
     assert all(
         bullet in full
         for item in feature.definition_of_done

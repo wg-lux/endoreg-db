@@ -44,7 +44,9 @@ files:
 - file: reports/gc10_import_incident_20261015.yml
   role: Sanitized operational evidence for the gc-10 intake retry loop, stale leases and targeted service stop.
 - file: README.md
-  role: Tracker CLI, coordination and evidence governance reference
+  role: Choosing measurable outcomes, tracker CLI, coordination and evidence governance
+- file: standard.yml
+  role: Tracker behavior, verification commands and contributor guidance contracts.
 - file: tracker.py
   role: Typed feature validation, verification, cross-feature recall, locks, messages and the Claude Code/Codex message-alarm hook
 - file: policy.yml
