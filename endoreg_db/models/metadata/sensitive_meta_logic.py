@@ -13,6 +13,8 @@ from django.utils import timezone
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import current_identity_keyring
 from endoreg_db.services.secret_rotation.identity import (
+    IdentityEvidenceIncomplete,
+    IdentityReviewRequired,
     IdentitySource,
     require_identity_center,
     migrate_identity_group,
@@ -21,6 +23,7 @@ from endoreg_db.services.secret_rotation.identity import (
 )
 from endoreg_db.services.secret_rotation.historical_resolution import (
     resolve_historical_identity,
+    retain_unrotated_identity,
 )
 
 from endoreg_db.utils.names import guess_name_gender
@@ -162,11 +165,13 @@ def _guard_patient_hash_identity(
         if existing.identity_fingerprint:
             if existing.identity_fingerprint == instance.identity_fingerprint:
                 continue
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Ambiguous legacy patient identity requires explicit review"
             )
         if existing.direct_identifiers_cleared_at is not None:
-            raise ValueError("Erased legacy patient identity requires explicit review")
+            raise IdentityReviewRequired(
+                "Erased legacy patient identity requires explicit review"
+            )
         if (
             existing.patient_first_name,
             existing.patient_last_name,
@@ -178,7 +183,7 @@ def _guard_patient_hash_identity(
             dob,
             instance.center_id,
         ):
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Ambiguous legacy patient identity requires explicit review"
             )
 
@@ -465,23 +470,27 @@ def perform_save_logic(instance: "SensitiveMeta") -> "Examiner | None":
         if instance.external_id is not None:
             patient = instance.external_id.patient
             examination = instance.pseudo_examination
-            native.require_external_identity(
-                (
-                    instance.pseudo_patient_id == patient.pk,
-                    instance.center_id == patient.center_id,
-                    instance.patient_hash == patient.patient_hash,
-                    bool(instance.patient_hash),
-                ),
-                (
-                    examination is not None,
-                    examination is not None and examination.patient_id == patient.pk,
-                    examination is not None
-                    and examination.hash == instance.examination_hash,
-                ),
-            )
+            try:
+                native.require_external_identity(
+                    (
+                        instance.pseudo_patient_id == patient.pk,
+                        instance.center_id == patient.center_id,
+                        instance.patient_hash == patient.patient_hash,
+                        bool(instance.patient_hash),
+                    ),
+                    (
+                        examination is not None,
+                        examination is not None
+                        and examination.patient_id == patient.pk,
+                        examination is not None
+                        and examination.hash == instance.examination_hash,
+                    ),
+                )
+            except ValueError as exc:
+                raise IdentityReviewRequired(str(exc)) from exc
             return create_pseudo_examiner_logic(instance)
         if instance.pk and instance.patient_hash:
-            raise ValueError(
+            raise IdentityReviewRequired(
                 "Incomplete patient metadata cannot replace a committed identity"
             )
         instance.patient_hash = None
@@ -541,17 +550,18 @@ def perform_save_logic(instance: "SensitiveMeta") -> "Examiner | None":
     instance.examination_hash = (
         calculate_examination_hash(instance) if instance.examination_date else None
     )
-    historical_salt = resolve_historical_identity(
-        instance,
-        IdentitySource(
-            first_name=instance.patient_first_name,
-            last_name=instance.patient_last_name,
-            dob=_identity_date(instance.patient_dob),
-            examination_date=instance.examination_date,
-        ),
+    source = IdentitySource(
+        first_name=instance.patient_first_name,
+        last_name=instance.patient_last_name,
+        dob=_identity_date(instance.patient_dob),
+        examination_date=instance.examination_date,
     )
+    historical_salt = resolve_historical_identity(instance, source)
     if historical_salt is None:
-        migrate_identity_group(instance)
+        try:
+            migrate_identity_group(instance)
+        except IdentityEvidenceIncomplete:
+            historical_salt = retain_unrotated_identity(instance, source)
     _guard_patient_hash_identity(instance, salt=historical_salt)
 
     # 5. Get or Create Pseudo Patient (depends on hash, center, gender, dob)

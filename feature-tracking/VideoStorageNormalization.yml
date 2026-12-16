@@ -440,6 +440,8 @@ definition_of_done:
   category: functionality
   title: Einheitlicher Zugriff auf HLS-Derivate ohne Legacy-Adoption
   acceptance:
+  - Malformed playlists and empty segments trigger one fenced repair on demand. Redis bulk backfill yields to interactive playback requests.
+  - A playback request promotes a video waiting in the bulk backfill once, ahead of other media jobs. A second delivery of a settled attempt ends without an error.
   - Playlist-, Schlüssel- und Segmentzugriffe laden im lokalen Wiedergabepfad keine vollständigen Video-Timeline-Metadaten.
     Lease-Erwerb sperrt dieselbe Videozeile über ihre ID, ohne Medienpayloads zu laden. Bereichsübergreifende
     Autorisierung liest erforderliche Integritätsdaten weiterhin; wiederholte Wiedergabe nutzt den bestehenden

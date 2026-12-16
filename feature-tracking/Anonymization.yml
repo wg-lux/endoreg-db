@@ -23,6 +23,8 @@ definition_of_done:
   category: functionality
   title: Standard approval returns a typed erased identity conflict
   acceptance:
+  - Report and video approval roll back on IdentityReviewRequired and return HTTP 409 with identity_review_required without exposing source values.
+  - Missing evidence for linked records keeps the authenticated stored identity generation and does not block approval. Contradictory links, hashes, or fingerprints return the typed conflict.
   - Approval via the normal form fails with a stable conflict code without rewriting erased metadata.
   required: true
   verification:
@@ -996,6 +998,7 @@ definition_of_done:
   category: security
   title: Online secret rotation preserves readable media and stable clinical links
   acceptance:
+  - Online and inventory migration authenticate original numeric center ID fingerprints against the matched legacy generation and reject mismatched evidence without writes.
   - Central identity injection is prohibited; preserve established local keyrings and reject SecretSpec
     bundles before file access.
   - Repository rotation guidance links to the canonical LuxNix secrets-management.yml coordination catalog

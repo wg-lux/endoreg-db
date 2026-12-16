@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 from django.core.files.base import ContentFile
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 
 from endoreg_db.management.commands import materialize_video_hls as command_module
 from endoreg_db.models import Center, VideoFile
@@ -382,7 +383,7 @@ def test_backfill_finishes_processed_pass_before_any_raw_artifact(
         )
 
     def dispatch(
-        *, video_id: int, artifact_kind: str, force: bool
+        *, video_id: int, artifact_kind: str, force: bool, bulk_backfill: bool
     ) -> hls_media.HlsMaterializationDispatchResult:
         assert force is False
         calls.append((video_id, artifact_kind))
@@ -469,6 +470,7 @@ def test_materialize_video_hls_command_inline_apply_materializes_artifact(
 
 
 @pytest.mark.django_db
+@override_settings(CELERY_BROKER_URL="rediss://localhost")
 def test_materialize_video_hls_command_dispatches_each_artifact_once(
     hls_command_center: Center,
     monkeypatch: pytest.MonkeyPatch,
@@ -486,7 +488,9 @@ def test_materialize_video_hls_command_dispatches_each_artifact_once(
             args: list[object],
             queue: str,
             routing_key: str,
+            priority: int,
         ) -> SimpleNamespace:
+            assert priority == 9
             assert queue == "ffmpeg_media"
             assert routing_key == queue
             dispatched.append(tuple(args))

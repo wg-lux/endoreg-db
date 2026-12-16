@@ -8,6 +8,8 @@ boundaries:
 - Clinical workflow ownership belongs to services and import_files; preserve encrypted media and typed
   boundaries.
 files:
+- file: migrations/0138_hls_bulk_backfill.py
+  role: Record bulk playback repairs so a playback request can promote them once.
 - file: migrations/0137_training_unknown_labels.py
   role: Default new image training runs to masked unknown labels while preserving existing run policies.
 - file: migrations/0136_study_vocabulary_live.py

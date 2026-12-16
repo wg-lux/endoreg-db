@@ -920,7 +920,17 @@ def test_stale_recovery_cleans_only_once_and_only_while_owned(
     assert artifact.status == ("failed" if owns_attempt else "materializing")
 
 
-@pytest.mark.parametrize("missing_file", ["playlist.m3u8", "seg_000.ts"])
+@pytest.mark.parametrize(
+    "missing_file",
+    [
+        "playlist.m3u8",
+        "seg_000.ts",
+        "empty_segment",
+        "wrong_key",
+        "foreign_segment",
+        "truncated",
+    ],
+)
 def test_missing_hls_derivative_recovers_in_one_call_and_then_reuses(
     hls_center: Center, monkeypatch: pytest.MonkeyPatch, missing_file: str
 ) -> None:
@@ -932,7 +942,20 @@ def test_missing_hls_derivative_recovers_in_one_call_and_then_reuses(
         EndoregPathsModel.from_environment().storage
         / first.segment_directory_relative_path
     )
-    (output / missing_file).unlink()
+    playlist = output / "playlist.m3u8"
+    if missing_file == "empty_segment":
+        atomic_write_file(destination=output / "seg_000.ts", content=[b""])
+    elif missing_file in {"wrong_key", "foreign_segment", "truncated"}:
+        old, new = {
+            "wrong_key": (b"/key/", b"/other/"),
+            "foreign_segment": (b"/segments/", b"/foreign/"),
+            "truncated": (b"#EXT-X-ENDLIST", b""),
+        }[missing_file]
+        atomic_write_file(
+            destination=playlist, content=[playlist.read_bytes().replace(old, new)]
+        )
+    else:
+        hls_media.safe_unlink_file(output / missing_file)
 
     recovered = hls_media.materialize_video_hls(video.pk)
     reused = hls_media.materialize_video_hls(video.pk)

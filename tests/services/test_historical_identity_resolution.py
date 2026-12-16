@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from datetime import date
+import hashlib
+import hmac
+import json
 from pathlib import Path
 
 import pytest
@@ -14,6 +17,7 @@ from endoreg_db.models.medical.patient.patient_examination import PatientExamina
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.services.patient_identity.hash_aliases import record_patient_hash_alias
 from endoreg_db.services.secret_rotation.identity import (
+    IdentityReviewRequired,
     IdentitySource,
     ReviewedIdentity,
     identity_fingerprint,
@@ -357,3 +361,145 @@ def test_managed_center_identity_keeps_default_examiner_in_own_center(
     assert set(repeated.examiners.values_list("center_id", flat=True)) == {
         original.center_id
     }
+
+
+def _activate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, new: bytes, old: bytes
+) -> None:
+    ring = write_ring(tmp_path, new, (old,), kind="identity")
+    monkeypatch.setenv("DJANGO_IDENTITY_SALT_KEYRING_FILE", str(ring))
+
+
+@pytest.mark.django_db
+def test_erased_patient_with_numeric_center_fingerprint_is_recognized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old_str, old = gen_salt_pair()
+    _, new = gen_salt_pair()
+    with override_settings(DJANGO_SALT=old_str):
+        original = make_identity()
+    center = original.center
+    assert center is not None
+    stored = legacy_hash("Ada", "Lovelace", date(1980, 1, 2), center.name, None, old)
+    numeric = hmac.new(
+        old,
+        json.dumps(
+            ["patient-identity-v1", "Ada", "Lovelace", "1980-01-02", center.pk],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    Patient.objects.filter(pk=original.pseudo_patient_id).update(patient_hash=stored)
+    SensitiveMeta.objects.filter(pk=original.pk).update(
+        patient_first_name=None,
+        patient_last_name=None,
+        patient_dob=None,
+        examination_date=None,
+        patient_hash=stored,
+        identity_fingerprint=numeric,
+        identity_salt_fingerprint=salt_fingerprint(old),
+        direct_identifiers_cleared_at=timezone.now(),
+    )
+    _activate(tmp_path, monkeypatch, new, old)
+
+    returning = SensitiveMeta.objects.create(
+        center=center,
+        patient_first_name="Ada",
+        patient_last_name="Lovelace",
+        patient_dob=original.patient_dob,
+        patient_gender=original.patient_gender,
+    )
+    returning.save()
+
+    assert returning.pseudo_patient_id == original.pseudo_patient_id
+    assert returning.identity_fingerprint == numeric
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("gap", ["examination", "metadata", "sibling_name"])
+def test_missing_group_evidence_defers_rotation_without_blocking_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gap: str
+) -> None:
+    old_str, old = gen_salt_pair()
+    _, new = gen_salt_pair()
+    with override_settings(DJANGO_SALT=old_str):
+        original = make_identity()
+    patient_id, old_hash = original.pseudo_patient_id, original.patient_hash
+    extra: PatientExamination | None = None
+    if gap == "examination":
+        extra = PatientExamination.objects.create(
+            patient_id=patient_id, hash="unmapped-examination"
+        )
+    elif gap == "metadata":
+        SensitiveMeta.objects.filter(pk=original.pk).delete()
+    else:
+        SensitiveMeta.objects.filter(pk=original.pk).update(patient_first_name=None)
+    _activate(tmp_path, monkeypatch, new, old)
+
+    record = SensitiveMeta.objects.create(
+        center=original.center,
+        patient_first_name="Ada",
+        patient_last_name="Lovelace",
+        patient_dob=original.patient_dob,
+        examination_date=original.examination_date,
+    )
+
+    assert record.pseudo_patient_id == patient_id
+    assert record.pseudo_examination_id == original.pseudo_examination_id
+    assert record.patient_hash == old_hash
+    assert record.identity_salt_fingerprint == salt_fingerprint(old)
+    assert Patient.objects.get(pk=patient_id).patient_hash == old_hash
+    assert Patient.objects.filter(center=original.center).count() == 1
+
+    if extra is not None:
+        record.save()
+        assert record.patient_hash == old_hash
+        extra.delete()
+    record.save()
+    if gap != "sibling_name":
+        # Rotation completes by itself once the evidence gap is closed.
+        assert record.pseudo_patient_id == patient_id
+        assert record.patient_hash != old_hash
+        assert record.identity_salt_fingerprint == salt_fingerprint(new)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("contradiction", ["fingerprint", "link", "no_source"])
+def test_missing_evidence_never_hides_a_contradiction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contradiction: str
+) -> None:
+    old_str, old = gen_salt_pair()
+    _, new = gen_salt_pair()
+    with override_settings(DJANGO_SALT=old_str):
+        original = make_identity()
+    center = original.center
+    assert center is not None
+    PatientExamination.objects.create(
+        patient_id=original.pseudo_patient_id, hash="unmapped-examination"
+    )
+    rows = SensitiveMeta.objects.filter(pk=original.pk)
+    if contradiction == "fingerprint":
+        rows.update(patient_first_name=None, identity_fingerprint="conflicting")
+    elif contradiction == "link":
+        other = Patient.objects.create(center=center, patient_hash="e" * 64)
+        rows.update(patient_first_name=None, pseudo_patient=other)
+    else:
+        Patient.objects.filter(pk=original.pseudo_patient_id).update(
+            patient_hash=legacy_hash(
+                "Ada", "Lovelace", date(1980, 1, 2), center.name, None, old
+            )
+        )
+        rows.delete()
+    _activate(tmp_path, monkeypatch, new, old)
+    before = SensitiveMeta.objects.count(), Patient.objects.count()
+
+    with pytest.raises(IdentityReviewRequired):
+        SensitiveMeta.objects.create(
+            center=center,
+            patient_first_name="Ada",
+            patient_last_name="Lovelace",
+            patient_dob=original.patient_dob,
+            examination_date=original.examination_date,
+        )
+    assert (SensitiveMeta.objects.count(), Patient.objects.count()) == before

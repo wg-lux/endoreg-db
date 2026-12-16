@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, datetime
 from functools import wraps
@@ -22,6 +23,7 @@ from endoreg_db.utils.structured_logging import emit_structured_event, hash_iden
 from endoreg_db.utils.hashs import (
     get_enrolled_examiner_fingerprint,
     get_examiner_hash,
+    get_identity_hash,
     get_identity_salt_fingerprint as salt_fingerprint,
     get_legacy_identity_hash as legacy_hash,
     get_patient_identity_fingerprint,
@@ -42,6 +44,14 @@ R = TypeVar("R")
 
 class IdentityReviewRequired(ValueError):
     """Existing identity evidence must be reviewed before processing can resume."""
+
+
+class IdentityEvidenceIncomplete(IdentityReviewRequired):
+    """Evidence is missing, not contradictory, so a group cannot be rehashed yet.
+
+    Explicit migration still rejects the group. Ordinary saves may keep the
+    authenticated stored generation and retry rotation on a later save.
+    """
 
 
 class IdentitySource(BaseModel):
@@ -187,7 +197,9 @@ def _source(
     if supplied is not None:
         return supplied
     if row.direct_identifiers_cleared_at is not None:
-        raise ValueError("Erased identity requires a reviewed source mapping")
+        raise IdentityEvidenceIncomplete(
+            "Erased identity requires a reviewed source mapping"
+        )
     first: object = row.patient_first_name
     last: object = row.patient_last_name
     dob: object = row.patient_dob
@@ -203,13 +215,13 @@ def _source(
         or not isinstance(last, str)
         or not isinstance(dob, date)
     ):
-        raise ValueError("Incomplete source identity requires review")
+        raise IdentityEvidenceIncomplete("Incomplete source identity requires review")
     if (
         first.strip().casefold() in {"", "unknown", "none", "null", "n/a", "-"}
         or last.strip().casefold() in {"", "unknown", "none", "null", "n/a", "-"}
         or dob == date(1900, 1, 1)
     ):
-        raise ValueError("Placeholder identity cannot be migrated")
+        raise IdentityEvidenceIncomplete("Placeholder identity cannot be migrated")
     if exam is not None and not isinstance(exam, date):
         raise ValueError("Invalid examination date")
     return IdentitySource(
@@ -233,6 +245,36 @@ def legacy_source_matches_ring(instance: SensitiveMeta) -> bool:
     )
 
 
+def matches_patient_fingerprint(
+    fingerprint: str,
+    source: IdentitySource,
+    center: Center,
+    salt: bytes,
+    stored_hash: str,
+) -> bool:
+    if fingerprint in {
+        identity_fingerprint(source, center.center_key, salt),
+        identity_fingerprint(source, center.pk, salt),
+    }:
+        return True
+    if stored_hash != calculate_legacy_hash(source, center.name, salt):
+        return False
+    # The original v1 writer encoded the center PK as a JSON number and
+    # preserved names verbatim. Keep this representation read-only.
+    payload = json.dumps(
+        [
+            "patient-identity-v1",
+            source.first_name,
+            source.last_name,
+            source.dob.isoformat(),
+            center.pk,
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    return fingerprint == get_identity_hash(payload, salt=salt)
+
+
 def _validate_group_identity(
     row: SensitiveMeta,
     item: IdentitySource,
@@ -251,7 +293,7 @@ def _validate_group_identity(
         or row.pseudo_patient_id != patient.pk
         or row.external_id is not None
     ):
-        raise ValueError("Identity links or ownership are inconsistent")
+        raise IdentityReviewRequired("Identity links or ownership are inconsistent")
 
     if not any(
         old_hash == digest
@@ -259,7 +301,9 @@ def _validate_group_identity(
             item, center.name, center.center_key, (old_salt,)
         )
     ):
-        raise ValueError("Legacy identity collision or incompatible source mapping")
+        raise IdentityReviewRequired(
+            "Legacy identity collision or incompatible source mapping"
+        )
 
     expected_new_hash = calculate_modern_patient_hash(
         item, center.center_key, active_salt
@@ -268,18 +312,18 @@ def _validate_group_identity(
         identity_fingerprint(item, center.center_key, active_salt)
         != identity_fingerprint(source, center.center_key, active_salt)
     ):
-        raise ValueError("Identity collision or incompatible source mapping")
+        raise IdentityReviewRequired(
+            "Identity collision or incompatible source mapping"
+        )
 
-    expected_old_fingerprints = {
-        identity_fingerprint(item, center.center_key, old_salt),
-        identity_fingerprint(item, center.pk, old_salt),
-    }
     if (
         row.identity_salt_fingerprint
         and row.identity_salt_fingerprint != salt_fingerprint(old_salt)
     ) or (
         row.identity_fingerprint
-        and row.identity_fingerprint not in expected_old_fingerprints
+        and not matches_patient_fingerprint(
+            row.identity_fingerprint, item, center, old_salt, old_hash
+        )
     ):
         raise IdentityReviewRequired(
             "Persisted identity evidence does not authenticate the source mapping"
@@ -314,23 +358,19 @@ def _prepare_group_identity_updates(
         )
         new_exam: str | None = None
         if row.examination_hash:
-            if (
-                item.examination_date is None
-                or not any(
-                    row.examination_hash
-                    in {
-                        calculate_legacy_hash(
-                            item, center.name, salt, examination=True
-                        ),
-                        calculate_modern_examination_hash(
-                            item, center.center_key, salt
-                        ),
-                    }
-                    for salt in read_salts
+            if item.examination_date is None or row.pseudo_examination_id is None:
+                raise IdentityEvidenceIncomplete(
+                    "Examination identity requires complete source evidence"
                 )
-                or row.pseudo_examination_id is None
+            if not any(
+                row.examination_hash
+                in {
+                    calculate_legacy_hash(item, center.name, salt, examination=True),
+                    calculate_modern_examination_hash(item, center.center_key, salt),
+                }
+                for salt in read_salts
             ):
-                raise ValueError(
+                raise IdentityReviewRequired(
                     "Examination identity requires complete compatible source evidence"
                 )
             new_exam = calculate_modern_examination_hash(
@@ -338,7 +378,7 @@ def _prepare_group_identity_updates(
             )
             exam_id = int(row.pseudo_examination_id)
             if exam_id in examinations and examinations[exam_id] != new_exam:
-                raise ValueError("Conflicting examination mappings")
+                raise IdentityReviewRequired("Conflicting examination mappings")
             examinations[exam_id] = new_exam
         updates.append((row, item, new_exam))
     return updates, examinations
@@ -356,8 +396,11 @@ def _validate_group_examinations(
         .select_for_update(of=("self",))
         .filter(patient_id=patient.pk)
     )
-    if {int(exam.pk) for exam in linked_exams} != set(examinations):
-        raise IdentityReviewRequired(
+    linked_ids = {int(exam.pk) for exam in linked_exams}
+    if not set(examinations) <= linked_ids:
+        raise IdentityReviewRequired("Examination link belongs to another patient")
+    if linked_ids != set(examinations):
+        raise IdentityEvidenceIncomplete(
             "Every linked examination requires migration source evidence"
         )
     for exam in linked_exams:
@@ -365,13 +408,17 @@ def _validate_group_examinations(
             row.pseudo_examination_id == exam.pk and row.examination_hash == exam.hash
             for row, _, _ in updates
         ):
-            raise ValueError("Examination link does not match its persisted identity")
+            raise IdentityReviewRequired(
+                "Examination link does not match its persisted identity"
+            )
         if (
             PatientExamination.objects.filter(hash=examinations[int(exam.pk)])
             .exclude(pk=exam.pk)
             .exists()
         ):
-            raise ValueError("New examination hash conflicts with an existing identity")
+            raise IdentityReviewRequired(
+                "New examination hash conflicts with an existing identity"
+            )
     return linked_exams
 
 
@@ -403,7 +450,7 @@ def _locked_identity_match(candidates: dict[str, bytes]) -> Patient | None:
         Patient.objects.select_for_update().filter(patient_hash__in=candidates.keys())
     )
     if len(matches) > 1:
-        raise ValueError(
+        raise IdentityReviewRequired(
             "Salt generations resolve to different patients; explicit collision review required"
         )
     return matches[0] if matches else None
@@ -474,7 +521,7 @@ def migrate_identity_group(
     if patient is None:
         return 0
     if patient.center_id != center.pk:
-        raise ValueError("Salt rotation cannot cross center ownership")
+        raise IdentityReviewRequired("Salt rotation cannot cross center ownership")
 
     old_hash = str(patient.patient_hash)
     old_salt = candidates[old_hash]
@@ -492,14 +539,14 @@ def migrate_identity_group(
         .select_related("center")
     )
     if not rows:
-        raise IdentityReviewRequired(
+        raise IdentityEvidenceIncomplete(
             "Patient identity has no source metadata for migration"
         )
 
     new_hash = target_modern_hash
     prior_owner = resolve_patient_hash(center=center, patient_hash=new_hash)
     if prior_owner is not None and prior_owner.pk != patient.pk:
-        raise ValueError(
+        raise IdentityReviewRequired(
             "New patient hash conflicts with a retained historical identity"
         )
 

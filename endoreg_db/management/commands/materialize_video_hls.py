@@ -321,6 +321,7 @@ class Command(BaseVideoCommand):
                 video_id=video_id,
                 artifact_kind=artifact_kind,
                 force=run_options.force,
+                bulk_backfill=not run_options.video_ids and not run_options.force,
                 queue=queue,
             ),
             False,
@@ -368,6 +369,7 @@ class Command(BaseVideoCommand):
         video_id: int,
         artifact_kind: str,
         force: bool,
+        bulk_backfill: bool,
         queue: str,
     ) -> dict[str, Any]:
         try:
@@ -375,6 +377,7 @@ class Command(BaseVideoCommand):
                 video_id=video_id,
                 artifact_kind=artifact_kind,
                 force=force,
+                bulk_backfill=bulk_backfill,
             )
         except Exception as exc:
             reason = database_recovery_reason(exc)

@@ -42,6 +42,7 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.tag import Tag
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.services.reports.materialization import DOCUMENT_TYPE_VALUES
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
 
@@ -429,6 +430,51 @@ class TestAnonymizationValidateView:
 
             assert response.status_code == status.HTTP_400_BAD_REQUEST
             assert "Video validation failed" in error_text
+
+    @pytest.mark.parametrize("media_type", ["pdf", "video"])
+    def test_identity_conflict_rolls_back(
+        self,
+        factory: APIRequestFactory,
+        user: User,
+        media_type: str,
+        video_file: _MediaFileFixture,
+        pdf_file: _MediaFileFixture,
+    ) -> None:
+        media = pdf_file if media_type == "pdf" else video_file
+        data = {
+            "patient_first_name": "Max",
+            "patient_last_name": "Mustermann",
+            "patient_dob": "21.03.1994",
+            "examination_date": "15.02.2024",
+            "casenumber": "",
+            "file_type": media_type,
+            "document_type": "report_final",
+        }
+
+        def conflict(*args: object, **kwargs: object) -> None:
+            Center.objects.create(name="Rolled back")
+            raise IdentityReviewRequired("private evidence")
+
+        target = (
+            patch(
+                "endoreg_db.views.anonymization.validate.validate_report_metadata_annotation",
+                side_effect=conflict,
+            )
+            if media_type == "pdf"
+            else patch.object(
+                VideoFile, "validate_metadata_annotation", side_effect=conflict
+            )
+        )
+        with target:
+            request = self._post_request(
+                factory, f"/api/anonymization/{media.id}/validate/", data
+            )
+            self._force_authenticate(request, user)
+            response = self._call_view(self._validate_view(), request, file_id=media.id)
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert self._response_data(response)["error_code"] == "identity_review_required"
+        assert "private evidence" not in str(response.data)
+        assert not Center.objects.filter(name="Rolled back").exists()
 
     def test_validate_pdf_rejects_unusable_transfer_artifact(
         self, factory: APIRequestFactory, user: User, pdf_file: _MediaFileFixture

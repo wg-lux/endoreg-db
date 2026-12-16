@@ -28,6 +28,7 @@ from endoreg_db.models.medical.patient.patient_examination import PatientExamina
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.secret_rotation.identity import (
+    IdentityReviewRequired,
     ReviewedExaminer,
     ReviewedIdentity,
     legacy_hash,
@@ -115,12 +116,57 @@ def _snapshot() -> tuple[list[tuple[object, ...]], ...]:
     )
 
 
-def _digest(salt: bytes, parts: list[str]) -> str:
+def _digest(salt: bytes, parts: list[str | int]) -> str:
     return hmac.new(
         salt,
         json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode(),
         hashlib.sha256,
     ).hexdigest()
+
+
+@pytest.mark.parametrize("online", [True, False])
+@pytest.mark.parametrize("wrong_center", [False, True])
+def test_numeric_center_fingerprint(
+    inventory: Inventory, online: bool, wrong_center: bool
+) -> None:
+    salt = inventory.ring.retiring[0]
+    fingerprint = _digest(
+        salt,
+        [
+            "patient-identity-v1",
+            "Ada",
+            "Müller",
+            "1980-01-02",
+            int(inventory.center.pk) + int(wrong_center),
+        ],
+    )
+    SensitiveMeta.objects.filter(pk=inventory.meta.pk).update(
+        patient_gender=Gender.objects.create(name="female"),
+        identity_fingerprint=fingerprint,
+        identity_salt_fingerprint=get_identity_salt_fingerprint(salt),
+    )
+    inventory.meta.refresh_from_db()
+    migrate = inventory.meta.save if online else migrate_legacy_hashes
+    if wrong_center:
+        before = _snapshot()
+        with pytest.raises(
+            IdentityReviewRequired if online else ValueError, match="identity evidence"
+        ):
+            migrate()
+        assert _snapshot() == before
+        return
+    migrate()
+    inventory.meta.refresh_from_db()
+    assert (
+        inventory.meta.identity_fingerprint
+        == inventory.meta.patient_hash
+        != fingerprint
+    )
+    assert inventory.meta.identity_salt_fingerprint == get_identity_salt_fingerprint(
+        inventory.ring.active
+    )
+    assert inventory.meta.pseudo_patient_id == inventory.patient.pk
+    assert inventory.meta.pseudo_examination_id == inventory.exam.pk
 
 
 def test_full_migration_unicode_aliases_and_idempotency(inventory: Inventory) -> None:

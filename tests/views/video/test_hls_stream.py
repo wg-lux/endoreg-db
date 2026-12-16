@@ -17,7 +17,11 @@ from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.video_files import source_hash
-from endoreg_db.utils.file_operations import safe_rmtree, safe_unlink_file
+from endoreg_db.utils.file_operations import (
+    atomic_write_file,
+    safe_rmtree,
+    safe_unlink_file,
+)
 from endoreg_db.views import access_control
 from endoreg_db.views.video import hls_stream
 from tests.helpers.hls import FakeHlsOutputRecorder
@@ -538,13 +542,24 @@ def test_hls_playlist_demand_dispatches_one_materialization_task(
     assert artifact.status == VideoHlsArtifact.Status.QUEUED.value
 
 
+@pytest.mark.parametrize("damage", ["legacy", "header"])
 def test_hls_playlist_rejects_legacy_ready_and_queues_identity_bound_attempt(
+    damage: str,
     hls_artifact: VideoHlsArtifact,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from endoreg_db import tasks as task_module
 
-    VideoHlsArtifact.objects.filter(pk=hls_artifact.pk).update(source_content_hash="")
+    if damage == "legacy":
+        VideoHlsArtifact.objects.filter(pk=hls_artifact.pk).update(
+            source_content_hash=""
+        )
+    else:
+        playlist = hls_media.hls_playlist_path(hls_artifact)
+        atomic_write_file(
+            destination=playlist,
+            content=[playlist.read_bytes().replace(b"#EXTM3U", b"#broken")],
+        )
     video = hls_artifact.video
     user = User.objects.create_user(username="hls-legacy-identity-reader")
     dispatched: list[tuple[object, ...]] = []
@@ -939,3 +954,94 @@ def test_hls_playlist_permission_denial_happens_before_artifact_lookup(
     response = hls_stream.HLSPlaylistView.as_view()(request, pk=1)
 
     assert response.status_code == 403
+
+
+@pytest.mark.parametrize("publish_fails", [False, True])
+def test_playback_promotes_bulk_backfill_once_and_late_delivery_is_harmless(
+    publish_fails: bool,
+    hls_view_center: Center,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from endoreg_db import tasks as task_module
+    from endoreg_db.services.jobs import heavy_jobs
+
+    video = _create_processed_video(hls_view_center)
+    user = User.objects.create_user(username="hls-promotion-reader")
+    priorities: list[int | None] = []
+    deliveries: list[list[object]] = []
+
+    class FakeTaskDispatcher:
+        def apply_async(
+            self,
+            *,
+            args: list[object],
+            queue: str,
+            routing_key: str,
+            priority: int | None = None,
+        ) -> SimpleNamespace:
+            priorities.append(priority)
+            if publish_fails and len(priorities) == 2:
+                raise OSError("broker unavailable")
+            deliveries.append(args)
+            return SimpleNamespace(id="promotion-task")
+
+    real_task = task_module.video_hls_materialization
+
+    def allow_transport(kind: object) -> None:
+        del kind
+
+    monkeypatch.setattr(
+        heavy_jobs, "ensure_secure_transport_for_job_kind", allow_transport
+    )
+    monkeypatch.setattr(task_module, "video_hls_materialization", FakeTaskDispatcher())
+    view = hls_stream.HLSPlaylistView.as_view()
+
+    def poll() -> int:
+        return view(
+            _authenticated_request(
+                f"/endoreg-api/media/videos/{video.pk}/hls/playlist/", user
+            ),
+            pk=video.pk,
+        ).status_code
+
+    with override_settings(CELERY_BROKER_URL="rediss://localhost"):
+        hls_media.dispatch_video_hls_materialization(
+            video_id=video.pk, bulk_backfill=True
+        )
+        assert [poll() for _ in range(3)] == [202, 202, 202]
+        hls_media.dispatch_video_hls_materialization(
+            video_id=video.pk, bulk_backfill=True
+        )
+
+    # A failed promotion keeps the bulk job and is retried by the next poll.
+    assert priorities == ([9, None, None] if publish_fails else [9, None])
+    assert deliveries[0] == deliveries[1]
+    artifact = VideoHlsArtifact.objects.get(video=video)
+    assert artifact.status == VideoHlsArtifact.Status.QUEUED.value
+    assert artifact.bulk_backfill is False
+
+    hls_media.mark_hls_materialization_dispatch_failed(
+        artifact_id=artifact.pk, expected_key_id=artifact.key_id, error="settled"
+    )
+    late = real_task.run(
+        video.pk, "processed", False, artifact.pk, str(artifact.key_id)
+    )
+    assert late["status"] == "already_settled"
+    artifact.refresh_from_db()
+    assert artifact.status == VideoHlsArtifact.Status.FAILED.value
+
+
+def test_every_other_media_queue_task_yields_to_playback() -> None:
+    from endoreg_db import tasks as task_module
+    from endoreg_db.services.jobs.heavy_jobs import MediaJobPriority
+
+    assert not task_module.video_hls_materialization.priority
+    for task in (
+        task_module.run_video_upload_import_task,
+        task_module.run_video_reimport_task,
+        task_module.run_frame_annotation_export_task,
+        task_module.run_video_fps_normalization_task,
+        task_module.run_video_anonymization_correction_task,
+        task_module.run_video_post_validation_rebuild_task,
+    ):
+        assert task.priority == MediaJobPriority.BACKGROUND
