@@ -63,7 +63,7 @@ These Linux x86-64 wheels are selected by the current runtime graph. Package lic
 | Runtime | lightning-fabric | 2.6.5 | Yes, Apache-2.0 | 1 |
 | Runtime | lx-ai-core | 0.0.6 | Yes, MIT | 1 |
 | Runtime | lx-anonymizer | 1.1.6 | Yes, MIT | 1 |
-| Runtime | lx-dtypes | 0.9.2 | Yes, MIT | 1 |
+| Runtime | lx-dtypes | 0.9.3 | Yes, MIT | 1 |
 | Runtime | lx-report-generator | 0.1.1 | Yes, MIT | 2 |
 | Runtime | mozilla-django-oidc | 5.0.2 | Yes, MPL-2.0 | 1 |
 | Runtime | numpy | 2.4.6 | Yes, BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | 2 |

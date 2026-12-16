@@ -782,7 +782,7 @@ wheels = [
 
 [[package]]
 name = "endoreg-db"
-version = "1.9.9"
+version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "celery", extra = ["redis"] },
@@ -915,7 +915,7 @@ requires-dist = [
     { name = "linkify-it-py", marker = "extra == 'docs'", specifier = ">=2.0.3" },
     { name = "lx-ai-core", extras = ["torch"], specifier = "==0.0.6" },
     { name = "lx-anonymizer", extras = ["gpu"], specifier = "==1.1.6" },
-    { name = "lx-dtypes", specifier = "==0.9.2" },
+    { name = "lx-dtypes", specifier = "==0.9.3" },
     { name = "lx-report-generator", specifier = ">=0.1.1" },
     { name = "mozilla-django-oidc", specifier = ">=4.0.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.16.0" },
@@ -1578,7 +1578,7 @@ gpu = [
 
 [[package]]
 name = "lx-dtypes"
-version = "0.9.2"
+version = "0.9.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bibtexparser" },
@@ -1604,9 +1604,9 @@ dependencies = [
     { name = "tomli-w" },
     { name = "types-pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/3d/fb9412e118db7a18ee92623f296d8da8430088b11a932e7c758d522b7897/lx_dtypes-0.9.2.tar.gz", hash = "sha256:ffa7763b5b025326cae4fb348b20fe0f43f3f41a32a164cae56235c429d3d1d3", size = 1326478, upload-time = "2026-12-15T10:28:26.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/58/80c4df1b19fe98f0a3c31b924171645eb278d2508da92c859c0adb68accb/lx_dtypes-0.9.3.tar.gz", hash = "sha256:d669e1e4c376a537597bf77c968d98a4989a3bf72d8dff3f7b2e8769c5225919", size = 1327746, upload-time = "2026-12-16T14:33:19.371Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/1a/7b05147b292824e4457cb2cfbc5e2d1a3192be0610740e9a0d775531b4f9/lx_dtypes-0.9.2-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:c22cb9136fb15c0c511766e0e02b3561ae0b46bbc2d41892523a93bc5086e9f2", size = 3328891, upload-time = "2026-12-15T10:28:25.33Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/03/b6f76c54bc8591be158eb09012fa70818dc74effb2f3afd2ae3cfded1a10/lx_dtypes-0.9.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:491cdf33dbbfa5e8607a7afe7e41662b70e3afc85ce58ce7230b32fbcee527cb", size = 3193919, upload-time = "2026-12-16T14:33:16.472Z" },
 ]
 
 [[package]]
