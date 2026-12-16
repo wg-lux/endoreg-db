@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, TypeAlias, cast
 
@@ -25,15 +26,14 @@ class _MagicModule(Protocol):
     def from_buffer(self, buffer: bytes, *, mime: bool) -> str: ...
 
 
-# Missing content detection rejects uploads rather than trusting their filenames.
-try:
-    import magic as _magic_module
+@cache
+def _mime_detector() -> _MagicModule | None:
+    """Load libmagic only for content checks, once per process."""
+    try:
+        return cast(_MagicModule, import_module("magic"))
+    except (ImportError, OSError):
+        return None
 
-    _magic: _MagicModule | None = cast(_MagicModule, _magic_module)
-except (ImportError, OSError):
-    _magic = None
-
-MAGIC_AVAILABLE = _magic is not None
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -485,12 +485,13 @@ class UploadFileView(APIView):
         """Detect file content without trusting the filename or multipart declaration."""
         try:
             uploaded_file.seek(0)
-            if not MAGIC_AVAILABLE or _magic is None:
+            detector = _mime_detector()
+            if detector is None:
                 raise ValueError("Content-based file type detection is unavailable")
 
             chunk = uploaded_file.read(2048)
             try:
-                mime_type = _magic.from_buffer(chunk, mime=True)
+                mime_type = detector.from_buffer(chunk, mime=True)
             except Exception as exc:
                 # python-magic exposes library-specific failures at this integration boundary.
                 raise ValueError("Content-based file type detection failed") from exc

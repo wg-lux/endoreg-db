@@ -110,6 +110,21 @@ class CommonLabValuesTest(TestCase):
         self.mock_female_patient.age.return_value = 30
         self.mock_female_patient.gender = self.female_gender
 
+    def test_skewed_normal_sampling_respects_bounds(self) -> None:
+        distribution = NumericValueDistribution(
+            distribution_type="skewed_normal",
+            mean=5,
+            std_dev=1,
+            skewness=2,
+            min_value=3,
+            max_value=7,
+        )
+        self.mock_male_patient.age_safe = 30
+        value = distribution.generate_value(
+            lab_value=self.platelets, patient=self.mock_male_patient
+        )
+        self.assertTrue(3 <= value <= 7)
+
     def test_common_lab_values(self):
         """
         Tests that LabValue.get_common_lab_values() returns a CommonLabValues instance.

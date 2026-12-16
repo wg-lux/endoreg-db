@@ -50,7 +50,7 @@ files:
 - file: check_lx_dtypes_contract_boundaries.py
   role: Canonical type ownership guard
 - file: check_django_startup_imports.py
-  role: Import and startup smoke checks
+  role: Check Django and URL startup without loading libmagic or SciPy statistics.
 - file: export_frame_annotations.py
   role: Reusable YAML-driven frame annotation export example; validates the lx_dtypes config and delegates to AnnotationExporterClient.
 - file: examples/frame_annotation_export.yml
