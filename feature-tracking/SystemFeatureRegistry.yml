@@ -98,6 +98,8 @@ definition_of_done:
   - Status responses omit detailed evidence history and dedicated evidence calls provide bounded drill-down.
   - Deployed resolution never silently falls back to filesystem checkouts and development providers are
     explicitly typed.
+  - recall_features ranks requirements from feature YAML committed at HEAD and get_committed_requirement
+    returns one of them, both with commit and line provenance and separate from deployed feature state.
   required: true
   verification:
     kind: command
@@ -107,16 +109,21 @@ definition_of_done:
       - -m
       - pytest
       - wg-lux-mcp/tests/test_features.py
+      - wg-lux-mcp/tests/test_server.py
       - -q
       working_directory: //luxnix
     timeout_seconds: 600
   assessment:
     status: in_progress
-    evidence: []
-    note: Implementing package-owned specifications, NixOS deployment resolution, persistent event state,
-      and bounded resolver APIs.
-    assessed_by: codex-os-feature-storage
-    assessed_at: '2026-08-20T11:07:48.611770Z'
+    evidence:
+    - kind: test
+      reference: 'luxnix wg-lux-mcp/tests: 36 passed, 2026-12-16, including recall ranking, provenance,
+        malformed YAML and tool registration'
+    note: '2026-12-16: recall_features and get_committed_requirement implemented in luxnix wg-lux-mcp,
+      uncommitted. Read against real HEAD data: 1023 requirements in endoreg-db and lx-annotate, all line
+      spans exact. Not deployed; authenticated end-to-end call outstanding.'
+    assessed_by: claude/mcp-recall-581847
+    assessed_at: '2026-12-16T12:56:18.957907Z'
 - id: nixos_service_integration
   category: operations
   title: Authorized services receive hardened registry and state access
