@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shlex
@@ -51,6 +52,8 @@ from endoreg_db.utils.file_operations import (
 )
 
 
+# libyaml parses the registry about five times faster than the pure Python loader.
+_YAML_LOADER = yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader
 TRACKING_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = _REPOSITORY_ROOT
 POLICY_FILE_NAME = "policy.yml"
@@ -726,7 +729,7 @@ def _validate_acyclic_work_units(work_units: Sequence[WorkUnit]) -> None:
 def _load_yaml(path: Path) -> object:
     try:
         with path.open("r", encoding="utf-8") as handle:
-            return cast(object, yaml.safe_load(handle))
+            return cast(object, yaml.load(handle, Loader=_YAML_LOADER))
     except OSError as exc:
         raise TrackerError(f"Datei kann nicht gelesen werden: {path}: {exc}") from exc
     except yaml.YAMLError as exc:
@@ -735,7 +738,7 @@ def _load_yaml(path: Path) -> object:
 
 def _load_yaml_text(content: str, source: str) -> object:
     try:
-        return cast(object, yaml.safe_load(content))
+        return cast(object, yaml.load(content, Loader=_YAML_LOADER))
     except yaml.YAMLError as exc:
         raise TrackerError(f"Ungültiges YAML in {source}: {exc}") from exc
 
@@ -748,6 +751,10 @@ def load_policy(directory: Path = TRACKING_DIR) -> ReadinessPolicy:
         raise TrackerError(f"Ungültige Readiness-Policy in {path}:\n{exc}") from exc
 
 
+def _compact_identifier(value: str) -> str:
+    return "".join(character for character in value.casefold() if character.isalnum())
+
+
 def _validate_feature_payload(
     payload: object,
     *,
@@ -758,13 +765,7 @@ def _validate_feature_payload(
         feature = FeatureDefinition.model_validate(payload)
     except ValidationError as exc:
         raise TrackerError(f"Ungültige Feature-Definition in {source}:\n{exc}") from exc
-    file_id = "".join(
-        character for character in file_stem.casefold() if character.isalnum()
-    )
-    feature_id = "".join(
-        character for character in feature.id.casefold() if character.isalnum()
-    )
-    if file_id != feature_id:
+    if _compact_identifier(file_stem) != _compact_identifier(feature.id):
         raise TrackerError(
             "Dateiname und Feature-ID stimmen nicht überein: "
             f"{file_stem} != {feature.id}"
@@ -1055,9 +1056,9 @@ def derive_readiness(feature: FeatureDefinition) -> FeatureReadiness:
 def find_feature(
     features: Sequence[FeatureDefinition], feature_id: str
 ) -> FeatureDefinition:
-    normalized = feature_id.casefold()
+    normalized = _compact_identifier(feature_id.removesuffix(".yml"))
     for feature in features:
-        if feature.id.casefold() == normalized:
+        if _compact_identifier(feature.id) == normalized:
             return feature
     available = ", ".join(feature.id for feature in features)
     raise TrackerError(f"Unbekanntes Feature '{feature_id}'. Verfügbar: {available}")
@@ -2116,7 +2117,7 @@ def print_overview(
     visible = tuple(features) if include_done else actively_tracked_features(features)
     readiness = tuple(derive_readiness(feature) for feature in visible)
     rows: list[tuple[str, ...]] = [
-        ("Feature", "Evaluiert", "Reife", "Erfüllt", "Score", "Owner")
+        ("ID", "Feature", "Evaluiert", "Reife", "Erfüllt", "Score", "Owner")
     ]
     for item in readiness:
         display_status = (
@@ -2126,6 +2127,7 @@ def print_overview(
         )
         rows.append(
             (
+                item.feature.id,
                 item.feature.name,
                 "ja",
                 display_status,
@@ -2154,7 +2156,34 @@ def print_overview(
     )
 
 
-def print_feature(feature: FeatureDefinition) -> None:
+def _criterion_heading(criterion: DoneCriterion) -> str:
+    optional = " (optional)" if not criterion.required else ""
+    return (
+        f"[{criterion.category.value}] {criterion.id}{optional}: "
+        f"{ASSESSMENT_LABELS[criterion.assessment.status]}"
+    )
+
+
+def print_criterion(criterion: DoneCriterion) -> None:
+    """Print one criterion; bullet numbers match ``update --acceptance-bullet``."""
+
+    print(_criterion_heading(criterion))
+    print(f"  {criterion.title}")
+    for number, acceptance in enumerate(criterion.acceptance, start=1):
+        print(f"  {number}. {acceptance}")
+    verification = criterion.verification
+    for command in _verification_commands(verification):
+        print(f"  Prüfung: {_display_verification_command(command)}")
+    if verification.instructions:
+        print(f"  Prüfung: {verification.instructions}")
+    if criterion.assessment.note:
+        print(f"  Hinweis: {criterion.assessment.note}")
+    for evidence in criterion.assessment.evidence:
+        print(f"  Evidenz: {evidence.kind.value}: {evidence.reference}")
+    print()
+
+
+def print_feature(feature: FeatureDefinition, *, full: bool = False) -> None:
     readiness = derive_readiness(feature)
     print(f"{feature.name} ({feature.id})")
     print("Evaluation: evaluiert")
@@ -2178,19 +2207,153 @@ def print_feature(feature: FeatureDefinition) -> None:
             print(f"  - {source.path} ({source.disposition.value})")
     print(f"\n{feature.description}\n")
     for criterion in feature.definition_of_done:
-        optional = " (optional)" if not criterion.required else ""
-        print(
-            f"[{criterion.category.value}] {criterion.id}{optional}: "
-            f"{ASSESSMENT_LABELS[criterion.assessment.status]}"
+        if full:
+            print_criterion(criterion)
+            continue
+        print(f"{_criterion_heading(criterion)} – {criterion.title}")
+        if criterion.assessment.status is AssessmentStatus.BLOCKED:
+            print(f"  Blocker: {_excerpt(criterion.assessment.note or '')}")
+    if not full:
+        print(f"\nDetails: tracker.py show {feature.id} <kriterium> | --full")
+
+
+def _excerpt(text: str, term: str = "", width: int = 240) -> str:
+    """Return one line of ``text`` around the first occurrence of ``term``."""
+
+    line = " ".join(text.split())
+    start = max(0, line.casefold().find(term) - width // 3)
+    end = start + width
+    return ("…" if start else "") + line[start:end] + ("…" if end < len(line) else "")
+
+
+def _criterion_texts(criterion: DoneCriterion) -> tuple[str, ...]:
+    verification = criterion.verification
+    return (
+        *criterion.acceptance,
+        *((criterion.assessment.note,) if criterion.assessment.note else ()),
+        *(
+            " ".join(filter(None, (item.reference, item.note)))
+            for item in criterion.assessment.evidence
+        ),
+        *(
+            _display_verification_command(command)
+            for command in _verification_commands(verification)
+        ),
+        *((verification.instructions,) if verification.instructions else ()),
+    )
+
+
+def _recall_term(query: str, corpus: Sequence[str]) -> str:
+    """Shorten a path to its longest suffix that the registry mentions."""
+
+    term = query.casefold().removeprefix(f"{REPOSITORY_ROOT}/".casefold())
+    term = term.removeprefix("./")
+    while "/" in term and not any(term in text for text in corpus):
+        term = term.split("/", 1)[1]
+    return term
+
+
+def print_recall(
+    features: Sequence[FeatureDefinition],
+    queries: Sequence[str],
+    *,
+    limit: int,
+    directory: Path = TRACKING_DIR,
+) -> bool:
+    """Print the criteria, locks and messages most relevant to files or terms."""
+
+    if limit < 1 or not all(query.strip("./ ") for query in queries):
+        raise TrackerError("recall erfordert nichtleere Begriffe und --limit ab 1")
+    entries = tuple(
+        (
+            feature,
+            criterion,
+            f"{feature.id} {feature.name} {criterion.id} {criterion.title}".casefold(),
+            _criterion_texts(criterion),
         )
-        print(f"  {criterion.title}")
-        for acceptance in criterion.acceptance:
-            print(f"  - {acceptance}")
-        if criterion.assessment.note:
-            print(f"  Hinweis: {criterion.assessment.note}")
-        for evidence in criterion.assessment.evidence:
-            print(f"  Evidenz: {evidence.kind.value}: {evidence.reference}")
-        print()
+        for feature in features
+        for criterion in feature.definition_of_done
+    )
+    mutex_path = _message_directory(directory) / MESSAGE_MUTEX_FILE_NAME
+    with advisory_file_lock(lock_path=mutex_path, timeout_seconds=10):
+        messages = _remove_expired_agent_messages(
+            _load_agent_messages(directory),
+            directory=directory,
+            now=datetime.now(timezone.utc),
+        )
+    message_texts = tuple(
+        f"{item.feature_id} {item.criterion_id} {item.subject} {item.body}".casefold()
+        for item in messages
+    )
+    corpus = tuple(
+        "\n".join((heading, *texts)).casefold() for _, _, heading, texts in entries
+    )
+    terms = tuple(
+        dict.fromkeys(
+            _recall_term(query, (*corpus, *message_texts)) for query in queries
+        )
+    )
+    # Rare terms identify the owner of a file better than words used everywhere.
+    weights = {
+        term: math.log(1 + len(corpus) / max(1, sum(term in text for text in corpus)))
+        for term in terms
+    }
+    scored = sorted(
+        (
+            (
+                sum(
+                    weights[term] * (3 if term in entry[2] else 1)
+                    for term in terms
+                    if term in text
+                ),
+                entry,
+            )
+            for entry, text in zip(entries, corpus, strict=True)
+        ),
+        key=lambda item: -item[0],
+    )
+    matches = tuple(entry for score, entry in scored if score > 0)
+    locks = active_feature_locks(directory)
+    for feature, criterion, _, texts in matches[:limit]:
+        print(f"{feature.id} {_criterion_heading(criterion)} – {criterion.title}")
+        shown = dict.fromkeys(
+            _excerpt(text, term)
+            for term in terms
+            for text in [next((t for t in texts if term in t.casefold()), None)]
+            if text is not None
+        )
+        for excerpt in shown:
+            print(f"  > {excerpt}")
+    if len(matches) > limit:
+        print(f"{len(matches) - limit} weitere Kriterien; --limit erhöhen.")
+    matched_features = {feature.id for feature, *_ in matches[:limit]}
+    relevant_locks = tuple(
+        lock
+        for lock in locks
+        if lock.feature_id in matched_features
+        or any(term in path.casefold() for term in terms for path in lock.files)
+    )
+    if relevant_locks:
+        print("\nAktive Locks:")
+        print_feature_locks(relevant_locks)
+    relevant_messages = sorted(
+        (
+            item
+            for item, text in zip(messages, message_texts, strict=True)
+            if any(term in text for term in terms)
+        ),
+        key=lambda item: item.created_at,
+        reverse=True,
+    )[:limit]
+    if relevant_messages:
+        print("\nNachrichten (neueste zuerst):")
+    for item in relevant_messages:
+        state = "bestätigt" if item.acknowledged_at else "offen"
+        print(
+            f"{item.created_at:%Y-%m-%d} {item.sender} -> {item.recipient} "
+            f"({state}): {item.subject}\n  {_excerpt(item.body)}"
+        )
+    return bool(matches or relevant_locks or relevant_messages)
 
 
 def parse_evidence(values: Sequence[Sequence[str]] | None) -> tuple[Evidence, ...]:
@@ -2384,6 +2547,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     show = subparsers.add_parser("show", help="Definition of Done eines Features")
     show.add_argument("feature_id")
+    show.add_argument("criterion_id", nargs="?")
+    show.add_argument(
+        "--full", action="store_true", help="Alle Kriterien mit Evidenz ausgeben"
+    )
+
+    recall = subparsers.add_parser(
+        "recall", help="Kriterien, Locks und Nachrichten zu Dateien oder Begriffen"
+    )
+    recall.add_argument("terms", nargs="+", metavar="DATEI_ODER_BEGRIFF")
+    recall.add_argument("--limit", type=int, default=5)
 
     validate = subparsers.add_parser("validate", help="YAML und Policy validieren")
     validate.add_argument("feature_ids", nargs="*")
@@ -2473,7 +2646,8 @@ def build_parser() -> argparse.ArgumentParser:
     lock_release.add_argument("--owner", required=True)
 
     message = subparsers.add_parser(
-        "message", help="Lokale Nachrichten zwischen Codex-CLI-Agenten verwalten"
+        "message",
+        help="Lokale Nachrichten zwischen Claude-Code- und Codex-Agenten verwalten",
     )
     message_subparsers = message.add_subparsers(dest="message_command", required=True)
 
@@ -2580,8 +2754,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         print_overview(features, include_done=cast(bool, args.include_done))
         return 0
     if command == "show":
-        print_feature(find_feature(features, cast(str, args.feature_id)))
+        feature = find_feature(features, cast(str, args.feature_id))
+        criterion_id = cast(str | None, args.criterion_id)
+        if criterion_id is None:
+            print_feature(feature, full=cast(bool, args.full))
+        else:
+            print_criterion(find_criterion(feature, criterion_id))
         return 0
+    if command == "recall":
+        found = print_recall(
+            features,
+            cast(Sequence[str], args.terms),
+            limit=cast(int, args.limit),
+            directory=directory,
+        )
+        if not found:
+            print("Keine Treffer.", file=sys.stderr)
+        return 0 if found else 1
     if command == "lock":
         lock_command = cast(str, args.lock_command)
         if lock_command == "acquire":

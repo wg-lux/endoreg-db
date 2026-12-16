@@ -46,7 +46,7 @@ files:
 - file: README.md
   role: Tracker CLI, coordination and evidence governance reference
 - file: tracker.py
-  role: Typed feature validation, verification, locks, messages and the Claude Code/Codex message-alarm hook
+  role: Typed feature validation, verification, cross-feature recall, locks, messages and the Claude Code/Codex message-alarm hook
 - file: policy.yml
   role: Required feature categories and evidence policy
 - file: CodeQuality.yml
