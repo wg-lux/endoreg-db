@@ -15,6 +15,11 @@ writers:
     machine: fhir_api_error
     kind: result_record
     note: HTTP response status on FhirApiError; no persisted lifecycle mutation.
+  - path: endoreg_db/management/commands/materialize_video_hls.py
+    fields: [status]
+    machine: hls_backfill_report
+    kind: result_record
+    note: Per-video outcome in the command's JSON report; hls_artifact_state.py owns the persisted status.
   # Storage telemetry writes is_reachable and accepting_writes on storage devices only.
   # Frame initialization, anonymization and text metadata all delegate to media/state.py.
   - path: endoreg_db/services/media/state.py
