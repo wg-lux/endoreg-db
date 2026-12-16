@@ -20,7 +20,7 @@ files:
 - file: processing.py
   role: Persist Rust stack transitions, resolve canonical source identity and prioritize jobs through shared admission.
 - file: recovery.py
-  role: Recover expired report ownership and rediscover durable stacks for the existing retry dispatcher.
+  role: Filter report ownership before batching, recheck leases under lock and rediscover durable stacks for the retry dispatcher.
 - file: checkpoints.py
   role: Encrypted preparation checkpoints, native phase-based work admission, fenced reuse, report extraction adoption and operator retry admission.
 - file: __init__.py
@@ -40,6 +40,7 @@ dependencies:
   - endoreg_db/utils
   - endoreg_db/services/jobs
   - endoreg_db/services/hub
+  - endoreg_db/services/reports
   - rust/endoreg_rust_backend/src/runtime/leases.rs
   - rust/endoreg_rust_backend/src/imports/tabular.rs
   - rust/endoreg_rust_backend/src/imports/anonymization_status.rs
@@ -58,6 +59,7 @@ tests:
   fast_lane_command: .devenv/state/venv/bin/pytest tests/services/test_service_structure.py tests/services/test_hub_ingest_import_job_contract.py
     tests/services/test_import_execution.py tests/services/test_tabular_import_formats.py
   files:
+  - tests/import_files/test_import_processing_stack.py
   - tests/services/test_service_structure.py
   - tests/services/test_hub_ingest_import_job_contract.py
   - tests/services/test_import_lease.py
