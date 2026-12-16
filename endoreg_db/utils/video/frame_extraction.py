@@ -1,6 +1,7 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false
 import logging
 import subprocess
+from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 import numpy as np
@@ -478,6 +479,10 @@ def _probe_container_start_seconds(video_path: Path | str) -> Fraction:
         ) from exc
 
 
+# FFmpeg rejects deeply nested sums of equality expressions (128 terms on FFmpeg 9).
+_MAX_TIMESTAMP_BATCH = 64
+
+
 def extract_frames_by_presentation_timestamp(
     video_path: Path | str,
     output_dir: Path,
@@ -513,12 +518,27 @@ def extract_frames_by_presentation_timestamp(
     # input ``-ss`` relative to the container start time.
     container_start_seconds = _probe_container_start_seconds(video_path)
     ensure_directory(output_dir)
-    for index, presentation_timestamp in enumerate(timestamps):
+    outputs = [output_dir / f"frame_{i:07d}.{ext}" for i in range(len(timestamps))]
+    if any(path.exists(follow_symlinks=False) for path in outputs):
+        raise FileExistsError("Timestamp extraction requires unused output paths")
+
+    # Share a keyframe seek for nearby ticks. Bound both the filter size and
+    # the decode span so distant annotations do not require a full video scan.
+    index = 0
+    while index < len(timestamps):
+        presentation_timestamp = timestamps[index]
+        stop = bisect_right(
+            timestamps,
+            presentation_timestamp + time_base_den // time_base_num,
+            index,
+            min(index + _MAX_TIMESTAMP_BATCH, len(timestamps)),
+        )
+        batch = timestamps[index:stop]
+        selection = "+".join(f"eq(pts\\,{tick})" for tick in batch)
         seek_seconds = max(
             Fraction(0),
             instants[presentation_timestamp] - container_start_seconds,
         )
-        output_path = output_dir / f"frame_{index:07d}.{ext}"
         command = [
             ffmpeg_executable,
             "-nostdin",
@@ -537,14 +557,16 @@ def extract_frames_by_presentation_timestamp(
             "-sn",
             "-dn",
             "-vf",
-            f"select='eq(pts\\,{presentation_timestamp})'",
+            f"trim=end_pts={batch[-1] + 1},select='{selection}'",
             "-frames:v",
-            "1",
+            str(len(batch)),
+            "-start_number",
+            str(index),
             "-fps_mode",
             "passthrough",
             *_frame_image_encoder_args(ext=ext, quality=quality),
-            "-y",
-            str(output_path),
+            "-n",
+            str(output_dir / f"frame_%07d.{ext}"),
         ]
         try:
             subprocess.run(
@@ -560,13 +582,14 @@ def extract_frames_by_presentation_timestamp(
                 f"{video_path} at PTS {presentation_timestamp}"
             ) from exc
 
-    extracted_files = sorted(output_dir.glob(f"frame_*.{ext}"))
-    if len(extracted_files) != len(timestamps):
-        raise RuntimeError(
-            "Presentation-timestamp extraction did not produce every requested "
-            f"frame: expected={len(timestamps)} actual={len(extracted_files)}"
-        )
-    return extracted_files
+        for tick, output in zip(batch, outputs[index:stop], strict=True):
+            if not output.is_file() or not output.stat().st_size:
+                raise RuntimeError(
+                    f"Incomplete presentation-timestamp extraction for batch "
+                    f"starting at PTS {presentation_timestamp} (output slot {tick})"
+                )
+        index = stop
+    return outputs
 
 
 def extract_selected_frames_streamed(
