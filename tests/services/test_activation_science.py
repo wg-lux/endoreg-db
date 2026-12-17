@@ -1,0 +1,62 @@
+from decimal import Decimal
+
+import pytest
+from lx_dtypes.models.contracts.electrosurgical_activations import (
+    parse_electrosurgical_activation_csv,
+)
+from endoreg_db.services.electrical.activation_science import analyze_activations
+
+pytestmark = pytest.mark.no_db
+SOURCE = b""",t,hfmode,hfmode_options,effect,duration_s,P_avg_W,E_tot_J,slot_number,instrument
+0,2026-01-01 23:59:58.000000,A,,1,0,20,2,1,unit
+1,2026-01-01 23:59:59.000000,A,,1,0.2,30,6,1,unit
+2,2026-01-02 00:01:00.000000,B,,1,0.1,20,2,1,unit
+3,2026-01-02 00:02:00.000000,B,,1,0,0,0,1,unit
+"""
+
+
+def test_unequal_date_totals_and_display_intervals() -> None:
+    log = parse_electrosurgical_activation_csv(SOURCE, source_timezone="Etc/GMT-1")
+    study = analyze_activations(log)
+    assert (study.events, study.dates, study.energy_j, study.reconstructed_j) == (
+        4,
+        2,
+        10,
+        8,
+    )
+    assert (
+        study.zero_duration,
+        study.zero_duration_positive_energy,
+        study.zero_energy,
+    ) == (2, 1, 1)
+    assert study.incompatible_by_shift_ms[0] == 1
+    assert study.incompatible_by_shift_ms[50] == 0
+    assert study.cumulative_energy_pct == (60, 80, 100, 100)
+    first, second = study.modes
+    assert (first.q1_j, first.median_j, first.q3_j) == (3, 4, 5)
+    assert (first.energy_pct, first.equal_date_pct, second.equal_date_pct) == (
+        80,
+        50,
+        50,
+    )
+    assert (first.omit_date_min_pct, first.omit_date_max_pct) == (0, 100)
+
+
+def test_one_date_does_not_create_spurious_uncertainty() -> None:
+    log = parse_electrosurgical_activation_csv(
+        SOURCE.splitlines(keepends=True)[0] + SOURCE.splitlines(keepends=True)[1],
+        source_timezone="UTC",
+    )
+    (only,) = analyze_activations(log).modes
+    assert only.omit_date_min_pct is only.omit_date_max_pct is None
+    assert only.median_j == Decimal(2)
+
+
+@pytest.mark.parametrize("energy", [b"0", b"0.25"])
+def test_undefined_shares_and_unsupported_precision_fail(energy: bytes) -> None:
+    source = b"\n".join(SOURCE.splitlines()[:2]).replace(
+        b",20,2,", b",20," + energy + b","
+    )
+    log = parse_electrosurgical_activation_csv(source, source_timezone="UTC")
+    with pytest.raises(ValueError, match="Energy shares|Display model"):
+        analyze_activations(log)

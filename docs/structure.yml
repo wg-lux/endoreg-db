@@ -8,6 +8,8 @@ responsibilities:
 boundaries:
 - Feature scope and readiness evidence belong in feature-tracking YAML.
 files:
+- file: activation_science.md
+  role: Reproducible activation analysis and permissible units of interpretation.
 - file: dependencies.md
   role: Direct software licenses, locked wheels, model terms and dependency footprint.
 - file: ai_model_configuration.md

@@ -266,3 +266,35 @@ definition_of_done:
   assessment:
     status: not_assessed
     evidence: []
+- id: activation_science
+  category: functionality
+  title: Highest priority separate next-release mission for reproducible activation analysis
+  acceptance:
+  - The same validated lx_dtypes activation log from a local export or verified stored source yields identical
+    mode counts, energy totals, type-7 quartiles, concentration and date-deletion sensitivity.
+  - Retain zero durations and distinguish device energy from reconstructed energy. Report compatibility
+    with explicit precision assumptions. No fabricated samples, patient counts or video matches.
+  - Produce editable vector panels and aggregate source data without absolute times, raw rows or identifiers.
+    Verify totals on synthetic and supplied inputs. Verify lx-annotate access and generation checks before
+    any linked analysis. Require independently established recording anchors and procedure units.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the synthetic service tests and reproduce the local aggregate figure using docs/activation_science.md.
+    timeout_seconds: 600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: tests/services/test_activation_science.py plus tests/services/test_electrosurgical_activation_storage.py::test_operator_supplied_exports[csv]
+        with -n 0 passed 5 tests with one pytest cache warning. The supplied 868-row CSV round-tripped
+        through encrypted storage and paginated synthetic alignment. No real recording association was
+        tested.
+    - kind: review
+      reference: scripts/activation_figure.py and docs/activation_science.md. Rendered PDF, SVG and PNG.
+        Independent integer arithmetic reproduced 21 interval checks. Independent quantile and omission
+        calculations agreed for all 11 modes. Existing lx-annotate ElectricalActivationLane.test.ts passed
+        10 component tests with its fixture transport. Clinical anchors, independent procedure linkage
+        and device validation remain open.
+    assessed_by: codex-tb-7a913
+    assessed_at: '2026-12-17T12:24:12.425632Z'
