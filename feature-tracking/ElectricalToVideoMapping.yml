@@ -304,5 +304,10 @@ definition_of_done:
         and test_electrosurgical_activation_import.py. 47 passed with 3 warnings, optional operator XLSX
         deselected. Includes center preview, same-day ambiguity, disagreement, synthetic alignment and
         supplied CSV. Pyright clean. No clinical recording matched.
+    - kind: test
+      reference: devenv tasks run test:fast on 2aa29650 passed 6727 with 64 skipped and two failures.
+        Both passed separately with -n 0. tests/app/test_imports.py passed with DEV_DB_ENGINE=django.db.backends.postgresql
+        and tests/scripts/test_application_persistence_inventory.py passed after registering activation_matching.py
+        as a VideoFile consumer. No full rerun.
     assessed_by: codex-tb-7a913
-    assessed_at: '2026-12-17T13:33:40.863207Z'
+    assessed_at: '2026-12-17T14:31:44.546613Z'

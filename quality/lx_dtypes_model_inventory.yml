@@ -7072,6 +7072,7 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/worklist.py
   - service:endoreg_db/services/datasets/membership.py
   - service:endoreg_db/services/electrical/activation_alignment.py
+  - service:endoreg_db/services/electrical/activation_matching.py
   - service:endoreg_db/services/electrical/activation_storage.py
   - service:endoreg_db/services/electrical/video_alignment.py
   - service:endoreg_db/services/frames/frame_retention.py
