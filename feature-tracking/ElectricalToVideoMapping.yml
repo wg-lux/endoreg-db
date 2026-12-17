@@ -270,6 +270,9 @@ definition_of_done:
   category: functionality
   title: Highest priority separate next-release mission for reproducible activation analysis
   acceptance:
+  - Match recording dates from raw hash-bound metadata and the original filename in the source timezone.
+    Report ambiguity and conflicts without disclosing filenames. Automatic import requires agreement,
+    center scope and independent synchronization bound to the raw identity.
   - The same validated lx_dtypes activation log from a local export or verified stored source yields identical
     mode counts, energy totals, type-7 quartiles, concentration and date-deletion sensitivity.
   - Retain zero durations and distinguish device energy from reconstructed energy. Report compatibility
@@ -296,5 +299,10 @@ definition_of_done:
         calculations agreed for all 11 modes. Existing lx-annotate ElectricalActivationLane.test.ts passed
         10 component tests with its fixture transport. Clinical anchors, independent procedure linkage
         and device validation remain open.
+    - kind: test
+      reference: tests/services/test_activation_science.py, test_electrosurgical_activation_storage.py
+        and test_electrosurgical_activation_import.py. 47 passed with 3 warnings, optional operator XLSX
+        deselected. Includes center preview, same-day ambiguity, disagreement, synthetic alignment and
+        supplied CSV. Pyright clean. No clinical recording matched.
     assessed_by: codex-tb-7a913
-    assessed_at: '2026-12-17T12:24:12.425632Z'
+    assessed_at: '2026-12-17T13:33:40.863207Z'

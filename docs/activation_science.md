@@ -86,3 +86,46 @@ Assess within-procedure overlap before modelling mode differences. Account for
 repeated procedures within patients and report uncertainty at the independent
 sampling level. Report unmapped fractions and repeat analyses over admissible
 clock errors. Do not equate reported generator energy with absorbed tissue dose.
+
+## Find a recording before import
+
+In the application environment, preview the candidates for one center with
+the device's documented source timezone. For a clock fixed at UTC+01 year-round
+the command is
+
+```sh
+python manage.py import_electrosurgical_activations \
+  --source "$ACTIVATION_CSV" --source-format csv --source-timezone Etc/GMT-1 \
+  --match-center-id "$CENTER_ID"
+```
+
+This reads the original filename and recording metadata retained at raw import.
+The recording hash must match the raw video. The start date in the source zone
+must agree with the year-first filename date (YYYYMMDD or separated by hyphens,
+dots or underscores). A logged event date must intersect the recording dates,
+including the end date for overnight recordings. The preview returns candidate
+IDs and counts. Several procedures can share a day. Missing evidence, conflicts
+and non-overlap require review. Do not substitute filesystem modification times.
+
+For automatic import add both `--synchronization` with the verified anchor file
+and `--max-timing-error-seconds` with the validated tolerance. The recording
+hash in the anchors must select one video in the center and both dates must
+agree. Explicit `--video-id` remains a manual path requiring synchronization.
+A date alone cannot identify a patient, align a clock or split a multi-day log.
+
+## Inspect and export
+
+In lx-annotate open *Wissenschaftliche Exporte* at `/scientific-exports`.
+Use a UTF-8 table with a header (CSV or TSV), a JSON array of flat records or
+the mode summaries in `analysis.json`. A row in the summaries represents one
+mode. Use the event table for event-level statistics. Numbers accept a decimal
+point or comma without thousands separators. Filters apply before complete-case
+selection. Counts include valid numeric zeroes. Quartiles interpolate at
+(n − 1) p. Box whiskers span the minimum and maximum. Histogram intervals
+include the left boundary and the last interval also includes the maximum.
+
+Download the editable SVG, threefold PNG or JSON values for each plot.
+Review labels, small groups and individual coordinates before sharing.
+In the video viewer choose *Statistik für alle Seiten* to inspect mapped events
+and seek from the scatter plot. Check the excluded count and recording evidence.
+The local table view performs no video linkage.

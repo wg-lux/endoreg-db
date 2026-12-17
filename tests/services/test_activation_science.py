@@ -60,3 +60,37 @@ def test_undefined_shares_and_unsupported_precision_fail(energy: bytes) -> None:
     log = parse_electrosurgical_activation_csv(source, source_timezone="UTC")
     with pytest.raises(ValueError, match="Energy shares|Display model"):
         analyze_activations(log)
+
+
+@pytest.mark.parametrize(
+    ("name", "day", "expected"),
+    [
+        ("20260101_235900.mp4", 2, "confirmed"),
+        ("20260101_235900.mp4", 3, "no_overlap"),
+        ("2026-01-02.mp4", 1, "conflict"),
+        ("20260230.mp4", 1, "conflict"),
+        ("20260101_20260102.mp4", 1, "conflict"),
+        ("/20260103/video.mp4", 1, "metadata_only"),
+    ],
+)
+def test_recording_date_boundaries(name: str, day: int, expected: str) -> None:
+    from datetime import UTC, date, datetime
+    from zoneinfo import ZoneInfo
+    from endoreg_db.models import VideoFile
+    from endoreg_db.services.electrical.activation_matching import match_recording_date
+    from endoreg_db.services.video_storage.recording_time import recording_time_evidence
+
+    evidence = recording_time_evidence(
+        recording_hash="b" * 64,
+        recording_started_at=datetime(2026, 1, 1, 23, 59, tzinfo=UTC),
+        duration_seconds=120,
+    )
+    video = VideoFile(
+        original_file_name=name,
+        raw_video_hash="b" * 64,
+        meta={"recording_time": evidence.model_dump(mode="json")},
+    )
+    dates = {date(2026, 1, day)}
+    assert match_recording_date(video, ZoneInfo("UTC"), dates) == expected
+    video.raw_video_hash = "a" * 64
+    assert match_recording_date(video, ZoneInfo("UTC"), dates) == "conflict"

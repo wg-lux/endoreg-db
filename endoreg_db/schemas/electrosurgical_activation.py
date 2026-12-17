@@ -109,7 +109,17 @@ class ActivationPageRange(BaseModel):
     next_first_activation: int | None = Field(ge=0)
 
 
+class RecordingDateMatch(StrEnum):
+    CONFIRMED = "confirmed"
+    METADATA_ONLY = "metadata_only"
+    FILENAME_ONLY = "filename_only"
+    CONFLICT = "conflict"
+    NO_OVERLAP = "no_overlap"
+    UNAVAILABLE = "unavailable"
+
+
 class ActivationAlignedPage(BaseModel):
+    recording_date_match: RecordingDateMatch
     video_id: int
     activation_log_id: int
     source_sha256: str
