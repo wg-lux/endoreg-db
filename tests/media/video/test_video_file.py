@@ -3,6 +3,7 @@ import logging
 from logging import getLogger
 from pathlib import Path
 
+import pytest
 from django.conf import settings
 from django.test import TestCase
 from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
@@ -69,12 +70,14 @@ class VideoFileModelTest(TestCase):
         video_path = self.non_anonym_video_path
         self.assertTrue(video_path.exists(), f"Video file {video_path} does not exist.")
 
+    @pytest.mark.ffmpeg
     def test_video_create_from_file(self):
         """
         Test if a video file can be created from a file and cleaned up afterwards.
         """
         _test_video_create_from_file(self)
 
+    @pytest.mark.ffmpeg
     def test_initialize_video_specs(self):
         """
         Test if the video file can be initialized with the correct specifications.

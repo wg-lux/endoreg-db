@@ -36,6 +36,7 @@ from endoreg_db.services.streaming.hls_media import get_ready_hls_artifact
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.contracts import VideoStorageNormalizationError
 from endoreg_db.services.video_storage.workflow import persist_video_source_timeline
+from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
 from endoreg_db.utils.file_operations import ensure_directory
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
@@ -153,6 +154,10 @@ def test_full_export_roundtrip_and_zip_replay(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     center, run, digest = full_export
+    # The session probe can substitute an MP4 clock for an encrypted HLS playlist.
+    monkeypatch.setattr(
+        ffmpeg_wrapper, "get_stream_info", transcode_execution.get_stream_info
+    )
     assert _convert(center, run) == {
         "applied": False,
         "videos": 1,

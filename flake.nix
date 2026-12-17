@@ -61,12 +61,6 @@
               pkgs.lib.composeManyExtensions [
                 pyproject-build-systems.overlays.wheel
                 uvOverlay
-                (
-                  final: prev: {
-                    numba = pkgs.python312Packages.numba;
-                    llvmlite = pkgs.python312Packages.llvmlite;
-                  }
-                )
               ]
             );
 

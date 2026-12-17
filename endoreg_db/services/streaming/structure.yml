@@ -12,6 +12,9 @@ boundaries:
 - Persisted presentation timestamps define clinical coordinates; streaming derivatives cannot replace canonical
   masters.
 entrypoints:
+- name: recover_stale_hls_dispatches
+  file: hls_media.py
+  purpose: Replace overdue queued reservations under row locks and publish after commit without changing source generation or priority.
 - name: sync_video_streamable_artifacts
   file: streamable_media.py
   purpose: Reconcile streamable derivative state for the selected canonical video.
@@ -31,6 +34,8 @@ files:
     Native command planning assembles FFmpeg arguments and validates segment names before protected file probes.
     The encoder watchdog reads segment and playlist progress with a native constant-space directory scan.
     Matching ready output bypasses rebuild cleanup admission; validation failure classification is shared by timing and retry suppression.
+    Backfill probes the first encrypted chunk. Missing sources settle only the matching queued attempt.
+    Workers and health checks share hls_materialization_stale_before. Failed attempts retain stable codes only.
     Boolean source matching and fenced failure updates govern idempotent derivative recovery; missing derivatives rebuild within existing admission gates.
 - file: seekable_media_input.py
   role: Manage the protected loopback reader lifetime and apply shared native byte response metadata.

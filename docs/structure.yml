@@ -8,6 +8,8 @@ responsibilities:
 boundaries:
 - Feature scope and readiness evidence belong in feature-tracking YAML.
 files:
+- file: dependencies.md
+  role: Direct software licenses, locked wheels, model terms and dependency footprint.
 - file: ai_model_configuration.md
   role: Model provisioning, label compatibility and safe regeneration of prediction arrays.
 - file: api_route_test_matrix.md

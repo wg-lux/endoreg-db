@@ -10,6 +10,16 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: management/commands/test_check_system_health.py
+  role: Verify shared streaming attempt deadlines and distinguish historical failures, retries and successful repairs.
+- file: management/commands/test_materialize_video_hls.py
+  role: Verify encrypted source admission, distinct video counts, ordering and per-artifact outcomes.
+- file: helpers/hls_worker.py
+  role: Private Redis and PostgreSQL test worker that kills one prefork child after committing the designated synthetic claim.
+- file: services/test_hls_media.py
+  role: Verify streaming generation identity, concurrent queue recovery, Redis redelivery after worker loss and protected diagnostics.
+- file: test_tasks.py
+  role: Verify Celery delegation, retries and redacted worker errors.
 - file: scripts/test_check_quality_boundaries.py
   role: Check scope changes, line stability and expiry of quality baselines.
 - file: ai/test_training_epoch_loss.py
@@ -24,6 +34,10 @@ files:
   role: Verify application settings, dataset and training request semantics.
 - file: media/video/test_video_file_ai_stream.py
   role: Validate inference coverage, label mapping and streaming frame scores.
+- file: helpers/model_weights.py
+  role: Manage stub metadata separately from temporary real local inference checkpoints.
+- file: media/video/test_video_file_extracted.py
+  role: Check video inference, manual review and anonymization with an explicitly owned real checkpoint in the integration path.
 - file: media/video/test_video_inference_weights.py
   role: Reject incompatible weights and exercise supported inference checkpoints.
 - file: models/metadata/test_video_prediction_meta.py
@@ -96,6 +110,8 @@ files:
   role: Product material, quantity and emission checks with class-scoped catalogue seeding.
 - file: administration/product/test_product_weight.py
   role: Product weight and unit checks with class-scoped catalogue seeding.
+- file: utils/video/test_ffmpeg_wrapper.py
+  role: Verify bounded sparse extraction, exact decoded pixels, output isolation and video command contracts.
 - file: utils/video/test_roi_mask_filters.py
   role: Exact native region-of-interest masking at the origin and beyond fixed-width integer bounds.
 - file: services/test_media_csv_export.py

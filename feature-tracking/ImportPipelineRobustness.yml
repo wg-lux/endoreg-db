@@ -1123,6 +1123,9 @@ definition_of_done:
   category: operations
   title: Partielle Importe werden sicher erkannt und wiederaufgenommen
   acceptance:
+  - Report recovery excludes live owners and missing bound attempts before limiting the batch. With a
+    one-job limit, a later abandoned handoff resumes once without changing older protected jobs or their
+    retry budgets. Locked ownership checks remain authoritative for normalized report identities.
   - Video reuse adopts verified publication through the same native event as report reuse, including imports
     with no remaining encrypted preparation receipt. HLS failure cannot advance publication. Video reanonymization
     shares checkpointed preparation and publication with normal video import, retains normalization evidence

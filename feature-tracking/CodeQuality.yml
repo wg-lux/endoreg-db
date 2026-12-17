@@ -1488,6 +1488,8 @@ definition_of_done:
   - Ein versionierter Boundary-Guard verhindert unreviewte breite Exception-Handler und Typunterdrückungen.
   - Tests decken Exception-Mapping, Chaining, Retry-Klassifikation, unbekannte Fehler und rückwärtskompatible
     öffentliche Importe ab.
+  - Django setup and root URL resolution leave magic and scipy.stats unloaded. Uploads still reject unavailable
+    content detection and skewed normal sampling still honors bounds.
   required: true
   verification:
     kind: command
@@ -1687,10 +1689,17 @@ definition_of_done:
         clean and tests/scripts/test_check_quality_boundaries.py passed 5 tests with one plugin warning.
         Covered scope moves, nested functions, async decorators and line stability. Ruff passed and 68
         structure manifests validated.
-    note: Scoped boundary guard verified. Published dependency and frozen environment checks and the full
-      quality:code-regression run remain open.
-    assessed_by: codex-cq-7c19
-    assessed_at: '2026-12-15T08:53:29.122272Z'
+    - kind: command
+      reference: '2026-12-16: PYTHONPATH=. python -X importtime scripts/check_django_startup_imports.py
+        (main timed in fresh processes, test settings, three runs each). Median startup 27.25 to 15.47
+        s, median peak RSS 377808 to 319040 KiB under concurrent load. libmagic and scipy.stats costs
+        deferred to first use. Full Pyright clean. pytest -n0 -q tests/lab/test_lab_value_common.py tests/views/misc/test_upload_endpoints.py
+        tests/scripts/test_check_django_startup_imports.py --tb=short: 59 passed, 9 subtests passed, 5
+        warnings.'
+    note: Scoped boundary guard and deferred startup imports verified. Published dependency and frozen
+      environment checks and the full quality:code-regression run remain open.
+    assessed_by: codex-perf-dec16-49ad
+    assessed_at: '2026-12-16T12:58:10.563523Z'
 - id: secure_failure_semantics
   category: security
   title: Zentralisierte Fehlerbehandlung bleibt fail-closed und datensparsam
@@ -2172,6 +2181,8 @@ definition_of_done:
   - Pillow, torch und transformers liegen auf Versionen ohne bekannte kritische Schwachstellen. Einschränkungen
     durch moviepy, torchvision und torchaudio sind aufgelöst.
   - Modellartefakte werden mit weights_only=True oder als safetensors geladen.
+  - The default runtime export excludes unused speech synthesis, documentation and Zig packages. Document
+    direct licenses, wheel evidence and model weight terms separately and check the locked graph.
   required: false
   verification:
     kind: manual
@@ -2193,12 +2204,19 @@ definition_of_done:
       reference: '2026-12-15: pytest -n 0 tests/ai/test_multilabel_classification_net.py mit isoliertem
         PyTorch 2.11.0+cpu, torchvision 0.26.0+cpu, torchaudio 2.11.0+cpu und lokalem lx-data-models:
         14 bestanden. Pyright und Ruff für die vier geänderten Python-Dateien fehlerfrei.'
-    note: Erster Akzeptanzpunkt mit lokalem lx-data-models belegt. Lightning und GastroNet laden mit weights_only=True
-      und sperren PyTorch vor 2.6.0 (CVE-2025-32434). Das lokale PyTorch 2.5.1 muss vor dem Laden dieser
-      Checkpoints aktualisiert werden. Die Prüfung kritischer Schwachstellen in Pillow, torch und transformers
-      bleibt offen.
-    assessed_by: codex-load-74fa
-    assessed_at: '2026-12-15T08:10:25.473405Z'
+    - kind: command
+      reference: '2026-12-16: uv lock --check --offline, both Nix parses and 68 structure maps passed.
+        Linux x86-64 CPython 3.12 uv export --no-dev --no-emit-project fell from 282 to 245 records, 175.3
+        MiB compatible wheels avoided. See docs/dependencies.md. Isolated uv sync --offline --locked --extra
+        dev --no-install-project with source checkout: 42 passed, 7 warnings across tests/ai/test_multilabel_classification_net.py
+        tests/workflow/test_workflow_package.py tests/scripts/test_devenv_quality_tasks.py before the
+        final metadata-only dotenv removal. After removal uv pip check passed (284 packages), startup-smoke
+        passed (6 root URL patterns).'
+    note: Prior authentication evidence used local lx-data-models. The isolated dependency check used
+      locked torch 2.11.0 and lx-dtypes 0.9.2. Lightning and GastroNet retain restricted checkpoint loading.
+      The critical vulnerability review of Pillow, torch and transformers remains open.
+    assessed_by: codex-perf-dec16-49ad
+    assessed_at: '2026-12-16T13:12:37.862441Z'
 - id: multilabel_evaluation_integrity
   category: data_integrity
   title: Getrennte Trainings- und Auswertungsdaten für die Mehrfachklassifikation
@@ -2258,6 +2276,12 @@ definition_of_done:
       reference: '2026-12-15: tests/management/commands/test_setup_endoreg_db.py einschließlich Vorlagenversion
         und Auswahl der benannten Labelmenge im gemeinsamen Lauf mit 29 bestandenen Tests und 13 bestandenen
         Untertests. Pyright im gesamten Repository ohne Fehler und Warnungen.'
+    - kind: test
+      reference: '2026-12-16 codex-edb-7f28bd. USE_STUB_MODEL_META=true RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false
+        pytest -n 0 tests/media/video/test_video_file_extracted.py tests/media/video/test_video_inference_weights.py::test_predict_video_with_local_fixture_weights
+        tests/media/video/test_video_file_ai_stream.py tests/ai/test_multilabel_classification_net.py
+        (66 bestanden, 8 Warnungen, 392.75s). Die reale Pipeline verwendet die lokale RegNet-Datei
+        unabhängig vom globalen Testmodell.'
     note: Geprüft mit lokaler 14-Klassen-RegNet-Datei und Labelversion 2. Keine Prüfung entfernter Gewichte.
       Ohne eingebettete Labelnamen bleibt die semantische Reihenfolge von der Modellfreigabe abhängig.
     assessed_by: codex-load-74fa

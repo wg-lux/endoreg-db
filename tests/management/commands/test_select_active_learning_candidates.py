@@ -177,8 +177,6 @@ class ActiveLearningShortlistCommandTests(TestCase):
         assert self.output_path.exists()
 
     def test_staged_selection_uses_pinned_model_and_real_worker_inspection(self):
-        import os
-        from unittest.mock import patch
         from celery import current_app
         from celery.contrib.testing.worker import start_worker
 
@@ -209,7 +207,6 @@ class ActiveLearningShortlistCommandTests(TestCase):
                 MODEL_TRAINING_STAGING_ROOT=root,
                 LX_ANNOTATE_REQUEST_THROTTLE_DIRECTORY=root,
             ),
-            patch.dict(os.environ, {"CELERY_BROKER_URL": "memory://"}),
             ThreadPoolExecutor(max_workers=1) as executor,
         ):
             stack = ExitStack()

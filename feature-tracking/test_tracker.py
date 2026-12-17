@@ -519,9 +519,18 @@ def test_tracker_readme_documents_governance_contracts() -> None:
         "Commands are argument lists executed without a shell",
     ):
         assert required_readme_contract in readme
+    assert "## Choose an outcome" in readme
+    for guide in (
+        agent_rules,
+        (REPOSITORY_ROOT / "README.md").read_text(encoding="utf-8"),
+    ):
+        assert "feature-tracking/README.md#choose-an-outcome" in guide
     assert "Multi-repository checks use ordered commands" in readme
-    assert "Do not create or maintain parallel TODO" in agent_rules
-    assert "tracker.py message inbox --owner <agent_id>" in agent_rules
+    assert (
+        "Track scope, status and readiness exclusively in feature YAML" in agent_rules
+    )
+    assert "`message inbox --owner <agent_id>`" in agent_rules
+    assert "`recall <files or terms>`" in agent_rules
 
 
 def test_feature_references_match_ids_names_and_separator_variants() -> None:
@@ -1457,3 +1466,73 @@ def test_message_alarm_hook_rejects_invalid_input_without_blocking(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "Nachrichtenalarm fehlgeschlagen" in captured.err
+
+
+def test_show_is_compact_and_numbers_bullets_of_one_criterion(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, features = load_registry()
+    feature = next(item for item in features if item.id == "type_safety")
+    criterion = feature.definition_of_done[0]
+
+    assert main(["show", "TypeSafety"]) == 0
+    compact = capsys.readouterr().out
+    assert all(item.id in compact for item in feature.definition_of_done)
+    assert criterion.acceptance[0] not in compact
+
+    assert main(["show", "type-safety", criterion.id]) == 0
+    assert f"  1. {criterion.acceptance[0]}" in capsys.readouterr().out
+
+    assert main(["show", "type_safety", "--full"]) == 0
+    full = capsys.readouterr().out
+    for output in (compact, full):
+        assert output.count(feature.description) == 1
+        assert output.index(feature.description) < output.index("Pflichtkriterien:")
+    assert all(
+        bullet in full
+        for item in feature.definition_of_done
+        for bullet in item.acceptance
+    )
+
+
+def test_recall_finds_criteria_locks_and_messages_for_files_and_terms(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, features = load_registry()
+    standard = next(item for item in features if item.id == "standard")
+    for relative_path in ("policy.yml", "standard.yml"):
+        (tmp_path / relative_path).write_bytes(
+            (TRACKING_DIR / relative_path).read_bytes()
+        )
+    acquire_feature_lock(
+        features,
+        feature_id="standard",
+        owner="codex/worker",
+        files=("feature-tracking/tracker.py",),
+        directory=tmp_path,
+    )
+    send_agent_message(
+        features,
+        sender="claude/a",
+        recipient="codex/ended-session",
+        subject="Mailbox finding",
+        body="Quokka regression is repaired.",
+        directory=tmp_path,
+    )
+    command = ["--directory", str(tmp_path), "recall"]
+
+    # An absolute path falls back to the suffix recorded in evidence.
+    path = REPOSITORY_ROOT / "unrecorded/feature-tracking/tracker.py"
+    assert main([*command, str(path), "--limit", "1"]) == 0
+    by_file = capsys.readouterr().out
+    assert by_file.startswith("standard [")
+    assert "codex/worker" in by_file
+
+    assert main([*command, "quokka"]) == 0
+    by_term = capsys.readouterr().out
+    assert "codex/ended-session (offen): Mailbox finding" in by_term
+    assert standard.name not in by_term
+
+    assert main([*command, "no-such-term"]) == 1
+    with pytest.raises(TrackerError, match="nichtleere"):
+        main([*command, " "])

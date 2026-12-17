@@ -4,7 +4,9 @@ import logging
 from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.fields.json import KT
+from django.db.models.functions import Now
 from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
@@ -41,14 +43,20 @@ def recover_persisted_import_stacks(*, limit: int = 100) -> int:
         last_attempt_at__lte=timezone.now()
         - timedelta(seconds=RETRY_HANDOFF_TIMEOUT_SECONDS),
     )
-    # Lock order matches report publication: content attempt, then upload job.
-    report_ids = tuple(
-        reports.order_by("updated_at", "pk").values_list("pk", flat=True)[:limit]
+    # A live owner or a missing bound attempt must not consume a batch slot.
+    # Unbound handoffs have no attempt yet. Text uploads bind the normalized
+    # document hash, which can differ from the upload's content hash.
+    available_attempt = ReportImportAttempt.objects.filter(
+        content_hash=OuterRef("bound_hash")
+    ).exclude(status=ReportImportAttempt.STATUS_ACTIVE, lease_expires_at__gt=Now())
+    candidates = (
+        reports.alias(bound_hash=KT("processing_stack__source_sha256"))
+        .filter(Q(bound_hash__isnull=True) | Exists(available_attempt))
+        .only("pk", "processing_stack")
+        .order_by("updated_at", "pk")[:limit]
     )
-    for job_id in report_ids:
-        snapshot = reports.filter(pk=job_id).first()
-        if snapshot is None:
-            continue
+    # Recheck ownership under lock in publication order: attempt, then job.
+    for snapshot in candidates:
         source_hash = ImportProcessingStack.model_validate(
             snapshot.processing_stack
         ).source_sha256
@@ -68,7 +76,7 @@ def recover_persisted_import_stacks(*, limit: int = 100) -> int:
                     == LeaseVerdict.LIVE
                 ):
                     continue
-            job = reports.select_for_update().filter(pk=job_id).first()
+            job = reports.select_for_update().filter(pk=snapshot.pk).first()
             if job is None or not file_exists(job.file):
                 continue
             stack = ImportProcessingStack.model_validate(job.processing_stack)

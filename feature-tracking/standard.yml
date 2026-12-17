@@ -1,7 +1,8 @@
 schema_version: '1.0'
 id: standard
 name: Feature tracking standard
-description: Self-assessment of the central YAML-based production-readiness tracker.
+description: Maintainers can see what a feature delivers, inspect the evidence and identify remaining
+  release blockers in one place.
 owners:
 - endoreg_db maintainers
 production_critical: true
@@ -16,8 +17,8 @@ tracking:
   - action: reopened
     changed_by: Codex
     changed_at: '2026-07-31T10:12:18.056160Z'
-    note: Adds feature locks with atomic conflict checks for feature, criterion, and file scopes; this is
-      a bootstrap change because the lock command did not exist before this implementation.
+    note: Adds feature locks with atomic conflict checks for feature, criterion, and file scopes; this
+      is a bootstrap change because the lock command did not exist before this implementation.
   - action: done
     changed_by: Codex
     changed_at: '2026-07-31T10:20:34.707220Z'
@@ -74,20 +75,22 @@ definition_of_done:
   - Valid active features appear as evaluated when no arguments are provided; done hides them by default.
   - During evaluation, valid feature files with tracking.state set to done are moved atomically from the
     active directory to feature-tracking/done; active files in the done directory remain invalid.
-  - Before changes, an agent atomically acquires a time-limited lock for a feature, a criterion, one or more
-    repository files, or a combination of these, and releases it after completing the work.
-  - Feature-wide, identical criterion, and overlapping file scopes are rejected; independent criterion and
-    file scopes may be edited in parallel.
-  - Lock status, expiration, renewal, and owner-bound release are explicitly inspectable; expired locks do
-    not block new work.
-  - Owner-addressed Codex command-line messages support send, inbox, acknowledge, and reply operations with
-    optional feature or criterion context; lock acquisition displays unread messages for the same owner.
-  - Messages are stored atomically and privately for the owner in the local runtime directory, expire after
-    a bounded period, reject terminal control characters, and do not create a parallel readiness or status tracker.
+  - Before changes, an agent atomically acquires a time-limited lock for a feature, a criterion, one or
+    more repository files, or a combination of these, and releases it after completing the work.
+  - Feature-wide, identical criterion, and overlapping file scopes are rejected; independent criterion
+    and file scopes may be edited in parallel.
+  - Lock status, expiration, renewal, and owner-bound release are explicitly inspectable; expired locks
+    do not block new work.
+  - Owner-addressed Codex command-line messages support send, inbox, acknowledge, and reply operations
+    with optional feature or criterion context; lock acquisition displays unread messages for the same
+    owner.
+  - Messages are stored atomically and privately for the owner in the local runtime directory, expire
+    after a bounded period, reject terminal control characters, and do not create a parallel readiness
+    or status tracker.
   - Orchestration contracts select exactly one agent for sequential work and permit centralized multi-agent
     execution only for at least two independently executable branches.
-  - Each work unit has exactly one responsibility, at most two turns, an explicit token budget, a
-    schema-validated result, and atomic idempotent checkpoints.
+  - Each work unit has exactly one responsibility, at most two turns, an explicit token budget, a schema-validated
+    result, and atomic idempotent checkpoints.
   - Centralized runs explicitly select native Codex subagents or external codex-exec workers; both backends
     preserve the same hub-and-spoke, lock, budget, result, and checkpoint boundaries.
   required: true
@@ -135,6 +138,42 @@ definition_of_done:
     note: Native subagent and external codex exec backends are typed, documented, and verified.
     assessed_by: codex-feature-tracker-topology-20260803
     assessed_at: '2026-08-03T12:12:09.534904Z'
+- id: agent_recall
+  category: functionality
+  title: Agents recall relevant prior work without reading whole features
+  acceptance:
+  - recall ranks criteria across all features for repository files or terms and shows matching locks and
+    unexpired messages, including messages addressed to ended sessions.
+  - show lists criteria and blockers compactly by default; one criterion or --full shows acceptance, verification,
+    notes, and evidence.
+  - Feature arguments accept the identifier or the YAML file name, and overview lists identifiers.
+  - Recall derives its output from feature YAML, locks, and messages and stores no separate knowledge
+    or status record.
+  required: true
+  verification:
+    kind: command
+    command:
+    - devenv
+    - shell
+    - --
+    - .devenv/state/venv/bin/pytest
+    - feature-tracking/test_tracker.py
+    - -q
+    timeout_seconds: 300
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: feature-tracking/test_tracker.py::test_recall_finds_criteria_locks_and_messages_for_files_and_terms
+    - kind: test
+      reference: feature-tracking/test_tracker.py::test_show_is_compact_and_numbers_bullets_of_one_criterion
+    - kind: command
+      reference: devenv shell -- .devenv/state/venv/bin/pytest feature-tracking/test_tracker.py -q (43
+        passed, 2026-12-16)
+    note: Recall, compact show and tolerant feature references are covered by focused tests; output is
+      derived from existing records only.
+    assessed_by: claude/tracker-recall-581847
+    assessed_at: '2026-12-16T12:36:24.505765Z'
 - id: automated_tests
   category: testing
   title: Schema, derivation, and updates are covered by focused tests
@@ -186,8 +225,8 @@ definition_of_done:
       reference: 'feature-tracking/tracker.py: Verification, FeatureDefinition, run_verification'
     - kind: test
       reference: feature-tracking/test_tracker.py
-    note: Pydantic models prohibit unknown fields; verification commands are typed argument lists and run
-      with subprocess.run without shell expansion.
+    note: Pydantic models prohibit unknown fields; verification commands are typed argument lists and
+      run with subprocess.run without shell expansion.
     assessed_by: Codex
     assessed_at: '2026-07-23T08:01:37.612032Z'
 - id: atomic_updates
@@ -222,6 +261,8 @@ definition_of_done:
   acceptance:
   - The README explains authoring, evidence, exit codes, and the update process.
   - AGENTS.md prohibits parallel Markdown status trackers.
+  - Contributor and agent guidance prioritizes measurable user outcomes. Both compact and full show output
+    present the feature description once before the readiness score.
   required: true
   verification:
     kind: command
@@ -230,17 +271,20 @@ definition_of_done:
     - shell
     - --
     - .devenv/state/venv/bin/pytest
-    - feature-tracking/test_tracker.py::test_tracker_governance_documentation_contract
+    - feature-tracking/test_tracker.py::test_tracker_readme_documents_governance_contracts
+    - feature-tracking/test_tracker.py::test_show_is_compact_and_numbers_bullets_of_one_criterion
     - -q
     timeout_seconds: 300
   assessment:
     status: verified
     evidence:
-    - kind: document
-      reference: feature-tracking/README.md
     - kind: review
-      reference: 'AGENTS.md: Feature Readiness Tracking'
-    note: The README describes authoring, evidence, exit codes, atomic updates, and the maintenance process;
-      AGENTS.md identifies feature tracking as the only status source and prohibits parallel trackers.
-    assessed_by: Codex
-    assessed_at: '2026-07-23T08:01:38.520989Z'
+      reference: AGENTS.md and README.md link to feature-tracking/README.md#choose-an-outcome. The tracker
+        guide covers authoring, evidence, exit codes and updates. AGENTS.md requires exclusive YAML tracking.
+    - kind: test
+      reference: 2026-12-16 .devenv/state/venv/bin/pytest -n 0 -q feature-tracking/test_tracker.py (43
+        passed in 14.63s). Governance links and compact and full description order covered.
+    note: Contributors prioritize observable user results. Both show formats lead with the feature purpose
+      and preserve readiness checks.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T13:36:00.732451Z'

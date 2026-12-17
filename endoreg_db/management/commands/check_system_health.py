@@ -36,7 +36,10 @@ from endoreg_db.services.hub.deployment import (
     transfer_api_enabled,
 )
 from endoreg_db.services.jobs.stale_recovery import VIDEO_PROCESSING_STALE_TIMEOUT
-from endoreg_db.config.env import get_ffmpeg_transcode_timeout_seconds
+from endoreg_db.services.streaming.hls_media import (
+    HLS_IN_FLIGHT_STATUSES,
+    hls_materialization_stale_before,
+)
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.paths import get_runtime_paths
 
@@ -215,49 +218,37 @@ def _upload_source_cleanup_stats() -> _UploadSourceCleanupStats:
         }
 
 
-def _hls_materialization_stats() -> dict[str, int | str | None]:
-    stale_before = timezone.now() - timedelta(
-        seconds=get_ffmpeg_transcode_timeout_seconds() + 60
+def hls_materialization_stats() -> dict[str, int | str | None]:
+    counts = {
+        status: models.Count("pk", filter=models.Q(status=status))
+        for status in VideoHlsArtifact.Status.values
+    }
+    later = VideoHlsArtifact.objects.filter(
+        video_id=models.OuterRef("video_id"),
+        artifact_kind=models.OuterRef("artifact_kind"),
+        pk__gt=models.OuterRef("pk"),
+    )
+    repaired = later.filter(status=VideoHlsArtifact.Status.READY).exclude(
+        source_content_hash=""
+    )
+    failed = models.Q(status=VideoHlsArtifact.Status.FAILED)
+    counts["repair_attempted"] = models.Count(
+        "pk", filter=failed & models.Q(models.Exists(later))
+    )
+    counts["unresolved_failed"] = models.Count(
+        "pk", filter=failed & ~models.Q(models.Exists(repaired))
+    )
+    counts["stale_in_flight"] = models.Count(
+        "pk",
+        filter=models.Q(
+            status__in=HLS_IN_FLIGHT_STATUSES,
+            updated_at__lte=hls_materialization_stale_before(),
+        ),
     )
     try:
-        return {
-            "queued": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.QUEUED
-            ).count(),
-            "materializing": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.MATERIALIZING
-            ).count(),
-            "validated": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.VALIDATED
-            ).count(),
-            "ready": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.READY
-            ).count(),
-            "superseded": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.SUPERSEDED
-            ).count(),
-            "failed": VideoHlsArtifact.objects.filter(
-                status=VideoHlsArtifact.Status.FAILED
-            ).count(),
-            "stale_in_flight": VideoHlsArtifact.objects.filter(
-                status__in=(
-                    VideoHlsArtifact.Status.QUEUED,
-                    VideoHlsArtifact.Status.MATERIALIZING,
-                    VideoHlsArtifact.Status.VALIDATED,
-                ),
-                updated_at__lte=stale_before,
-            ).count(),
-            "error": None,
-        }
+        return {**VideoHlsArtifact.objects.aggregate(**counts), "error": None}
     except (OperationalError, ProgrammingError):
-        return {
-            "queued": None,
-            "materializing": None,
-            "ready": None,
-            "failed": None,
-            "stale_in_flight": None,
-            "error": "hls_health_query_failed",
-        }
+        return {**dict.fromkeys(counts), "error": "hls_health_query_failed"}
 
 
 def _anonymization_processing_stats() -> _AnonymizationProcessingStats:
@@ -426,7 +417,7 @@ def _local_study_server_checks(
             upload_jobs["retry_exhausted"] == 0
         ),
         "local_study_server_no_failed_hls_materialization": (
-            hls_materializations["failed"] == 0
+            hls_materializations["unresolved_failed"] == 0
         ),
         "local_study_server_no_stale_hls_materialization": (
             hls_materializations["stale_in_flight"] == 0
@@ -533,7 +524,7 @@ class Command(BaseCommand):
         )
         quarantine = _quarantine_stats(now)
         upload_jobs = _upload_job_failure_stats()
-        hls_materializations = _hls_materialization_stats()
+        hls_materializations = hls_materialization_stats()
         anonymization_processing = _anonymization_processing_stats()
         upload_source_cleanup = _upload_source_cleanup_stats()
         storage_free = _storage_free_stats()
