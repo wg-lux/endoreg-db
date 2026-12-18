@@ -156,6 +156,7 @@ models:
   - endoreg_db/schemas/ai_dataset_splits.py:SplitSnapshot
   boundary_consumers:
   - service:endoreg_db/services/studies/vocabulary_datasets.py
+  - service:endoreg_db/utils/ai/model_training/saved_split.py
   dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
@@ -7072,6 +7073,7 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/worklist.py
   - service:endoreg_db/services/datasets/membership.py
   - service:endoreg_db/services/electrical/activation_alignment.py
+  - service:endoreg_db/services/electrical/activation_matching.py
   - service:endoreg_db/services/electrical/activation_storage.py
   - service:endoreg_db/services/electrical/video_alignment.py
   - service:endoreg_db/services/frames/frame_retention.py

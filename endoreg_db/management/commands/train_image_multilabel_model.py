@@ -16,6 +16,7 @@ from endoreg_db.utils.ai.multilabel_dataset_builder import (
     VALID_ANNOTATION_SOURCE_SCOPES,
     normalize_annotation_source_scope,
 )
+from endoreg_db.utils.ai.model_training.saved_split import validate_split_selection
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.contracts.management_command import (
     TrainImageMultilabelModelCommandOptionsPayload,
@@ -111,6 +112,21 @@ class Command(BaseCommand):
             type=int,
             default=DEFAULT_LABELSET_VERSION_TO_TRAIN,
             help="Only train labels belonging to this LabelSet.version.",
+        )
+        parser.add_argument(
+            "--split-plan-id",
+            type=int,
+            default=None,
+            help=(
+                "Saved split plan of this dataset. Keeps its test videos fixed "
+                "when data is added; without it each run splits the patients anew."
+            ),
+        )
+        parser.add_argument(
+            "--validation-fold",
+            type=int,
+            default=None,
+            help="Fold of the split plan used for validation (default: 0).",
         )
         parser.add_argument(
             "--device",
@@ -216,8 +232,15 @@ class Command(BaseCommand):
                 "dependencies before running train_image_multilabel_model."
             ) from exc
 
+        split_plan_id = options.get("split_plan_id")
+        validation_fold = options.get("validation_fold")
+        split_errors = validate_split_selection(split_plan_id, validation_fold)
+        if split_errors:
+            raise CommandError(" ".join(split_errors.values()))
         config = TrainingConfig(
             dataset_id=dataset_id,
+            split_plan_id=cast(int | None, split_plan_id),
+            validation_fold=cast(int | None, validation_fold),
             annotation_source_scope=annotation_source_scope,
             labelset_version_to_train=labelset_version,
             backbone_checkpoint=backbone_checkpoint,

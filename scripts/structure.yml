@@ -15,6 +15,8 @@ submodules:
   manifest: reidentification/structure.yml
   summary: Isolated synthetic incremental reidentification and baseline comparison.
 files:
+- file: activation_figure.py
+  role: Local aggregate activation report and vector figure with optional Matplotlib.
 - file: check_quality_boundaries.py
   role: Fingerprint broad exception handlers and type suppressions by qualified scope.
 - file: check_lx_dtypes_model_inventory.py

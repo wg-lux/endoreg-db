@@ -16,7 +16,7 @@ files:
 - file: commands/import_annotation_export.py
   role: Local dry-run-first conversion of Full Export folders and ZIPs into center-scoped records.
 - file: commands/import_electrosurgical_activations.py
-  role: Bounded operator CSV/XLSX activation import with explicit timezone, recording anchors and timing tolerance.
+  role: Center-scoped date matching and bounded operator CSV/XLSX activation import with explicit timezone, recording anchors and timing tolerance.
 - file: commands/import_electrosurgical_measurements.py
   role: Operator import of an lx_dtypes electrosurgical series with profile and optional synchronization anchors.
 - file: commands/profile_segment_updates.py

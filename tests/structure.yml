@@ -10,6 +10,8 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: services/test_activation_science.py
+  role: Synthetic activation totals, precision scenarios, concentration and sensitivity boundaries.
 - file: management/commands/test_check_system_health.py
   role: Verify shared streaming attempt deadlines and distinguish historical failures, retries and successful repairs.
 - file: management/commands/test_materialize_video_hls.py

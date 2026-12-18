@@ -466,3 +466,75 @@ def test_operator_supplied_exports(kind: ActivationSourceFormat) -> None:
         first = page.range.next_first_activation
     assert mapped == parsed.log.activations
     assert len(mapped) == 868  # Expected row count of the two supplied exports.
+
+
+def test_date_preview_and_synchronized_import(
+    video: VideoFile, csv_export: bytes, tmp_path: Path
+) -> None:
+    from io import StringIO
+    import json
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    from endoreg_db.services.video_storage.recording_time import recording_time_evidence
+
+    from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
+
+    def evidence(raw: str) -> VideoFileMetaJsonObject:
+        return {
+            "recording_time": recording_time_evidence(
+                recording_hash=raw,
+                recording_started_at=datetime(2025, 12, 31, 23, 30, tzinfo=UTC),
+                duration_seconds=7200,
+            ).model_dump(mode="json")
+        }
+
+    video.meta = evidence(RAW)
+    video.original_file_name = "20260101_003000_123_000.mp4"
+    video.save(update_fields=["meta", "original_file_name"])
+    other = VideoFile.objects.create(
+        center=video.center,
+        raw_video_hash="c" * 64,
+        original_file_name="rec_2026-01-01.mp4",
+        meta=evidence("c" * 64),
+    )
+    source = tmp_path / "events.csv"
+    source.write_bytes(csv_export)
+    anchors = tmp_path / "sync.json"
+    anchors.write_text(SYNC.model_dump_json())
+
+    def run(*extra: str) -> str:
+        stream = StringIO()
+        call_command(
+            "import_electrosurgical_activations",
+            "--match-center-id",
+            str(video.center_id),
+            "--source",
+            str(source),
+            "--source-format",
+            "csv",
+            "--source-timezone",
+            "Etc/GMT-1",
+            *extra,
+            stdout=stream,
+        )
+        return stream.getvalue()
+
+    preview = run()
+    assert json.loads(preview)["candidates"] == [
+        {"video_id": v.pk, "recording_date_match": "confirmed"} for v in (video, other)
+    ]
+    assert (
+        "mp4" not in preview and not VideoElectrosurgicalActivationLog.objects.exists()
+    )
+    args = ("--synchronization", str(anchors), "--max-timing-error-seconds", "0.01")
+    VideoFile.objects.filter(pk=video.pk).update(
+        original_file_name="20260102_003000.mp4"
+    )
+    with pytest.raises(CommandError):
+        run(*args)
+    assert not VideoElectrosurgicalActivationLog.objects.exists()
+    VideoFile.objects.filter(pk=video.pk).update(
+        original_file_name=video.original_file_name
+    )
+    assert json.loads(run(*args))["video_id"] == video.pk
+    assert json.loads(run(*args))["status"] == "unchanged"

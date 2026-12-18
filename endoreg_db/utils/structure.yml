@@ -9,6 +9,8 @@ boundaries:
 files:
 - file: ai/model_training/config.py
   role: Validate training settings and keep unannotated labels masked unless explicitly overridden.
+- file: ai/model_training/saved_split.py
+  role: Assign training samples from a saved patient split plan and keep its test videos fixed as the dataset grows.
 - file: ai/model_training/losses.py
   role: Weight classes with known positives and aggregate loss by supported, observed target count.
 - file: ai/model_training/trainer_gastronet_multilabel.py
