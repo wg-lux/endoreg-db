@@ -14,7 +14,7 @@ import django
 
 
 class _Page(Protocol):
-    def insert_text(self, point: tuple[int, int], text: str, /) -> int: ...
+    def insert_text(self, _point: tuple[int, int], text: str, /) -> int: ...
 
 
 class _Document(Protocol):
