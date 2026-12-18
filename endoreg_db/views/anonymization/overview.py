@@ -693,7 +693,9 @@ def _scoped_anonymization_media(
             continue
         if kind is None:
             other = RawPdfFile if media_kind == "video" else VideoFile
-            if other.objects.filter(pk=file_id).exists():
+            if filter_center_scoped_queryset(
+                queryset=other.objects.filter(pk=file_id), user=request.user
+            ).exists():
                 raise ValidationError(
                     {
                         "media_type": "This identifier is ambiguous; specify video or pdf."
