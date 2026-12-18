@@ -20,11 +20,43 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
+from endoreg_db.schemas.ai_training_manifest import AITrainingDatasetManifest
 from endoreg_db.services.datasets.training_manifests import (
     build_frame_multilabel_training_manifest,
 )
 from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
+
+
+@pytest.mark.no_db
+def test_core_manifest_preserves_explicit_fields_and_rejects_unreviewed_samples() -> (
+    None
+):
+    manifest = AITrainingDatasetManifest.model_validate(
+        {
+            "labels": [{"id": 1, "index": 0, "name": "reviewed"}],
+            "samples": [
+                {
+                    "sample_index": 0,
+                    "path": "frames/first.png",
+                    "labels": [1.0],
+                    "label_mask": [1],
+                    "video_uuid": "source",
+                }
+            ],
+            "provenance": {"frame_format": {"status": "passed"}},
+        }
+    )
+    payload = manifest.to_lx_ai_core_dict()
+    assert payload["provenance"] == manifest.provenance
+    sample = payload["samples"][0]
+    assert sample["path"] == "frames/first.png"
+    assert sample["metadata"] == {"video_uuid": "source"}
+    assert sample["group_id"] is None
+    assert "array" not in sample and "frame_stream" not in sample
+    manifest.samples[0].label_mask = [0]
+    with pytest.raises(ValueError, match="at least one reviewed label"):
+        manifest.to_lx_ai_core_dict()
 
 
 @pytest.mark.no_db

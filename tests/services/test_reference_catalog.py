@@ -11,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 from lx_dtypes.models.interface.DataLoader import DataLoader
 from lx_dtypes.models.contracts.reference_catalog import (
+    CATALOG_RECORD_TYPES,
     ReferenceCatalogPayload,
     ReferenceKind,
 )
@@ -32,6 +33,7 @@ from endoreg_db.services.reference_data.catalog import (
     catalog_snapshot,
     import_reference_catalog,
     plan_reference_catalog,
+    reuse_current_catalog,
     select_catalog,
 )
 from endoreg_db.services.reference_data.catalog_export import export_reference_catalog
@@ -61,6 +63,50 @@ def canonical(
         record.key: record.model_dump(mode="json", by_alias=True)
         for record in payload.records
     }
+
+
+def test_shared_catalog_fields_and_relations_match_django() -> None:
+    for kind, model in CATALOG_MODELS.items():
+        contract = CATALOG_RECORD_TYPES[kind]
+        for name in contract.model_fields.keys() - {"record_type"}:
+            field = model._meta.get_field(name)
+            assert field.is_relation == (name in contract.relation_targets), (
+                kind,
+                name,
+            )
+            if name in contract.relation_targets:
+                assert (
+                    field.related_model
+                    is CATALOG_MODELS[contract.relation_targets[name]]
+                ), (kind, name)
+                assert field.many_to_many == (name in contract.many_relations), (
+                    kind,
+                    name,
+                )
+
+
+def test_unbound_record_kind_rejected_before_projection() -> None:
+    package = get_packaged_knowledge_base("endoreg_reference", "1.1.0")
+    kb = DataLoader(input_dirs=[package.installed_data_root()]).load_knowledge_base(
+        "endoreg_reference"
+    )
+    source = catalog_snapshot(kb)
+    for operation in (
+        plan_reference_catalog,
+        reuse_current_catalog,
+        import_reference_catalog,
+    ):
+        with pytest.raises(
+            ValueError, match="Unsupported reference catalogue kinds: gender_alias"
+        ):
+            operation(source)
+    assert not ReferenceCatalogImport.objects.exists()
+    gender = CATALOG_MODELS[ReferenceKind.GENDER]
+    assert not gender._base_manager.exists()
+    selected = select_catalog(source, {ReferenceKind.GENDER})
+    assert import_reference_catalog(selected).can_import
+    assert gender._base_manager.exists()
+    assert import_reference_catalog(selected).unchanged
 
 
 def test_fresh_catalog_complete_roundtrip_and_idempotence():

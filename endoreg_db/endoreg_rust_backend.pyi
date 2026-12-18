@@ -2145,6 +2145,17 @@ def project_video_format(
     required_color_range: str,
     accepted_pixel_formats: typing.Sequence[str],
 ) -> VideoFormatProjection: ...
+def propose_lease_claim(
+    remaining_us: typing.Optional[int],
+    owner: str,
+    token: int,
+    reservation: typing.Optional[str],
+) -> tuple[str, typing.Optional[int]]:
+    r"""
+    Return the checked epoch with the decision for a row locked by the caller.
+    """
+    ...
+
 def protected_media_readiness_issues(
     root: str,
     protected_media_url: str,

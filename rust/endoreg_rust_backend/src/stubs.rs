@@ -337,9 +337,11 @@ pub fn stub_info() -> pyo3_stub_gen::Result<pyo3_stub_gen::StubInfo> {
     let mut info = gather_stubs()?;
     // In 0.6 a raw PyO3 signature overrides all inferred argument types.
     for module in info.modules.values_mut() {
-        // All five lease arguments are required, even those accepting None.
-        if let Some(lease) = module.function.get_mut("decide_lease") {
-            lease.signature = None;
+        // All lease arguments are required, even those accepting None.
+        for name in ["decide_lease", "propose_lease_claim"] {
+            if let Some(lease) = module.function.get_mut(name) {
+                lease.signature = None;
+            }
         }
         for class in module
             .class
@@ -362,13 +364,15 @@ fn staged_stub_matches_packaged_extension() -> pyo3_stub_gen::Result<()> {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pyproject.toml"),
     )?;
     let staged = stub_info()?;
-    let lease = staged
-        .modules
-        .values()
-        .find_map(|module| module.function.get("decide_lease"))
-        .expect("lease stub");
-    assert!(lease.signature.is_none());
-    assert_eq!(lease.args.len(), 5);
+    for (name, count) in [("decide_lease", 5), ("propose_lease_claim", 4)] {
+        let lease = staged
+            .modules
+            .values()
+            .find_map(|module| module.function.get(name))
+            .expect("lease stub");
+        assert!(lease.signature.is_none());
+        assert_eq!(lease.args.len(), count);
+    }
     let table = staged
         .modules
         .values()

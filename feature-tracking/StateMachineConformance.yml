@@ -386,8 +386,13 @@ definition_of_done:
         passed, 2 failed in tests/hub/test_tasks.py from uncommitted is_retryable_outbound_failure failure_class
         change whose SimpleNamespace/MagicMock doubles lack failure_class; new stale-worker and ineligibility-versus-completion
         race tests pass. No production deployment.'
-    assessed_by: claude-hub-refactor
-    assessed_at: '2026-11-18T08:16:03.104884Z'
+    - kind: command
+      reference: scripts/check_state_mutation_owners.py passed with result_record=8 and unreviewed=2.
+        Reviewed materialize_video_hls.py _dispatch_result and _source_failure as command output dictionaries.
+        tests/scripts/test_state_mutation_owners.py and tests/rust_backend/test_state_enum_parity.py passed
+        in the 436-test status and ownership run.
+    assessed_by: codex-test-prune-10d7
+    assessed_at: '2026-12-17T11:34:39.474729Z'
 - id: state_machine_documentation
   category: documentation
   title: Lifecycle mapping and phase rule are documented
@@ -428,10 +433,21 @@ definition_of_done:
     evidence:
     - kind: code
       reference: rust/endoreg_rust_backend/src/media/evidence.rs
-    note: Implementation and focused tests prepared in the working tree. The user will rebuild the native
-      extension and run verification. No pass or readiness result claimed.
-    assessed_by: codex-state-f4c98
-    assessed_at: '2026-12-14T13:00:34.803145Z'
+    - kind: command
+      reference: Repository Pyright 0 errors and 0 warnings. .devenv/state/venv/bin/pytest -n 0 -q tests/views/anonymization/test_validate_view.py
+        tests/views/anonymization/test_anonymization_overview.py tests/models/state/test_media_state_guard.py
+        tests/scripts/test_state_mutation_owners.py --tb=short (221 passed, 1 warning in 69.87 s). Real
+        video validation preserves the separate anonymized flag. Report review persists anonymization.
+        Repeating storage retry preserves the retry count.
+    - kind: command
+      reference: scripts/check_state_mutation_owners.py passed with locked=2 and unreviewed=0. Removed
+        both redundant flag saves from validate.py. UploadJobRetryView.post uses transaction.atomic and
+        select_for_update before either retry acceleration path.
+    note: Video metadata review and report anonymization rely on the guarded media writer. The upload
+      retry endpoint holds a row lock while advancing an admitted retry. Operator timing and the export
+      heartbeat still use Python checks.
+    assessed_by: codex-test-prune-10d7
+    assessed_at: '2026-12-17T11:42:18.390558Z'
 - id: semantic_state_ownership_check
   category: security
   title: The ownership check covers authoritative state beyond lifecycle field names

@@ -17,6 +17,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from endoreg_db.models import Center, Frame, VideoFile
 from endoreg_db.utils.paths import protected_media_root
 from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import grant_cross_center_read
 
 
 class FrameStreamViewTests(TestCase):
@@ -322,7 +323,9 @@ class FrameStreamViewTests(TestCase):
             save=True,
         )
         state = self.video.get_or_create_state()
-        update_media_state(state, changes={"anonymized": True})
+        update_media_state(
+            state, changes={"anonymized": True, "anonymization_validated": True}
+        )
 
         def resolve_other_center(_user: object) -> int:
             return int(self.center.pk) + 1
@@ -356,6 +359,7 @@ class FrameStreamViewTests(TestCase):
                 f"{self.frame.frame_number}/decoded-stream/?file_type=processed"
             )
             user = User.objects.create_user(username="centerless-hub-frame-reader")
+            grant_cross_center_read(user)
             force_authenticate(request, user=user)
             response = frame_media_module.DecodedFrameStreamView.as_view()(
                 request,

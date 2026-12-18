@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from tests.helpers.default_objects import media_client
 from tests.helpers.media_states import create_media_state
 
 
@@ -8,7 +9,7 @@ from uuid import uuid4
 from pathlib import Path
 
 import pytest
-from django.test import Client, TestCase
+from django.test import TestCase
 from django.utils import timezone
 from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.raw_pdf import RawPdfState
@@ -25,11 +26,42 @@ class MediaManagementEndpointTests(TestCase):
     def setUp(self):
         suffix = uuid4().hex[:8]
         self.center = Center.objects.create(name=f"mm-center-{suffix}")
+        self.client = media_client(self.center)
         self.video = VideoFile.objects.create(
             center=self.center,
             raw_video_hash=f"mm-video-{uuid4().hex}",
             original_file_name="mm-video.mp4",
         )
+
+    def test_force_removal_requires_explicit_maintenance_and_center(self):
+        pdf = RawPdfFile.objects.create(center=self.center, pdf_hash=uuid4().hex)
+        foreign = Center.objects.create(name="foreign")
+        for client, expected in (
+            (media_client(None, None), 403),
+            (media_client(self.center, None), 403),
+            (media_client(self.center, "maintenance:read"), 403),
+            (media_client(self.center, "data:write"), 403),
+            (media_client(foreign), 404),
+            (media_client(None), 404),
+        ):
+            for kind, pk in (("pdf", pdf.pk), ("video", self.video.pk)):
+                for path in (
+                    f"force-remove/{kind}/{pk}/",
+                    f"cleanup/?force=true&type=all&file_type={kind}&file_id={pk}",
+                ):
+                    response = client.delete(f"/api/media-management/{path}")
+                    assert response.status_code == expected, response.content
+        pdf.refresh_from_db()
+        self.video.refresh_from_db()
+
+    def test_bulk_cleanup_excludes_foreign_media(self):
+        foreign = media_client(Center.objects.create(name="foreign"))
+        response = foreign.delete(
+            "/api/media-management/cleanup/?force=true&type=unfinished"
+        )
+        assert response.status_code == 200
+        assert response.json()["removed_items"] == []
+        self.video.refresh_from_db()
 
     def test_media_management_status_endpoint(self):
         response = self.client.get("/api/media-management/status/")
@@ -304,7 +336,7 @@ class MediaManagementEndpointTests(TestCase):
     ],
 )
 def test_media_stats_use_canonical_state(
-    client: Client, media_type: str, flags: dict[str, bool], bucket: str
+    media_type: str, flags: dict[str, bool], bucket: str
 ) -> None:
     center = Center.objects.create(name="canonical-statistics")
     if media_type == "video":
@@ -323,7 +355,7 @@ def test_media_stats_use_canonical_state(
             anonymized_text="Reviewed text",
             state=create_media_state(RawPdfState, **report_flags),
         )
-    response = client.get("/api/media-management/status/")
+    response = media_client(center).get("/api/media-management/status/")
     assert response.status_code == 200
     stats = response.json()["videos" if media_type == "video" else "pdfs"]
     assert stats["total"] == 1
@@ -335,7 +367,7 @@ def test_media_stats_use_canonical_state(
 @pytest.mark.parametrize("media_type", ["video", "pdf"])
 @pytest.mark.parametrize("failed", [False, True])
 def test_reset_returns_persisted_canonical_status(
-    client: Client, media_type: str, failed: bool
+    media_type: str, failed: bool
 ) -> None:
     center = Center.objects.create(name="canonical-reset")
     flags = dict(
@@ -356,7 +388,9 @@ def test_reset_returns_persisted_canonical_status(
             pdf_hash=uuid4().hex,
             state=create_media_state(RawPdfState, **flags),
         )
-    response = client.post(f"/api/media-management/reset-status/{media.pk}/")
+    response = media_client(center).post(
+        f"/api/media-management/reset-status/{media.pk}/"
+    )
     assert response.status_code == 200
     media.refresh_from_db()
     assert media.state is not None

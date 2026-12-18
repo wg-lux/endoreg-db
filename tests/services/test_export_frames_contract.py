@@ -41,7 +41,10 @@ from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.schemas.frame_annotation_export import FrameAnnotationExportSegment
+from endoreg_db.schemas.frame_annotation_export import (
+    FrameAnnotationExportManifest,
+    FrameAnnotationExportSegment,
+)
 from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoSourceTimelineEvidence,
@@ -201,12 +204,12 @@ def test_export_videos_prefers_processed_artifact_over_raw(
 
     monkeypatch.setattr(export_policy, "get_file_hash", hash_processed_file)
     video.processed_video_hash = get_file_hash(processed_path)
-    exported_count = export_module._export_videos_from_annotations(
+    exported_ids = export_module._export_videos_from_annotations(
         cast(QuerySet[ImageClassificationAnnotation], _FakeAnnotations(video.pk)),
         output_dir=output_dir,
     )
 
-    assert exported_count == 1
+    assert exported_ids == {video.pk}
     exported_file = output_dir / f"{video.raw_video_hash}.mp4"
     assert exported_file.read_bytes() == b"processed-video-bytes"
 
@@ -987,6 +990,7 @@ def test_export_job_uses_one_annotation_snapshot(
         assert annotations[0].annotator == "=formula"
         return {
             "exported_video_count": 0,
+            "exported_video_ids": [],
             "exported_frame_count": 1,
             "video_output_dir": None,
             "frame_output_dir": tmp_path / "frames",
@@ -1676,5 +1680,124 @@ def test_video_copy_failure_obeys_strict_export_contract(
                 strict_media_validation=False,
                 video_file_names={video.pk: "processed.mp4"},
             )
-            == 0
+            == set()
         )
+
+
+def _verified_copy_sources(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    protected_bytes: bytes,
+    stored_bytes: bytes,
+) -> tuple[_VideoDouble, Path]:
+    protected = tmp_path / "protected.mp4"
+    protected.write_bytes(protected_bytes)
+    stored = tmp_path / "stored.mp4"
+    stored.write_bytes(stored_bytes)
+    reference = tmp_path / "reference.mp4"
+    reference.write_bytes(b"processed master")
+    video = _VideoDouble(
+        pk=91,
+        processed_video_hash=get_file_hash(reference),
+        processed_file=_NamedFile("processed.mp4"),
+    )
+
+    def protected_source(_video: object) -> Path:
+        return protected
+
+    @contextmanager
+    def stored_file(_field: object) -> Generator[Path]:
+        yield stored
+
+    monkeypatch.setattr(
+        export_module, "_resolve_processed_video_source_path", protected_source
+    )
+    monkeypatch.setattr(export_module, "ensure_local_file", stored_file)
+    return video, tmp_path / "videos" / "video.mp4"
+
+
+def test_exported_video_matching_its_hash_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video, destination = _verified_copy_sources(
+        tmp_path,
+        monkeypatch,
+        protected_bytes=b"processed master",
+        stored_bytes=b"never read",
+    )
+
+    assert export_module.copy_verified_processed_video(
+        cast(VideoFile, video), destination=destination
+    )
+    assert destination.read_bytes() == b"processed master"
+
+
+def test_exported_video_hash_mismatch_is_repaired_from_storage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video, destination = _verified_copy_sources(
+        tmp_path,
+        monkeypatch,
+        protected_bytes=b"re-encoded copy",
+        stored_bytes=b"processed master",
+    )
+
+    assert export_module.copy_verified_processed_video(
+        cast(VideoFile, video), destination=destination
+    )
+    assert destination.read_bytes() == b"processed master"
+
+
+def test_unrepairable_video_is_left_out_without_failing_the_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    video, destination = _verified_copy_sources(
+        tmp_path,
+        monkeypatch,
+        protected_bytes=b"re-encoded copy",
+        stored_bytes=b"another copy",
+    )
+    frame = _FrameDouble(
+        pk=17, video=cast(VideoFile, video), relative_path="f.png", file_path="f.png"
+    )
+    monkeypatch.setattr(
+        export_module, "assert_video_media_export_ready", _accept_test_media
+    )
+
+    exported = export_module._export_videos_from_annotations(
+        cast(list[ImageClassificationAnnotation], [_AnnotationDouble(frame=frame)]),
+        output_dir=destination.parent,
+        strict_media_validation=True,
+        video_file_names={video.pk: destination.name},
+    )
+
+    assert exported == set()
+    assert not destination.exists()
+    assert "export_video_unverified" in caplog.text
+
+
+def test_manifest_records_only_verified_video_files() -> None:
+    entry = {
+        "video_id": 5,
+        "video_file_name": "video.mp4",
+        "video_file_name_source": "raw_video_hash",
+        "video_file_exported": False,
+        "artifact_sha256": "a" * 64,
+        "stream_time_base_num": 1,
+        "stream_time_base_den": 90_000,
+        "recording_timestamp_identity": "unverified",
+        "recording_started_at": None,
+        "recording_ended_at": None,
+    }
+    manifest = FrameAnnotationExportManifest.model_validate(
+        {
+            "annotation_file_name": "annotations.json",
+            "videos": [entry, {**entry, "video_id": 6, "video_file_name": "b.mp4"}],
+            "segments": [],
+        }
+    )
+
+    updated = manifest.with_video_file_exported({5: True})
+
+    assert [video.video_file_exported for video in updated.videos] == [True, False]

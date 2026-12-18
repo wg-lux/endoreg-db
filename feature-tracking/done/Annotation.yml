@@ -42,6 +42,16 @@ tracking:
     changed_at: '2026-07-21T14:10:28.822123Z'
     note: PTS-sicherer nativer Dataset-Export einschließlich seekable Range-Decoding ist mit lx-dtypes
       0.2.5 vollständig verifiziert.
+  - action: reopened
+    changed_by: Claude
+    changed_at: '2026-12-17T10:46:10.329757Z'
+    note: 'Exportierte Videos müssen gegen den Manifest-Hash geprüft und Abweichungen eager repariert
+      werden (gc-10, Video 60: Fremd-MP4 mit Timebase 1/60000).'
+  - action: done
+    changed_by: Claude
+    changed_at: '2026-12-17T11:03:21.275883Z'
+    note: Exportierte und nachträglich gepaarte Videos werden gegen artifact_sha256 verifiziert und eager
+      repariert (verify_export_video).
 source_documents:
 - path: docs/wiki/frame_annotation_current_support.md
   disposition: reference
@@ -97,9 +107,8 @@ definition_of_done:
         -q
       note: Exit-Code 0
     - kind: command
-      reference: PATH=/dev/lx-annotate/.devenv/profile/bin:$PATH npm run test:unit -- --run
-        src/views/__tests__/FrameAnnotationPage.test.ts src/views/__tests__/FrameAnnotationPage.usability.test.ts
-        src/stores/__tests__/annotationQueue.test.ts
+      reference: PATH=/dev/lx-annotate/.devenv/profile/bin:$PATH npm run test:unit -- --run src/views/__tests__/FrameAnnotationPage.test.ts
+        src/views/__tests__/FrameAnnotationPage.usability.test.ts src/stores/__tests__/annotationQueue.test.ts
       note: 28 Tests bestanden; positive und negative Box-Reviews, Fortschaltung und Queue-Deduplizierung
         sind abgedeckt.
     - kind: command
@@ -139,11 +148,11 @@ definition_of_done:
       note: Exit-Code 0
     - kind: test
       reference: /dev/lx-annotate/frontend/src/components/VideoExamination/__tests__/VideoExaminationAnnotation.dropdown.test.ts;
-        /dev/lx-annotate/frontend/src/stores/__tests__/VideoStoreOptimization.spec.ts;
-        /dev/lx-annotate/frontend/tests/components/VideoExaminationAnnotation.functionality.spec.ts
+        /dev/lx-annotate/frontend/src/stores/__tests__/VideoStoreOptimization.spec.ts; /dev/lx-annotate/frontend/tests/components/VideoExaminationAnnotation.functionality.spec.ts
     - kind: command
       reference: 'lx-annotate: devenv tasks run vue:test'
-      note: Produktions-Typecheck, komponentenspezifischer Test-Typecheck und vollständige Vitest-Suite bestanden.
+      note: Produktions-Typecheck, komponentenspezifischer Test-Typecheck und vollständige Vitest-Suite
+        bestanden.
     note: Die Segmentansicht besitzt Regressionstests gegen doppelte Metadaten-, Segment- und FPS-Aufrufe,
       wiederholtes Label-Laden, unkoalesziertes Polling und nach Unmount weiterlaufende Timer.
     assessed_by: Codex
@@ -330,9 +339,8 @@ definition_of_done:
     - -lc
     - devenv shell -- bash -lc 'PYTHONPATH=/lx-data-models .devenv/state/venv/bin/pytest tests/services/test_export_frames_contract.py
       tests/views/misc/test_export_annotated_contract.py tests/services/test_video_storage_normalization.py
-      tests/utils/video/test_ffmpeg_wrapper.py::test_extract_frames_by_presentation_timestamp_builds_sparse_pts_filter
-      -q && cd /dev/lx-annotate/frontend && npm run type-check && npm run test:unit -- --run
-      src/components/VideoExamination/__tests__/ExportAnnotations.pts-contract.test.ts'
+      tests/utils/video/test_ffmpeg_wrapper.py -k presentation_timestamp -q && cd /dev/lx-annotate/frontend
+      && npm run type-check && npm run test:unit -- --run src/components/VideoExamination/__tests__/ExportAnnotations.pts-contract.test.ts'
     timeout_seconds: 1200
   assessment:
     status: verified
@@ -353,10 +361,62 @@ definition_of_done:
       reference: tests/utils/video/test_ffmpeg_wrapper.py
     - kind: test
       reference: /dev/lx-annotate/frontend/src/components/VideoExamination/__tests__/ExportAnnotations.pts-contract.test.ts
-    note: pts_dataset_v1 ist über lx-dtypes 0.2.5 installiert, reproduzierbar gepinnt und einschließlich
-      verschlüsseltem seekable Processed-Media-Pfad in Backend sowie Frontend verifiziert.
-    assessed_by: Codex
-    assessed_at: '2026-07-21T14:10:27.855374Z'
+    - kind: command
+      reference: '2026-12-17: export/API/import 114 passed; video_storage_normalization 96 passed; ffmpeg_wrapper
+        -k presentation_timestamp 7 passed (-n 0)'
+    - kind: command
+      reference: '2026-12-17: lx-annotate ExportAnnotations.pts-contract.test.ts 3 passed; npm run type-check
+        meldet 9 Lint-Fehler nur in fremden, unveränderten Dateien (Timeline.vue, VideoExaminationAnnotation.vue,
+        FrameSelectorPage.vue)'
+    note: Manifest-Flag video_file_exported bedeutet jetzt verifizierten Hash; stale ffmpeg-Testknoten
+      im Prüfkommando auf -k presentation_timestamp aktualisiert.
+    assessed_by: Claude
+    assessed_at: '2026-12-17T11:03:05.133925Z'
+- id: export_video_artifact_identity
+  category: data_integrity
+  title: Exportierte und nachträglich gepaarte Videos sind das im Manifest benannte Artefakt
+  acceptance:
+  - Jede mit export_videos kopierte Videodatei wird gegen artifact_sha256 gehasht; eine Abweichung wird
+    aus der nächsten Quelle (geschützter Pfad, dann Storage) repariert, sonst ohne Exportabbruch entfernt,
+    mit video_file_exported=false im Manifest und dem Ereignis export_video_unverified protokolliert.
+  - video_file_exported=true im Manifest bedeutet ausschließlich, dass die Datei unter videos/ den Hash
+    artifact_sha256 besitzt.
+  - verify_export_video akzeptiert ein Kandidatenvideo nur bei identischem SHA-256, quantifiziert sonst
+    abweichende Frames und die maximale exakte rationale Zeitdifferenz gegenüber den persistierten Frame-Koordinaten
+    (z. B. 1/60000-CFR-Kopie gegen variable 1/90000-Ticks).
+  - Die Reparatur verschiebt abweichende Dateien aus videos/ nach videos/unverified/, kopiert den verifizierten
+    Master, aktualisiert das Manifest und bewegt nie Dateien außerhalb des Exportordners; eine überholte
+    Processed-Generation wird gemeldet statt überschrieben.
+  required: true
+  verification:
+    kind: command
+    command:
+    - bash
+    - -lc
+    - .devenv/state/venv/bin/pytest -n 0 -q tests/services/test_export_video_verification.py tests/services/test_export_frames_contract.py
+      tests/views/misc/test_export_annotated_contract.py tests/services/test_annotation_export_import.py
+    timeout_seconds: 1200
+  assessment:
+    status: verified
+    evidence:
+    - kind: command
+      reference: bash -lc '.devenv/state/venv/bin/pytest -n 0 -q tests/services/test_export_video_verification.py
+        tests/services/test_export_frames_contract.py tests/views/misc/test_export_annotated_contract.py
+        tests/services/test_annotation_export_import.py'
+      note: Exit-Code 0
+    - kind: test
+      reference: tests/services/test_export_video_verification.py
+    - kind: test
+      reference: tests/services/test_export_frames_contract.py::test_unrepairable_video_is_left_out_without_failing_the_export
+    - kind: test
+      reference: 'tests/views/misc/test_export_annotated_contract.py (echte ffmpeg-Exportkette: video_file_exported=true
+        mit verifiziertem Hash)'
+    - kind: document
+      reference: docs/annotation_export_guide.md
+    note: 'Ausgelöst durch gc-10 Video 60 (Fremd-MP4 1/60000 CFR neben Export). Nicht-blockierend: Hash-Abweichungen
+      werden eager repariert oder sichtbar im Manifest und Log vermerkt.'
+    assessed_by: Claude
+    assessed_at: '2026-12-17T11:03:15.085183Z'
 - id: user_documentation
   category: documentation
   title: Annotation und Export sind für Nutzer und Integratoren dokumentiert

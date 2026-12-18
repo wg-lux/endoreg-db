@@ -27,14 +27,6 @@ _TIMESTAMP_REPAIR_SEQUENCE = (
 )
 
 
-def _timestamp_repair_input_args(mode: TimestampRepairMode) -> list[str]:
-    return native.ffmpeg_timestamp_repair_input_args(str.__str__(mode))
-
-
-def _timestamp_repair_output_args(mode: TimestampRepairMode) -> list[str]:
-    return native.ffmpeg_timestamp_repair_output_args(str.__str__(mode))
-
-
 def _build_transcode_command(
     *,
     ffmpeg_executable: str,
@@ -123,40 +115,6 @@ def _build_extract_frame_range_command(
     )
 
 
-def _selected_frame_runs(frame_numbers: list[int]) -> list[tuple[int, int]]:
-    return native.selected_frame_runs(frame_numbers)
-
-
-def _selected_frame_select_expression(runs: list[tuple[int, int]]) -> str:
-    return native.selected_frame_select_expression(runs)
-
-
-def _build_extract_selected_frames_command(
-    *,
-    ffmpeg_executable: str,
-    video_path: Path,
-    output_pattern: Path,
-    runs: list[tuple[int, int]],
-    quality: int,
-    ext: str,
-) -> list[str]:
-    """Decode once and encode only the selected zero-based decode indices.
-
-    ``-fps_mode passthrough`` keeps one output image per selected decoded
-    frame, so variable-frame-rate media is neither duplicated nor dropped.
-    ``-frames:v`` stops decoding after the last selected frame.
-    """
-    return native.ffmpeg_extract_selected_frames_command(
-        ffmpeg_executable,
-        str(video_path),
-        str(output_pattern),
-        _selected_frame_select_expression(runs),
-        str(sum(end - start + 1 for start, end in runs)),
-        ext,
-        quality,
-    )
-
-
 def _update_or_append_ffmpeg_arg(args: list[str], key: str, value: str) -> None:
     """Set an FFmpeg key/value option without assuming the value already exists."""
     try:
@@ -179,7 +137,3 @@ def _update_or_append_ffmpeg_arg(args: list[str], key: str, value: str) -> None:
             value,
         )
         args[value_index] = value
-
-
-def _frame_image_encoder_args(*, ext: str, quality: int) -> list[str]:
-    return native.ffmpeg_frame_image_encoder_args(ext, quality)

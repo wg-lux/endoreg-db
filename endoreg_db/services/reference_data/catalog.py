@@ -278,13 +278,34 @@ def _catalog_history(
     return known, installed, meanings
 
 
-def plan_reference_catalog(
-    snapshot: ReferenceCatalogSnapshot, *, adopt_existing: bool = False
-) -> CatalogPlan:
-    # Revalidate mutable nested models at this boundary, before reading or writing.
+def _validated_projection(
+    snapshot: ReferenceCatalogSnapshot,
+) -> ReferenceCatalogSnapshot:
+    # Nested records can change after the original digest check.
     snapshot = ReferenceCatalogSnapshot.model_validate_json(
         snapshot.model_dump_json(by_alias=True)
     )
+    unsupported = {
+        record.kind for record in snapshot.payload.records
+    } - CATALOG_MODELS.keys()
+    if unsupported:
+        raise ValueError(
+            f"Unsupported reference catalogue kinds: {', '.join(sorted(unsupported))}"
+        )
+    return snapshot
+
+
+def plan_reference_catalog(
+    snapshot: ReferenceCatalogSnapshot, *, adopt_existing: bool = False
+) -> CatalogPlan:
+    return _plan_reference_catalog(
+        _validated_projection(snapshot), adopt_existing=adopt_existing
+    )
+
+
+def _plan_reference_catalog(
+    snapshot: ReferenceCatalogSnapshot, *, adopt_existing: bool
+) -> CatalogPlan:
     module, version = (
         snapshot.identity.knowledge_base_module,
         snapshot.identity.knowledge_base_version,
@@ -466,9 +487,7 @@ def reuse_current_catalog(snapshot: ReferenceCatalogSnapshot) -> CatalogPlan | N
     """
     if not connection.in_atomic_block:
         raise RuntimeError("Catalogue reuse check requires the reference transaction")
-    snapshot = ReferenceCatalogSnapshot.model_validate_json(
-        snapshot.model_dump_json(by_alias=True)
-    )
+    snapshot = _validated_projection(snapshot)
     clinical_plan = None
     if snapshot.clinical_package is not None:
         clinical_plan = reuse_clinical_package(snapshot.clinical_package)
@@ -605,10 +624,8 @@ def import_reference_catalog_in_transaction(
     """Compose catalogue imports under reference_catalog_transaction's outer lock."""
     if not connection.in_atomic_block:
         raise RuntimeError("Catalogue import requires the reference transaction")
-    snapshot = ReferenceCatalogSnapshot.model_validate_json(
-        snapshot.model_dump_json(by_alias=True)
-    )
-    plan = plan_reference_catalog(snapshot, adopt_existing=adopt_existing)
+    snapshot = _validated_projection(snapshot)
+    plan = _plan_reference_catalog(snapshot, adopt_existing=adopt_existing)
     if not plan.can_import:
         raise ValueError("Reference catalogue conflicts; inspect the dry-run plan")
     if plan.unchanged:

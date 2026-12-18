@@ -9,7 +9,6 @@ from ..media.video_media import VideoMediaView
 
 from .reimport import VideoReimportView
 from .video_stream import VideoStreamView
-from .video_examination_viewset import VideoExaminationViewSet
 from .video_fps import VideoFpsView
 from .video_metadata import VideoMetadataStatsView
 from .video_timeline import VideoFrameNeighborhoodView
@@ -50,7 +49,6 @@ __all__ = [
     # Segmentation views
     "VideoStreamView",
     # Video Examination ViewSet
-    "VideoExaminationViewSet",
     "video_segments_collection",
     "video_segments_by_video",
     "video_segments_blacken_outside",

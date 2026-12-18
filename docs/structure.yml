@@ -10,6 +10,10 @@ boundaries:
 files:
 - file: activation_science.md
   role: Reproducible activation analysis and permissible units of interpretation.
+- file: lxdm_contract_usage_audit.md
+  role: Shared contract audit method and migration priorities.
+- file: lxdm_contract_inventory.md
+  role: Generated inventory of shared contracts, consumers and test imports.
 - file: dependencies.md
   role: Direct software licenses, locked wheels, model terms and dependency footprint.
 - file: ai_model_configuration.md
@@ -46,6 +50,8 @@ files:
   role: Application-setting cleanup policy for local files after validated hub transfers and for quarantine purge, filename-display rule and reimport re-attachment.
 - file: maintainer_media_recovery.md
   role: Plan, review and apply design for API-driven media recovery with Rust-owned classification, planning and run states.
+- file: hub_transfer_typed_contract.md
+  role: Typed transfer boundaries and coordinated sender adoption of the v1 media wrapping key derivation.
 - file: hub_transfer_state_machine.md
   role: Outbound hub transfer states, events, transition rules, guarantees and caller contract.
 - file: rust_backend.md
@@ -74,6 +80,10 @@ files:
   role: Backend keyring and migration contracts; readiness remains in feature YAML
 - file: README.md
   role: Task-first operator navigation and contributor reference index.
+- file: project_overview.md
+  role: Project capabilities and deployment roles.
+- file: developer_examples.md
+  role: Django shell examples for exploring the data models.
 - file: center_access_operations.md
   role: Center assignment, access diagnosis, role boundaries and rollout recovery.
 - file: audit_ledger_operations.md

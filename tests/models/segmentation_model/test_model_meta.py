@@ -393,26 +393,21 @@ def test_get_inference_dataset_config_delegates_to_logic(
     assert called.instance is dummy
 
 
-def test_get_config_dict_delegates_to_logic(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    called = _InstanceCall()
-
-    def fake_logic(instance: ModelMeta) -> dict[str, str]:
-        called.instance = instance
-        return {"config": "value"}
-
-    monkeypatch.setattr(
-        model_meta_logic,
-        "get_config_dict_logic",
-        fake_logic,
+@pytest.mark.no_db
+def test_get_config_dict_preserves_model_fields() -> None:
+    meta = ModelMeta(
+        name="example",
+        version="2",
+        model=AiModel(name="network"),
+        labelset=LabelSet(name="labels"),
+        size_x=640,
+        size_y=480,
     )
-
-    dummy = ModelMeta(name="dummy", version="1")
-    result = cast(dict[str, str], dummy.get_config_dict())
-
-    assert result == {"config": "value"}
-    assert called.instance is dummy
+    config = meta.get_config_dict()
+    assert (config.name, config.version) == ("example", "2")
+    assert (config.model_name, config.labelset_name) == ("network", "labels")
+    assert (config.size_x, config.size_y) == (640, 480)
+    assert config.weights_path == config.description == ""
 
 
 def test_get_by_name_version_delegates_to_logic(

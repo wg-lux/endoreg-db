@@ -13,12 +13,17 @@ entrypoints:
 - name: build_export_payload
   file: exports.py
   purpose: Build a typed dataset export after validating its center and approval scope.
+- name: verify_export_videos
+  file: export_video_verification.py
+  purpose: Verify and eagerly repair the videos beside an annotation export manifest.
 - name: build_active_learning_review_shortlist
   file: active_learning_shortlist.py
   purpose: Select operator-requested prediction candidates for human review.
 files:
 - file: annotation_archive.py
   role: Bounded Full Export reader with native ZIP and incremental CSV identity indexes.
+- file: export_video_verification.py
+  role: Verify a pts_dataset_v1 export's videos by hash, quantify re-timed copies against persisted frame coordinates and repair from the verified master.
 - file: annotation_import.py
   role: Verify and restore each processed generation and its frame and segment records transactionally, then materialize streaming.
 - file: membership.py

@@ -323,6 +323,17 @@ class PreparedInboundHubEnvelope:
         self.replay_accepted = True
 
 
+def derive_hub_media_wrapping_key(
+    *, private_key: X25519PrivateKey, peer_key: X25519PublicKey, wrap_salt: bytes
+) -> bytes:
+    """Derive the v1 wrapping key on either side of a hub media transfer."""
+    if len(wrap_salt) != 16:
+        raise ValueError("Hub media envelope v1 requires a 16-byte wrap salt")
+    return HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=wrap_salt, info=_WRAP_INFO
+    ).derive(private_key.exchange(peer_key))
+
+
 def _unwrap_data_encryption_key(
     metadata: HubMediaEnvelopeMetadata,
 ) -> bytes:
@@ -341,16 +352,15 @@ def _unwrap_data_encryption_key(
             field_name="ephemeral_public_key",
         )
     )
-    wrapping_key = HKDF(
-        algorithm=hashes.SHA256(),
-        length=32,
-        salt=_decode_base64url(
+    wrapping_key = derive_hub_media_wrapping_key(
+        private_key=private_key,
+        peer_key=ephemeral_public_key,
+        wrap_salt=_decode_base64url(
             metadata.wrap_salt,
             expected_size=16,
             field_name="wrap_salt",
         ),
-        info=_WRAP_INFO,
-    ).derive(private_key.exchange(ephemeral_public_key))
+    )
     try:
         data_encryption_key = AESGCM(wrapping_key).decrypt(
             _decode_base64url(
@@ -467,6 +477,7 @@ __all__ = [
     "HubMediaEnvelopeRejectionPhase",
     "HubMediaEnvelopeReplayConflict",
     "PreparedInboundHubEnvelope",
+    "derive_hub_media_wrapping_key",
     "prepare_inbound_hub_envelope",
     "validate_envelope_identity",
 ]

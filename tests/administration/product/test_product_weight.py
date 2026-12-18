@@ -50,16 +50,6 @@ class ProductWeightModelTest(TestCase):
             self.assertIsInstance(product_weight_like.get_weight(), float)
             self.assertIsInstance(product_weight_like.get_weight_source(), str)
 
-    def test_weight_has_weight(self):
-        """
-        Test if all product weights have a weight.
-        """
-        product_weights = ProductWeight.objects.all()
-        for product_weight in product_weights:
-            product_weight_like = cast(_ProductWeightLike, product_weight)
-            self.assertIsInstance(product_weight_like.get_weight(), float)
-            self.assertIsInstance(product_weight_like.get_weight_source(), str)
-
 
 class _ProductWeightLike(Protocol):
     product: Product

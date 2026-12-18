@@ -13,22 +13,33 @@ set it up locally, and choose a contribution.
 
 ## Quick start
 
-This checkout uses Python 3.12, `uv`, and the environment in `devenv.nix`.
-From the repository root:
+Use Linux x86-64 with Nix and `devenv` installed. The [CI setup](.github/workflows/ci.yml)
+shows how to install the pinned `devenv` revision. [devenv.nix](devenv.nix)
+supplies Python 3.12, `uv`, Rust and the pinned report embedding model.
+
+From the repository root, sync dependencies and enter the development shell.
 
 ```bash
-direnv allow
 devenv tasks run agent:sync
+devenv shell
+```
+
+Wait for the new prompt, then run these checks inside the shell.
+
+```bash
 devenv tasks run test:fast
 DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py check
 ```
 
-Shell entry and reload activate the existing virtual environment without creating
-or syncing it. Run `agent:sync` explicitly for initial setup or dependency changes,
-when no tests or workers are using that environment. Nix supplies the pinned report
-embedding model data and its path for the integration tests.
+If `psycopg` reports `libpq library not found`, retry inside `devenv shell`
+to load the native library paths that the virtual environment alone lacks.
 
-The test lane is the first end-to-end check of a fresh checkout. The tests start
+Shell entry and reload activate the existing virtual environment. Run
+`agent:sync` again after dependency changes. The fast lane also runs
+`test:sync`, so start either task only when no other tests or workers are
+using that environment.
+
+The fast lane skips video, AI, pipeline and other expensive tests. The tests start
 their own temporary PostgreSQL server, so you do not need a database or a `.env`
 file to run them. `manage.py` has no default settings module, so set
 `DJANGO_SETTINGS_MODULE` for every management command. Inside the development
@@ -41,9 +52,9 @@ Then run `DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py
 Git hooks use `prek`: run `prek install -f` inside the development shell to
 replace both configured hooks (`pre-commit` and `commit-msg`), including legacy
 Python pre-commit shims. Then run `devenv tasks run agent:pre-commit` for the full
-default suite. Devenv sets its cache to `.devenv/state/prek`; reload with `direnv reload`
-after changing the shell configuration, including if an old shell exported an
-empty `PREK_HOME`. `devenv tasks run agent:format` runs the configured formatter.
+default suite. Devenv sets its cache to `.devenv/state/prek`. After changing
+the shell configuration, exit and re-enter `devenv shell` or run `direnv reload`
+if you use direnv. `devenv tasks run agent:format` runs the configured formatter.
 
 `setup_endoreg_db` loads the pinned application catalogue and runs setup checks.
 For site provisioning, clinical package selection, and editable dropdowns, follow
@@ -54,9 +65,10 @@ deployment roles, and protected storage.
 
 ## PyPI distributions
 
-Release distributions are CPython 3.12 wheels for Linux x86-64 and ARM64
+The release matrix targets CPython 3.12 wheels for Linux x86-64 and ARM64
 (manylinux2014), macOS Intel and Apple Silicon, and one source distribution.
-Windows is unsupported. [scripts/release_wheel.sh](scripts/release_wheel.sh)
+Check the file list for the specific version on PyPI. For 1.9.7 through 2.0.0 only the
+Linux x86-64 wheel and source archive were published. Windows is unsupported. [scripts/release_wheel.sh](scripts/release_wheel.sh)
 builds each target, checks metadata with Twine, and smoke-tests the installed
 native extension. It runs the same way locally and in the
 [publish workflow](.github/workflows/publish.yml):
@@ -64,8 +76,41 @@ native extension. It runs the same way locally and in the
 ```sh
 scripts/release_wheel.sh build linux-x86_64 dist   # also linux-aarch64, sdist
 scripts/release_wheel.sh check dist
-scripts/release_wheel.sh smoke dist/<wheel>.whl
+scripts/release_wheel.sh smoke dist/*manylinux*_x86_64.whl
+scripts/release_wheel.sh rehearse dist/*manylinux*_x86_64.whl
+scripts/release_wheel.sh rehearse dist/*manylinux*_x86_64.whl clinical
+scripts/release_wheel.sh matrix dist  # after collecting all five artifacts
 ```
+
+Run these commands from the release checkout as an unprivileged user with uv and PostgreSQL server tools on
+PATH. They create private socket-only clusters and disposable runtime roots.
+The hub check installs the wheel without extras, migrates an empty database,
+loads reference data and checks Django and Celery. A separate database starts
+at the 1.9.7 schema (0127) with a synthetic reference receipt and checks tag
+projection after migration. The clinical run also requires FFmpeg, FFprobe,
+libmagic, Tesseract with German and English data, and network access to fetch
+processing dependencies and recognition models. CPU inference must complete
+without the PDF detector switching to OCR-only redaction. The check retrieves
+both anonymized artifacts through protected storage. Synthetic inputs do not establish clinical accuracy.
+
+### Upgrade notes for the next release after 2.0.0
+
+- Install `endoreg-db` for the hub. PostgreSQL support is included. Workers
+  previously using the default install must now select `endoreg-db[cpu]` or
+  `endoreg-db[gpu]` for processing. These select the ONNX runtime. For CPU-only
+  PyTorch use the CPU wheel index for torch and torchvision. Do not mix ONNX
+  runtimes. Add `training` for Lightning, e.g. `endoreg-db[gpu,training]` to
+  restore the former full stack. Keep existing storage keys and deployment roles.
+- This packaging change adds no migrations. Upgrades from 1.9.7 traverse
+  0128–0138. Stop ingestion and drain workers, back up PostgreSQL and encrypted
+  storage together, then run migrations and verify reference data before
+  restarting workers and the API with matching versions.
+- If verification fails, keep writes stopped. Restore the prior environment and
+  matching database and storage snapshot. Reversing 0128 alone cannot undo
+  its data projection. Rehearse on an isolated copy before production.
+- For each release record the version, supported platforms, dependency and
+  configuration changes, migration range, service restart order, verification
+  results and rollback procedure in the release notes.
 
 Linux builds need podman or docker. Smoke-testing the ARM64 wheel on an
 x86-64 host needs QEMU user emulation; on NixOS, set
@@ -74,7 +119,7 @@ on a macOS host of the matching architecture. Full Linux ARM64 deployment still 
 only x86-64 wheels, including the report PDF renderer. Protected file recovery
 uses Linux filesystem interfaces.
 
-Dispatching the workflow is optional; use it when no macOS host is available. Publish a GitHub
+Verify each target locally and report any unavailable hosts as blockers. Publish a GitHub
 release tagged `v<version>` matching `pyproject.toml` to upload the complete
 set through PyPI Trusted Publishing. Configure the `publish.yml` workflow with
 the `pypi` environment on the PyPI project. See the [wheel release

@@ -9,7 +9,7 @@ independent completion or production-readiness state.
 ## Objective
 
 Inventory the public typing contracts under the repository-configured sibling
-checkout `../lx-parse/lx-data-models/lx_dtypes/models/contracts` and connect
+checkout `../lx-data-models/lx_dtypes/models/contracts` and connect
 them to their actual or potential use in `endoreg-db`. The result groups work
 into small, prioritized migration cohorts that improve LXDM use without
 accidentally changing ownership boundaries, persisted formats, or clinical and
@@ -111,19 +111,19 @@ as `direct_use`, four as `candidate_for_adoption`, four as `adapter_required`,
 and 24 as `unused_or_uncertain`. Preserve those figures as historical
 verification evidence, not as a live production assertion.
 
-The currently checked-in generated table contains 110 classified module rows:
-79 `direct_use`, four `candidate_for_adoption`, four `adapter_required`, and 23
-`unused_or_uncertain`. Regenerate the inventory and update tracker evidence
-before making a new current-count claim. `unused_or_uncertain` is never a
-deletion signal; LXDM retains ownership until a domain owner confirms use or
-deprecation.
+Use the generated table for current module counts. The audit scans Python
+imports and literal contract references in the application, scripts, tests and
+workflow. It follows public package re-exports, including imports under
+`TYPE_CHECKING`. Verification links identify test modules under the sibling
+repository's `tests/` that import a contract directly. They do not prove a test
+ran. An `unused_or_uncertain` row requires owner review before removal.
 
 Run the generator from the Endoreg repository with the current sibling
 checkout:
 
 ```bash
 .devenv/state/venv/bin/python feature-tracking/audit_lxdm_contracts.py \
-  --lxdm-root ../lx-parse/lx-data-models \
+  --lxdm-root ../lx-data-models \
   --output docs/lxdm_contract_inventory.md
 ```
 

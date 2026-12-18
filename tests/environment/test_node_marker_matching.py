@@ -48,27 +48,22 @@ def test_marker_substrings_inside_words_are_not_matched(nodeid: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "skip_expensive", "run_video", "ignored"),
+    ("path", "skip_expensive", "ignored"),
     [
-        pytest.param("tests/ai/test_net.py", True, True, True, id="expensive-dir"),
-        pytest.param("tests/ai/test_net.py", False, True, False, id="expensive-run"),
-        pytest.param("tests/x/test_pipeline_run.py", True, True, True, id="pipe"),
-        pytest.param("tests/x/test_video_timeline.py", False, False, True, id="vid"),
-        pytest.param(
-            "tests/x/test_video_timeline.py", False, True, False, id="vid-run"
-        ),
-        pytest.param("tests/x/test_claim_retry.py", True, False, False, id="claim"),
-        pytest.param("tests/x/test_failed_state.py", True, False, False, id="failed"),
+        pytest.param("tests/ai/test_net.py", True, True, id="expensive-dir"),
+        pytest.param("tests/ai/test_net.py", False, False, id="expensive-run"),
+        pytest.param("tests/x/test_pipeline_run.py", True, True, id="pipe"),
+        pytest.param("tests/x/test_video_timeline.py", True, False, id="video"),
+        pytest.param("tests/x/test_claim_retry.py", True, False, id="claim"),
+        pytest.param("tests/x/test_failed_state.py", True, False, id="failed"),
     ],
 )
 def test_collection_ignores_only_paths_whose_tests_are_always_skipped(
     monkeypatch: pytest.MonkeyPatch,
     path: str,
     skip_expensive: bool,
-    run_video: bool,
     ignored: bool,
 ) -> None:
     monkeypatch.setattr(root_conftest, "SKIP_EXPENSIVE_TESTS", skip_expensive)
-    monkeypatch.setattr(root_conftest, "RUN_VIDEO_TESTS", run_video)
     always_skipped = root_conftest._path_is_always_skipped  # pyright: ignore[reportPrivateUsage]
     assert always_skipped(path) is ignored

@@ -13,6 +13,8 @@ files:
   role: Reconcile a pinned catalogue and submit unresolved writes for review. Dry runs remain read-only.
 - file: commands/idle_active_learning.py
   role: Consume a staged imaging or NER review request with native foreground and Celery admission.
+- file: commands/verify_export_video.py
+  role: Check paired pts_dataset_v1 videos against the manifest hash and frame timeline; set mismatches aside and copy in the verified master.
 - file: commands/import_annotation_export.py
   role: Local dry-run-first conversion of Full Export folders and ZIPs into center-scoped records.
 - file: commands/import_electrosurgical_activations.py

@@ -606,6 +606,9 @@ definition_of_done:
     autoritative Cluster-Ownership sind.
   - Queued video reservations and running deliveries have distinct owner identities; same-task redelivery
     and legacy live owners cannot share or steal an execution epoch.
+  - Six serialized video deliveries may wait beyond the worker lease without consuming retries. Lost queue
+    deliveries are redispatched under the same reservation. Only a claimed worker can expire as an interrupted
+    execution, and cancelled or superseded deliveries cannot claim it.
   - Busy Celery deliveries retry until lease expiry or completion without consuming the upload processing
     retry budget; completion is checked under the lease-acquisition row lock.
   - Database outages and identified runtime/schema mismatches preserve import ownership and sources, retry
@@ -681,12 +684,19 @@ definition_of_done:
         fokussierte Typprüfungen fehlerfrei. Dead-code baseline clean: 29 reviewed, keine neuen/stale/expired
         Einträge, 0 Kandidaten. Quality-boundary baseline clean: 344 geprüfte breite Handler, 73 Typunterdrückungen.
         Ruff, Diffprüfung und 67 Strukturmanifeste bestanden.'
+    - kind: test
+      reference: tests/services/test_upload_job_import_lease.py::test_serial_video_backlog_preserves_reservations_and_execution_budget
+        and tests/services/test_upload_job_import_lease_postgresql.py. Six overdue reservations retain
+        their original task identities and retry budgets. A two-hour redelivery interval applies only
+        to queued tasks. Running workers retain the heartbeat deadline. Focused PostgreSQL run 145 passed
+        with one pytest cache plugin warning. In-memory Celery check delivered 6/6 IDs and payloads after
+        commit and zero on rollback.
     note: '2026-11-02: Prozessorauflösung akzeptiert nur reale Zuordnung oder expliziten Anwendungsdefault;
       keine Geräte-/Primärschlüsselheuristik. Typisierte Kapazitätsfehler und unerwartete Prüfungsfehler
       propagieren. Uploads prüfen Inhalte strikt; libmagic ist in Devenv und LuxNix-Dienstlaufzeit deklariert
       und real geprüft.'
-    assessed_by: codex-storage-review-20261102
-    assessed_at: '2026-11-02T14:11:49.884877Z'
+    assessed_by: codex-tb-7a913
+    assessed_at: '2026-12-17T10:52:48.702142Z'
 - id: video_finalization_fencing_receipt
   category: data_integrity
   title: Video-Finalisierung prüft Ownership und verlangt persistente Erfolgsevidenz

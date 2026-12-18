@@ -70,7 +70,6 @@ from .report import (
 from .video import (
     VideoApplyMaskView,
     VideoCorrectionView,
-    VideoExaminationViewSet,
     VideoReimportView,
     VideoRemoveFramesView,
     VideoStreamView,
@@ -130,7 +129,6 @@ __all__ = [
     "VideoCorrectionView",
     "VideoReimportView",
     "VideoStreamView",
-    "VideoExaminationViewSet",
     "label_list",
     "get_sensitive_metadata_pk",
     "video_sensitive_metadata",

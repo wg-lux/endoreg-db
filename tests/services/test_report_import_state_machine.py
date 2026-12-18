@@ -13,65 +13,16 @@ from endoreg_db.services.reports.import_state_machine import (
 pytestmark = pytest.mark.no_db
 
 
-@pytest.mark.parametrize(
-    ("current_status", "interrupted"),
-    [
-        (ReportImportAttempt.STATUS_IDLE, False),
-        (ReportImportAttempt.STATUS_ACTIVE, True),
-        (ReportImportAttempt.STATUS_FAILED, False),
-        (ReportImportAttempt.STATUS_SUCCEEDED, False),
-        (ReportImportAttempt.STATUS_LOST, False),
-    ],
-)
-def test_report_import_claim_uses_native_retry_paths(
-    current_status: str,
-    interrupted: bool,
-) -> None:
-    validate_report_import_claim(
-        current_status=current_status,
-        interrupted=interrupted,
-    )
-
-
-def test_live_report_import_cannot_be_reclaimed() -> None:
-    with pytest.raises(ValueError, match="invalid ReportImportAttempt claim"):
-        validate_report_import_claim(
-            current_status=ReportImportAttempt.STATUS_ACTIVE,
-            interrupted=False,
-        )
-
-
-def test_report_import_terminal_events_use_native_reducer() -> None:
-    validate_report_import_success(
-        current_status=ReportImportAttempt.STATUS_ACTIVE,
-    )
-    validate_report_import_failure(
-        current_status=ReportImportAttempt.STATUS_ACTIVE,
-    )
-
-
-def test_report_import_cannot_skip_active_state() -> None:
-    with pytest.raises(ValueError, match="invalid operation lifecycle transition"):
-        validate_report_import_success(
-            current_status=ReportImportAttempt.STATUS_IDLE,
-        )
+REPORT_STATUSES = dict(ReportImportAttempt.STATUS_CHOICES).keys()
+REPORT_STATUS_INPUTS = (*REPORT_STATUSES, "", "unknown")
 
 
 def test_report_import_ownership_loss_has_durable_lost_state() -> None:
-    # Arrange
-    status_values = {value for value, _label in ReportImportAttempt.STATUS_CHOICES}
-
-    # Act
-    lost_status = getattr(ReportImportAttempt, "STATUS_LOST", None)
-
-    # Assert
-    assert lost_status == "lost"
-    assert lost_status in status_values
+    assert ReportImportAttempt.STATUS_LOST == "lost"
+    assert ReportImportAttempt.STATUS_LOST in REPORT_STATUSES
 
 
-@pytest.mark.parametrize(
-    "current_status", ["idle", "active", "succeeded", "failed", "lost", "", "unknown"]
-)
+@pytest.mark.parametrize("current_status", REPORT_STATUS_INPUTS)
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_report_claim_contract_is_exhaustive(
     current_status: str, interrupted: bool
@@ -84,15 +35,13 @@ def test_report_claim_contract_is_exhaustive(
             current_status=current_status, interrupted=interrupted
         )
     else:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="invalid ReportImportAttempt claim"):
             validate_report_import_claim(
                 current_status=current_status, interrupted=interrupted
             )
 
 
-@pytest.mark.parametrize(
-    "current_status", ["idle", "active", "succeeded", "failed", "lost", "", "unknown"]
-)
+@pytest.mark.parametrize("current_status", REPORT_STATUS_INPUTS)
 @pytest.mark.parametrize("outcome", ["succeeded", "failed", "lost"])
 def test_report_outcome_contract_is_exhaustive(
     current_status: str, outcome: str
@@ -109,8 +58,14 @@ def test_report_outcome_contract_is_exhaustive(
         "failed": {"failed"},
         "lost": {"lost"},
     }
+    assert allowed.keys() == REPORT_STATUSES
     if outcome in allowed.get(current_status, set()):
         validators[outcome](current_status=current_status)
     else:
-        with pytest.raises(ValueError):
+        message = (
+            "invalid operation lifecycle transition"
+            if current_status in allowed
+            else "unknown ReportImportAttempt status"
+        )
+        with pytest.raises(ValueError, match=message):
             validators[outcome](current_status=current_status)

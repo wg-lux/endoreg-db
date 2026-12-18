@@ -77,6 +77,13 @@ def test_fast_lane_contract_keeps_required_markers_and_environment() -> None:
     )
 
 
+def test_ci_suite_runs_media_tests_without_marker_selection() -> None:
+    body = _task_body(DEVENV_NIX.read_text(encoding="utf-8"), "ci:tests")
+    assert "export RUN_VIDEO_TESTS=true" in body
+    assert "export SKIP_EXPENSIVE_TESTS=false" in body
+    assert " -m " not in body
+
+
 @pytest.mark.parametrize("task_name", ["test:heavy", "test:full"])
 def test_other_lanes_keep_quiet_output_and_duration_reporting(task_name: str) -> None:
     source = DEVENV_NIX.read_text(encoding="utf-8")

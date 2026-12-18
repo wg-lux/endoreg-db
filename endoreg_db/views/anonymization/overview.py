@@ -8,6 +8,7 @@ from uuid import UUID
 from django.contrib.auth.models import Group, User
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from lx_dtypes.models.contracts.anonymization_overview import (
     AnonymizationStatusInfoData,
@@ -68,8 +69,9 @@ from endoreg_db.utils.operation_log import (
 )
 from endoreg_db.utils.permissions import DEBUG_PERMISSIONS
 from endoreg_db.views.access_control import (
+    assert_center_scope_allowed,
+    filter_center_scoped_queryset,
     filter_video_read_queryset,
-    has_cross_center_hub_processed_access,
 )
 
 from ...serializers import VoPPatientDataSerializer
@@ -244,10 +246,8 @@ class AnonymizationOverviewView(APIView):
                     Any,
                     CrossCenterProcessedOverviewSerializer(item)
                     if isinstance(item, VideoFile)
-                    and has_cross_center_hub_processed_access(
-                        user=request.user,
-                        obj=item,
-                    )
+                    and allowed_center_ids is not None
+                    and item.center_id not in allowed_center_ids
                     else FileOverviewSerializer(
                         cast(Any, item),
                         context={
@@ -606,8 +606,7 @@ class UploadJobRetryView(APIView):
             upload_job.status == UploadJob.Status.RETRYING.value
             and upload_job.retryable
         ):
-            upload_job.next_retry_at = timezone.now()
-            upload_job.save(update_fields=["next_retry_at", "updated_at"])
+            self._make_retry_due(upload_job)
         elif checkpoint_retry_media(upload_job) is not None:
             from endoreg_db.services.hub.upload_job_state_machine import (
                 admit_upload_job_recovery,
@@ -625,8 +624,7 @@ class UploadJobRetryView(APIView):
                 technical_detail=upload_job.error_detail,
             ):
                 return self._retry_refusal(exhausted=True)
-            upload_job.next_retry_at = timezone.now()
-            upload_job.save(update_fields=["next_retry_at", "updated_at"])
+            self._make_retry_due(upload_job)
         else:
             return self._retry_refusal(
                 exhausted=upload_job.status == UploadJob.Status.ERROR.value
@@ -640,6 +638,12 @@ class UploadJobRetryView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+    @staticmethod
+    def _make_retry_due(upload_job: UploadJob) -> None:
+        """Advance an admitted retry under the row lock held by post()."""
+        upload_job.next_retry_at = timezone.now()
+        upload_job.save(update_fields=["next_retry_at", "updated_at"])
 
     @staticmethod
     def _retry_refusal(*, exhausted: bool) -> Response:
@@ -835,38 +839,31 @@ def start_anonymization(request: Request, file_id: int) -> Response:
 
 # ---------- current with coordination ------------------------------------
 @api_view(["GET", "POST", "PUT"])
-@permission_classes(DEBUG_PERMISSIONS)
+@permission_classes([IsAuthenticated, PolicyPermission])
 def anonymization_current(request: Request, file_id: int) -> Response:
-    """
-    Set current file for validation and return patient data
-    """
-    # Try to find the file in VideoFile first
-    try:
-        video_file = VideoFile.objects.select_related("sensitive_meta").get(id=file_id)
+    """Return patient data only for an unambiguous, in-scope review target."""
+    kind = _requested_anonymization_kind(request, file_id)
+    for model, media_kind in ((VideoFile, "video"), (RawPdfFile, "report")):
+        if kind is not None and kind != media_kind:
+            continue
+        media = (
+            filter_center_scoped_queryset(
+                queryset=model.objects.select_related("sensitive_meta"),
+                user=request.user,
+            )
+            .filter(pk=file_id)
+            .first()
+        )
+        if media is None:
+            continue
+        if media.sensitive_meta is not None:
+            assert_center_scope_allowed(request=request, obj=media.sensitive_meta)
         serializer = cast(
             _SerializerDataCarrier,
-            VoPPatientDataSerializer(video_file, context={"request": request}),
+            VoPPatientDataSerializer(media, context={"request": request}),
         )
         return Response(serializer.data)
-    except VideoFile.DoesNotExist:
-        pass
-    # Try to find the file in RawPdfFile
-    try:
-        pdf_file = RawPdfFile.objects.select_related("sensitive_meta").get(id=file_id)
-        serializer = cast(
-            _SerializerDataCarrier,
-            VoPPatientDataSerializer(pdf_file, context={"request": request}),
-        )
-        return Response(serializer.data)
-
-    except RawPdfFile.DoesNotExist:
-        pass
-
-    except (ValueError, TypeError, AttributeError) as e:
-        logger.exception(f"Error in set_current_for_validation: {e}")
-        return Response({"status": "error", "message": str(e)}, status=500)
-
-    return Response({"status": "error", "message": "File not found"}, status=404)
+    raise Http404
 
 
 # ---------- polling coordinator info ------------------------------------

@@ -33,7 +33,7 @@ files:
 - file: types.py
   role: Exports parse_report_pdf_artifact_kind.
 - file: validation.py
-  role: Report approval through the clinical reducer and post-commit, generation-checked raw PDF cleanup.
+  role: Reject known identifiers in reviewed text and PDF pages before approval and generation-checked raw PDF cleanup.
 dependencies:
   internal:
   - endoreg_db/services/cases
@@ -42,6 +42,7 @@ dependencies:
   - endoreg_db/services/hub
   - endoreg_db/services/media
   - endoreg_db/services/patient_identity
+  - endoreg_db/services/privacy
   - endoreg_db/services/secret_rotation
   - endoreg_db/utils
   external:

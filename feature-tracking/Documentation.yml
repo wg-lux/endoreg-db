@@ -354,6 +354,10 @@ definition_of_done:
     - kind: review
       reference: '2026-10-20: six guides reviewed; 146 local links and anchors resolve; command blocks
         unchanged; scoped whitespace and 37 feature definitions pass'
+    - kind: document
+      reference: docs/developer_examples.md
+    - kind: document
+      reference: setup/CONFIGURATION_GUIDE.md
     note: 'Central navigation separates binding contracts, operations, generated references, and migrated
       planning; wiki candidates and the source of truth are explained. Audience review, navigation metrics,
       and the publication report remain outstanding.
@@ -371,6 +375,13 @@ definition_of_done:
       Structure validation still fails on previously deleted patient_matching_lean and 2pc artifacts.
       Documentation governance still reports three preexisting missing 2pc links and the separately locked
       German source_patient_matching.md. Documentation changes required no Pyright or pytest run. Cross-repository
-      audience review and navigation/report metrics remain outstanding.'
-    assessed_by: codex-docs-english-20261020
-    assessed_at: '2026-10-20T09:07:49.005459Z'
+      audience review and navigation/report metrics remain outstanding.
+
+
+      2026-12-17 contributor walkthrough. The development check rejected an obsolete DEV_DB_ENGINE. Removing
+      the override for one process passed with zero issues. A minimal environment also passed with the
+      shell library path restored. All four Django metadata examples matched their expected output with
+      an unreachable database socket. The walkthrough covered an existing environment. Fresh dependency
+      sync and the fast suite remain unverified in this review.'
+    assessed_by: codex-devwalk-1217-root
+    assessed_at: '2026-12-17T12:00:51.889476Z'

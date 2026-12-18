@@ -13,11 +13,9 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Generator, Iterator, Mapping
-from contextlib import ExitStack, contextmanager
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
-from unittest.mock import Mock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.config.settings.test import TEST_DIR, TERMINOLOGY_ROOT
 
@@ -65,9 +63,7 @@ from endoreg_db.utils.file_operations import (
     ensure_directory,
     safe_rmtree,
 )
-from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
-from lx_dtypes.models.contracts.ffmpeg_metadata import FfmpegProbeDataPayload
-from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
+from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.interface.KnowledgeBaseResolver import (
     clear_knowledge_base_resolver_caches,
 )
@@ -146,39 +142,8 @@ def packaged_registry() -> Iterator[Path]:
         clear_knowledge_base_resolver_caches()
 
 
-class _CacheNamespace(Protocol):
-    def get(self, key: str) -> object: ...
-
-    def set(self, key: str, value: object) -> None: ...
-
-    def invalidate(self, key: str) -> None: ...
-
-
-class _Cache(Protocol):
-    def namespace(self, name: str) -> _CacheNamespace: ...
-
-
 class _PytestDbFixture(Protocol):
     pass
-
-
-class _PytestMark(Protocol):
-    name: str
-
-
-class _PytestNode(Protocol):
-    nodeid: str
-
-    def iter_markers(self) -> Iterator[_PytestMark]: ...
-
-
-class _GetStreamInfoCallable(Protocol):
-    def __call__(
-        self,
-        file_path: Path,
-        *,
-        input_policy: FFprobeInputPolicy = FFprobeInputPolicy.DEFAULT,
-    ) -> JsonObject: ...
 
 
 class _StorageField(Protocol):
@@ -191,37 +156,6 @@ def _request_node(request: pytest.FixtureRequest) -> pytest.Item:
 
 def _json_payload_contains_none(data: dict[str, JsonValue | None]) -> bool:
     return any(value is None for value in data.values())
-
-
-def _mock_probe_stream_info() -> JsonObject:
-    return {
-        "streams": [
-            {
-                "codec_name": "h264",
-                "codec_type": "video",
-                "pix_fmt": "yuv420p",
-                "color_range": "pc",
-                "width": 1920,
-                "height": 1080,
-                "r_frame_rate": f"{int(DEFAULT_VIDEO_FPS)}/1",
-                # The examination fixtures selected by the import integration
-                # tests use this stream time base.
-                "time_base": "1/16000",
-                "duration": "10.0",
-                "nb_frames": str(MAX_MOCK_VIDEO_FRAMES),
-            }
-        ]
-    }
-
-
-def _mock_flat_video_metadata() -> JsonObject:
-    return {
-        "width": 1920,
-        "height": 1080,
-        "fps": 25.0,
-        "duration": MAX_MOCK_VIDEO_FRAMES / 25.0,
-        "frame_count": MAX_MOCK_VIDEO_FRAMES,
-    }
 
 
 pytest_plugins = [
@@ -254,8 +188,6 @@ disable_faker_logging()
 # Performance optimization settings
 SKIP_EXPENSIVE_TESTS = env_bool("SKIP_EXPENSIVE_TESTS", False)
 RUN_VIDEO_TESTS = env_bool("RUN_VIDEO_TESTS", False)
-USE_MOCK_VIDEO_OPERATIONS = not RUN_VIDEO_TESTS or SKIP_EXPENSIVE_TESTS
-MAX_MOCK_VIDEO_FRAMES = 2
 USE_STUB_MODEL_META = env_bool("USE_STUB_MODEL_META", True)
 
 paths_module.clear_runtime_paths_cache()
@@ -329,7 +261,6 @@ def video_asset_file(tmp_path: Path, video_asset_path: Path) -> Path:
 @pytest.fixture
 def client() -> DjangoClient:
     """Safe Django test client that can handle None values by switching to JSON."""
-    import json
 
     from django.test import Client as DjangoClient
 
@@ -444,117 +375,106 @@ def ensure_base_db_data(cache: CacheManager) -> bool:
         if not SKIP_EXPENSIVE_TESTS and not USE_STUB_MODEL_META:
             load_default_ai_model()
 
-    # Ensure AI models have proper metadata for testing with smart caching
-    try:
-        # Create test segmentation model if it doesn't exist with metadata
-        model_type, _ = ModelType.objects.get_or_create(
-            name="image_multilabel_classification",
-            defaults={"description": "Test model type"},
-        )
+    # Create test segmentation model if it doesn't exist with metadata
+    model_type, _ = ModelType.objects.get_or_create(
+        name="image_multilabel_classification",
+        defaults={"description": "Test model type"},
+    )
 
-        labelset = LabelSet.objects.filter(name=DEFAULT_SEGMENTATION_MODEL_NAME).first()
-        if labelset is None:
-            labelset, _ = LabelSet.objects.get_or_create(
-                name=DEFAULT_SEGMENTATION_MODEL_NAME,
-                defaults={
-                    "description": "Stub labelset for fast tests",
-                    "version": 1,
-                },
-            )
-
-        if not labelset.labels.exists():
-            source_labelset = (
-                LabelSet.objects.filter(
-                    name="multilabel_classification_colonoscopy_default"
-                )
-                .exclude(pk=labelset.pk)
-                .prefetch_related("labels")
-                .order_by("-version")
-                .first()
-            )
-            source_labels = (
-                list(source_labelset.labels.all()) if source_labelset else []
-            )
-            if not source_labels:
-                label_type, _ = LabelType.objects.get_or_create(name="classification")
-                source_labels = [
-                    Label.objects.get_or_create(
-                        name=label_name,
-                        defaults={"label_type": label_type},
-                    )[0]
-                    for label_name in ("outside", "low_quality")
-                ]
-            labelset.labels.set(source_labels)
-
-        ai_model, _ = AiModel.objects.get_or_create(
+    labelset = LabelSet.objects.filter(name=DEFAULT_SEGMENTATION_MODEL_NAME).first()
+    if labelset is None:
+        labelset, _ = LabelSet.objects.get_or_create(
             name=DEFAULT_SEGMENTATION_MODEL_NAME,
-            defaults={"model_type": model_type},
+            defaults={
+                "description": "Stub labelset for fast tests",
+                "version": 1,
+            },
         )
 
-        metadata_qs = ai_model.metadata_versions.all()
-        if not metadata_qs.exists():
-            model_meta = ModelMeta.objects.create(
-                name=f"{DEFAULT_SEGMENTATION_MODEL_NAME}_default",
-                version="1",
-                model=ai_model,
-                labelset=labelset,
-                description="Stub model meta for fast tests",
+    if not labelset.labels.exists():
+        source_labelset = (
+            LabelSet.objects.filter(
+                name="multilabel_classification_colonoscopy_default"
             )
+            .exclude(pk=labelset.pk)
+            .prefetch_related("labels")
+            .order_by("-version")
+            .first()
+        )
+        source_labels = list(source_labelset.labels.all()) if source_labelset else []
+        if not source_labels:
+            label_type, _ = LabelType.objects.get_or_create(name="classification")
+            source_labels = [
+                Label.objects.get_or_create(
+                    name=label_name,
+                    defaults={"label_type": label_type},
+                )[0]
+                for label_name in ("outside", "low_quality")
+            ]
+        labelset.labels.set(source_labels)
+
+    ai_model, _ = AiModel.objects.get_or_create(
+        name=DEFAULT_SEGMENTATION_MODEL_NAME,
+        defaults={"model_type": model_type},
+    )
+
+    metadata_qs = ai_model.metadata_versions.all()
+    if not metadata_qs.exists():
+        model_meta = ModelMeta.objects.create(
+            name=f"{DEFAULT_SEGMENTATION_MODEL_NAME}_default",
+            version="1",
+            model=ai_model,
+            labelset=labelset,
+            description="Stub model meta for fast tests",
+        )
+        ensure_managed_stub_weights(
+            model_meta,
+            suffix=f"{DEFAULT_SEGMENTATION_MODEL_NAME}_stub.safetensors",
+        )
+        ai_model.active_meta = model_meta
+        ai_model.save(update_fields=["active_meta"])
+    else:
+        for meta in metadata_qs:
             ensure_managed_stub_weights(
-                model_meta,
-                suffix=f"{DEFAULT_SEGMENTATION_MODEL_NAME}_stub.safetensors",
+                meta,
+                suffix=f"{meta.name}_v{meta.version}_stub.safetensors",
             )
-            ai_model.active_meta = model_meta
+        if cast(Any, ai_model).active_meta is None:
+            ai_model_active_meta = metadata_qs.first()
+            cast(Any, ai_model).active_meta = ai_model_active_meta
             ai_model.save(update_fields=["active_meta"])
-        else:
-            for meta in metadata_qs:
-                ensure_managed_stub_weights(
-                    meta,
-                    suffix=f"{meta.name}_v{meta.version}_stub.safetensors",
-                )
-            if cast(Any, ai_model).active_meta is None:
-                ai_model_active_meta = metadata_qs.first()
-                cast(Any, ai_model).active_meta = ai_model_active_meta
-                ai_model.save(update_fields=["active_meta"])
 
-        # Additional model for compatibility
-        ai_model_alt, _ = AiModel.objects.get_or_create(
-            name="test_segmentation_model",
-            defaults={"model_type": model_type},
+    # Additional model for compatibility
+    ai_model_alt, _ = AiModel.objects.get_or_create(
+        name="test_segmentation_model",
+        defaults={"model_type": model_type},
+    )
+
+    metadata_alt_qs = ai_model_alt.metadata_versions.all()
+    if not metadata_alt_qs.exists():
+        model_meta_alt = ModelMeta.objects.create(
+            name="test_segmentation_model_default",
+            version="1",
+            model=ai_model_alt,
+            labelset=labelset,
+            description="Stub alt model meta for fast tests",
         )
-
-        metadata_alt_qs = ai_model_alt.metadata_versions.all()
-        if not metadata_alt_qs.exists():
-            model_meta_alt = ModelMeta.objects.create(
-                name="test_segmentation_model_default",
-                version="1",
-                model=ai_model_alt,
-                labelset=labelset,
-                description="Stub alt model meta for fast tests",
-            )
+        ensure_managed_stub_weights(
+            model_meta_alt,
+            suffix="test_segmentation_model_stub.safetensors",
+        )
+        ai_model_alt.active_meta = model_meta_alt
+        ai_model_alt.save(update_fields=["active_meta"])
+    else:
+        for meta in metadata_alt_qs:
             ensure_managed_stub_weights(
-                model_meta_alt,
-                suffix="test_segmentation_model_stub.safetensors",
+                meta,
+                suffix=f"{meta.name}_v{meta.version}_stub.safetensors",
             )
-            ai_model_alt.active_meta = model_meta_alt
+        if cast(Any, ai_model_alt).active_meta is None:
+            ai_model_alt_active_meta = metadata_alt_qs.first()
+            cast(Any, ai_model_alt).active_meta = ai_model_alt_active_meta
             ai_model_alt.save(update_fields=["active_meta"])
-        else:
-            for meta in metadata_alt_qs:
-                ensure_managed_stub_weights(
-                    meta,
-                    suffix=f"{meta.name}_v{meta.version}_stub.safetensors",
-                )
-            if cast(Any, ai_model_alt).active_meta is None:
-                ai_model_alt_active_meta = metadata_alt_qs.first()
-                cast(Any, ai_model_alt).active_meta = ai_model_alt_active_meta
-                ai_model_alt.save(update_fields=["active_meta"])
-
-    except Exception as e:
-        # Log but don't fail - tests can still run with mocks
-        import logging
-
-        logger = logging.getLogger(__name__)
-        logger.warning(f"Could not set up AI model metadata: {e}")
 
     db_cache.set("base_data_loaded", True)
     # Return loaded data indicators
@@ -575,33 +495,6 @@ def base_db_data(
 # ==========================================
 
 
-@pytest.fixture(scope="function")
-def sample_video_file(base_db_data: bool, cache: CacheManager) -> VideoFile:
-    """
-    Create a single video file for the entire test session with caching.
-    This eliminates repeated video initialization across tests.
-    """
-    if SKIP_EXPENSIVE_TESTS or not RUN_VIDEO_TESTS:
-        pytest.skip("Skipping video file creation (expensive test mode)")
-
-    video_cache = cache.namespace("video")
-    cached = video_cache.get("sample")
-    if cached is not None:
-        cached_video = cast(VideoFile, cached)
-        try:
-            cached_video.refresh_from_db()
-        except Exception:
-            pass
-        return cached_video
-
-    from tests.helpers.default_objects import get_default_video_file
-
-    # Create video file once per session
-    video_file = get_default_video_file()
-    video_cache.set("sample", video_file)
-    return video_file
-
-
 @pytest.fixture(scope="session", autouse=True)
 def configure_optimized_video_helper_cache(cache: CacheManager) -> Iterator[None]:
     """Bind optimized video helpers to the shared cache namespace."""
@@ -613,65 +506,6 @@ def configure_optimized_video_helper_cache(cache: CacheManager) -> Iterator[None
     yield
     optimized_helpers.clear_cache()
     optimized_helpers.configure_cache(None)
-
-
-@pytest.fixture(scope="function")
-def processed_video_file(
-    sample_video_file: VideoFile, base_db_data: bool, cache: CacheManager
-) -> VideoFile:
-    """
-    Create a fully processed video file for the entire test session with caching.
-    This eliminates repeated pipeline processing across tests.
-    """
-    if SKIP_EXPENSIVE_TESTS or not RUN_VIDEO_TESTS:
-        pytest.skip("Skipping video processing (expensive test mode)")
-
-    video_cache = cache.namespace("video")
-    cached = video_cache.get("processed")
-    if cached is not None:
-        cached_video = cast(VideoFile, cached)
-        try:
-            cached_video.refresh_from_db()
-        except Exception:
-            pass
-        return cached_video
-
-    from endoreg_db.services.video_files import (
-        temporal_inference as video_temporal_inference,
-    )
-    from tests.helpers.default_objects import get_latest_segmentation_model
-    from tests.media.video.mock_video_anonym_annotation import (
-        mock_video_manual_validation,
-    )
-
-    video_file = sample_video_file
-
-    # Run pipeline once per session
-    try:
-        # Get AI model - ensure model metadata exists
-        ai_model_meta = get_latest_segmentation_model()
-
-        run_video_temporal_inference = getattr(
-            video_temporal_inference,
-            "run_video_temporal_inference",
-        )
-        run_video_temporal_inference(
-            video_file.pk,
-            model_meta_id=ai_model_meta.pk,
-            delete_frames_after=False,
-            frame_source_mode="stream",
-        )
-
-        # Mock validation
-        mock_video_manual_validation(video_file)
-
-        video_file.anonymize(delete_original_raw=True)
-
-        video_cache.set("processed", video_file)
-        return video_file
-    except Exception as e:
-        video_cache.invalidate("processed")
-        pytest.skip(f"Failed to process video file: {e}")
 
 
 @pytest.fixture
@@ -782,33 +616,8 @@ def test_settings():
 # ==========================================
 
 
-@pytest.fixture
-def fast_test_mode():
-    """
-    Indicator fixture for tests that should run in fast mode.
-    """
-    return SKIP_EXPENSIVE_TESTS
-
-
-@pytest.fixture
-def video_test_mode():
-    """
-    Indicator fixture for video test availability.
-    """
-    return RUN_VIDEO_TESTS
-
-
-@pytest.fixture(scope="session")
-def session_mocker():
-    """Session-scoped mock fixture."""
-    import unittest.mock as mock
-
-    with mock.patch.object(mock, "patch") as mock_patcher:
-        yield mock_patcher
-
-
 @pytest.fixture(scope="session", autouse=True)
-def setup_test_environment(cache: CacheManager) -> Iterator[None]:
+def setup_test_environment() -> Iterator[None]:
     """
     Set up the test environment once per session.
     """
@@ -823,128 +632,10 @@ def setup_test_environment(cache: CacheManager) -> Iterator[None]:
     paths_module.clear_runtime_paths_cache()
     paths_module.get_runtime_paths().ensure_directories()
 
-    # Apply global video operation safety mocks
-    _apply_global_video_mocks(cache)
-
     yield
 
     # Cleanup after all tests
     connections.close_all()
-
-
-def _apply_global_video_mocks(cache: CacheManager) -> None:
-    """Apply comprehensive video mocking system with intelligent caching and real-code-first approach."""
-    if not USE_MOCK_VIDEO_OPERATIONS:
-        return
-
-    # Import here to avoid import issues
-    from pathlib import Path
-    from unittest import mock
-
-    ffmpeg_cache = cache.namespace("ffmpeg_real_first")
-
-    def cached_get_stream_info_with_fallback(
-        file_path: Path,
-        *,
-        input_policy: FFprobeInputPolicy = FFprobeInputPolicy.DEFAULT,
-    ) -> JsonObject:
-        """
-        Smart caching system that tries real operations first, falls back to mocks.
-        Caches successful real results for reuse.
-        """
-        LOGGER.debug(
-            "mock get_stream_info called for %s with policy %s",
-            file_path,
-            input_policy.value,
-        )
-        cache_key = f"stream_info_{file_path}"
-        cached = ffmpeg_cache.get(cache_key)
-        if isinstance(cached, dict):
-            LOGGER.debug("ffmpeg cache hit: %s", cache_key)
-            return cast(JsonObject, cached)
-
-        try:
-            # Try real operation first - direct call to avoid import loops
-            if not SKIP_EXPENSIVE_TESTS and file_path.exists():
-                LOGGER.debug("trying real ffprobe for %s", file_path)
-                import subprocess
-
-                command = [
-                    "ffprobe",
-                    "-v",
-                    "quiet",
-                    "-print_format",
-                    "json",
-                    "-show_streams",
-                    str(file_path),
-                ]
-                result = subprocess.run(
-                    command, capture_output=True, text=True, check=True
-                )
-                raw_stream_info = json.loads(result.stdout)
-                if not isinstance(raw_stream_info, dict):
-                    raise ValueError("ffprobe stream payload must be an object")
-                FfmpegProbeDataPayload.model_validate(
-                    raw_stream_info,
-                    extra="ignore",
-                )
-                stream_info = cast(JsonObject, raw_stream_info)
-
-                # Cache successful real result
-                LOGGER.debug("real ffprobe succeeded for %s", file_path)
-                ffmpeg_cache.set(cache_key, stream_info)
-                return stream_info
-        except Exception as e:
-            # Real operation failed, fall back to mock
-            LOGGER.debug("real ffprobe failed for %s: %s; using mock", file_path, e)
-
-        # Return mock data as fallback
-        LOGGER.debug("using mock stream info for %s", file_path)
-        mock_stream_info = _mock_probe_stream_info()
-        ffmpeg_cache.set(cache_key, mock_stream_info)
-        return mock_stream_info
-
-    def safe_transcode_videofile_if_required(
-        input_path: Path, output_path: Path, **kwargs: JsonValue
-    ) -> Path:
-        """Smart transcoding that tries real operations with intelligent fallbacks."""
-        cache_key = f"transcode_{input_path}_{output_path}"
-        cached = ffmpeg_cache.get(cache_key)
-        if isinstance(cached, Path):
-            return cached
-
-        try:
-            # For test scenarios, just return input path if it's compliant
-            # Use our cached stream info to check compliance
-            stream_info = cached_get_stream_info_with_fallback(input_path)
-            probe_payload = FfmpegProbeDataPayload.model_validate(stream_info)
-            if probe_payload.video_streams:
-                video_stream = probe_payload.video_streams[0]
-                codec = video_stream.codec_name
-                pix_fmt = video_stream.pix_fmt
-                color_range = video_stream.color_range or "tv"
-
-                # Check if transcoding is needed based on standard requirements
-                if codec == "h264" and pix_fmt == "yuv420p" and color_range == "pc":
-                    # Already compliant, return input
-                    ffmpeg_cache.set(cache_key, input_path)
-                    return input_path
-        except Exception as e:
-            LOGGER.debug("smart transcoding check failed for %s: %s", input_path, e)
-
-        # Fallback: return input path (assume no transcoding needed for tests)
-        ffmpeg_cache.set(cache_key, input_path)
-        return input_path
-
-    # Apply smart mocks that preserve real functionality where possible
-    mock.patch(
-        "endoreg_db.utils.ffmpeg_wrapper.get_stream_info",
-        side_effect=cached_get_stream_info_with_fallback,
-    ).start()
-    mock.patch(
-        "endoreg_db.utils.ffmpeg_wrapper.transcode_videofile_if_required",
-        side_effect=safe_transcode_videofile_if_required,
-    ).start()
 
 
 # ==========================================
@@ -988,13 +679,6 @@ def pytest_configure(config: pytest.Config) -> None:
         pass
 
 
-def _node_matches(item: pytest.Item, *needles: str) -> bool:
-    nodeid = item.nodeid.lower()
-    item_class = getattr(item, "cls", None)
-    class_name = str(item_class).lower() if item_class else ""
-    return any(needle in nodeid or needle in class_name for needle in needles)
-
-
 _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
@@ -1022,9 +706,7 @@ def _path_is_always_skipped(relative_path: str) -> bool:
     """
     lowered = relative_path.lower()
     expensive = "pipeline" in lowered or _has_word(relative_path, "ai", "inference")
-    return (SKIP_EXPENSIVE_TESTS and expensive) or (
-        not RUN_VIDEO_TESTS and "video" in lowered
-    )
+    return SKIP_EXPENSIVE_TESTS and expensive
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
@@ -1034,6 +716,21 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
     """
     relative = collection_path.relative_to(config.rootpath).as_posix()
     return True if _path_is_always_skipped(relative) else None
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter, config: pytest.Config
+) -> None:
+    """Report modules that collection ignored, since they produce no skips."""
+    omitted = [
+        path
+        for path in Path(__file__).parent.rglob("test_*.py")
+        if _path_is_always_skipped(path.relative_to(config.rootpath).as_posix())
+    ]
+    if omitted:
+        terminalreporter.write_line(
+            f"INCOMPLETE LANE: {len(omitted)} expensive test modules not collected"
+        )
 
 
 def pytest_collection_modifyitems(
@@ -1051,12 +748,8 @@ def pytest_collection_modifyitems(
         ):
             item.add_marker(pytest.mark.django_db)
 
-        # Auto-mark video tests
-        if _node_matches(item, "video"):
-            item.add_marker(pytest.mark.video)
-
         # Auto-mark pipeline tests
-        if _node_matches(item, "pipeline"):
+        if "pipeline" in item.nodeid.lower():
             item.add_marker(pytest.mark.pipeline)
             item.add_marker(pytest.mark.expensive)
 
@@ -1064,9 +757,6 @@ def pytest_collection_modifyitems(
         if _node_has_word(item, "ai", "inference"):
             item.add_marker(pytest.mark.ai)
             item.add_marker(pytest.mark.expensive)
-
-        if _node_matches(item, "ffmpeg"):
-            item.add_marker(pytest.mark.ffmpeg)
 
         # Skip expensive tests if configured
         if SKIP_EXPENSIVE_TESTS:
@@ -1093,71 +783,6 @@ def pytest_collection_modifyitems(
 # ==========================================
 # Mock Fixtures for Fast Testing
 # ==========================================
-
-
-@pytest.fixture
-def mock_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    Mock FFmpeg operations for faster testing.
-    Returns mock metadata and frame paths.
-    """
-    original_get_stream_info: list[_GetStreamInfoCallable] = []
-
-    try:
-        from endoreg_db.utils.ffmpeg_wrapper import get_stream_info as orig_info
-
-        original_get_stream_info.append(cast(_GetStreamInfoCallable, orig_info))
-    except ImportError:
-        pass
-
-    # Mock ffmpeg extract frames function
-    def mock_extract_frames(
-        source_path: Path,
-        output_dir: Path,
-        **kwargs: JsonValue,
-    ) -> list[Path]:
-        """Mock frame extraction - just create dummy frame files"""
-        ensure_directory(output_dir)
-
-        # Keep mocked frame extraction minimal to speed up video-oriented tests.
-        frame_paths: list[Path] = []
-        for i in range(MAX_MOCK_VIDEO_FRAMES):
-            frame_path = output_dir / f"frame_{i:07d}.jpg"
-            atomic_write_file(destination=frame_path, content=(b"mock-frame",))
-            frame_paths.append(frame_path)
-
-        return frame_paths
-
-    # Mock ffmpeg probe function with fallback to real implementation
-    def mock_get_stream_info(
-        file_path: Path,
-        *,
-        input_policy: FFprobeInputPolicy = FFprobeInputPolicy.DEFAULT,
-    ) -> JsonObject:
-        """Mock video metadata extraction with fallback"""
-        # In video test mode, try real implementation first for some files
-        if RUN_VIDEO_TESTS and not SKIP_EXPENSIVE_TESTS:
-            try:
-                if original_get_stream_info and file_path.exists():
-                    return original_get_stream_info[0](
-                        file_path,
-                        input_policy=input_policy,
-                    )
-            except (OSError, RuntimeError, ValueError):
-                pass  # Fall back to mock
-
-        # Return mock data
-        return _mock_flat_video_metadata()
-
-    # Apply mocks - use the actual function names from the module
-    monkeypatch.setattr(
-        "endoreg_db.utils.ffmpeg_wrapper.extract_frames", mock_extract_frames
-    )
-    monkeypatch.setattr(
-        "endoreg_db.utils.ffmpeg_wrapper.get_stream_info", mock_get_stream_info
-    )
-
-    return None
 
 
 @pytest.fixture
@@ -1232,121 +857,11 @@ def mock_ai_inference(monkeypatch: pytest.MonkeyPatch) -> None:
     return None
 
 
-@pytest.fixture(autouse=True)
-def auto_mock_ffmpeg_for_video_tests(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    Automatically apply FFmpeg mocking for video-related tests to prevent failures.
-    This ensures video tests can run without requiring working FFmpeg installation.
-    """
-    if not USE_MOCK_VIDEO_OPERATIONS:
-        return
-    node = cast(_PytestNode, _request_node(request))
-    nodeid = node.nodeid.lower()
-    if "tests/utils/video/test_ffmpeg_wrapper.py" in nodeid:
-        return
+@pytest.fixture
+def stub_video_anonymizer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Opt in to placeholder bytes where the anonymized content is irrelevant."""
 
-    # Real frame decoding and stream metadata must describe the same video.
-    if any(mark.name == "ffmpeg" for mark in node.iter_markers()):
-        from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
-
-        monkeypatch.setattr(
-            ffmpeg_wrapper, "get_stream_info", transcode_execution.get_stream_info
-        )
-        return
-
-    # Check if this is a video test
-    item_class = getattr(node, "cls", None)
-    is_video_test = (
-        "video" in nodeid
-        or "Video" in str(item_class)
-        or any(mark.name == "video" for mark in node.iter_markers())
-    )
-    allows_real_stack = any(
-        mark.name in {"integration", "expensive"} for mark in node.iter_markers()
-    )
-
-    if is_video_test and not allows_real_stack:
-
-        def safe_extract_frames(
-            source_path: Path,
-            output_dir: Path,
-            **kwargs: JsonValue,
-        ) -> list[Path]:
-            """Safe frame extraction with fallback"""
-            ensure_directory(output_dir)
-
-            # Create mock frame files
-            frame_paths: list[Path] = []
-            for i in range(MAX_MOCK_VIDEO_FRAMES):
-                frame_path = output_dir / f"frame_{i:07d}.jpg"
-                atomic_write_file(destination=frame_path, content=(b"mock-frame",))
-                frame_paths.append(frame_path)
-
-            return frame_paths
-
-        def safe_get_stream_info(
-            file_path: Path,
-            *,
-            input_policy: FFprobeInputPolicy = FFprobeInputPolicy.DEFAULT,
-        ) -> JsonObject:
-            """Safe stream info extraction with fallback"""
-            del input_policy
-            return _mock_probe_stream_info()
-
-        def safe_transcode_videofile_if_required(
-            input_path: Path,
-            output_path: Path,
-            **kwargs: JsonValue,
-        ) -> Path:
-            """Safe transcoding that always returns the input path (no transcoding needed)"""
-            # Always return input path (assume video is already compliant)
-            return input_path
-
-        # Apply safe mocks for video tests
-        monkeypatch.setattr(
-            "endoreg_db.utils.ffmpeg_wrapper.extract_frames", safe_extract_frames
-        )
-        monkeypatch.setattr(
-            "endoreg_db.utils.ffmpeg_wrapper.get_stream_info",
-            safe_get_stream_info,
-        )
-        monkeypatch.setattr(
-            "endoreg_db.utils.ffmpeg_wrapper.transcode_videofile_if_required",
-            safe_transcode_videofile_if_required,
-        )
-
-
-@pytest.fixture(autouse=True)
-def auto_mock_video_anonymizer_for_non_integration_video_tests(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    Prevent unit-style video tests from invoking the real lx_anonymizer/Ollama stack.
-
-    Real anonymization is still allowed for tests explicitly marked as integration or
-    expensive.
-    """
-    node = cast(_PytestNode, _request_node(request))
-    is_video_test = "video" in node.nodeid.lower() or any(
-        mark.name == "video" for mark in node.iter_markers()
-    )
-    allows_real_stack = any(
-        mark.name in {"integration", "expensive"} for mark in node.iter_markers()
-    )
-
-    if not is_video_test or allows_real_stack:
-        return
-
-    tmp_path = cast(Path, request.getfixturevalue("tmp_path"))
-
-    class DummyVideoAnonymizer:
-        def __init__(self, *args: JsonValue, **kwargs: JsonValue) -> None:
-            pass
-
+    class StubVideoAnonymizer:
         def anonymize_video(self, ctx: ImportContext) -> ImportContext:
             assert ctx.current_video is not None
             output_dir = tmp_path / "mock_anonymized_videos"
@@ -1360,207 +875,35 @@ def auto_mock_video_anonymizer_for_non_integration_video_tests(
 
     monkeypatch.setattr(
         "endoreg_db.import_files.video_import_service.VideoAnonymizer",
-        DummyVideoAnonymizer,
-    )
-    monkeypatch.setattr(
-        "endoreg_db.import_files.processing.video_processing.video_anonymization.VideoAnonymizer",
-        DummyVideoAnonymizer,
+        StubVideoAnonymizer,
     )
 
 
-@contextmanager
-def temporarily_disable_global_video_mocks() -> Generator[None]:
-    """Delegate existing mocks to production functions, then restore their effects.
-
-    Keeping the same mock objects also covers consumers holding imported aliases.
-    No global patch is stopped, and no mock cache is read, cleared, or modified.
-    This does not disable separate mocks of subprocesses or other dependencies.
-    """
-    from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
-
-    with ExitStack() as stack:
-        for name in ("get_stream_info", "transcode_videofile_if_required"):
-            current = getattr(ffmpeg_wrapper, name)
-            real = getattr(transcode_execution, name)
-
-            if isinstance(real, Mock) or not callable(real):
-                raise RuntimeError(
-                    f"transcode_execution.{name} is not an available real callable. "
-                    "Check for another fixture patching the implementation module."
-                )
-
-            if current is real:
-                continue  # This function is already unmocked.
-
-            if not isinstance(current, Mock):
-                raise RuntimeError(
-                    f"Unexpected override of ffmpeg_wrapper.{name}; "
-                    "expected the Mock installed by _apply_global_video_mocks()."
-                )
-
-            previous_effect = current.side_effect
-            stack.callback(setattr, current, "side_effect", previous_effect)
-            current.side_effect = real
-
-        yield
-
-
-@pytest.fixture
-def smart_video_mocks(
+@pytest.fixture(autouse=True)
+def require_explicit_video_anonymizer(
+    request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
-    cache: _Cache,
-) -> Iterator[None]:
-    """
-    Intelligent video operation mocks with real-code-first caching.
-    This fixture takes precedence over other video mocks.
-    """
-    if not USE_MOCK_VIDEO_OPERATIONS:
-        yield
+) -> None:
+    """Fail a unit test that reaches the real anonymizer without choosing it."""
+    node = _request_node(request)
+    if "stub_video_anonymizer" in request.fixturenames or any(
+        mark.name in {"integration", "expensive"} for mark in node.iter_markers()
+    ):
         return
-    ffmpeg_cache = cache.namespace("ffmpeg_smart_mock")
 
-    def cached_get_stream_info_with_fallback(
-        file_path: Path,
-        *,
-        input_policy: FFprobeInputPolicy = FFprobeInputPolicy.DEFAULT,
-    ) -> JsonObject:
-        """
-        Smart caching system that tries real operations first, falls back to mocks.
-        Caches successful real results for reuse.
-        """
-        LOGGER.debug(
-            "smart mock get_stream_info called for %s with policy %s",
-            file_path,
-            input_policy.value,
-        )
-        cache_key = f"stream_info_{file_path}"
-        cached = ffmpeg_cache.get(cache_key)
-        if isinstance(cached, dict):
-            LOGGER.debug("ffmpeg cache hit: %s", cache_key)
-            return cast(JsonObject, cached)
+    class UnrequestedVideoAnonymizer:
+        def anonymize_video(self, ctx: ImportContext) -> ImportContext:
+            del ctx
+            # pytest.fail is a BaseException, so import error handling cannot hide it.
+            pytest.fail(
+                "Video anonymization needs the stub_video_anonymizer fixture "
+                "or the integration marker."
+            )
 
-        # For tests, use mock data immediately - don't try real operations
-        # since that's what's causing the failures
-        LOGGER.debug("using mock stream info for %s", file_path)
-        mock_stream_info = _mock_probe_stream_info()
-        ffmpeg_cache.set(cache_key, mock_stream_info)
-        return mock_stream_info
-
-    def safe_transcode_videofile_if_required(
-        input_path: Path,
-        output_path: Path,
-        **kwargs: JsonValue,
-    ) -> Path:
-        """Smart transcoding that provides mock functionality for tests."""
-        LOGGER.debug(
-            "smart mock transcode called for %s -> %s", input_path, output_path
-        )
-
-        cache_key = f"transcode_{input_path}_{output_path}"
-        cached = ffmpeg_cache.get(cache_key)
-        if isinstance(cached, Path):
-            LOGGER.debug("transcode cache hit: %s", cache_key)
-            return cached
-
-        # Get mock stream info to determine if transcoding would be needed
-        stream_info = cached_get_stream_info_with_fallback(input_path)
-
-        payload = FfmpegProbeDataPayload.model_validate(stream_info)
-        video_streams = payload.video_streams
-        if video_streams:
-            video_stream = video_streams[0]
-            codec = video_stream.codec_name
-            pix_fmt = video_stream.pix_fmt
-            color_range = video_stream.color_range or "pc"
-
-            # Check if transcoding is needed based on standard requirements
-            if codec == "h264" and pix_fmt == "yuv420p" and color_range == "pc":
-                # Already compliant, return input
-                LOGGER.debug("video is compliant; returning input path: %s", input_path)
-                ffmpeg_cache.set(cache_key, input_path)
-                return input_path
-
-        # If transcoding is needed, simulate it by copying to output path
-        try:
-            ensure_directory(output_path.parent)
-            if input_path.exists():
-                atomic_copy_file(source=input_path, destination=output_path)
-                LOGGER.debug(
-                    "mock transcoding copied %s to %s", input_path, output_path
-                )
-                ffmpeg_cache.set(cache_key, output_path)
-                return output_path
-            else:
-                LOGGER.debug(
-                    "input file %s does not exist; returning input path", input_path
-                )
-                ffmpeg_cache.set(cache_key, input_path)
-                return input_path
-        except Exception as e:
-            LOGGER.debug("mock transcoding error: %s; returning input path", e)
-            ffmpeg_cache.set(cache_key, input_path)
-            return input_path
-
-    # Apply the smart mocks with higher precedence - patch at multiple strategic locations
-    LOGGER.debug("applying smart video mocks")
-
-    # 1. Patch the original functions in the ffmpeg_wrapper module
     monkeypatch.setattr(
-        "endoreg_db.utils.ffmpeg_wrapper.get_stream_info",
-        cached_get_stream_info_with_fallback,
+        "endoreg_db.import_files.video_import_service.VideoAnonymizer",
+        UnrequestedVideoAnonymizer,
     )
-    monkeypatch.setattr(
-        "endoreg_db.utils.ffmpeg_wrapper.transcode_videofile_if_required",
-        safe_transcode_videofile_if_required,
-    )
-    LOGGER.debug("patched ffmpeg_wrapper module")
-
-    # 2. Patch the imported functions in the create_from_file module
-    # This is critical because the import brings the function into the local namespace
-    try:
-        monkeypatch.setattr(
-            "endoreg_db.services.video_files._imports.transcode_videofile_if_required",
-            safe_transcode_videofile_if_required,
-        )
-        LOGGER.debug("patched video import transcode_videofile_if_required")
-    except Exception as e:
-        LOGGER.debug(
-            "could not patch video import transcode_videofile_if_required: %s", e
-        )
-
-    # 3. Also patch any other modules that might import these functions
-    try:
-        import sys
-
-        patched_modules: list[str] = []
-        for module_name, module in sys.modules.items():
-            if "endoreg_db" in module_name and hasattr(
-                module, "transcode_videofile_if_required"
-            ):
-                try:
-                    monkeypatch.setattr(
-                        module,
-                        "transcode_videofile_if_required",
-                        safe_transcode_videofile_if_required,
-                    )
-                    patched_modules.append(module_name)
-                except Exception:
-                    pass
-            if "endoreg_db" in module_name and hasattr(module, "get_stream_info"):
-                try:
-                    monkeypatch.setattr(
-                        module, "get_stream_info", cached_get_stream_info_with_fallback
-                    )
-                    patched_modules.append(module_name + ".get_stream_info")
-                except Exception:
-                    pass
-        if patched_modules:
-            LOGGER.debug("also patched: %s", ", ".join(patched_modules))
-    except Exception as e:
-        LOGGER.debug("error patching additional modules: %s", e)
-
-    LOGGER.debug("smart video mocks applied")
-    yield
 
 
 @pytest.fixture(autouse=True)

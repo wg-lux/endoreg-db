@@ -10,6 +10,8 @@ from pytest import MonkeyPatch
 from endoreg_db.config import env as env_module
 from endoreg_db.utils import paths as paths_module
 
+pytestmark = pytest.mark.no_db
+
 
 @pytest.fixture(autouse=True)
 def isolate_runtime_root(
@@ -70,16 +72,6 @@ def test_path_model_construction_is_pure(tmp_path: Path) -> None:
     assert not paths.import_dir.exists()
 
 
-def test_ensure_directories_bootstraps_resolved_topology(tmp_path: Path) -> None:
-    paths = paths_module.EndoregPathsModel.from_root(tmp_path / "runtime")
-
-    paths.ensure_directories()
-
-    for path in paths.dirs:
-        assert path.exists()
-        assert path.is_dir()
-
-
 @pytest.mark.parametrize("production", [False, True])
 def test_ensure_directories_is_idempotent_and_repairs_partial_topology(
     monkeypatch: MonkeyPatch, tmp_path: Path, production: bool
@@ -113,19 +105,6 @@ def test_ensure_directories_refuses_missing_production_root(
     assert not paths.runtime_root.exists()
 
 
-def test_validate_runtime_storage_contract_accepts_provisioned_topology() -> None:
-    paths_module.get_runtime_paths().ensure_directories()
-
-    paths_module.validate_runtime_storage_contract()
-
-
-def test_get_runtime_paths_is_cached() -> None:
-    first = paths_module.get_runtime_paths()
-    second = paths_module.get_runtime_paths()
-
-    assert first is second
-
-
 def test_clear_runtime_paths_cache_re_resolves_configuration(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
@@ -136,6 +115,7 @@ def test_clear_runtime_paths_cache_re_resolves_configuration(
     monkeypatch.setenv(env_module.RUNTIME_ROOT_ENV, str(first_root))
     paths_module.clear_runtime_paths_cache()
     first = paths_module.get_runtime_paths()
+    assert paths_module.get_runtime_paths() is first
 
     monkeypatch.setenv(env_module.RUNTIME_ROOT_ENV, str(second_root))
     assert paths_module.get_runtime_paths() is first
@@ -150,6 +130,7 @@ def test_clear_runtime_paths_cache_re_resolves_configuration(
 def test_storage_and_operational_paths_have_expected_topology() -> None:
     paths = paths_module.get_runtime_paths()
 
+    assert paths_module.protected_media_root() == paths.storage
     assert paths.documents == paths.storage / "documents"
     assert paths.transcoding == paths.storage / "temp"
     assert paths.sensitive_video == paths.storage / "sensitive_videos"
@@ -272,9 +253,9 @@ def test_ensure_within_runtime_root_accepts_runtime_paths_and_rejects_escape(
         paths_module.ensure_within_runtime_root(outside)
 
 
-def test_ensure_within_storage_root_accepts_storage_paths_and_rejects_runtime_siblings(
-    tmp_path: Path,
-) -> None:
+def test_ensure_within_storage_root_accepts_storage_paths_and_rejects_runtime_siblings() -> (
+    None
+):
     paths = paths_module.get_runtime_paths()
     inside = paths.storage / "documents" / "file.pdf"
     runtime_sibling = paths.import_dir / "file.pdf"
@@ -285,13 +266,7 @@ def test_ensure_within_storage_root_accepts_storage_paths_and_rejects_runtime_si
         paths_module.ensure_within_storage_root(runtime_sibling)
 
 
-def test_protected_media_root_is_canonical_storage_root() -> None:
-    paths = paths_module.get_runtime_paths()
-
-    assert paths_module.protected_media_root() == paths.storage
-
-
-def test_protected_media_relative_path_helpers_round_trip(tmp_path: Path) -> None:
+def test_protected_media_relative_path_helpers_round_trip() -> None:
     paths = paths_module.get_runtime_paths()
     media_file = paths.storage / "streamable_videos" / "raw" / "video.mp4"
     media_file.parent.mkdir(parents=True, exist_ok=True)
@@ -505,6 +480,8 @@ def test_validate_runtime_storage_contract_accepts_bootstrapped_tree() -> None:
     paths = paths_module.get_runtime_paths()
     paths.ensure_directories()
 
+    for path in paths.dirs:
+        assert path.is_dir(), path
     paths_module.validate_runtime_storage_contract()
 
 

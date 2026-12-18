@@ -284,6 +284,27 @@ On the receiver, the proxy contract in
 mandatory: remove client-supplied forwarded and certificate headers, then set
 them only after successful proxy verification.
 
+## Sharing the v1 media wrapping key derivation
+
+For Phase 2, pin an EndoReg DB wheel that exports
+`endoreg_db.services.hub.transfer_envelope.derive_hub_media_wrapping_key`
+before changing LX-Annotate. Confirm the import from the installed wheel
+outside the source checkout. A local rebuild can carry the same version
+as an older distribution, so verify its artifact digest.
+
+In `lx_annotate/hub/hub_export_envelope.py`, replace the local HKDF call
+and its context constant with the shared function. Pass
+`private_key=ephemeral_private`, `peer_key=recipient` and
+`wrap_salt=wrap_salt`. Keep the fresh per-transfer key, authenticated
+metadata and replay bundle unchanged. Require the import directly so an
+incompatible dependency fails visibly.
+
+Run `pytest -n 0 tests/hub/test_hub_export_envelope.py` in LX-Annotate
+against the pinned wheel. Keep the independent test derivation and the
+historical v1 fixture. Verify exact retry, key rotation and rejection of
+altered or truncated data. Run `pytest -n 0 tests/services/test_hub_transfer_envelope.py`
+in EndoReg DB and rehearse mutual TLS with distinct storage keys before rollout.
+
 ## Two-phase workflow and acknowledgement
 
 1. The sender locks or loads its local outbound job.
@@ -323,7 +344,7 @@ Apply these replacements when porting isolated ideas from an older branch:
 | Transmit patient data so the receiver can derive hashes | Transmit only node-scoped patient and examination record IDs |
 | Report fields `text` and `anonymized_text` | Only `anonymized_text` |
 | Report upload without a separate processed digest | Require `raw_pdf_state.processed_file_sha256` |
-| Filesystem implementation under `endoreg_db.utils.filesystem.file_operations` | Mutate through canonical `endoreg_db.utils.filesystem.file_operations`; do not make compatibility imports a new ownership boundary |
+| Filesystem mutations | Use the audited operations in `endoreg_db.utils.file_operations` |
 | Django session as transfer scope | Authenticated `NetworkNode.owning_center` is the sole machine-to-machine scope |
 
 Do not merge the old branch wholesale. Port only isolated changes which retain

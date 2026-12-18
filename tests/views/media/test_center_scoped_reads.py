@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from endoreg_db.models import (
@@ -16,8 +16,12 @@ from endoreg_db.models import (
     Patient,
     PatientExamination,
     RawPdfFile,
+    PortalUserInfo,
+    SensitiveMeta,
     VideoFile,
 )
+
+from tests.helpers.media_states import grant_cross_center_read
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
@@ -80,6 +84,40 @@ class CenterScopedReadTests(TestCase):
         self.client.force_login(
             User.objects.create_user(username="center-scope-reader")
         )
+
+    @override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
+    def test_patient_data_requires_center_membership_even_with_video_grant(
+        self,
+    ) -> None:
+        user = User.objects.create_user(username="patient-data-reviewer")
+        grant_cross_center_read(user)
+        portal = PortalUserInfo.objects.create(user=user)
+        portal.centers.add(self.center_b)
+        self.client.force_login(user)
+        metadata = SensitiveMeta.objects.create(
+            center=self.center_a, patient_last_name="Scope"
+        )
+        self.report.sensitive_meta = metadata
+        self.report.save(update_fields=["sensitive_meta"])
+        lists = [
+            "/api/media/sensitive-metadata/",
+            "/api/media/pdfs/sensitive-metadata/",
+        ]
+        targets = [
+            f"/api/anonymization/{self.video.pk}/current/?kind=video",
+            f"/api/anonymization/{self.report.pk}/current/?kind=pdf",
+        ]
+        for url in lists:
+            self.assertEqual(self.client.get(url).json()["count"], 0)
+        for url in targets:
+            for method in (self.client.get, self.client.post, self.client.put):
+                self.assertEqual(method(url).status_code, 404)
+        portal.centers.add(self.center_a)
+        for url in lists:
+            rows = self.client.get(url).json()["results"]
+            self.assertEqual([row["id"] for row in rows], [metadata.pk])
+        for url in targets:
+            self.assertEqual(self.client.get(url).status_code, 200)
 
     @staticmethod
     def _pk(model: object) -> int:

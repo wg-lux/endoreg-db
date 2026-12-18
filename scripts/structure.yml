@@ -20,11 +20,17 @@ files:
 - file: check_quality_boundaries.py
   role: Fingerprint broad exception handlers and type suppressions by qualified scope.
 - file: check_lx_dtypes_model_inventory.py
-  role: Compare registered Django models and their consumers with the reviewed lx-dtypes inventory and refresh discovered metadata.
+  role: Compare registered Django models and their consumers with the reviewed lx-dtypes inventory, refresh discovered metadata, and report (advisory, non-blocking) reference-catalog models that do not name their lx-dtypes record contract.
+- file: check_wheel_matrix.py
+  role: Require four CPython 3.12 platform wheels and the matching source archive before publication.
+- file: verify_lx_simplification.py
+  role: Run the automated checks behind LxSimplification.yml across local checkouts and list the remaining manual work. Never edits the feature file.
+- file: rehearse_wheel.py
+  role: Exercise installed Django startup, reference loading, PostgreSQL upgrades and synthetic protected imports in disposable release environments.
 - file: release_wheel.sh
-  role: Single local and CI recipe that builds Linux wheels in pinned manylinux containers, macOS wheels on a matching host and the sdist, then checks metadata and smokes the installed wheel.
+  role: Build and smoke platform wheels, check metadata and run isolated application rehearsals against temporary PostgreSQL clusters.
 - file: smoke_native_wheel.py
-  role: Verify installed native exports, SHA-256, LXENC round trip and wrong-key refusal.
+  role: Verify installed native exports, lease takeover, busy and exhausted fences, SHA-256, LXENC round trip and wrong-key refusal.
 - file: check_clinical_reference_inventory.py
   role: Validate clinical fields, compatibility-command ownership and shared bootstrap delegation against the reviewed YAML inventory.
 - file: check_report_native_runtime.sh
@@ -68,3 +74,4 @@ tests:
     -q
   files:
   - tests/scripts/test_inventory_rust_migration.py
+  - tests/scripts/test_verify_lx_simplification.py

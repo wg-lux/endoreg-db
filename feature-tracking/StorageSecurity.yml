@@ -283,7 +283,7 @@ definition_of_done:
     - kind: test
       reference: tests/services/test_video_storage_atomic_migration.py (5 passed)
     - kind: review
-      reference: endoreg_db/utils/filesystem/file_operations.py; endoreg_db/services/video_storage/normalization.py
+      reference: endoreg_db/utils/file_operations.py; endoreg_db/services/video_storage/normalization.py
     - kind: code
       reference: endoreg_db/logger_conf.py; tests/test_logger_conf.py; endoreg_db/services/video_files/validation.py
     - kind: test

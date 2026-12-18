@@ -28,6 +28,7 @@ from endoreg_db.services.hub import transfers
 from endoreg_db.services.hub.transfer_envelope import (
     HubMediaEnvelopeError,
     _load_recipient_private_key,
+    derive_hub_media_wrapping_key,
     prepare_inbound_hub_envelope,
 )
 
@@ -53,6 +54,23 @@ class _TrackedStream(io.BytesIO):
 
 
 class HubTransferEnvelopeTests(SimpleTestCase):
+    def test_v1_wrapping_key_is_symmetric_and_requires_full_salt(self) -> None:
+        sender = X25519PrivateKey.generate()
+        recipient = X25519PrivateKey.generate()
+        salt = os.urandom(16)
+        self.assertEqual(
+            derive_hub_media_wrapping_key(
+                private_key=sender, peer_key=recipient.public_key(), wrap_salt=salt
+            ),
+            derive_hub_media_wrapping_key(
+                private_key=recipient, peer_key=sender.public_key(), wrap_salt=salt
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "16-byte wrap salt"):
+            derive_hub_media_wrapping_key(
+                private_key=sender, peer_key=recipient.public_key(), wrap_salt=salt[:-1]
+            )
+
     def setUp(self) -> None:
         self._temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self._temporary_directory.cleanup)

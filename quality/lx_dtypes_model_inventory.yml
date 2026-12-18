@@ -347,13 +347,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - api:endoreg_db/serializers/administration/ai/ai_model.py
   - endoreg_db/models/administration/ai/ai_model.py:AiModel
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.AiModelReference
   boundary_consumers:
   - api:endoreg_db/serializers/administration/ai/ai_model.py
   - api:endoreg_db/views/video/ai/label.py
@@ -726,6 +727,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/serializers/administration/center.py
   - endoreg_db/models/administration/center/center.py:Center
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.CenterReference
   - lx-dtypes:lx_dtypes.models.ledger.center
   boundary_consumers:
   - api:endoreg_db/serializers/administration/center.py
@@ -834,13 +836,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/center/center_resource.py:CenterResource
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.CenterResourceReference
   boundary_consumers:
   - service:endoreg_db/data/center_resource/green_endoscopy_dashboard_CenterResource.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -890,13 +893,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/center/center_waste.py:CenterWaste
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.CenterWasteReference
   boundary_consumers:
   - service:endoreg_db/data/center_waste/green_endoscopy_dashboard_CenterWaste.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1015,6 +1019,7 @@ models:
   - endoreg_db/models/medical/contraindication/__init__.py:Contraindication
   - job:endoreg_db/management/commands/load_contraindication_data.py
   - lx-dtypes:lx_dtypes.models.contracts.contraindication
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ContraindicationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -1063,13 +1068,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/distribution/date_value_distribution.py:DateValueDistribution
   - job:endoreg_db/management/commands/load_distribution_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DateValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -1224,13 +1230,14 @@ models:
   - subcategories
   custom_clean: true
   custom_save: true
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/disease.py:Disease
   - job:endoreg_db/management/commands/load_disease_classification_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DiseaseReference
   boundary_consumers:
   - service:endoreg_db/data/disease/cardiovascular.yaml
   - service:endoreg_db/data/disease/renal.yaml
@@ -1263,13 +1270,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/disease.py:DiseaseClassification
   - job:endoreg_db/management/commands/load_disease_classification_choices_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DiseaseClassificationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -1293,13 +1301,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/disease.py:DiseaseClassificationChoice
   - job:endoreg_db/management/commands/load_disease_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DiseaseClassificationChoiceReference
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1356,13 +1365,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/emission/emission_factor.py:EmissionFactor
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EmissionFactorReference
   boundary_consumers:
   - service:endoreg_db/data/emission_factor/green_endoscopy_dashboard_EmissionFactor.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1466,13 +1476,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/hardware/endoscope.py:Endoscope
   - job:endoreg_db/management/commands/load_endoscope_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EndoscopeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -1494,13 +1505,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/hardware/endoscope.py:EndoscopeType
   - job:endoreg_db/management/commands/load_endoscope_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EndoscopeTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -1522,13 +1534,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - api:endoreg_db/views/misc/application_settings.py
   - endoreg_db/models/medical/hardware/endoscopy_processor.py:EndoscopyProcessor
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EndoscopyProcessorReference
   boundary_consumers:
   - api:endoreg_db/views/misc/application_settings.py
   - import:endoreg_db/import_files/processing/video_processing/video_anonymization.py
@@ -1561,13 +1574,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/event.py:Event
   - import:endoreg_db/services/hub/upload_job_import_lease.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EventReference
   boundary_consumers:
   - service:endoreg_db/services/imports/lease.py
   - service:endoreg_db/services/interoperability/medical_ledger.py
@@ -1663,18 +1677,17 @@ models:
   ownership_evidence:
   - api:endoreg_db/serializers/examination/base.py
   - endoreg_db/models/medical/examination/examination.py:Examination
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.examination
   boundary_consumers:
   - api:endoreg_db/serializers/examination/base.py
   - api:endoreg_db/serializers/examination/dropdown.py
   - api:endoreg_db/serializers/patient_examination/patient_examination.py
-  - api:endoreg_db/serializers/video_examination.py
   - api:endoreg_db/views/examination/get_indications.py
   - api:endoreg_db/views/examination/get_interventions.py
   - api:endoreg_db/views/media/sensitive_metadata.py
   - api:endoreg_db/views/misc/stats.py
   - api:endoreg_db/views/patient_examination/patient_examination.py
-  - api:endoreg_db/views/stats/stats_views.py
   - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/admin.py
   - service:endoreg_db/data/examination/examinations/data.yaml
@@ -1718,6 +1731,7 @@ models:
   - api:endoreg_db/views/examination/get_indications.py
   - endoreg_db/models/medical/examination/examination_indication.py:ExaminationIndication
   - lx-dtypes:lx_dtypes.models.contracts.examination_indication
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationIndicationReference
   boundary_consumers:
   - api:endoreg_db/views/examination/get_indications.py
   - import:endoreg_db/services/studies/table_import.py
@@ -1758,6 +1772,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/medical/examination/examination_indication.py:ExaminationIndicationClassification
   - job:endoreg_db/management/commands/load_examination_indication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationIndicationClassificationReference
   - lx-dtypes:lx_dtypes.models.ledger.p_indication_classification
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1794,6 +1809,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/medical/examination/examination_indication.py:ExaminationIndicationClassificationChoice
   - job:endoreg_db/management/commands/load_examination_indication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationIndicationClassificationChoiceReference
   - lx-dtypes:lx_dtypes.models.ledger.p_indication_classification_descriptor
   boundary_consumers:
   - import:endoreg_db/services/studies/table_import.py
@@ -1857,13 +1873,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/examination/examination_time.py:ExaminationTime
   - job:endoreg_db/management/commands/load_examination_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationTimeReference
   boundary_consumers:
   - service:endoreg_db/data/examination/time/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1886,13 +1903,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/examination/examination_time_type.py:ExaminationTimeType
   - job:endoreg_db/management/commands/load_examination_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationTimeTypeReference
   boundary_consumers:
   - service:endoreg_db/data/examination/time/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -1922,6 +1940,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/serializers/examination/base.py
   - endoreg_db/models/medical/examination/examination_type.py:ExaminationType
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ExaminationTypeReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.examination
   boundary_consumers:
   - api:endoreg_db/serializers/examination/base.py
@@ -2021,6 +2040,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/serializers/finding/finding.py
   - endoreg_db/models/medical/finding/finding.py:Finding
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.finding
   boundary_consumers:
   - api:endoreg_db/serializers/finding/finding.py
@@ -2070,6 +2090,7 @@ models:
   - api:endoreg_db/serializers/finding/finding.py
   - endoreg_db/models/medical/finding/finding_classification.py:FindingClassification
   - lx-dtypes:lx_dtypes.models.contracts.finding_classification
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingClassificationReference
   boundary_consumers:
   - api:endoreg_db/serializers/finding/finding.py
   - api:endoreg_db/serializers/finding_classification/classification.py
@@ -2114,6 +2135,7 @@ models:
   - api:endoreg_db/serializers/finding_classification/choice.py
   - endoreg_db/models/medical/finding/finding_classification.py:FindingClassificationChoice
   - lx-dtypes:lx_dtypes.models.contracts.finding_classification
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingClassificationChoiceReference
   boundary_consumers:
   - api:endoreg_db/serializers/finding_classification/choice.py
   - service:endoreg_db/admin.py
@@ -2147,13 +2169,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/finding/finding_classification.py:FindingClassificationType
   - job:endoreg_db/management/commands/load_finding_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingClassificationTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
@@ -2217,7 +2240,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/views/examination/get_interventions.py
   - endoreg_db/models/medical/finding/finding_intervention.py:FindingIntervention
-  - lx-dtypes:lx_dtypes.models.contracts.finding_intervention
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingInterventionReference
   boundary_consumers:
   - api:endoreg_db/views/examination/get_interventions.py
   - service:endoreg_db/admin.py
@@ -2253,6 +2276,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/medical/finding/finding_intervention.py:FindingInterventionType
   - job:endoreg_db/management/commands/load_finding_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingInterventionTypeReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.intervention
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -2314,6 +2338,7 @@ models:
   - endoreg_db/models/medical/finding/finding_type.py:FindingType
   - job:endoreg_db/management/commands/load_finding_data.py
   - lx-dtypes:lx_dtypes.models.contracts.finding_type
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.FindingTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
@@ -2381,6 +2406,7 @@ models:
   - api:endoreg_db/views/video/ai/frame_annotations.py
   - api:endoreg_db/views/video/ai/frame_box_annotations.py
   - export:endoreg_db/export/frames/export_frames_with_labels.py
+  - export:endoreg_db/services/datasets/export_video_verification.py
   - export:endoreg_db/services/reports/frame_export.py
   - import:endoreg_db/import_files/processing/video_processing/video_anonymization.py
   - import:endoreg_db/services/datasets/annotation_import.py
@@ -2506,13 +2532,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - api:endoreg_db/serializers/administration/gender.py
   - endoreg_db/models/other/gender.py:Gender
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.GenderReference
   boundary_consumers:
   - api:endoreg_db/serializers/administration/gender.py
   - api:endoreg_db/serializers/patient/patient.py
@@ -2634,6 +2661,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/serializers/label_video_segment/label_video_segment.py
   - endoreg_db/models/other/information_source.py:InformationSource
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.InformationSourceReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.information_source
   boundary_consumers:
   - api:endoreg_db/serializers/label_video_segment/label_video_segment.py
@@ -2684,6 +2712,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/other/information_source.py:InformationSourceType
   - job:endoreg_db/management/commands/load_information_source.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.InformationSourceTypeReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.information_source
   boundary_consumers:
   - service:endoreg_db/data/information_source_type/data.yaml
@@ -2715,6 +2744,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/medical/laboratory/lab_value.py:LabValue
   - lx-dtypes:lx_dtypes.models.contracts.lab_value
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.LabValueReference
   - service:endoreg_db/services/interoperability/medical_ledger.py
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
@@ -2748,6 +2778,7 @@ models:
     Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/label/label.py:Label
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.LabelReference
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - api:endoreg_db/serializers/label_video_segment/frame_annotation_bulk.py
@@ -2755,7 +2786,6 @@ models:
   - api:endoreg_db/serializers/label_video_segment/label_video_segment.py
   - api:endoreg_db/views/media/patient_media_timeline.py
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
-  - api:endoreg_db/views/stats/stats_views.py
   - api:endoreg_db/views/video/ai/frame_annotations.py
   - api:endoreg_db/views/video/ai/frame_box_annotations.py
   - api:endoreg_db/views/video/ai/label.py
@@ -2812,6 +2842,7 @@ models:
   ownership_evidence:
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
   - endoreg_db/models/label/label_set.py:LabelSet
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.LabelSetReference
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
@@ -2860,6 +2891,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/label/label_type.py:LabelType
   - job:endoreg_db/management/commands/load_ai_model_label_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.LabelTypeReference
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - service:endoreg_db/data/ai_model_label/label-type/data.yaml
@@ -2898,7 +2930,6 @@ models:
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
   - api:endoreg_db/views/misc/stats.py
   - api:endoreg_db/views/patient_report/patient_examination_report.py
-  - api:endoreg_db/views/stats/stats_views.py
   - api:endoreg_db/views/video/ai/label.py
   - api:endoreg_db/views/video/correction.py
   - api:endoreg_db/views/video/segments_crud.py
@@ -3042,13 +3073,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/material.py:Material
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MaterialReference
   boundary_consumers:
   - service:endoreg_db/data/material/material.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -3235,13 +3267,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/medication/medication.py:Medication
   - job:endoreg_db/management/commands/load_medication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationReference
   boundary_consumers:
   - service:endoreg_db/data/tabular_import_format/document_templates.yaml
   - service:endoreg_db/services/interoperability/medical_ledger.py
@@ -3267,13 +3300,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/medication/medication_indication.py:MedicationIndication
   - job:endoreg_db/management/commands/load_medication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationIndicationReference
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -3297,13 +3331,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/medication/medication_indication_type.py:MedicationIndicationType
   - job:endoreg_db/management/commands/load_medication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationIndicationTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -3325,13 +3360,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/medication/medication_intake_time.py:MedicationIntakeTime
   - job:endoreg_db/management/commands/load_medication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationIntakeTimeReference
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -3355,13 +3391,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/medication/medication_schedule.py:MedicationSchedule
   - job:endoreg_db/management/commands/load_medication_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationScheduleReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
@@ -3438,13 +3475,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - api:endoreg_db/serializers/administration/ai/ai_model.py
   - endoreg_db/models/administration/ai/model_type.py:ModelType
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ModelTypeReference
   boundary_consumers:
   - api:endoreg_db/serializers/administration/ai/ai_model.py
   - api:endoreg_db/serializers/administration/ai/model_type.py
@@ -3470,13 +3508,14 @@ models:
   - categories
   custom_clean: true
   custom_save: true
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/distribution/multiple_categorical_value_distribution.py:MultipleCategoricalValueDistribution
   - job:endoreg_db/management/commands/load_distribution_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MultipleCategoricalValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -3538,13 +3577,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/distribution/numeric_value_distribution.py:NumericValueDistribution
   - job:endoreg_db/management/commands/load_distribution_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.NumericValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -3599,13 +3639,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/organ/__init__.py:Organ
   - job:endoreg_db/management/commands/load_organ_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.OrganReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -3676,7 +3717,6 @@ models:
   - api:endoreg_db/serializers/patient/patient.py
   - api:endoreg_db/serializers/patient/patient_dropdown.py
   - api:endoreg_db/serializers/patient_examination/patient_examination.py
-  - api:endoreg_db/serializers/video_examination.py
   - api:endoreg_db/views/media/patient_media_timeline.py
   - api:endoreg_db/views/media/sensitive_metadata.py
   - api:endoreg_db/views/patient/patient.py
@@ -3831,8 +3871,6 @@ models:
   - api:endoreg_db/views/patient_examination/patient_examination_detail.py
   - api:endoreg_db/views/patient_examination/patient_examination_list.py
   - api:endoreg_db/views/patient_report/patient_examination_report.py
-  - api:endoreg_db/views/stats/stats_views.py
-  - api:endoreg_db/views/video/video_examination_viewset.py
   - import:endoreg_db/services/interoperability/dicom_import.py
   - import:endoreg_db/services/studies/table_import.py
   - job:endoreg_db/management/commands/collect_study_examination.py
@@ -4206,13 +4244,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/patient/patient_lab_sample.py:PatientLabSampleType
   - job:endoreg_db/management/commands/load_lab_value_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.PatientLabSampleTypeReference
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
@@ -4507,13 +4546,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/metadata/pdf_meta.py:PdfType
   - job:endoreg_db/management/commands/load_pdf_type_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.PdfTypeReference
   boundary_consumers:
   - service:endoreg_db/services/raw_pdf_files/metadata.py
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4631,13 +4671,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/product/product.py:Product
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ProductReference
   boundary_consumers:
   - service:endoreg_db/data/product/green_endoscopy_dashboard_Product.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4660,13 +4701,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/product/product_group.py:ProductGroup
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ProductGroupReference
   boundary_consumers:
   - service:endoreg_db/data/product_group/green_endoscopy_dashboard_ProductGroup.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4689,13 +4731,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/product/product_material.py:ProductMaterial
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ProductMaterialReference
   boundary_consumers:
   - service:endoreg_db/data/product_material/green_endoscopy_dashboard_ProductMaterial.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4720,13 +4763,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/product/product_weight.py:ProductWeight
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ProductWeightReference
   boundary_consumers:
   - service:endoreg_db/data/product_weight/green_endoscopy_dashboard_ProductWeight.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4749,13 +4793,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/person/profession/__init__.py:Profession
   - job:endoreg_db/management/commands/load_profession_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ProfessionReference
   boundary_consumers:
   - service:endoreg_db/data/profession/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -4778,13 +4823,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/qualification/qualification.py:Qualification
   - job:endoreg_db/management/commands/load_qualification_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.QualificationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -4806,13 +4852,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/qualification/qualification_type.py:QualificationType
   - job:endoreg_db/management/commands/load_qualification_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.QualificationTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -5046,13 +5093,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/product/reference_product.py:ReferenceProduct
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ReferenceProductReference
   boundary_consumers:
   - service:endoreg_db/data/reference_product/green_endoscopy_dashboard_ReferenceProduct.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -5263,13 +5311,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/media/pdf/report_reader/report_reader_flag.py:ReportReaderFlag
   - job:endoreg_db/management/commands/load_pdf_type_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ReportReaderFlagReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -5291,13 +5340,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/resource.py:Resource
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ResourceReference
   boundary_consumers:
   - service:endoreg_db/data/resource/green_endoscopy_dashboard_Resource.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -5320,13 +5370,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/risk/risk.py:Risk
   - job:endoreg_db/management/commands/load_risk_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.RiskReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -5348,13 +5399,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/medical/risk/risk_type.py:RiskType
   - job:endoreg_db/management/commands/load_risk_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.RiskTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -5414,13 +5466,11 @@ models:
   - lx-dtypes:lx_dtypes.models.meta.SensitiveMeta
   boundary_consumers:
   - api:endoreg_db/serializers/meta/sensitive_meta_detail.py
-  - api:endoreg_db/serializers/video_examination.py
   - api:endoreg_db/views/anonymization/validate.py
   - api:endoreg_db/views/media/patient_media_timeline.py
   - api:endoreg_db/views/media/pdf_media.py
   - api:endoreg_db/views/media/sensitive_metadata.py
   - api:endoreg_db/views/misc/stats.py
-  - api:endoreg_db/views/stats/stats_views.py
   - import:endoreg_db/import_files/context/default_sensitive_meta.py
   - import:endoreg_db/import_files/file_storage/sensitive_meta_storage.py
   - import:endoreg_db/import_files/processing/video_processing/video_anonymization.py
@@ -5515,13 +5565,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/shift/shift.py:Shift
   - job:endoreg_db/management/commands/load_shift_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ShiftReference
   boundary_consumers:
   - service:endoreg_db/data/qualification_type/base.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -5544,13 +5595,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/administration/shift/shift_type.py:ShiftType
   - job:endoreg_db/management/commands/load_shift_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ShiftTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -5573,13 +5625,14 @@ models:
   - categories
   custom_clean: true
   custom_save: true
-  target: local_boundary_schema
-  owner: endoreg_db maintainers
-  rationale: The shape is EndoReg workflow, storage, job, or operational state; its typed boundary remains
-    local while persistence stays in Django.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/distribution/single_categorical_value_distribution.py:SingleCategoricalValueDistribution
   - job:endoreg_db/management/commands/load_distribution_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.SingleCategoricalValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   dynamic_model_references: []
@@ -6616,13 +6669,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - api:endoreg_db/views/anonymization/validate.py
   - endoreg_db/models/other/tag.py:Tag
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.TagReference
   boundary_consumers:
   - api:endoreg_db/serializers/anonymization.py
   - api:endoreg_db/views/anonymization/validate.py
@@ -6716,13 +6770,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/transport_route.py:TransportRoute
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.TransportRouteReference
   boundary_consumers:
   - service:endoreg_db/data/transport_route/green_endoscopy_dashboard_TransportRoute.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -6752,6 +6807,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/other/unit.py:Unit
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.UnitReference
   - lx-dtypes:lx_dtypes.models.knowledge_base.unit
   boundary_consumers:
   - service:endoreg_db/data/unit/concentration.yaml
@@ -6975,7 +7031,6 @@ models:
   - api:endoreg_db/serializers/video/video_file_brief.py
   - api:endoreg_db/serializers/video/video_file_detail.py
   - api:endoreg_db/serializers/video/video_file_list.py
-  - api:endoreg_db/serializers/video_examination.py
   - api:endoreg_db/views/access_control.py
   - api:endoreg_db/views/anonymization/media_management.py
   - api:endoreg_db/views/anonymization/overview.py
@@ -6993,7 +7048,6 @@ models:
   - api:endoreg_db/views/media/video_revalidation.py
   - api:endoreg_db/views/misc/application_settings_ai_datasets.py
   - api:endoreg_db/views/misc/stats.py
-  - api:endoreg_db/views/stats/stats_views.py
   - api:endoreg_db/views/video/ai/frame_annotations.py
   - api:endoreg_db/views/video/ai/label.py
   - api:endoreg_db/views/video/correction.py
@@ -7003,12 +7057,12 @@ models:
   - api:endoreg_db/views/video/provenance_recovery.py
   - api:endoreg_db/views/video/reimport.py
   - api:endoreg_db/views/video/segments_crud.py
-  - api:endoreg_db/views/video/video_examination_viewset.py
   - api:endoreg_db/views/video/video_fps.py
   - api:endoreg_db/views/video/video_metadata.py
   - api:endoreg_db/views/video/video_stream.py
   - api:endoreg_db/views/video/video_timeline.py
   - export:endoreg_db/export/frames/export_frames_with_labels.py
+  - export:endoreg_db/services/datasets/export_video_verification.py
   - export:endoreg_db/services/datasets/exports.py
   - export:endoreg_db/services/hub/outbound_export_readiness.py
   - export:endoreg_db/services/media/export_annotated.py
@@ -7055,7 +7109,6 @@ models:
   - job:endoreg_db/services/jobs/video_post_validation_jobs.py
   - job:endoreg_db/services/jobs/video_task_cleanup.py
   - job:endoreg_db/services/media/frame_annotation_export_jobs.py
-  - service:endoreg_db/helpers/default_objects.py
   - service:endoreg_db/services/annotations/comparisons.py
   - service:endoreg_db/services/annotations/segment_frame_annotations.py
   - service:endoreg_db/services/annotations/segment_sync.py
@@ -7497,6 +7550,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/label/video_segmentation_label.py:VideoSegmentationLabel
   - job:endoreg_db/management/commands/load_ai_model_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.VideoSegmentationLabelReference
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -7526,6 +7580,7 @@ models:
   ownership_evidence:
   - endoreg_db/models/label/video_segmentation_labelset.py:VideoSegmentationLabelSet
   - job:endoreg_db/management/commands/load_ai_model_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.VideoSegmentationLabelSetReference
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
@@ -7620,13 +7675,14 @@ models:
   json_fields: []
   custom_clean: false
   custom_save: false
-  target: persistence_only
-  owner: endoreg_db maintainers
-  rationale: The Django model owns database lookup, relation, or state persistence only; exchanged semantics
-    are projected by a separately owned contract.
+  target: shared_lx_dtypes_contract
+  owner: lx_dtypes maintainers
+  rationale: The reference catalog validates every row through the pinned lx-dtypes record contract for
+    this kind; Django retains relations and constraints.
   ownership_evidence:
   - endoreg_db/models/other/waste.py:Waste
   - job:endoreg_db/management/commands/load_green_endoscopy_wuerzburg_data.py
+  - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.WasteReference
   boundary_consumers:
   - service:endoreg_db/data/waste/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py

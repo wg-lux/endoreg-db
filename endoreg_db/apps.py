@@ -1,34 +1,13 @@
 from importlib import import_module
-from typing import Protocol, cast
 from logging import getLogger
 from django.apps import AppConfig
 from django.core.exceptions import ImproperlyConfigured
-from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.backends.signals import connection_created
-from django.dispatch import Signal
+from django.dispatch import receiver
 
 from endoreg_db.authz.settings import ensure_keycloak_settings
 
 logger = getLogger(__name__)
-
-
-class _ConnectionCreatedReceiver(Protocol):
-    def __call__(
-        self,
-        *,
-        signal: Signal,
-        sender: type[BaseDatabaseWrapper],
-        connection: BaseDatabaseWrapper,
-        **kwargs: object,
-    ) -> None: ...
-
-
-class _ConnectionCreatedSignal(Protocol):
-    def connect(
-        self,
-        receiver: _ConnectionCreatedReceiver,
-        dispatch_uid: str,
-    ) -> None: ...
 
 
 class EndoregDbConfig(AppConfig):
@@ -123,17 +102,10 @@ class EndoregDbConfig(AppConfig):
 
         from endoreg_db.services.runtime.reconciliation import ReconciliationService
 
-        def _run_reconciliation(
-            *,
-            signal: Signal,
-            sender: type[BaseDatabaseWrapper],
-            connection: BaseDatabaseWrapper,
-            **kwargs: object,
-        ) -> None:
-            ReconciliationService().run_once()
-
-        typed_connection_created = cast(_ConnectionCreatedSignal, connection_created)
-        typed_connection_created.connect(
-            _run_reconciliation,
+        @receiver(
+            connection_created,
             dispatch_uid="endoreg_db_startup_reconciliation",
+            weak=False,  # Local receiver must survive until the first connection.
         )
+        def _run_reconciliation(**kwargs: object) -> None:
+            ReconciliationService().run_once()

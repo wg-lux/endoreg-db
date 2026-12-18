@@ -94,8 +94,6 @@ class _ValidationState(Protocol):
 
     def mark_anonymized(self) -> None: ...
 
-    def save(self, *args: object, **kwargs: object) -> None: ...
-
 
 class _ValidatedSensitiveMeta(Protocol):
     pk: int | None
@@ -628,8 +626,6 @@ def _finalize_video_validation(
         source="anonymization_validate",
     )
     sensitive_meta.create_anonymized_record()
-    if video_obj.state is not None:
-        video_obj.state.save(update_fields=["anonymized"])
     return resolution
 
 
@@ -836,7 +832,6 @@ def _finalize_pdf_validation(
     sensitive_meta.create_anonymized_record()
     if pdf_obj.state is not None:
         pdf_obj.state.mark_anonymized()
-        pdf_obj.state.save(update_fields=["anonymized"])
     return resolution
 
 

@@ -31,7 +31,7 @@ references. Each authority entry names its decision or records the remaining
 gap. A `save_only` entry permits persistence of listed fields through
 `save(update_fields=...)`. Direct assignment, bulk writes and queryset
 updates through such an entry still fail. Review unreviewed entries before
-release, including legacy flag persistence and operator retry acceleration.
+release.
 
 The scan includes assignments, literal `setattr`, simple local aliases,
 queryset updates including F expressions, bulk updates, training completion
@@ -53,8 +53,13 @@ database time, ownership checks and conditional publication in the service.
 | `result_record` | Status stored on a result, report, metric or exception object. |
 | `unreviewed` | Direct write without a verified lock and native check. Listed so it cannot spread, not endorsed. |
 
-No `locked` or `unreviewed` writers remain; the kinds stay available so a
-future exception is recorded honestly instead of hidden.
+The upload retry endpoint locks the job before checking center access and
+retry eligibility. Operator acceleration changes the due time of an admitted
+retry under that lock. The native retry decision still owns the attempt budget.
+
+Video review persists validation through the metadata service. Report review
+uses `mark_anonymized()`, which saves through the guarded media service.
+Neither view should save a second copy of the media flag.
 
 Current native single writers:
 
@@ -175,10 +180,9 @@ the locked row, native decisions and one-use write permits.
 
 ## Limits
 
-- The scan is syntactic. It cannot see writes through raw SQL, `**kwargs`
+- The scan is syntactic. It cannot see writes through dynamic SQL, `**kwargs`
   expansion or dynamically built field names.
-- A kind records a review decision. The check proves that the list is complete,
-  not that each kind is still accurate; reviewers re-check the kind when the
-  listed code changes.
+- A kind records a review decision. The check compares detected writes with the list.
+  Reviewers re-check the kind when the listed code changes.
 - Only `endoreg_db` is scanned. Consumers such as lx-annotate write through the
   same service functions but are not checked here.

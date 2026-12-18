@@ -19,7 +19,6 @@ from endoreg_db.services.video_storage.workflow import persist_video_source_time
 from endoreg_db.utils.file_operations import safe_rmtree
 from lx_dtypes.models.contracts.video_segments import SegmentCrudPayload
 
-from ..conftest import temporarily_disable_global_video_mocks
 from ..helpers.data_loader import load_data
 from ..helpers.default_objects import (
     get_default_video_file,
@@ -89,10 +88,15 @@ class LabelVideoSegmentModelTest(TestCase):
         load_data()
 
         ai_model_meta = get_latest_segmentation_model()
-        with temporarily_disable_global_video_mocks():
-            cls.video_file = get_default_video_file()
-            with cls.video_file.ensure_local_raw_file() as source_path:
-                persist_video_source_timeline(cls.video_file, source_path)
+        cls.video_file = get_default_video_file()
+        assert cls.video_file.raw_video_hash
+        assert cls.video_file.center is not None
+        assert cls.video_file.processor is not None
+        metadata = cls.video_file.video_meta
+        assert metadata is not None
+        assert metadata.duration is not None and metadata.duration > 0
+        with cls.video_file.ensure_local_raw_file() as source_path:
+            persist_video_source_timeline(cls.video_file, source_path)
         assert cls.video_file.frame_count is not None, (
             "VideoFile frame_count should be set"
         )

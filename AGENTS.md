@@ -89,7 +89,7 @@ guides by repository, folder and title in the feature description.
   rotation to Vault or a key service via access management or machine identity
   when LuxNix provides it.
 - Use `get_runtime_paths()`, `get_file_hash()`, exhaustive storage enums and
-  `endoreg_db.utils.filesystem.file_operations` for atomic mutations with JSON logs.
+  `endoreg_db.utils.file_operations` for atomic mutations with JSON logs.
   Recover idempotently from persisted state. Preserve logs, fail visibly and
   mark applicable items `LOST` if integrity is at risk.
 - Keep [host and cluster state](docs/endoreg_db_state_management.md#boundary-to-host-infrastructure-and-cluster-coordination)

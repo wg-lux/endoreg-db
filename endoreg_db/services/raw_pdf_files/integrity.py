@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import string
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -33,7 +34,9 @@ def _normalized_sha256(value: object) -> str:
     return normalized
 
 
-def verify_processed_report_path(path: Path) -> None:
+def verify_processed_report_path(
+    path: Path, *, contains_identifier: Callable[[str], bool] | None = None
+) -> None:
     """Validate a local processed PDF before publication or after materialization."""
     if not path.is_file():
         raise ProcessedReportIntegrityError(
@@ -61,9 +64,16 @@ def verify_processed_report_path(path: Path) -> None:
                     "Processed report PDF is encrypted, empty, or requires repair."
                 )
             for index in range(document.page_count):
-                document[index].get_displaylist()
+                page = document[index]
+                page.get_displaylist()
+                if contains_identifier and contains_identifier(page.get_text()):
+                    raise ProcessedReportIntegrityError(
+                        "Processed PDF contains a known identifier."
+                    )
         finally:
             document.close()
+    except ProcessedReportIntegrityError:
+        raise
     except (pymupdf.FileDataError, RuntimeError, ValueError) as exc:
         raise ProcessedReportIntegrityError(
             "Processed report PDF cannot be parsed completely."
@@ -74,6 +84,7 @@ def verify_processed_report_artifact(
     report: "RawPdfFile",
     *,
     expected_sha256: str | None = None,
+    contains_identifier: Callable[[str], bool] | None = None,
 ) -> str:
     """Return the plaintext SHA-256 after verifying the stored processed PDF."""
     field_file = report.processed_file
@@ -84,7 +95,9 @@ def verify_processed_report_artifact(
 
     try:
         with field_file.ensure_local() as local_path:
-            verify_processed_report_path(local_path)
+            verify_processed_report_path(
+                local_path, contains_identifier=contains_identifier
+            )
             actual_sha256 = get_file_hash(local_path)
     except ProcessedReportIntegrityError:
         raise
@@ -101,13 +114,16 @@ def verify_processed_report_artifact(
     return actual_sha256
 
 
-def verify_and_persist_processed_report_sha256(report: "RawPdfFile") -> str:
+def verify_and_persist_processed_report_sha256(
+    report: "RawPdfFile", *, contains_identifier: Callable[[str], bool] | None = None
+) -> str:
     """Verify the processed PDF and persist its digest on RawPdfState."""
     state = get_or_create_raw_pdf_state(report)
     expected_sha256 = _normalized_sha256(state.processed_file_sha256)
     actual_sha256 = verify_processed_report_artifact(
         report,
         expected_sha256=expected_sha256 or None,
+        contains_identifier=contains_identifier,
     )
     if not expected_sha256:
         update_media_state(state, changes={"processed_file_sha256": actual_sha256})
@@ -136,6 +152,7 @@ def require_usable_completed_report(
     *,
     source_sha256: str | None = None,
     require_artifact: bool = True,
+    contains_identifier: Callable[[str], bool] | None = None,
 ) -> str:
     """Validate completion; record reuse returns the retained digest, possibly empty."""
     expected_source_sha256 = _normalized_sha256(source_sha256)
@@ -173,7 +190,9 @@ def require_usable_completed_report(
                 "Completed report lacks anonymized text or patient identity hash."
             )
         return _normalized_sha256(state.processed_file_sha256)
-    return verify_and_persist_processed_report_sha256(report)
+    return verify_and_persist_processed_report_sha256(
+        report, contains_identifier=contains_identifier
+    )
 
 
 def require_reusable_completed_report(

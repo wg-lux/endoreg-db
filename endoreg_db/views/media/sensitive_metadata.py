@@ -15,6 +15,7 @@ from rest_framework import status
 from rest_framework import serializers as drf_serializers
 from rest_framework.decorators import permission_classes
 from endoreg_db.openapi import api_view
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from pydantic import ValidationError as PydanticValidationError
@@ -37,7 +38,10 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.views.access_control import assert_center_scope_allowed
+from endoreg_db.views.access_control import (
+    assert_center_scope_allowed,
+    filter_center_scoped_queryset,
+)
 from endoreg_db.services.cases.resolution_state import (
     get_case_resolution_meta,
     persist_case_resolution_state,
@@ -942,26 +946,25 @@ def pdf_sensitive_metadata_verify(request: Request, pk: int) -> Response:
 
 
 @api_view(["GET"])
-@permission_classes([EnvironmentAwarePermission, PolicyPermission])
+@permission_classes([IsAuthenticated, PolicyPermission])
 def sensitive_metadata_list(request: Request) -> Response:
-    """
-    GET /api/media/sensitive-metadata/
+    return _sensitive_metadata_page(request, pdf_only=False)
 
-    list all sensitive metadata (combined reports and Videos).
-    Supports filtering by content_type, status, etc.
 
-    Query parameters:
-    - content_type: 'pdf' | 'video' (optional)
-    - verified: Filter by verification status
-    - ordering: Sort field
-    - search: Search in patient names
-    """
-    # Get all sensitive metadata
-    queryset = SensitiveMeta.objects.select_related("state").all()
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, PolicyPermission])
+def pdf_sensitive_metadata_list(request: Request) -> Response:
+    return _sensitive_metadata_page(request, pdf_only=True)
+
+
+def _sensitive_metadata_page(request: Request, *, pdf_only: bool) -> Response:
+    queryset = filter_center_scoped_queryset(
+        queryset=SensitiveMeta.objects.select_related("state"), user=request.user
+    )
     query_params = _query_params(request)
 
     # Filter by content type
-    content_type = _query_str_param(query_params, "content_type")
+    content_type = "pdf" if pdf_only else _query_str_param(query_params, "content_type")
     if content_type == "pdf":
         # Only reports - filter by existence of related reports
         queryset = queryset.filter(raw_pdf_files__isnull=False).distinct()
@@ -970,7 +973,7 @@ def sensitive_metadata_list(request: Request) -> Response:
         queryset = queryset.filter(video_file__isnull=False).distinct()
 
     # Filter by verification status
-    verified = _query_bool_param(query_params, "verified")
+    verified = None if pdf_only else _query_bool_param(query_params, "verified")
     if verified is not None:
         queryset = queryset.filter(state__is_verified=verified)
 
@@ -983,52 +986,6 @@ def sensitive_metadata_list(request: Request) -> Response:
         )
 
     # Ordering
-    ordering = _query_str_param(query_params, "ordering", "-id")
-    if ordering is None:
-        ordering = "-id"
-    queryset = queryset.order_by(ordering)
-
-    # Pagination
-    from rest_framework.pagination import PageNumberPagination
-
-    paginator = cast(_PageNumberPaginatorLike, PageNumberPagination())
-    paginator.page_size = 20
-    page = paginator.paginate_queryset(queryset, request)
-
-    if page is not None:
-        serializer = SensitiveMetaDetailSerializer(page, many=True)
-        serialized_data = _serialize_response_data(serializer)
-        return paginator.get_paginated_response(serialized_data)
-
-    serializer = SensitiveMetaDetailSerializer(queryset, many=True)
-    return Response(_serialize_response_data(serializer), status=status.HTTP_200_OK)
-
-
-@api_view(["GET"])
-@permission_classes([EnvironmentAwarePermission, PolicyPermission])
-def pdf_sensitive_metadata_list(request: Request) -> Response:
-    """
-    GET /api/media/pdfs/sensitive-metadata/
-
-    list sensitive metadata for reports only.
-    Replaces legacy /api/pdf/sensitivemeta/list/
-    """
-    # Get all reports with sensitive metadata
-    queryset = (
-        SensitiveMeta.objects.select_related("state")
-        .filter(raw_pdf_files__isnull=False)
-        .distinct()
-    )
-    query_params = _query_params(request)
-
-    # Apply filters
-    search = _query_str_param(query_params, "search")
-    if search:
-        queryset = queryset.filter(
-            Q(patient_first_name__icontains=search)
-            | Q(patient_last_name__icontains=search)
-        )
-
     ordering = _query_str_param(query_params, "ordering", "-id")
     if ordering is None:
         ordering = "-id"

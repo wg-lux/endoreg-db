@@ -18,7 +18,9 @@ files:
 - file: video_prediction_meta.py
   role: Persist bounded binary decisions checksummed against video generation, model and ordered labels. Delegate temporal windows to video coordinate services.
 - file: model_meta.py
-  role: Model metadata persistence.
+  role: Model metadata persistence and validated ModelMetaConfigPayload serialization.
+- file: model_meta_logic.py
+  role: Inference configuration, model lookup and weights acquisition helpers.
 dependencies:
   internal:
   - endoreg_db/schemas

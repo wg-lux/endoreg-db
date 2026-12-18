@@ -31,9 +31,8 @@ from lx_dtypes.models.contracts.hub_media_envelope import (
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.imports.lease import (
     LeaseHeartbeat,
-    LeaseVerdict,
     owns_live_lease,
-    claim_lease,
+    propose_lease_claim,
     heartbeat_interval,
 )
 from endoreg_db.services.media.state import update_media_state
@@ -170,22 +169,20 @@ def _claim_transfer_operation(
             )
         now = _transfer_database_now(transfer_job_id)
         orphaned_candidate_name = transfer_job.operation_candidate_name
-        if (
-            claim_lease(
-                transfer_job.operation_owner,
-                transfer_job.operation_fencing_token,
-                transfer_job.operation_lease_expires_at,
-                now,
-            )
-            == LeaseVerdict.BUSY
-        ):
+        _, next_fence = propose_lease_claim(
+            transfer_job.operation_owner,
+            transfer_job.operation_fencing_token,
+            transfer_job.operation_lease_expires_at,
+            now,
+        )
+        if next_fence is None:
             raise TransferOperationBusy("transfer operation already has a live owner")
         # The native hub_inbound_transfer table decides which statuses may claim.
         with transaction.atomic():
             set_transfer_status(transfer_job, TransferJob.TransferStatus.RUNNING)
             transfer_job.attempt_id = attempt_id
             transfer_job.operation_owner = owner_id
-            transfer_job.operation_fencing_token += 1
+            transfer_job.operation_fencing_token = next_fence
             transfer_job.operation_heartbeat_at = now
             transfer_job.operation_lease_expires_at = now + timedelta(
                 seconds=lease_seconds

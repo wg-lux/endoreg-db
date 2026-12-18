@@ -43,7 +43,7 @@ from endoreg_db.services.privacy.workflow import AnonymizationService
 from endoreg_db.serializers.misc.file_overview import current_overview_hls_artifacts
 from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
+from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 
 @pytest.mark.django_db
@@ -1034,24 +1034,22 @@ def test_retry_view_recovers_legacy_terminal_storage_failure() -> None:
             "Insufficient pipeline storage. Required: 11.1 GB, Available: 2.8 GB"
         ),
     )
-    request = APIRequestFactory().post(
-        f"/api/anonymization/upload-jobs/{upload_job.pk}/retry/"
-    )
-    force_authenticate(request, user=user)
+    retry = UploadJobRetryView.as_view(permission_classes=[])
+    for _ in range(2):
+        request = APIRequestFactory().post(
+            f"/api/anonymization/upload-jobs/{upload_job.pk}/retry/"
+        )
+        force_authenticate(request, user=user)
+        response = retry(request, job_id=upload_job.pk)
 
-    response = UploadJobRetryView.as_view(permission_classes=[])(
-        request,
-        job_id=upload_job.pk,
-    )
-
-    assert response.status_code == status.HTTP_202_ACCEPTED
-    upload_job.refresh_from_db()
-    assert upload_job.status == UploadJob.Status.RETRYING
-    assert upload_job.retryable is True
-    assert upload_job.retry_count == 1
-    assert upload_job.max_retries == 96
-    assert upload_job.next_retry_at is not None
-    assert upload_job.next_retry_at <= timezone.now()
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        upload_job.refresh_from_db()
+        assert upload_job.status == UploadJob.Status.RETRYING
+        assert upload_job.retryable is True
+        assert upload_job.retry_count == 1
+        assert upload_job.max_retries == 96
+        assert upload_job.next_retry_at is not None
+        assert upload_job.next_retry_at <= timezone.now()
 
 
 @pytest.mark.django_db
@@ -1069,10 +1067,13 @@ def test_central_hub_overview_unscopes_videos_but_not_reports() -> None:
         "foreign-anonymized.mp4", ContentFile(b"processed"), save=True
     )
     foreign_state = foreign_video.get_or_create_state()
-    update_media_state(foreign_state, changes={"anonymized": True})
+    update_media_state(
+        foreign_state, changes={"anonymized": True, "anonymization_validated": True}
+    )
     local_pdf = RawPdfFile.objects.create(center=local, pdf_hash="local-pdf")
     foreign_pdf = RawPdfFile.objects.create(center=foreign, pdf_hash="foreign-pdf")
     user = User.objects.create_user(username="hub-overview-reader")
+    grant_cross_center_read(user)
     portal_info = PortalUserInfo.objects.create(user=user)
     portal_info.centers.add(local)
 
@@ -1112,9 +1113,12 @@ def test_central_hub_centerless_user_discovers_processed_videos_only() -> None:
         "centerless-hub-anonymized.mp4", ContentFile(b"processed"), save=True
     )
     state = video.get_or_create_state()
-    update_media_state(state, changes={"anonymized": True})
+    update_media_state(
+        state, changes={"anonymized": True, "anonymization_validated": True}
+    )
     report = RawPdfFile.objects.create(center=center, pdf_hash="centerless-hub-report")
     user = User.objects.create_user(username="centerless-hub-overview-reader")
+    grant_cross_center_read(user)
 
     items = AnonymizationOverviewView().get_queryset(request_user=user)
 

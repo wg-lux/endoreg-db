@@ -11,6 +11,22 @@ pub(crate) fn lease_owner_present(owner: &str, execution_only: bool) -> bool {
     !owner.is_empty() && (!execution_only || !owner.starts_with("queued-task:"))
 }
 
+/// Return the checked epoch with the decision for a row locked by the caller.
+#[gen_stub_pyfunction]
+#[pyfunction]
+#[pyo3(signature = (remaining_us, owner, token, reservation))]
+pub(crate) fn propose_lease_claim(
+    remaining_us: Option<i64>,
+    owner: String,
+    token: i64,
+    reservation: Option<&str>,
+) -> PyResult<(&'static str, Option<i64>)> {
+    let current = (owner, Some(token), String::new());
+    endoreg_state::lease::decide(remaining_us, Some(&current), None, reservation, false)
+        .map(|proposal| (proposal.token(), proposal.next_fence))
+        .map_err(validation_error)
+}
+
 /// Claim when a persisted identity is supplied alone, fence when both are supplied.
 /// A snapshot comparison deliberately omits time for cancellation and cleanup.
 #[gen_stub_pyfunction]

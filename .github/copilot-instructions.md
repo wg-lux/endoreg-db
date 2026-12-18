@@ -90,7 +90,7 @@ class ExampleClass2(models.Model):
 - **Copilot test instructions**: Use `uv run pytest` to run tests since other test discovery causes issues
 - **Test runner**: Prefer `uv run python runtests.py` to execute curated suites; arguments map to subpackages under `tests/` (e.g. `runtests helpers`).
 - **Pytest direct**: For ad-hoc cases run `uv run pytest tests/path::TestClass -k keyword`; `pytest.ini` already points at the Django settings.
-- **Video guards**: GPU/ffmpeg-heavy specs are behind `RUN_VIDEO_TESTS`; default false—set `RUN_VIDEO_TESTS=true` when required assets in `tests/assets/` are available.
+- **Video guards**: `pytest.ini` enables media tests by default. Only tests with an explicit `video` marker are skipped when `RUN_VIDEO_TESTS=false`.
 - **Fixtures**: `tests/conftest.py` configures storage dirs and shared fixtures; extend `endoreg_db/factories/` instead of hand-building ORM objects in tests.
 
 ## Data & Management Commands

@@ -55,8 +55,9 @@ The `rust/` folder also builds a separate hub intake gateway program. See the
 
 ## Deployment roles
 
-`ENDOREG_DEPLOYMENT_ROLE` selects one of four roles; unknown values fall back to
-`standalone`:
+`ENDOREG_DEPLOYMENT_ROLE` selects one of four roles. If the variable is unset
+or blank, Django uses `standalone`. An unrecognized role stops startup with
+an error listing the allowed values.
 
 - **`standalone`:** a single local installation. It imports from the local watcher
   and local uploads and neither sends nor receives hub transfers.

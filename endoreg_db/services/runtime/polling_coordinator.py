@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any, Literal, Optional, cast
 
 from django.core.cache import cache
+from django.core.cache.backends.locmem import LocMemCache
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -17,109 +18,50 @@ logger = logging.getLogger(__name__)
 
 
 class PollingCoordinator:
-    """
-    Service to prevent duplicate polling operations on the same media items.
-    Uses Django cache and thread-safe operations to coordinate polling requests.
-    """
+    """Process-local request hints. Clinical publication requires durable ownership."""
 
-    # Class-level lock for thread safety
     _lock = threading.Lock()
-
-    # Cache key prefixes
-    PROCESSING_PREFIX = "polling_processing:"
+    _processing = {
+        kind: LocMemCache(f"endoreg.polling.{kind}", {}) for kind in ("video", "pdf")
+    }
     LAST_CHECK_PREFIX = "polling_last_check:"
-
-    # Default timeouts
-    PROCESSING_TIMEOUT = 300  # 5 minutes
-    CHECK_COOLDOWN = 10  # 10 seconds minimum between checks
+    PROCESSING_TIMEOUT = 300
+    CHECK_COOLDOWN = 10
 
     @classmethod
     def acquire_processing_lock(
-        cls, file_id: int, file_type: str = "video", timeout: Optional[int] = None
+        cls,
+        file_id: int,
+        file_type: str = "video",
+        timeout: Optional[int] = None,
+        *,
+        owner: int | None = None,
     ) -> bool:
-        """
-        Acquire a processing lock for a media file to prevent duplicate processing.
-
-        Args:
-            file_id: ID of the media file
-            file_type: Type of media (video, pdf)
-            timeout: Lock timeout in seconds (default: 5 minutes)
-
-        Returns:
-            True if lock acquired, False if already locked
-        """
-        if timeout is None:
-            timeout = cls.PROCESSING_TIMEOUT
-
-        cache_key = f"{cls.PROCESSING_PREFIX}{file_type}:{file_id}"
-
         with cls._lock:
-            # Try to acquire lock atomically
-            lock_acquired = cache.add(
-                cache_key,
-                {
-                    "locked_at": timezone.now().isoformat(),
-                    "file_id": file_id,
-                    "file_type": file_type,
-                    "thread_id": threading.get_ident(),
-                },
-                timeout,
+            return bool(
+                cls._processing[file_type].add(
+                    str(file_id),
+                    owner if owner is not None else threading.get_ident(),
+                    cls.PROCESSING_TIMEOUT if timeout is None else timeout,
+                )
             )
 
-            if lock_acquired:
-                logger.info(f"Processing lock acquired for {file_type}:{file_id}")
-                return True
-            else:
-                # Check if existing lock is stale
-                existing_lock = cache.get(cache_key)
-                if existing_lock:
-                    logger.warning(
-                        f"Processing lock already exists for {file_type}:{file_id}: {existing_lock}"
-                    )
-                else:
-                    logger.warning(
-                        f"Failed to acquire processing lock for {file_type}:{file_id}"
-                    )
-                return False
-
     @classmethod
-    def release_processing_lock(cls, file_id: int, file_type: str = "video") -> bool:
-        """
-        Release a processing lock for a media file.
-
-        Args:
-            file_id: ID of the media file
-            file_type: Type of media (video, pdf)
-
-        Returns:
-            True if lock released, False if lock didn't exist
-        """
-        cache_key = f"{cls.PROCESSING_PREFIX}{file_type}:{file_id}"
-
+    def release_processing_lock(
+        cls, file_id: int, file_type: str = "video", *, owner: int | None = None
+    ) -> bool:
+        """A context that timed out cannot clear a successor's hint."""
         with cls._lock:
-            if cache.delete(cache_key):
-                logger.info(f"Processing lock released for {file_type}:{file_id}")
-                return True
-            else:
-                logger.warning(
-                    f"No processing lock found to release for {file_type}:{file_id}"
-                )
+            store = cls._processing[file_type]
+            if store.get(str(file_id)) != (
+                owner if owner is not None else threading.get_ident()
+            ):
                 return False
+            return bool(store.delete(str(file_id)))
 
     @classmethod
     def is_processing_locked(cls, file_id: int, file_type: str = "video") -> bool:
-        """
-        Check if a media file is currently processing locked.
-
-        Args:
-            file_id: ID of the media file
-            file_type: Type of media (video, pdf)
-
-        Returns:
-            True if locked, False otherwise
-        """
-        cache_key = f"{cls.PROCESSING_PREFIX}{file_type}:{file_id}"
-        return cache.get(cache_key) is not None
+        return cls._processing[file_type].get(str(file_id)) is not None
 
     @classmethod
     def can_check_status(cls, file_id: int, file_type: str = "video") -> bool:
@@ -181,51 +123,27 @@ class PollingCoordinator:
 
     @classmethod
     def get_processing_locks_info(cls) -> dict[str, Any]:
-        """
-        Get information about all currently active processing locks.
-        Useful for debugging and monitoring.
-
-        Returns:
-            Dictionary with lock information
-        """
-        # Note: This is a simplified version since Django cache doesn't support pattern scanning
-        # In production, consider using Redis with SCAN command for better performance
-
-        info = {
+        return {
             "coordinator_status": "active",
             "config": {
                 "processing_timeout": cls.PROCESSING_TIMEOUT,
                 "check_cooldown": cls.CHECK_COOLDOWN,
             },
-            "note": "Active locks info requires Redis backend for pattern scanning",
+            "note": "Processing hints cover this application process only.",
         }
-
-        return info
 
     @classmethod
     def clear_all_locks(cls, file_type: Optional[str] = None) -> int:
-        """
-        Emergency function to clear all processing locks.
-        Use with caution - only for debugging/recovery scenarios.
-
-        Args:
-            file_type: Optionally clear locks only for specific file type
-
-        Returns:
-            Number of locks cleared (approximation)
-        """
-        logger.warning(
-            "clear_all_locks called - this should only be used for debugging/recovery"
-        )
-
-        # This is a simplified implementation
-        # In production with Redis, you'd use SCAN to find and delete matching keys
-        if hasattr(cache, "clear"):
-            cache.clear()
-            return -1  # Unknown count
-        else:
-            logger.warning("Cache backend doesn't support pattern deletion")
-            return 0
+        """Clear only requested hints. Django does not report a deletion count."""
+        with cls._lock:
+            if file_type is None:
+                for store in cls._processing.values():
+                    store.clear()
+            elif file_type in cls._processing:
+                cls._processing[file_type].clear()
+            else:
+                return 0
+            return -1
 
 
 # Decorator for views that need processing coordination
@@ -319,7 +237,7 @@ class ProcessingLockContext:
 
     def __enter__(self) -> "ProcessingLockContext":
         self.acquired = PollingCoordinator.acquire_processing_lock(
-            self.file_id, self.file_type, self.timeout
+            self.file_id, self.file_type, self.timeout, owner=id(self)
         )
         return self
 
@@ -330,5 +248,7 @@ class ProcessingLockContext:
         exc_tb: object | None,
     ) -> Literal[False]:
         if self.acquired:
-            PollingCoordinator.release_processing_lock(self.file_id, self.file_type)
+            PollingCoordinator.release_processing_lock(
+                self.file_id, self.file_type, owner=id(self)
+            )
         return False  # Don't suppress exceptions

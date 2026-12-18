@@ -228,23 +228,39 @@ def _prepare_redaction(
 
 def _persist_redaction(
     request: Request,
-    pk: int,
+    snapshot: RawPdfFile,
     prepared: _PreparedRedaction,
 ) -> _PersistedRedaction | Response:
+    pk = _pdf_pk(snapshot)
     with transaction.atomic():
-        pdf = (
-            RawPdfFile.objects.select_related("state")
-            .select_for_update(of=("self",))
-            .filter(pk=pk)
-            .first()
-        )
+        pdf = RawPdfFile.objects.select_for_update(of=("self",)).filter(pk=pk).first()
         if pdf is None:
             return Response(
                 {"error": f"report with ID {pk} not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        state = get_or_create_raw_pdf_state(pdf)
+        # Lock the optional review separately. A concurrent reviewer can change
+        # approval without changing the report's own modification timestamp.
+        state = (
+            RawPdfState.objects.select_for_update().get(pk=pdf.state_id)
+            if pdf.state_id is not None
+            else None
+        )
+        previous = _pdf_state(snapshot)
+        if (
+            pdf.date_modified != snapshot.date_modified
+            or pdf.file.name != snapshot.file.name
+            or pdf.processed_file.name != snapshot.processed_file.name
+            or pdf.state_id != snapshot.state_id
+            or (state and previous and state.date_modified != previous.date_modified)
+        ):
+            return Response(
+                {"error": "Report changed during redaction. Reload before retrying."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if state is None:
+            state = get_or_create_raw_pdf_state(pdf)
         status_before = _state_status_value(state) or "not_started"
 
         pdf.processed_file.save(
@@ -320,7 +336,7 @@ def _redaction_response(persisted: _PersistedRedaction) -> Response:
     )
 
 
-def _apply_redactions(request: Request, pk: int, pdf: RawPdfFile) -> Response:
+def _apply_redactions(request: Request, pdf: RawPdfFile) -> Response:
     uploaded_pdf = _validate_uploaded_pdf(request)
     if isinstance(uploaded_pdf, Response):
         return uploaded_pdf
@@ -333,7 +349,7 @@ def _apply_redactions(request: Request, pk: int, pdf: RawPdfFile) -> Response:
     if isinstance(prepared, Response):
         return prepared
 
-    persisted = _persist_redaction(request, pk, prepared)
+    persisted = _persist_redaction(request, pdf, prepared)
     if isinstance(persisted, Response):
         return persisted
     return _redaction_response(persisted)
@@ -363,7 +379,7 @@ class PdfApplyRedactionsView(APIView):
                 )
 
             try:
-                return _apply_redactions(request, pk, pdf)
+                return _apply_redactions(request, pdf)
             except Exception:
                 logger.exception(
                     "Unexpected failure applying redactions to report %s", pk

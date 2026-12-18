@@ -9,6 +9,14 @@ responsibilities:
 boundaries:
 - Do not place secrets, patient information or parallel readiness records in messages.
 files:
+- file: LxSimplification.yml
+  role: Ranked cross-repository simplification criteria and verification boundaries.
+- file: LXDM.yml
+  role: Shared contract adoption criteria and evidence.
+- file: audit_lxdm_contracts.py
+  role: Generate the contract inventory from sibling lx-data-models exports, test imports and local consumers.
+- file: test_audit_lxdm_contracts.py
+  role: Contract audit regression tests for import resolution and test attribution.
 - file: HubIntakeGateway.yml
   role: Rust mTLS intake gateway for hub media uploads, pyo3-free crate split and Linux/macOS endoreg-db wheels.
 - file: MultiplatformPyPIWheels.yml

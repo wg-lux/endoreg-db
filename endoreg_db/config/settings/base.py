@@ -7,10 +7,6 @@ from kombu import Exchange, Queue
 
 from endoreg_db.config.env import (
     ENDOREG_DEPLOYMENT_ROLE_VALUES,
-    allow_insecure_protected_media_serving,
-    get_asset_dir,
-    get_cache_location,
-    get_cache_timeout_seconds,
     get_celery_broker_url,
     get_celery_default_queue,
     get_celery_ffmpeg_media_queue,
@@ -19,37 +15,28 @@ from endoreg_db.config.env import (
     get_celery_maintenance_queue,
     get_celery_pipeline_queue,
     get_celery_training_queue,
-    get_drf_throttle_anon_rate,
-    get_drf_throttle_user_rate,
-    celery_audit_ledger_integrity_beat_enabled,
     get_celery_audit_ledger_integrity_interval_seconds,
-    get_enable_hub_transfers,
     env_bool,
-    get_endoreg_deployment_role,
-    get_ffmpeg_transcode_quality_mode,
-    get_hub_transfer_mtls_meta_key,
-    get_hub_transfer_mtls_meta_value,
-    get_hub_transfer_max_upload_bytes,
-    get_hub_transfer_recipient_private_key_files,
-    get_hub_transfer_require_mtls,
+    env_int,
+    env_path,
+    env_str,
+    celery_audit_ledger_integrity_beat_enabled,
     get_hub_transfer_require_root_owned_private_keys,
-    get_hub_transfer_require_secure_transport,
-    get_lx_dtypes_host_models_module,
-    get_media_root,
-    get_media_url,
     get_model_training_job_mode,
     get_model_training_staging_root,
+    watcher_celery_inline_fallback_enabled,
+    get_endoreg_deployment_role,
+    get_ffmpeg_transcode_quality_mode,
+    get_hub_transfer_recipient_private_key_files,
+    get_hub_transfer_require_mtls,
+    get_media_root,
+    get_media_url,
     get_protected_media_root,
     get_protected_media_url,
-    get_static_root,
-    get_static_url,
-    get_time_zone,
     get_video_default_fps,
     get_video_temporal_inference_frame_source_mode,
     celery_requires_secure_transport,
     celery_runtime_config_strict,
-    run_video_tests_enabled,
-    watcher_celery_inline_fallback_enabled,
 )
 from lx_dtypes.models.contracts.django_settings import (
     DjangoBeatScheduleEntryPayload,
@@ -73,28 +60,41 @@ django_stubs_ext.monkeypatch()
 BASE_DIR = Path(__file__).parent.parent.parent.resolve()
 
 # Test assets directory (used in tests and utilities)
-ASSET_DIR = get_asset_dir()
-RUN_VIDEO_TESTS = run_video_tests_enabled()
+ASSET_DIR = env_path("ASSET_DIR", "tests/assets")
+RUN_VIDEO_TESTS = env_bool("RUN_VIDEO_TESTS", False)
 FFMPEG_TRANSCODE_QUALITY_MODE = get_ffmpeg_transcode_quality_mode()
 ENDOREG_DEPLOYMENT_ROLE = get_endoreg_deployment_role()
-ENDOREG_ENABLE_HUB_TRANSFERS = get_enable_hub_transfers()
+ENDOREG_ENABLE_HUB_TRANSFERS = env_bool("ENDOREG_ENABLE_HUB_TRANSFERS", False)
 ENDOREG_HUB_GATEWAY_REQUIRED = env_bool("ENDOREG_HUB_GATEWAY_REQUIRED", False)
-ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT = (
-    get_hub_transfer_require_secure_transport()
+ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT = env_bool(
+    "ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT", True
 )
 ENDOREG_HUB_TRANSFER_REQUIRE_MTLS = get_hub_transfer_require_mtls(
     deployment_role=ENDOREG_DEPLOYMENT_ROLE
 )
-ENDOREG_HUB_TRANSFER_MTLS_META_KEY = get_hub_transfer_mtls_meta_key()
-ENDOREG_HUB_TRANSFER_MTLS_META_VALUE = get_hub_transfer_mtls_meta_value()
+ENDOREG_HUB_TRANSFER_MTLS_META_KEY = env_str(
+    "ENDOREG_HUB_TRANSFER_MTLS_META_KEY",
+    "HTTP_X_CLIENT_CERT_VERIFIED",
+)
+ENDOREG_HUB_TRANSFER_MTLS_META_VALUE = env_str(
+    "ENDOREG_HUB_TRANSFER_MTLS_META_VALUE",
+    "SUCCESS",
+)
 ENDOREG_HUB_TRANSFER_RECIPIENT_PRIVATE_KEY_FILES = (
     get_hub_transfer_recipient_private_key_files()
 )
 ENDOREG_HUB_TRANSFER_REQUIRE_ROOT_OWNED_PRIVATE_KEYS = (
     get_hub_transfer_require_root_owned_private_keys()
 )
-ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES = get_hub_transfer_max_upload_bytes()
-LX_DTYPES_HOST_MODELS_MODULE = get_lx_dtypes_host_models_module()
+ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES = env_int(
+    "ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES",
+    50 * 1024**3,
+    minimum=1,
+)
+LX_DTYPES_HOST_MODELS_MODULE = env_str(
+    "LX_DTYPES_HOST_MODELS_MODULE",
+    "endoreg_db.integrations.lx_dtypes_host_models",
+)
 CELERY_BROKER_URL = get_celery_broker_url()
 CELERY_REQUIRE_SECURE_TRANSPORT = celery_requires_secure_transport(
     deployment_role=ENDOREG_DEPLOYMENT_ROLE
@@ -229,7 +229,8 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 60 * 60 * 6
 CELERY_TASK_SOFT_TIME_LIMIT = 60 * 60 * 5
-CELERY_TIMEZONE = get_time_zone()
+TIME_ZONE = env_str("TIME_ZONE", "Europe/Berlin")
+CELERY_TIMEZONE = TIME_ZONE
 CELERY_ENABLE_UTC = True
 CELERY_BEAT_SCHEDULE = {}
 for _recovery_task in ("recover_stale_media_recovery", "recover_stale_hls_dispatches"):
@@ -325,15 +326,14 @@ MIDDLEWARE = [
 # Use a distinct module name to avoid ambiguity and mount API surfaces centrally.
 ROOT_URLCONF = "endoreg_db.root_urls"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-TIME_ZONE = get_time_zone()
 
-STATIC_URL = get_static_url()
-STATIC_ROOT = get_static_root()
+STATIC_URL = env_str("STATIC_URL", "/static/")
+STATIC_ROOT = env_path("STATIC_ROOT", "staticfiles")
 
 # Protected media is served through the LuxNix/Nginx contract by default.
 PROTECTED_MEDIA_URL = get_protected_media_url()
 PROTECTED_MEDIA_ROOT = get_protected_media_root()
-ALLOW_INSECURE_PROTECTED_MEDIA = allow_insecure_protected_media_serving()
+ALLOW_INSECURE_PROTECTED_MEDIA = env_bool("ALLOW_INSECURE_PROTECTED_MEDIA", False)
 
 # lx_dtypes resolves its registry from the host's TERMINOLOGY_ROOT; keep it inside
 # the one runtime topology so provisioning and backups cover it.
@@ -350,8 +350,8 @@ VIDEO_DEFAULT_FPS = get_video_default_fps()
 CACHES = DjangoCacheSettingsPayload(
     default=DjangoCacheConfigPayload(
         BACKEND="django.core.cache.backends.locmem.LocMemCache",
-        LOCATION=get_cache_location(),
-        TIMEOUT=get_cache_timeout_seconds(),
+        LOCATION=env_str("CACHE_LOCATION", "endoreg-default-cache"),
+        TIMEOUT=env_int("CACHE_TIMEOUT", 60 * 30),
     ),
 ).model_dump(by_alias=True, mode="python")
 
@@ -361,8 +361,8 @@ REST_FRAMEWORK = DjangoRestFrameworkSettingsPayload(
         "rest_framework.throttling.AnonRateThrottle",
     ),
     DEFAULT_THROTTLE_RATES=DjangoThrottleRatesPayload(
-        user=get_drf_throttle_user_rate(),
-        anon=get_drf_throttle_anon_rate(),
+        user=env_str("DRF_THROTTLE_USER", "100/hour"),
+        anon=env_str("DRF_THROTTLE_ANON", "20/hour"),
     ),
 ).model_dump(by_alias=True, mode="python")
 

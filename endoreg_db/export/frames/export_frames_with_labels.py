@@ -83,6 +83,8 @@ from endoreg_db.utils.ffmpeg_wrapper import (
     extract_selected_frames as ffmpeg_extract_selected_frames,
     extract_selected_frames_streamed as ffmpeg_extract_selected_frames_streamed,
 )
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_move_file,
@@ -431,14 +433,20 @@ class AnnotationExporterClient:
             video_file_names = _unique_export_file_names(
                 _annotation_videos(annotations)
             )
-            if config.export_profile == "pts_dataset_v1":
-                _write_export_manifest(
+            # Validate the manifest before copying media; write it afterwards so
+            # video_file_exported states what was copied with a verified hash.
+            manifest = (
+                _build_export_manifest(
                     annotations,
                     rows,
                     annotation_file=Path(exported_path),
                     config=config,
                     video_file_names=video_file_names,
                 )
+                if config.export_profile == "pts_dataset_v1"
+                else None
+            )
+            exported_video_ids: set[int] = set()
 
             exported_video_count = 0
             exported_frame_count = 0
@@ -461,10 +469,21 @@ class AnnotationExporterClient:
                     video_file_names=video_file_names,
                 )
                 exported_video_count = export_result_data["exported_video_count"]
+                exported_video_ids = set(export_result_data["exported_video_ids"])
                 exported_frame_count = export_result_data["exported_frame_count"]
                 video_output_dir = export_result_data["video_output_dir"]
                 frame_output_dir = export_result_data["frame_output_dir"]
 
+            if manifest is not None:
+                write_export_manifest(
+                    manifest.with_video_file_exported(
+                        {
+                            video.video_id: video.video_id in exported_video_ids
+                            for video in manifest.videos
+                        }
+                    ),
+                    directory=Path(exported_path).parent,
+                )
             self._logger.info(
                 "Annotation export completed successfully: %s", exported_path
             )
@@ -757,6 +776,7 @@ def _validate_export_scope(config: export_config) -> None:
 
 class ExportAssetResult(TypedDict):
     exported_video_count: int
+    exported_video_ids: list[int]
     exported_frame_count: int
     video_output_dir: Path | None
     frame_output_dir: Path | None
@@ -790,12 +810,12 @@ def _export_media_assets(
     if use_frame_pk_paths is None:
         use_frame_pk_paths = transcode_frames
 
-    exported_video_count = 0
+    exported_video_ids: set[int] = set()
     exported_frame_count = 0
     generated_frame_root = output_dir / "generated_frames" if transcode_frames else None
 
     if export_videos:
-        exported_video_count = _export_videos_from_annotations(
+        exported_video_ids = _export_videos_from_annotations(
             annotations,
             output_dir=video_output_dir,
             strict_media_validation=strict_media_validation,
@@ -822,7 +842,8 @@ def _export_media_assets(
         )
 
     return {
-        "exported_video_count": exported_video_count,
+        "exported_video_count": len(exported_video_ids),
+        "exported_video_ids": sorted(exported_video_ids),
         "exported_frame_count": exported_frame_count,
         "video_output_dir": video_output_dir,
         "frame_output_dir": frame_output_dir,
@@ -872,9 +893,10 @@ def _export_videos_from_annotations(
     output_dir: Path | None,
     strict_media_validation: bool = True,
     video_file_names: Mapping[int, str] | None = None,
-) -> int:
+) -> set[int]:
+    """Copy each processed master; return the ids whose copy matched its hash."""
     if output_dir is None:
-        return 0
+        return set()
 
     videos = _annotation_videos(annotations)
     file_names = (
@@ -882,7 +904,7 @@ def _export_videos_from_annotations(
         if video_file_names is not None
         else _unique_export_file_names(videos)
     )
-    exported_count = 0
+    exported_ids: set[int] = set()
 
     for video in videos:
         try:
@@ -894,52 +916,105 @@ def _export_videos_from_annotations(
                 logger.warning(str(exc))
                 continue
 
-            target_path = output_dir / file_names[int(video.pk)]
-            source_path = _resolve_processed_video_source_path(video)
-            if source_path is not None:
-                try:
-                    atomic_copy_file(source=source_path, destination=target_path)
-                    exported_count += 1
-                    continue
-                except OSError as exc:
-                    if strict_media_validation:
-                        raise
-                    logger.warning(
-                        "Failed to export video %s from %s: %s",
-                        video.pk,
-                        source_path,
-                        exc,
-                    )
-
-            processed_file = getattr(video, "processed_file", None)
-            if not processed_file or not getattr(processed_file, "name", None):
-                raise FileNotFoundError(
-                    f"processed video artifact missing for {video.pk}"
-                )
-
-            # Fallback: attempt to download processed media via Django storage backend.
-            with ensure_local_file(processed_file) as source_path_fallback:
-                try:
-                    atomic_copy_file(
-                        source=source_path_fallback,
-                        destination=target_path,
-                    )
-                    exported_count += 1
-                except OSError as exc:
-                    if strict_media_validation:
-                        raise
-                    logger.warning(
-                        "Failed to export video %s from %s: %s",
-                        video.pk,
-                        source_path_fallback,
-                        exc,
-                    )
+            if copy_verified_processed_video(
+                video,
+                destination=output_dir / file_names[int(video.pk)],
+                strict_media_validation=strict_media_validation,
+            ):
+                exported_ids.add(int(video.pk))
         except (ValueError, FileNotFoundError, IOError) as exc:
             if strict_media_validation:
                 raise
             logger.warning("Skipping video %s: %s", video.pk, exc)
 
-    return exported_count
+    return exported_ids
+
+
+def copy_verified_processed_video(
+    video: VideoFile,
+    *,
+    destination: Path,
+    strict_media_validation: bool = True,
+) -> bool:
+    """Copy the processed master and prove the bytes are its recorded artifact.
+
+    A copy whose SHA-256 differs from ``processed_video_hash`` is removed and
+    repaired from the next source: the protected media path, then the storage
+    backend. If no source yields the recorded bytes the export continues without
+    this video, the manifest records ``video_file_exported: false`` and a
+    ``export_video_unverified`` warning names the video for integrity repair.
+    """
+    expected_sha256 = video.processed_video_hash
+    if not expected_sha256:
+        raise ValueError(f"Video {video.pk} has no processed-artifact identity")
+
+    source_path = _resolve_processed_video_source_path(video)
+    if source_path is not None and _copy_and_verify_video(
+        video,
+        source=source_path,
+        destination=destination,
+        expected_sha256=expected_sha256,
+        source_kind="protected_path",
+        strict_media_validation=strict_media_validation,
+    ):
+        return True
+
+    processed_file = getattr(video, "processed_file", None)
+    if not processed_file or not getattr(processed_file, "name", None):
+        raise FileNotFoundError(f"processed video artifact missing for {video.pk}")
+
+    with ensure_local_file(processed_file) as stored_path:
+        if _copy_and_verify_video(
+            video,
+            source=stored_path,
+            destination=destination,
+            expected_sha256=expected_sha256,
+            source_kind="storage",
+            strict_media_validation=strict_media_validation,
+        ):
+            return True
+
+    emit_structured_event(
+        logger,
+        "export_video_unverified",
+        level=logging.WARNING,
+        video_id=int(video.pk),
+        expected_sha256=expected_sha256,
+        repair_command="reconcile_media_integrity",
+    )
+    return False
+
+
+def _copy_and_verify_video(
+    video: VideoFile,
+    *,
+    source: Path,
+    destination: Path,
+    expected_sha256: str,
+    source_kind: Literal["protected_path", "storage"],
+    strict_media_validation: bool,
+) -> bool:
+    try:
+        atomic_copy_file(source=source, destination=destination)
+    except OSError as exc:
+        if strict_media_validation:
+            raise
+        logger.warning("Failed to export video %s from %s: %s", video.pk, source, exc)
+        return False
+    actual_sha256 = get_file_hash(destination)
+    if actual_sha256 == expected_sha256:
+        return True
+    safe_unlink_file(destination, missing_ok=True)
+    emit_structured_event(
+        logger,
+        "export_video_hash_mismatch",
+        level=logging.WARNING,
+        video_id=int(video.pk),
+        source_kind=source_kind,
+        expected_sha256=expected_sha256,
+        actual_sha256=actual_sha256,
+    )
+    return False
 
 
 def _require_export_frame_paths(
@@ -2176,7 +2251,6 @@ def _manifest_videos(
     videos: list[VideoFile],
     *,
     video_file_names: Mapping[int, str],
-    video_file_exported: bool,
 ) -> list[FrameAnnotationExportVideo]:
     entries: list[FrameAnnotationExportVideo] = []
     for video in videos:
@@ -2197,7 +2271,7 @@ def _manifest_videos(
                 video_id=int(video.pk),
                 video_file_name=video_file_names[int(video.pk)],
                 video_file_name_source=resolve_export_file_name(video).source,
-                video_file_exported=video_file_exported,
+                video_file_exported=False,
                 artifact_sha256=artifact_sha256,
                 stream_time_base_num=time_base_num,
                 stream_time_base_den=time_base_den,
@@ -2211,14 +2285,14 @@ def _manifest_videos(
     return entries
 
 
-def _write_export_manifest(
+def _build_export_manifest(
     annotations: list[ImageClassificationAnnotation],
     rows: list[AnnotationRow],
     *,
     annotation_file: Path,
     config: export_config,
     video_file_names: Mapping[int, str],
-) -> Path:
+) -> FrameAnnotationExportManifest:
     videos = _annotation_videos(annotations)
     segment_filtered = bool(config.segment_ids) or config.use_export_flags
     segments = _manifest_segments(
@@ -2234,16 +2308,17 @@ def _write_export_manifest(
     _assert_rows_line_up_with_segments(
         rows, segments, require_segment_membership=segment_filtered
     )
-    manifest = FrameAnnotationExportManifest(
+    return FrameAnnotationExportManifest(
         annotation_file_name=annotation_file.name,
-        videos=_manifest_videos(
-            videos,
-            video_file_names=video_file_names,
-            video_file_exported=config.export_videos,
-        ),
+        videos=_manifest_videos(videos, video_file_names=video_file_names),
         segments=segments,
     )
-    manifest_path = annotation_file.parent / FRAME_ANNOTATION_EXPORT_MANIFEST_NAME
+
+
+def write_export_manifest(
+    manifest: FrameAnnotationExportManifest, *, directory: Path
+) -> Path:
+    manifest_path = directory / FRAME_ANNOTATION_EXPORT_MANIFEST_NAME
     atomic_write_file(
         destination=manifest_path,
         content=[manifest.model_dump_json(indent=2).encode("utf-8")],

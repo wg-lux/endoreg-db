@@ -1,5 +1,7 @@
 # pyright: reportPrivateUsage=false
 import os
+import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Generator, Sequence
@@ -926,3 +928,54 @@ def test_startup_reconciliation_uses_executable_basename_and_pytest_presence(
     )
     monkeypatch.setenv("PYTEST_CURRENT_TEST", "")
     assert reconciliation_module.should_run_startup_reconciliation(argv) is False
+
+
+@pytest.mark.no_db
+def test_startup_retries_after_process_death(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from endoreg_db.services.runtime import reconciliation
+
+    monkeypatch.setattr(reconciliation, "_reconciliation_ran", False)
+    monkeypatch.setenv("ENDOREG_DISABLE_RECONCILIATION", "0")
+    lock = tmp_path / "startup.lock"
+    attempts: list[int] = []
+
+    class StartupPass(ReconciliationService):
+        lock_filename = str(lock)
+
+        def run(self) -> None:
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise TimeoutError("repair timed out")
+
+    service = StartupPass()
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            """
+import fcntl, sys
+with open(sys.argv[1], "w") as stream:
+    fcntl.flock(stream, fcntl.LOCK_EX)
+    print("locked", flush=True)
+    sys.stdin.read()
+""",
+            str(lock),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as holder:
+        try:
+            assert holder.stdout and holder.stdout.readline() == "locked\n"
+            service.run_once()
+            assert not attempts
+        finally:
+            holder.kill()
+    assert lock.exists()
+    with pytest.raises(TimeoutError, match="repair timed out"):
+        service.run_once()
+    service.run_once()
+    service.run_once()
+    assert len(attempts) == 2

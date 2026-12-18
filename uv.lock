@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 resolution-markers = [
     "platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux'",
@@ -782,7 +782,7 @@ wheels = [
 
 [[package]]
 name = "endoreg-db"
-version = "2.0.0"
+version = "2.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "celery", extra = ["redis"] },
@@ -796,16 +796,17 @@ dependencies = [
     { name = "django-extensions" },
     { name = "django-filter" },
     { name = "django-ninja" },
+    { name = "django-stubs-ext" },
     { name = "djangorestframework" },
     { name = "drf-spectacular" },
     { name = "faker" },
     { name = "googlemaps" },
     { name = "gunicorn" },
+    { name = "huggingface-hub" },
     { name = "icecream" },
     { name = "kombu" },
-    { name = "lightning-fabric" },
-    { name = "lx-ai-core", extra = ["torch"] },
-    { name = "lx-anonymizer", extra = ["gpu"] },
+    { name = "lx-ai-core" },
+    { name = "lx-anonymizer" },
     { name = "lx-dtypes" },
     { name = "lx-report-generator" },
     { name = "mozilla-django-oidc" },
@@ -815,37 +816,48 @@ dependencies = [
     { name = "pandas" },
     { name = "pillow" },
     { name = "psutil" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pyjwt" },
+    { name = "pymupdf" },
     { name = "pytesseract" },
     { name = "python-ffmpeg" },
     { name = "python-jose", extra = ["cryptography"] },
     { name = "python-magic" },
-    { name = "pytorch-lightning" },
     { name = "pyyaml" },
     { name = "regex" },
     { name = "requests" },
     { name = "safetensors" },
     { name = "scikit-learn" },
     { name = "scipy" },
-    { name = "snakemake" },
     { name = "spacy" },
-    { name = "torch" },
-    { name = "torchvision" },
     { name = "tqdm" },
-    { name = "transformers" },
     { name = "urllib3" },
     { name = "whitenoise" },
 ]
 
 [package.optional-dependencies]
+cpu = [
+    { name = "lx-ai-core", extra = ["torch"] },
+    { name = "lx-anonymizer", extra = ["cpu"] },
+    { name = "opencv-python" },
+    { name = "rapidocr" },
+    { name = "snakemake" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
+]
 dev = [
     { name = "black" },
     { name = "build" },
     { name = "django-stubs" },
     { name = "djangorestframework-stubs" },
     { name = "flake8" },
+    { name = "lightning-fabric" },
+    { name = "lx-ai-core", extra = ["torch"] },
+    { name = "lx-anonymizer", extra = ["gpu"] },
     { name = "mypy" },
+    { name = "opencv-python" },
     { name = "pip" },
     { name = "prek" },
     { name = "pyinstrument" },
@@ -857,8 +869,14 @@ dev = [
     { name = "pytest-env" },
     { name = "pytest-postgresql" },
     { name = "pytest-xdist" },
+    { name = "pytorch-lightning" },
     { name = "radon" },
+    { name = "rapidocr" },
     { name = "ruff" },
+    { name = "snakemake" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
     { name = "twine" },
     { name = "types-django-filter" },
     { name = "types-pyyaml" },
@@ -875,6 +893,36 @@ docs = [
     { name = "sphinx-autodoc-typehints" },
     { name = "sphinx-copybutton" },
     { name = "sphinx-rtd-theme" },
+]
+gpu = [
+    { name = "lx-ai-core", extra = ["torch"] },
+    { name = "lx-anonymizer", extra = ["gpu"] },
+    { name = "opencv-python" },
+    { name = "rapidocr" },
+    { name = "snakemake" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
+]
+processing = [
+    { name = "lx-ai-core", extra = ["torch"] },
+    { name = "opencv-python" },
+    { name = "rapidocr" },
+    { name = "snakemake" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
+]
+training = [
+    { name = "lightning-fabric" },
+    { name = "lx-ai-core", extra = ["torch"] },
+    { name = "opencv-python" },
+    { name = "pytorch-lightning" },
+    { name = "rapidocr" },
+    { name = "snakemake" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -901,37 +949,49 @@ requires-dist = [
     { name = "django-filter", specifier = ">=25.1" },
     { name = "django-ninja", specifier = "==1.5.3" },
     { name = "django-stubs", marker = "extra == 'dev'", specifier = ">=5.2.8" },
+    { name = "django-stubs-ext", specifier = ">=5.2" },
     { name = "djangorestframework", specifier = ">=3.18.2" },
     { name = "djangorestframework-stubs", marker = "extra == 'dev'", specifier = ">=3.16.6" },
     { name = "drf-spectacular", specifier = ">=0.28.0" },
+    { name = "endoreg-db", extras = ["gpu", "training"], marker = "extra == 'dev'" },
+    { name = "endoreg-db", extras = ["processing"], marker = "extra == 'cpu'" },
+    { name = "endoreg-db", extras = ["processing"], marker = "extra == 'gpu'" },
+    { name = "endoreg-db", extras = ["processing"], marker = "extra == 'training'" },
     { name = "faker", specifier = ">=37.6.0" },
     { name = "flake8", marker = "extra == 'dev'", specifier = ">=7.3.0" },
     { name = "furo", marker = "extra == 'docs'", specifier = ">=2025.9.25" },
     { name = "googlemaps", specifier = ">=4.10.0" },
     { name = "gunicorn", specifier = ">=23.0.0" },
+    { name = "huggingface-hub", specifier = ">=0.23.2,<1" },
     { name = "icecream", specifier = ">=2.1.4" },
     { name = "kombu", specifier = ">=5.6.1" },
-    { name = "lightning-fabric", specifier = ">=2.6.5" },
+    { name = "lightning-fabric", marker = "extra == 'training'", specifier = ">=2.6.5" },
     { name = "linkify-it-py", marker = "extra == 'docs'", specifier = ">=2.0.3" },
-    { name = "lx-ai-core", extras = ["torch"], specifier = "==0.0.6" },
-    { name = "lx-anonymizer", extras = ["gpu"], specifier = "==1.1.6" },
+    { name = "lx-ai-core", specifier = "==0.0.6" },
+    { name = "lx-ai-core", extras = ["torch"], marker = "extra == 'processing'" },
+    { name = "lx-anonymizer", specifier = "==1.1.6" },
+    { name = "lx-anonymizer", extras = ["cpu"], marker = "extra == 'cpu'" },
+    { name = "lx-anonymizer", extras = ["gpu"], marker = "extra == 'gpu'" },
     { name = "lx-dtypes", specifier = "==0.9.3" },
     { name = "lx-report-generator", specifier = ">=0.1.1" },
     { name = "mozilla-django-oidc", specifier = ">=4.0.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.16.0" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0.1" },
     { name = "numpy", specifier = ">=2.2.3" },
-    { name = "opencv-python-headless", specifier = ">=4.11.0.86" },
+    { name = "opencv-python", marker = "extra == 'processing'", specifier = "==4.13.0.92" },
+    { name = "opencv-python-headless", specifier = "==4.13.0.92" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=2.2.3" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pip", marker = "extra == 'dev'", specifier = ">=25.2" },
     { name = "prek", marker = "extra == 'dev'", specifier = ">=0.5.3" },
     { name = "psutil", specifier = ">=7.2.2" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2.12" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pyinstrument", marker = "extra == 'dev'", specifier = ">=5.1.3" },
     { name = "pyjwt", specifier = ">=2.14.0" },
     { name = "pylint", marker = "extra == 'dev'", specifier = ">=4.0.5" },
+    { name = "pymupdf", specifier = ">=1.27.2.3,<2" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.414" },
     { name = "pytesseract", specifier = ">=0.3.13" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.5" },
@@ -943,25 +1003,26 @@ requires-dist = [
     { name = "python-ffmpeg", specifier = ">=2.0.12" },
     { name = "python-jose", extras = ["cryptography"], specifier = ">=3.5.0" },
     { name = "python-magic", specifier = ">=0.4.27" },
-    { name = "pytorch-lightning", specifier = ">=2.5.1" },
+    { name = "pytorch-lightning", marker = "extra == 'training'", specifier = ">=2.5.1" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "radon", marker = "extra == 'dev'", specifier = ">=6.0.1" },
+    { name = "rapidocr", marker = "extra == 'processing'", specifier = "==3.8.3" },
     { name = "regex", specifier = ">=2024.11.6" },
     { name = "requests", specifier = ">=2.32.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.14.0" },
     { name = "safetensors", specifier = ">=0.4.5" },
     { name = "scikit-learn", specifier = ">=1.5.2" },
     { name = "scipy", specifier = ">=1.16.1" },
-    { name = "snakemake", specifier = "==9.23.1" },
+    { name = "snakemake", marker = "extra == 'processing'", specifier = "==9.23.1" },
     { name = "spacy", specifier = ">=3.8.0,<3.9.0" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=8.2.3,<9.0" },
     { name = "sphinx-autodoc-typehints", marker = "extra == 'docs'", specifier = ">=3.5.2" },
     { name = "sphinx-copybutton", marker = "extra == 'docs'", specifier = ">=0.5.2" },
     { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=3.0.2" },
-    { name = "torch", specifier = "==2.11.0" },
-    { name = "torchvision", specifier = "==0.26.0" },
+    { name = "torch", marker = "extra == 'processing'", specifier = "==2.11.0" },
+    { name = "torchvision", marker = "extra == 'processing'", specifier = "==0.26.0" },
     { name = "tqdm", specifier = ">=4.67.0" },
-    { name = "transformers", specifier = "==4.45.0" },
+    { name = "transformers", marker = "extra == 'processing'", specifier = "==4.45.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=6.2.0" },
     { name = "types-django-filter", marker = "extra == 'dev'", specifier = ">=25.2.0.20251010" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.12.20250915" },
@@ -972,7 +1033,7 @@ requires-dist = [
     { name = "whitenoise", specifier = ">=6.10.0" },
     { name = "ziglang", marker = "extra == 'dev'", specifier = ">=0.15.2" },
 ]
-provides-extras = ["dev", "docs"]
+provides-extras = ["processing", "cpu", "gpu", "training", "dev", "docs"]
 
 [package.metadata.requires-dev]
 cpu-runtime = [{ name = "onnxruntime", specifier = ">=1.25.1" }]
@@ -1568,6 +1629,13 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+cpu = [
+    { name = "onnxruntime" },
+    { name = "rapidocr" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "transformers" },
+]
 gpu = [
     { name = "onnxruntime-gpu" },
     { name = "rapidocr" },
@@ -2320,6 +2388,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/76/26/3ea4ca5eaea1c0debcdf7ee7c1613fbe721dc27a03c461c0817ffd8a0601/psycopg-3.3.6.tar.gz", hash = "sha256:c081f2250df751a943036e42db6df4571c66cd0aabe8291a7a506512b12007d2", size = 168171, upload-time = "2026-09-18T13:22:55.152Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4e/de/748bd7609c71cae5d737f0ba9192f19329f70180ecda8fff3cac02c5abe3/psycopg-3.3.6-py3-none-any.whl", hash = "sha256:a1db9f7148b06a28606767efaca51fa6f9398c5c0a3810519be69d7000bdb631", size = 215490, upload-time = "2026-09-18T13:15:29.374Z" },
+]
+
+[package.optional-dependencies]
+binary = [
+    { name = "psycopg-binary", marker = "implementation_name != 'pypy'" },
+]
+
+[[package]]
+name = "psycopg-binary"
+version = "3.3.6"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0a/42/948bb3d2617795093512613fd96ba380e922992c7908fbc073858147d196/psycopg_binary-3.3.6-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:1679a1cb93fbe5a6d1fd58d82cbddcc6fcb8c61446ba7cae6eb2a7b19bc585de", size = 5235723, upload-time = "2026-09-18T13:18:27.071Z" },
+    { url = "https://files.pythonhosted.org/packages/03/48/6744e91291b751a8cf12d63d719977974bb94c84ceba913e7ddb2e478e51/psycopg_binary-3.3.6-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:f21d057f3e5f5491067e5b292498073b73847d48799b099803fef100775fcc52", size = 4320156, upload-time = "2026-09-18T13:18:59.258Z" },
 ]
 
 [[package]]

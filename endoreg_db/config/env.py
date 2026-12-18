@@ -18,7 +18,6 @@ import os
 import sys
 from pathlib import Path
 from typing import (
-    Any,
     Literal,
     Optional,
     TypeAlias,
@@ -42,13 +41,7 @@ DJANGO_SETTINGS_MODULE_ENV = "DJANGO_SETTINGS_MODULE"
 RUNTIME_ROOT_ENV = "LX_RUNTIME_ROOT"
 
 DEFAULT_DJANGO_SETTINGS_MODULE = "endoreg_db.config.settings.dev"
-DEFAULT_TIME_ZONE = "Europe/Berlin"
-DEFAULT_STATIC_URL = "/static/"
 DEFAULT_PROTECTED_MEDIA_URL = "/protected_media/"
-DEFAULT_CACHE_LOCATION = "endoreg-default-cache"
-DEFAULT_CACHE_TIMEOUT_SECONDS = 60 * 30
-DEFAULT_DRF_THROTTLE_USER = "100/hour"
-DEFAULT_DRF_THROTTLE_ANON = "20/hour"
 DEFAULT_FFMPEG_TRANSCODE_TIMEOUT_SECONDS = 8600
 DEFAULT_FFMPEG_TRANSCODE_QUALITY_MODE = "balanced"
 DEFAULT_VIDEO_STORAGE_MAX_BIT_RATE_BPS = 12_000_000
@@ -319,14 +312,6 @@ def get_secure_proxy_ssl_header() -> tuple[str, str] | None:
     )
 
 
-def get_asset_dir() -> Path:
-    return env_path("ASSET_DIR", "tests/assets")
-
-
-def run_video_tests_enabled() -> bool:
-    return env_bool("RUN_VIDEO_TESTS", False)
-
-
 def get_center_name(default: str = "Default Center") -> str:
     return env_str("CENTER_NAME", default)
 
@@ -343,33 +328,11 @@ def get_endoreg_deployment_role() -> str:
     return ENDOREG_DEPLOYMENT_ROLE_VALUES[index]
 
 
-def get_enable_hub_transfers() -> bool:
-    return env_bool("ENDOREG_ENABLE_HUB_TRANSFERS", False)
-
-
-def get_hub_transfer_require_secure_transport() -> bool:
-    return env_bool("ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT", True)
-
-
 def get_hub_transfer_require_mtls(*, deployment_role: str | None = None) -> bool:
     resolved_role = deployment_role or get_endoreg_deployment_role()
     return env_bool(
         "ENDOREG_HUB_TRANSFER_REQUIRE_MTLS",
         resolved_role == "central_hub",
-    )
-
-
-def get_hub_transfer_mtls_meta_key() -> str:
-    return env_str(
-        "ENDOREG_HUB_TRANSFER_MTLS_META_KEY",
-        "HTTP_X_CLIENT_CERT_VERIFIED",
-    )
-
-
-def get_hub_transfer_mtls_meta_value() -> str:
-    return env_str(
-        "ENDOREG_HUB_TRANSFER_MTLS_META_VALUE",
-        "SUCCESS",
     )
 
 
@@ -388,21 +351,6 @@ def get_hub_transfer_require_root_owned_private_keys() -> bool:
     return env_bool(
         "ENDOREG_HUB_TRANSFER_REQUIRE_ROOT_OWNED_PRIVATE_KEYS",
         True,
-    )
-
-
-def get_hub_transfer_max_upload_bytes() -> int:
-    return env_int(
-        "ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES",
-        50 * 1024**3,
-        minimum=1,
-    )
-
-
-def get_lx_dtypes_host_models_module() -> str:
-    return env_str(
-        "LX_DTYPES_HOST_MODELS_MODULE",
-        "endoreg_db.integrations.lx_dtypes_host_models",
     )
 
 
@@ -517,18 +465,6 @@ def get_celery_audit_ledger_integrity_interval_seconds() -> int:
     )
 
 
-def get_time_zone() -> str:
-    return env_str("TIME_ZONE", DEFAULT_TIME_ZONE)
-
-
-def get_static_url() -> str:
-    return env_str("STATIC_URL", DEFAULT_STATIC_URL)
-
-
-def get_static_root() -> Path:
-    return env_path("STATIC_ROOT", "staticfiles")
-
-
 def get_protected_media_url() -> str:
     return env_str("NGINX_PROTECTED_MEDIA_URL", DEFAULT_PROTECTED_MEDIA_URL)
 
@@ -537,10 +473,6 @@ def get_protected_media_root() -> Path:
     """Return Django's protected-media root derived from ``LX_RUNTIME_ROOT``."""
 
     return get_runtime_storage_root()
-
-
-def allow_insecure_protected_media_serving() -> bool:
-    return env_bool("ALLOW_INSECURE_PROTECTED_MEDIA", False)
 
 
 def get_media_url() -> str:
@@ -829,45 +761,6 @@ def get_model_training_staging_root() -> Path:
         "MODEL_TRAINING_STAGING_ROOT",
         DEFAULT_MODEL_TRAINING_STAGING_ROOT,
     )
-
-
-def get_cache_location() -> str:
-    return env_str("CACHE_LOCATION", DEFAULT_CACHE_LOCATION)
-
-
-def get_cache_timeout_seconds() -> int:
-    return env_int("CACHE_TIMEOUT", DEFAULT_CACHE_TIMEOUT_SECONDS)
-
-
-def get_drf_throttle_user_rate() -> str:
-    return env_str("DRF_THROTTLE_USER", DEFAULT_DRF_THROTTLE_USER)
-
-
-def get_drf_throttle_anon_rate() -> str:
-    return env_str("DRF_THROTTLE_ANON", DEFAULT_DRF_THROTTLE_ANON)
-
-
-def build_default_cache_settings() -> dict[str, dict[str, Any]]:
-    return {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": get_cache_location(),
-            "TIMEOUT": get_cache_timeout_seconds(),
-        }
-    }
-
-
-def build_base_rest_framework_settings() -> dict[str, Any]:
-    return {
-        "DEFAULT_THROTTLE_CLASSES": [
-            "rest_framework.throttling.UserRateThrottle",
-            "rest_framework.throttling.AnonRateThrottle",
-        ],
-        "DEFAULT_THROTTLE_RATES": {
-            "user": get_drf_throttle_user_rate(),
-            "anon": get_drf_throttle_anon_rate(),
-        },
-    }
 
 
 def snapshot() -> dict[str, EnvironmentSnapshotValue]:

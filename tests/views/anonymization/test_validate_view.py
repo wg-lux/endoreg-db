@@ -310,19 +310,22 @@ class TestAnonymizationValidateView:
             "file_type": "video",
         }
 
-        with patch.object(VideoFile, "validate_metadata_annotation", return_value=True):
-            request = self._post_request(
-                factory,
-                f"/api/anonymization/{video_file.id}/validate/",
-                data,
-            )
-            self._force_authenticate(request, user)
+        request = self._post_request(
+            factory,
+            f"/api/anonymization/{video_file.id}/validate/",
+            data,
+        )
+        self._force_authenticate(request, user)
 
-            response = self._call_view(
-                self._validate_view(), request, file_id=video_file.id
-            )
+        response = self._call_view(
+            self._validate_view(), request, file_id=video_file.id
+        )
 
-            assert response.status_code == status.HTTP_200_OK
+        assert response.status_code == status.HTTP_200_OK
+        state = VideoFile.objects.get(pk=video_file.id).state
+        assert state is not None
+        assert state.anonymization_validated
+        assert not state.anonymized
 
     def test_validate_video_records_derived_metrics_without_patient_values(
         self, factory: APIRequestFactory, user: User, video_file: _MediaFileFixture
@@ -529,6 +532,7 @@ class TestAnonymizationValidateView:
             "document_type": document_type,
         }
 
+        report_state = RawPdfFile.objects.get(pk=pdf_file.id).get_or_create_state()
         self._seed_validated_pdf_identity(pdf_file, data)
         with patch(
             "endoreg_db.views.anonymization.validate.validate_report_metadata_annotation",
@@ -550,6 +554,8 @@ class TestAnonymizationValidateView:
             assert response.status_code == status.HTTP_200_OK
             assert "report validated" in message
             pdf_file.refresh_from_db()
+            report_state.refresh_from_db()
+            assert report_state.anonymized
             assert pdf_file.anonymized_text == "Anonymized report content"
             assert pdf_file.anonym_examination_report_id is not None
             assert isinstance(pdf_file.raw_meta, dict)

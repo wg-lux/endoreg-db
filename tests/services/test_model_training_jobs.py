@@ -73,34 +73,6 @@ def _phi_training_run(command_kwargs: dict[str, object]) -> AIModelTrainingRun:
     )
 
 
-@pytest.mark.parametrize(
-    ("current_status", "target_status"),
-    [
-        (AIModelTrainingRun.STATUS_QUEUED, AIModelTrainingRun.STATUS_RUNNING),
-        (AIModelTrainingRun.STATUS_RUNNING, AIModelTrainingRun.STATUS_COMPLETED),
-        (AIModelTrainingRun.STATUS_RUNNING, AIModelTrainingRun.STATUS_FAILED),
-        (AIModelTrainingRun.STATUS_QUEUED, AIModelTrainingRun.STATUS_LOST),
-        (AIModelTrainingRun.STATUS_RUNNING, AIModelTrainingRun.STATUS_LOST),
-    ],
-)
-def test_model_training_status_transition_uses_native_operation_reducer(
-    current_status: str,
-    target_status: str,
-) -> None:
-    model_training_jobs._validate_model_training_status_transition(
-        current_status=current_status,
-        target_status=target_status,
-    )
-
-
-def test_model_training_status_transition_rejects_skipped_completion() -> None:
-    with pytest.raises(ValueError, match="invalid model-training status transition"):
-        model_training_jobs._validate_model_training_status_transition(
-            current_status=AIModelTrainingRun.STATUS_QUEUED,
-            target_status=AIModelTrainingRun.STATUS_COMPLETED,
-        )
-
-
 @pytest.mark.django_db
 def test_stale_queued_model_training_run_enters_retry_wait() -> None:
     # Arrange
@@ -944,15 +916,13 @@ def test_prepare_model_training_inputs_only_selects_sparse_segment_frames(
     assert calls == []
 
 
+TRAINING_STATUSES = dict(AIModelTrainingRun.STATUS_CHOICES).keys()
+TRAINING_STATUS_INPUTS = (*TRAINING_STATUSES, "", "unknown")
+
+
 @pytest.mark.no_db
-@pytest.mark.parametrize(
-    "current_status",
-    ["queued", "running", "retry_wait", "completed", "failed", "lost", "", "unknown"],
-)
-@pytest.mark.parametrize(
-    "target_status",
-    ["queued", "running", "retry_wait", "completed", "failed", "lost", "", "unknown"],
-)
+@pytest.mark.parametrize("current_status", TRAINING_STATUS_INPUTS)
+@pytest.mark.parametrize("target_status", TRAINING_STATUS_INPUTS)
 def test_training_transition_contract_is_exhaustive(
     current_status: str, target_status: str
 ) -> None:
@@ -964,12 +934,19 @@ def test_training_transition_contract_is_exhaustive(
         "failed": {"failed"},
         "lost": {"lost", "retry_wait"},
     }
+    assert allowed.keys() == TRAINING_STATUSES
     if target_status in allowed.get(current_status, set()):
         model_training_jobs._validate_model_training_status_transition(
             current_status=current_status, target_status=target_status
         )
     else:
-        with pytest.raises(ValueError):
+        if current_status not in allowed or target_status not in allowed:
+            message = "unknown model-training status"
+        elif current_status == target_status:
+            message = "non-idempotent model-training status transition"
+        else:
+            message = "invalid model-training status transition"
+        with pytest.raises(ValueError, match=message):
             model_training_jobs._validate_model_training_status_transition(
                 current_status=current_status, target_status=target_status
             )

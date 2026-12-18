@@ -1,5 +1,7 @@
 # pyright: reportPrivateUsage=false
 import builtins
+import gc
+from pathlib import Path
 import importlib
 from importlib.util import find_spec
 import sys
@@ -51,38 +53,45 @@ assert model._meta.get_field("upload_job").remote_field.model == "UploadJob"
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.unit
-def test_runtime_reconciliation_receiver_accepts_django_signal_kwargs(
-    monkeypatch: MonkeyPatch,
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("command", ["daphne", "migrate", "worker"])
+def test_reconciliation_on_database_reconnect(
+    monkeypatch: MonkeyPatch, tmp_path: Path, command: str
 ) -> None:
-    from django.dispatch import Signal
-    from django.test import override_settings
+    from django.db import connection
+    from django.db.backends.signals import connection_created
+    from endoreg_db.services.runtime import reconciliation
+    from endoreg_db.utils.paths import clear_runtime_paths_cache, get_runtime_paths
 
-    import endoreg_db.apps as apps_module
-    import endoreg_db.services.runtime.reconciliation as reconciliation
-    import endoreg_db.utils.paths as paths_module
-
-    signal = Signal()
-    calls: list[bool] = []
-    monkeypatch.setattr(apps_module, "connection_created", signal)
-    monkeypatch.setattr(apps_module, "ensure_keycloak_settings", lambda: None)
-    monkeypatch.setattr(paths_module, "validate_runtime_storage_contract", lambda: None)
-    monkeypatch.setattr(sys, "argv", ["manage.py", "runserver"])
+    monkeypatch.setenv("LX_RUNTIME_ROOT", str(tmp_path))
+    monkeypatch.setenv("ENDOREG_DISABLE_RECONCILIATION", "0")
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
-
-    def mock_run_once(self: object) -> None:
-        calls.append(True)
-
-    monkeypatch.setattr(
-        reconciliation.ReconciliationService,
-        "run_once",
-        mock_run_once,
+    monkeypatch.setattr(sys, "argv", ["lx-annotate", command])
+    monkeypatch.setattr(reconciliation, "_reconciliation_ran", False)
+    clear_runtime_paths_cache()
+    lock = (
+        get_runtime_paths().storage / reconciliation.ReconciliationService.lock_filename
     )
     config = EndoregDbConfig("endoreg_db", importlib.import_module("endoreg_db"))
-    with override_settings(DEBUG=True):
+    try:
         config.ready()
-        signal.send(sender=object, connection=object(), future_argument=True)  # pyright: ignore[reportUnknownMemberType]
-    assert calls == [True]
+        gc.collect()
+        assert not lock.exists()
+        connection.close()
+        connection.ensure_connection()
+        if command == "daphne":
+            # The lock records a fresh monotonic timestamp on every acquisition.
+            first = lock.read_bytes()
+            assert first
+            connection.close()
+            connection.ensure_connection()
+            assert lock.read_bytes() == first
+        else:
+            assert not lock.exists()
+    finally:
+        connection_created.disconnect(  # pyright: ignore[reportUnknownMemberType]
+            dispatch_uid="endoreg_db_startup_reconciliation"
+        )
 
 
 @pytest.mark.unit

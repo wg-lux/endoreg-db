@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from django.db import transaction
 from django.db.models import Q
@@ -496,6 +496,19 @@ def _residual_text_corpus(
                 if value:
                     values.append(str(value))
     return "\n".join(values)
+
+
+def report_identifier_matcher(report: RawPdfFile) -> Callable[[str], bool]:
+    """Snapshot the native quality criteria before review can replace metadata."""
+    meta = report.sensitive_meta
+    if meta is None:
+        raise ValueError("Report identifier review requires sensitive metadata.")
+    identifiers = _identifier_values(meta, media_obj=report)
+
+    def matches(text: str) -> bool:
+        return bool(_matched_identifier_fields(identifiers, text))
+
+    return matches
 
 
 def _matched_identifier_fields(

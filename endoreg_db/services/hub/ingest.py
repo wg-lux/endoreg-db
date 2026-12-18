@@ -1880,6 +1880,19 @@ def _dispatch_uploaded_report(job: UploadJob) -> bool:
         return False
 
 
+def dispatch_reserved_video_import(
+    job_id: str, task_id: str, queue: str | None = None
+) -> str:
+    """Route both initial and recovered deliveries through the same transport guard."""
+    queue = queue or queue_for_job_kind(HeavyJobKind.VIDEO_UPLOAD_IMPORT)
+    ensure_secure_transport_for_job_kind(HeavyJobKind.VIDEO_UPLOAD_IMPORT)
+    return str(
+        _video_upload_import_task_dispatcher()
+        .apply_async(args=(job_id,), queue=queue, routing_key=queue, task_id=task_id)
+        .id
+    )
+
+
 def process_upload_job(job_id: str) -> bool:
     upload_job_manager = UploadJob.objects
     job = upload_job_manager.select_related("source_center", "sensitive_meta").get(
@@ -1925,14 +1938,8 @@ def process_upload_job(job_id: str) -> bool:
                 UploadJob.Status.PROCESSING,
                 UploadJob.Status.ANONYMIZED,
             }
-        ensure_secure_transport_for_job_kind(HeavyJobKind.VIDEO_UPLOAD_IMPORT)
-        async_result = _video_upload_import_task_dispatcher().apply_async(
-            args=(str(job.id),),
-            queue=queue,
-            routing_key=queue,
-            task_id=task_id,
-        )
-        if str(async_result.id) != task_id:
+        dispatched_id = dispatch_reserved_video_import(str(job.id), task_id, queue)
+        if dispatched_id != task_id:
             if reserved_lease is None:
                 raise RuntimeError(
                     "Video import dispatch lost its ownership lease before "
@@ -1941,7 +1948,7 @@ def process_upload_job(job_id: str) -> bool:
             with locked_upload_job_import_lease(reserved_lease) as owned_job:
                 _update_upload_provenance(
                     owned_job,
-                    video_import_task_id=str(async_result.id),
+                    video_import_task_id=dispatched_id,
                 )
                 owned_job.save(update_fields=["processing_provenance", "updated_at"])
         return True

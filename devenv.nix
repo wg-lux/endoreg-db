@@ -341,7 +341,11 @@ in
     };
     "ci:tests" = {
       description = "Run the CI Python suite in the prepared environment with bounded workers and JUnit results";
-      exec = ".devenv/state/venv/bin/pytest -q -n 2 --dist=loadscope --durations=30 --junitxml=test-results/pytest.xml";
+      exec = ''
+        export SKIP_EXPENSIVE_TESTS=false
+        export RUN_VIDEO_TESTS=true
+        .devenv/state/venv/bin/pytest -q -n 2 --dist=loadscope --durations=30 --junitxml=test-results/pytest.xml
+      '';
     };
     "quality:dead-code" = {
       description = "Reject new, stale, or expired reviewed dead-code findings";

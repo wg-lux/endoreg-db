@@ -26,6 +26,7 @@ from endoreg_db.views import access_control
 from endoreg_db.views.video import hls_stream
 from tests.helpers.hls import FakeHlsOutputRecorder
 from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import grant_cross_center_read
 
 pytestmark = pytest.mark.django_db
 
@@ -880,13 +881,22 @@ def test_hls_playlist_rejects_video_outside_user_center_scope(
 
 
 @override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
-def test_centerless_hub_user_can_read_processed_playlist_key_and_segment(
+@pytest.mark.parametrize(
+    ("reviewed", "granted"), [(False, True), (True, False), (True, True)]
+)
+def test_hub_processed_playlist_key_and_segment_require_review_and_grant(
+    reviewed: bool,
+    granted: bool,
     hls_artifact: VideoHlsArtifact,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SERVE_WITH_NGINX", "true")
     monkeypatch.setenv("NGINX_PROTECTED_MEDIA_URL", "/protected_media/")
     user = User.objects.create_user(username="centerless-hub-hls-reader")
+    if granted:
+        grant_cross_center_read(user)
+    if reviewed:
+        hls_artifact.video.get_or_create_state().mark_anonymization_validated()
     video_pk = _artifact_video_pk(hls_artifact)
 
     playlist = hls_stream.HLSPlaylistView.as_view()(
@@ -918,9 +928,10 @@ def test_centerless_hub_user_can_read_processed_playlist_key_and_segment(
         segment_name="seg_000.ts",
     )
 
-    assert playlist.status_code == 200
-    assert key.status_code == 200
-    assert segment.status_code == 200
+    expected = 200 if granted and reviewed else 403
+    assert playlist.status_code == expected
+    assert key.status_code == expected
+    assert segment.status_code == expected
 
 
 @override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")

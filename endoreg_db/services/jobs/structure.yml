@@ -33,7 +33,7 @@ files:
 - file: heavy_jobs.py
   role: Exports queue_name, queue_for_job_kind, ensure_secure_transport_for_job_kind.
 - file: model_training_jobs.py
-  role: Training admission, shared heartbeat, native attempt and lease checks, database-timed retries for interrupted attempts and rotating hash checks that keep lost publications terminal.
+  role: Training admission, model status choices, shared heartbeat, native attempt and lease checks, database-timed retries for interrupted attempts and rotating hash checks that keep lost publications terminal.
 - file: report_llm_jobs.py
   role: Report job orchestration and API payloads with canonical attempt completion evidence.
 - file: stale_recovery.py

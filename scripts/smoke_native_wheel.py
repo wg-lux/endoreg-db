@@ -25,6 +25,15 @@ def main(snapshot_path: Path) -> None:
             if attributes["kind"] != "attribute":
                 assert hasattr(cls, member), f"{name}.{member}"
 
+    assert native.propose_lease_claim(0, "worker", 7, None) == ("takeover", 8)
+    assert native.propose_lease_claim(1, "worker", 7, None) == ("busy", None)
+    try:
+        native.propose_lease_claim(0, "worker", 2**63 - 1, None)
+    except native.NativeValidationError:
+        pass
+    else:
+        raise AssertionError("Exhausted fencing token was accepted")
+
     payload = b"wheel smoke"
     assert native.hash_bytes_sha256(payload) == sha256(payload).hexdigest()
     master_key, data_key = b"m" * 32, b"d" * 32

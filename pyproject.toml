@@ -16,7 +16,7 @@ maintainers = [
 ]
 name = "endoreg_db"
 readme = "README.md"
-version = "2.0.0"
+version = "2.0.1"
 
 requires-python = ">=3.12,<3.13"
 
@@ -32,19 +32,25 @@ dependencies = [
   "django-bootstrap5>=25.2",
   "django-cors-headers>=4.8.0",
   "django-extensions>=3.2.3",
+  "psycopg[binary]>=3.2.12",
+  "django-stubs-ext>=5.2",
+  "huggingface-hub>=0.23.2,<1",
+  "safetensors>=0.4.5",
+  # PyMuPDF 2 pulls CPU ONNX into GPU installations.
+  "pymupdf>=1.27.2.3,<2",
   "django>=6.0.11",
   "djangorestframework>=3.18.2",
   "drf-spectacular>=0.28.0",
   "faker>=37.6.0",
   "icecream>=2.1.4",
   "numpy>=2.2.3",
-  "opencv-python-headless>=4.11.0.86",
+  # The EAST detector loads TensorFlow graphs, unsupported by OpenCV 5.
+  "opencv-python-headless==4.13.0.92",
   "pandas>=2.2.3",
   "pillow>=13.0.0",
   "pydantic>=2.12",
   "pytesseract>=0.3.13",
   "python-ffmpeg>=2.0.12",
-  "pytorch-lightning>=2.5.1",
   "pyyaml>=6.0.2",
   "regex>=2024.11.6",
   "scikit-learn>=1.5.2",
@@ -59,25 +65,19 @@ dependencies = [
   "gunicorn>=23.0.0",
   "django-filter>=25.1",
   "django-ninja==1.5.3",
-  "torch==2.11.0",
-  "torchvision==0.26.0",
-  "transformers==4.45.0",
-  "safetensors>=0.4.5",
   "celery[redis]>=5.5.3",
   "python-magic>=0.4.27",
   "python-jose[cryptography]>=3.5.0",
   "mozilla-django-oidc>=4.0.1",
-  "lx-anonymizer[gpu]==1.1.6",
+  "lx-anonymizer==1.1.6",
   # Runtime for the deployment-provisioned German report-embedding model.
   "spacy>=3.8.0,<3.9.0",
   "googlemaps>=4.10.0",
   "kombu>=5.6.1",
   "lx-report-generator>=0.1.1",
-  "lx-ai-core[torch]==0.0.6",
+  "lx-ai-core==0.0.6",
   "celery-types>=0.26.0",
-  "lightning-fabric>=2.6.5",
   "lx-dtypes==0.9.3",
-  "snakemake==9.23.1",
   "psutil>=7.2.2",
   "dateparser>=1.5.1",
 ]
@@ -87,7 +87,23 @@ Homepage = "https://info.coloreg.de"
 Repository = "https://github.com/wg-lux/endoreg-db"
 
 [project.optional-dependencies]
+# The default installation is the hub. Workers opt into their execution stack.
+processing = [
+  # 3.10 defaults to an unsupported Latin PP-OCRv4 recognition model.
+  "rapidocr==3.8.3",
+  # RapidOCR requires this distribution too. Both expose cv2.
+  "opencv-python==4.13.0.92",
+  "snakemake==9.23.1",
+  "torch==2.11.0",
+  "torchvision==0.26.0",
+  "transformers==4.45.0",
+  "lx-ai-core[torch]",
+]
+cpu = ["endoreg-db[processing]", "lx-anonymizer[cpu]"]
+gpu = ["endoreg-db[processing]", "lx-anonymizer[gpu]"]
+training = ["endoreg-db[processing]", "pytorch-lightning>=2.5.1", "lightning-fabric>=2.6.5"]
 dev = [
+  "endoreg-db[gpu,training]",
   "black",
   "build>=1.3.0",
   "flake8>=7.3.0",

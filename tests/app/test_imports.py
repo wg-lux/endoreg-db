@@ -1,3 +1,4 @@
+import ast
 import importlib
 import pkgutil
 import unittest
@@ -25,3 +26,20 @@ class TestPackageImports(unittest.TestCase):
                 continue
             with self.subTest(module=module_name):
                 importlib.import_module(module_name)
+
+    def test_package_never_imports_the_test_suite(self):
+        """Wheels ship without tests/, so no import may reach it, not even lazily."""
+        package_path = Path(endoreg_db.__file__).parent
+        offenders: list[str] = []
+        for source in sorted(package_path.rglob("*.py")):
+            for node in ast.walk(ast.parse(source.read_text(), filename=str(source))):
+                if isinstance(node, ast.ImportFrom) and node.level == 0:
+                    names = [node.module or ""]
+                elif isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                else:
+                    continue
+                if any(name.split(".")[0] == "tests" for name in names):
+                    relative = source.relative_to(package_path.parent)
+                    offenders.append(f"{relative}:{node.lineno}")
+        self.assertEqual(offenders, [])

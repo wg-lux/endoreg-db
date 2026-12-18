@@ -1742,6 +1742,11 @@
       "kind": "function",
       "signature": "(stream_info: typing.Any, suffix: str, required_codec: str, required_pixel_format: str, required_color_range: str, accepted_pixel_formats: typing.Sequence[str]) -> VideoFormatProjection"
     },
+    "propose_lease_claim": {
+      "decorators": [],
+      "kind": "function",
+      "signature": "(remaining_us: typing.Optional[int], owner: str, token: int, reservation: typing.Optional[str]) -> tuple[str, typing.Optional[int]]"
+    },
     "protected_media_readiness_issues": {
       "decorators": [],
       "kind": "function",

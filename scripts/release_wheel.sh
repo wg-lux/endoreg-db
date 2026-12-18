@@ -6,6 +6,8 @@
 #       target: linux-x86_64 | linux-aarch64 | macos-x86_64 | macos-aarch64 | sdist
 #   scripts/release_wheel.sh smoke <wheel>
 #   scripts/release_wheel.sh check <out_dir>
+#   scripts/release_wheel.sh rehearse <wheel> [clinical]
+#   scripts/release_wheel.sh matrix <out_dir>
 #
 # Linux wheels build in a pinned manylinux2014 container (podman or docker;
 # override with CONTAINER_ENGINE). ARM64 cross-compiles with Zig. Linux smokes
@@ -138,6 +140,42 @@ smoke() {
 	echo "release_wheel: smoke passed for $(basename "$wheel")"
 }
 
+rehearse() (
+	[ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = clinical ]; } || usage
+	[ -f "$1" ] || die "wheel not found: $1"
+	local wheel tmp profile="" modes=(fresh upgrade) install_args=()
+	wheel="$(realpath "$1")"
+	if [ "$#" -eq 2 ]; then
+		profile="[cpu]"
+		install_args=(--torch-backend cpu)
+		modes=(clinical)
+	fi
+	tmp="$(mktemp -d /tmp/endoreg-wheel.XXXXXXXX)"
+	cleanup_rehearsal() {
+		if [ -f "$tmp/db/postmaster.pid" ]; then
+			pg_ctl -D "$tmp/db" -m fast -w stop || exit 1
+		fi
+		rm -rf "$tmp"
+	}
+	trap cleanup_rehearsal EXIT
+	cd "$tmp"
+	uv venv --python "$HOST_PYTHON" venv
+	uv pip install --no-config --python venv/bin/python "${install_args[@]}" "$wheel$profile"
+	uv pip check --python venv/bin/python
+	unset PGHOSTADDR PGSERVICE PGOPTIONS PGDATABASE
+	initdb -D db -U rehearsal --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
+	pg_ctl -D db -l postgres.log -o "-k $tmp -p 5432 -c listen_addresses=''" -w start
+	for mode in "${modes[@]}"; do
+		echo "Rehearsing $mode on private PostgreSQL"
+		createdb -h "$tmp" -p 5432 -U rehearsal "$mode"
+		env -i PATH="$PATH" HOME="$tmp" LANG=C.UTF-8 LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+			venv/bin/python -I "$REPO_ROOT/scripts/rehearse_wheel.py" "$mode" 2>&1 | tee "$mode.log"
+		if grep -Fq 'redaction_primary_detection_failed' "$mode.log"; then
+			die "Primary PDF redaction failed during rehearsal"
+		fi
+	done
+)
+
 check() {
 	[ $# -eq 1 ] || usage
 	compgen -G "$1/*" >/dev/null || die "no distributions in $1"
@@ -151,5 +189,7 @@ case "$command" in
 build) build "$@" ;;
 smoke) smoke "$@" ;;
 check) check "$@" ;;
+rehearse) rehearse "$@" ;;
+matrix) "$HOST_PYTHON" -I "$REPO_ROOT/scripts/check_wheel_matrix.py" "$@" ;;
 *) usage ;;
 esac

@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from scripts.check_lx_dtypes_model_inventory import (
@@ -12,9 +13,11 @@ from scripts.check_lx_dtypes_model_inventory import (
     ModelInventoryEntry,
     ModelKind,
     ModelTarget,
+    catalog_contract_errors,
     classification_errors,
     compare_inventory,
     declares_abstract_meta,
+    discover_catalog_contract_evidence,
     discover_boundary_references,
     load_inventory,
     refresh_runtime_metadata,
@@ -181,6 +184,104 @@ def test_classification_guard_rejects_unclassified_and_expired_exceptions() -> N
     assert errors == (
         "endoreg_db.Expired temporary exception expired on 2026-07-01",
         "endoreg_db.Unclassified remains unclassified",
+    )
+
+
+_EVENT_EVIDENCE = (
+    "lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EventReference"
+)
+
+
+def _classified(
+    label: str, target: ModelTarget, evidence: list[str]
+) -> ModelInventoryEntry:
+    data = _entry(label).model_dump()
+    data.update({"target": target, "ownership_evidence": evidence})
+    return ModelInventoryEntry.model_validate(data)
+
+
+def test_catalog_contract_guard_accepts_named_shared_contract() -> None:
+    entry = _classified(
+        "endoreg_db.Event",
+        ModelTarget.SHARED_LX_DTYPES_CONTRACT,
+        [_EVENT_EVIDENCE],
+    )
+
+    assert (
+        catalog_contract_errors(
+            _inventory(entry), {"endoreg_db.Event": _EVENT_EVIDENCE}
+        )
+        == ()
+    )
+
+
+def test_catalog_contract_guard_rejects_unnamed_or_local_classification() -> None:
+    local = _classified(
+        "endoreg_db.Event",
+        ModelTarget.PERSISTENCE_ONLY,
+        ["endoreg_db/models/medical/event.py:Event"],
+    )
+
+    errors = catalog_contract_errors(
+        _inventory(local),
+        {
+            "endoreg_db.Event": _EVENT_EVIDENCE,
+            "endoreg_db.Missing": _EVENT_EVIDENCE,
+        },
+    )
+
+    assert errors == (
+        "endoreg_db.Event is validated by a reference-catalog contract but "
+        "classified as persistence_only",
+        f"endoreg_db.Event ownership_evidence must name {_EVENT_EVIDENCE}",
+        "endoreg_db.Missing is catalog-bound but missing from the inventory",
+    )
+
+
+def test_catalog_contract_findings_do_not_fail_the_preflight(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import check_lx_dtypes_model_inventory as checker
+
+    local = _classified(
+        "endoreg_db.Event",
+        ModelTarget.PERSISTENCE_ONLY,
+        ["endoreg_db/models/medical/event.py:Event"],
+    )
+    path = tmp_path / "inventory.yml"
+    path.write_text(
+        yaml.safe_dump(_inventory(local).model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(checker, "discover_models", lambda: (local,))
+    monkeypatch.setattr(
+        checker,
+        "discover_catalog_contract_evidence",
+        lambda: (
+            {"endoreg_db.Event": _EVENT_EVIDENCE},
+            (
+                "endoreg_db.Orphan reference kind orphan has no lx-dtypes record contract",
+            ),
+        ),
+    )
+    monkeypatch.setattr("sys.argv", ["check", "--inventory", str(path)])
+
+    assert checker.main() == 0
+    output = capsys.readouterr().out
+    assert "ADVISORY endoreg_db.Orphan reference kind orphan" in output
+    assert "ADVISORY endoreg_db.Event is validated by a reference-catalog" in output
+
+
+def test_catalog_contract_discovery_names_a_record_for_every_bound_model() -> None:
+    evidence, unbound = discover_catalog_contract_evidence()
+
+    assert unbound == ()
+    assert evidence["endoreg_db.Event"] == _EVENT_EVIDENCE
+    assert all(
+        value.startswith("lx-dtypes:lx_dtypes.models.contracts.reference_catalog.")
+        for value in evidence.values()
     )
 
 

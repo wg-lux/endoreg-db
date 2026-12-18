@@ -62,13 +62,13 @@ files:
 - file: frame_stream.py
   role: Shared exact-timestamp JPEG and lossless pixel decoding, including persisted-frame identity validation and authenticated ranges.
 - file: video/frame_extraction.py
-  role: Bounded exact-timestamp frame batches with rational container-relative seeks and output collision checks, plus single-decode selected-frame extraction by zero-based decode index.
+  role: Bounded exact-timestamp frame batches with rational container-relative seeks and output collision checks, plus native single-decode selected-frame command construction and extraction by zero-based decode index.
 - file: video/masking_filters.py
   role: Validate region-of-interest and frame bounds, use native mask expressions, and execute blackening through audited filesystem wrappers.
 - file: transcode_execution.py
   role: Supervise FFmpeg execution and audited cleanup using native timestamp failure and bounded retry policy.
 - file: video/command_construction.py
-  role: Thin typed adapters to native FFmpeg and ffprobe command planners and sparse-frame selection.
+  role: Thin typed adapters to native FFmpeg and ffprobe command planners for transcoding, probing and range extraction.
 - file: video/encoder_policy.py
   role: Runtime encoder detection and cache around native software and NVIDIA encoder option planning.
 - file: profiling.py
