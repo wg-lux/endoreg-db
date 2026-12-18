@@ -43,6 +43,31 @@ in the saved training manifest. The group uses the patient's lowest selected
 video identifier. Each sample keeps its actual video identifier. Changes to
 the selected cohort can change assignments even with the same seed.
 
+### Keep the test set fixed as data grows
+
+Select a saved split plan of the same dataset to compare runs before and after
+adding data. Pass `split_plan_id` and optionally `validation_fold` (default `0`)
+to `POST /api/settings/application/model_training/runs/`, or use
+`--split-plan-id` and `--validation-fold` with `train_image_multilabel_model`.
+Without a plan, each run splits the current cohort by ratio and seed as before.
+
+| Data | Use with a saved plan |
+| --- | --- |
+| Saved videos of test patients | Test |
+| Later videos of test patients | Left out of the run |
+| Any video of the selected fold's patients | Validation |
+| Other saved patients, and patients added later | Training |
+
+A run stops if a saved video now belongs to a different patient. Review the
+link and create a new plan. The manifest records `split_policy`
+`saved_patient_plan_v1`, the plan, the fold and `missing_test_videos`, the
+number of saved test videos without samples in the run.
+
+The plan fixes test videos, not their annotations. Compare `test_set_sha256`
+in both manifests. Equal values mean the same test frames, labels and masks.
+Editing test annotations, or changing the source scope or label set, changes it.
+Idle retraining does not select a plan.
+
 Training, validation and test partitions each need known labels. Class
 weights use known training positives only. Classes with no training positives
 receive zero weight in the loss. Evaluation still reports their known labels.

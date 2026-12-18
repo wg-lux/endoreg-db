@@ -2345,6 +2345,32 @@ definition_of_done:
       oder klinische Validierung.
     assessed_by: codex-load-74fa
     assessed_at: '2026-12-15T08:43:02.779456Z'
+- id: stable_training_holdout
+  category: data_integrity
+  title: Comparable GastroNet test sets as a dataset grows
+  acceptance:
+  - A run that selects a saved split plan tests only the plan's test videos. Later videos of test patients
+    are left out and patients added later join training.
+  - A saved video linked to a different patient, a plan of another dataset and an unknown fold stop the
+    run.
+  - The manifest identifies the plan, the fold and a digest of the test frames, labels and masks, without
+    patient identifiers.
+  - Runs without a plan keep the existing split.
+  required: false
+  verification:
+    kind: manual
+    instructions: SKIP_EXPENSIVE_TESTS=false RUN_VIDEO_TESTS=true pytest -n 0 tests/ai/test_training_saved_split.py
+    timeout_seconds: 600
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-18: pytest -n 0 with SKIP_EXPENSIVE_TESTS=false. tests/ai/test_training_saved_split.py
+        and six related trainer test files 118 passed. Training API, jobs and persistence 184 passed.'
+    note: Partition assignment and provenance are tested with synthetic records. No model was trained on
+      clinical data. Idle retraining and the LX-Annotate interface do not select a plan yet.
+    assessed_by: claude-validation-fix
+    assessed_at: '2026-12-18T09:31:48Z'
 - id: clinical_model_release_evidence
   category: operations
   title: Freigabe und Rücknahme klinischer Modelle sind überprüfbar

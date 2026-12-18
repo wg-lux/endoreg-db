@@ -8,7 +8,7 @@ import io
 import json
 import random
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from uuid import uuid4
 from typing import Any, Optional, TypedDict, cast
@@ -37,6 +37,11 @@ from endoreg_db.utils.ai.model_training.losses import (
     focal_loss_with_mask,
 )
 from endoreg_db.utils.ai.model_training.metrics import compute_metrics, MetricsResult
+from endoreg_db.utils.ai.model_training.saved_split import (
+    Partition,
+    SavedSplit,
+    load_saved_split,
+)
 
 from endoreg_db.utils.ai.model_training.model_backbones import (
     create_multilabel_model,
@@ -75,6 +80,7 @@ class _PreparedTrainingData:
 class _PatientSplit:
     patient_ids: tuple[int, ...] = field(repr=False)
     partition_by_frame: dict[int, str]
+    saved: SavedSplit | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -519,17 +525,77 @@ def _representative_videos(
     return [representatives[key] for key in patient_ids]
 
 
+def _apply_saved_split(
+    data: _PreparedTrainingData, config: TrainingConfig
+) -> tuple[_PreparedTrainingData, SavedSplit | None]:
+    """Drop samples that the selected plan holds out of the whole run."""
+    if config.split_plan_id is None:
+        return data, None
+    saved = load_saved_split(
+        split_plan_id=config.split_plan_id,
+        validation_fold=config.validation_fold,
+        dataset_id=config.dataset_id,
+    )
+    _, patient_ids = _training_frames(data)
+    assigned = saved.partitions(data.video_ids, patient_ids)
+    kept = [index for index, name in enumerate(assigned) if name is not None]
+    print(
+        f"[TRAIN] Saved split plan {saved.plan_id}, fold {saved.validation_fold}: "
+        f"left out {len(assigned) - len(kept)} samples from later videos of test "
+        f"patients, {saved.missing_test_videos(data.video_ids)} saved test videos "
+        "have no samples in this run"
+    )
+    return (
+        replace(
+            data,
+            image_paths=[data.image_paths[i] for i in kept],
+            label_vectors=[data.label_vectors[i] for i in kept],
+            label_masks=[data.label_masks[i] for i in kept],
+            frame_ids=[data.frame_ids[i] for i in kept],
+            video_ids=[data.video_ids[i] for i in kept],
+            labels_arr=[data.labels_arr[i] for i in kept],
+            masks_arr=[data.masks_arr[i] for i in kept],
+            labels_tensor=data.labels_tensor[kept],
+            masks_tensor=data.masks_tensor[kept],
+        ),
+        saved,
+    )
+
+
+def _split_indices(
+    data: _PreparedTrainingData,
+    config: TrainingConfig,
+    patient_ids: tuple[int, ...],
+    saved: SavedSplit | None,
+) -> tuple[list[int], list[int], list[int]]:
+    if saved is None:
+        return groupwise_split_indices_by_video(
+            frame_ids=data.frame_ids,
+            video_ids=_representative_videos(data.video_ids, patient_ids),
+            val_split=config.val_split,
+            test_split=config.test_split,
+            seed=config.random_seed,
+        )
+    if len(set(data.frame_ids)) != len(data.frame_ids):
+        raise ValueError("Training frame identities must be unique")
+    assigned = saved.partitions(data.video_ids, patient_ids)
+    if None in assigned:
+        raise ValueError("Held-out videos of test patients must be removed first")
+    train, validation, test = (
+        [index for index, name in enumerate(assigned) if name == partition]
+        for partition in Partition
+    )
+    return train, validation, test
+
+
 def _build_training_loaders(
     data: _PreparedTrainingData,
     config: TrainingConfig,
+    saved: SavedSplit | None = None,
 ) -> _TrainingLoaders:
     _, patient_ids = _training_frames(data)
-    train_indices, val_indices, test_indices = groupwise_split_indices_by_video(
-        frame_ids=data.frame_ids,
-        video_ids=_representative_videos(data.video_ids, patient_ids),
-        val_split=config.val_split,
-        test_split=config.test_split,
-        seed=config.random_seed,
+    train_indices, val_indices, test_indices = _split_indices(
+        data, config, patient_ids, saved
     )
     full_dataset = EndoMultiLabelDataset(
         image_paths=data.image_paths,
@@ -549,7 +615,7 @@ def _build_training_loaders(
         for i in indices
     }
     return _TrainingLoaders(
-        split=_PatientSplit(patient_ids, partitions),
+        split=_PatientSplit(patient_ids, partitions, saved),
         full_dataset=full_dataset,
         class_weights=compute_class_weights(training.labels, training.masks),
         train=_data_loader(
@@ -813,6 +879,39 @@ def _training_samples(
     ]
 
 
+def _test_set_sha256(data: _PreparedTrainingData, split: _PatientSplit) -> str:
+    """Equal digests mean two runs were tested on the same frames and labels."""
+    samples = sorted(
+        (frame_id, labels, mask)
+        for frame_id, labels, mask in zip(
+            data.frame_ids, data.labels_arr, data.masks_arr, strict=True
+        )
+        if split.partition_by_frame[frame_id] == "test"
+    )
+    names = [label.name for label in data.labels]
+    return get_bytes_hash(json.dumps([names, samples]).encode("utf-8"))
+
+
+def _split_provenance(
+    data: _PreparedTrainingData, split: _PatientSplit, config: TrainingConfig
+) -> dict[str, Any]:
+    digest = _test_set_sha256(data, split)
+    if split.saved is None:
+        return {
+            "split_policy": "patient_disjoint_v1",
+            "split_seed": config.random_seed,
+            "test_set_sha256": digest,
+        }
+    return {
+        "split_policy": "saved_patient_plan_v1",
+        "split_seed": split.saved.snapshot.config.seed,
+        "split_plan_id": split.saved.plan_id,
+        "validation_fold": split.saved.validation_fold,
+        "missing_test_videos": split.saved.missing_test_videos(data.video_ids),
+        "test_set_sha256": digest,
+    }
+
+
 def _training_config_payload(config: TrainingConfig) -> dict[str, Any]:
     return {
         "dataset_id": config.dataset_id,
@@ -824,6 +923,8 @@ def _training_config_payload(config: TrainingConfig) -> dict[str, Any]:
         "batch_size": config.batch_size,
         "val_split": config.val_split,
         "test_split": config.test_split,
+        "split_plan_id": config.split_plan_id,
+        "validation_fold": config.validation_fold,
         "lr_head": config.lr_head,
         "lr_backbone": config.lr_backbone,
         "gamma_focal": config.gamma_focal,
@@ -896,8 +997,7 @@ def _save_training_artifacts(
         class_frequencies=_class_frequencies(data),
         provenance={
             "source": "endoreg_db.AIDataSet",
-            "split_policy": "patient_disjoint_v1",
-            "split_seed": config.random_seed,
+            **_split_provenance(data, split, config),
             "dataset_id": data.dataset.id,
             "labelset_id": getattr(data.labelset, "id", None),
             "labelset_name": data.labelset.name,
@@ -994,8 +1094,8 @@ def _save_training_artifacts(
 
 def train_gastronet_multilabel(config: TrainingConfig) -> dict[str, Any]:
     ensure_training_directories()
-    data = _prepare_training_data(config)
-    loaders = _build_training_loaders(data, config)
+    data, saved = _apply_saved_split(_prepare_training_data(config), config)
+    loaders = _build_training_loaders(data, config, saved)
 
     runtime = _build_training_runtime(data, loaders, config)
     history: TrainingHistory = {"train_loss": [], "val_loss": [], "test_loss": None}
