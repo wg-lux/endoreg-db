@@ -52,6 +52,37 @@ def test_only_executed_passing_tests_count(
     assert result.outcome is outcome, result.detail
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("def test_other(): pass", Outcome.PASSED),
+        ("import pytest\ndef test_other(): pytest.skip()", Outcome.NOT_RUN),
+        ("", Outcome.NOT_RUN),
+    ],
+)
+def test_each_file_must_contribute_a_pass(
+    tmp_path: Path, body: str, expected: Outcome
+) -> None:
+    checkout = _checkout(tmp_path / "checkout", "def test_a(): pass")
+    (checkout / "test_other.py").write_text(body, encoding="utf-8")
+    check = Check(Repository.LUXNIX, ("test_sample.py::test_a", "test_other.py"))
+    result = verify.run_check("sample", check, checkout, tmp_path, 60)
+    assert result.outcome is expected, result.detail
+    if expected is Outcome.NOT_RUN:
+        assert "test_other.py" in result.detail
+
+
+def test_missing_devenv_is_not_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = _checkout(tmp_path / "checkout", "def test_a(): pass")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    check = Check(Repository.ENDOREG_DB, ("test_sample.py",))
+    result = verify.run_check("sample", check, checkout, tmp_path, 60)
+    assert result.outcome is Outcome.NOT_RUN
+    assert "devenv" in result.detail
+
+
 def test_missing_checkout_or_test_is_not_a_pass(tmp_path: Path) -> None:
     check = Check(Repository.LUXNIX, ("test_absent.py",))
     absent = verify.run_check("sample", check, None, tmp_path, 1)

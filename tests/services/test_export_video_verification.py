@@ -112,6 +112,55 @@ def test_mismatching_video_is_kept_aside_and_replaced(
     assert _exported_flag(manifest) is True
 
 
+@pytest.mark.usefixtures("current_generation")
+def test_unverified_master_keeps_candidate_quarantined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = _write_manifest(tmp_path, exported=True)
+    candidate = tmp_path / "videos" / "video.mp4"
+    candidate.parent.mkdir()
+    candidate.write_bytes(b"re-encoded copy")
+
+    def unverified(_video: object, *, destination: Path) -> bool:
+        return False
+
+    monkeypatch.setattr(service, "copy_verified_processed_video", unverified)
+    [check] = service.verify_export_videos(manifest)
+
+    assert check.status == "mismatch"
+    assert check.quarantined_to is not None
+    assert check.quarantined_to.read_bytes() == b"re-encoded copy"
+    assert not candidate.exists()
+    assert _exported_flag(manifest) is False
+
+
+def test_failed_repair_restores_candidate_and_allows_retry(
+    tmp_path: Path, current_generation: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = _write_manifest(tmp_path, exported=True)
+    before = manifest.read_bytes()
+    candidate = tmp_path / "videos" / "video.mp4"
+    candidate.parent.mkdir()
+    candidate.write_bytes(b"re-encoded copy")
+
+    def fail_copy(_video: object, *, destination: Path) -> bool:
+        assert not destination.exists()
+        raise OSError("master unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "copy_verified_processed_video", fail_copy)
+        with pytest.raises(OSError, match="master unavailable"):
+            service.verify_export_videos(manifest)
+
+    assert manifest.read_bytes() == before
+    assert candidate.read_bytes() == b"re-encoded copy"
+    assert not (candidate.parent / "unverified" / candidate.name).exists()
+    [check] = service.verify_export_videos(manifest)
+    assert check.status == "repaired"
+    assert current_generation == [candidate]
+    assert candidate.read_bytes() == MASTER
+
+
 def test_annotation_only_export_is_completed_eagerly(
     tmp_path: Path, current_generation: list[Path]
 ) -> None:

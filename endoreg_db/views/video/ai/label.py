@@ -57,6 +57,18 @@ DEFAULT_SEGMENTATION_LABELSET_NAME = "multilabel_classification_colonoscopy_defa
 VideoAiResponseData: TypeAlias = VideoAiJsonObject | list[VideoAiJsonObject]
 
 
+def _retired_label_write(_request: Request) -> Response:
+    return Response(
+        {"detail": "Label writes are retired. Use label_list for read-only access."},
+        status=status.HTTP_410_GONE,
+    )
+
+
+add_label = api_view(["POST"])(_retired_label_write)
+update_label = api_view(["PATCH", "POST"])(_retired_label_write)
+delete_label = api_view(["DELETE"])(_retired_label_write)
+
+
 class _LabelSource(Protocol):
     pk: int
     name: str

@@ -5,6 +5,53 @@ import unittest
 from pathlib import Path
 
 import endoreg_db  # replace with top-level package name
+from django.test import TestCase
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory
+
+
+class TestRetiredVideoImports(TestCase):
+    def test_video_writes_and_lookups_fail_without_database_access(self) -> None:
+        with self.assertNumQueries(0):
+            self._check_retired_handlers()
+
+    def _check_retired_handlers(self) -> None:
+        from endoreg_db.serializers import (
+            VideoExaminationCreateSerializer,
+            VideoExaminationUpdateSerializer,
+        )
+        from endoreg_db.views import VideoExaminationViewSet
+        from endoreg_db.views.video.ai import add_label, delete_label, update_label
+
+        for serializer in (
+            VideoExaminationCreateSerializer,
+            VideoExaminationUpdateSerializer,
+        ):
+            write = serializer(data={"video_id": 1})
+            with self.assertRaisesRegex(
+                ValidationError, "PatientExaminationSerializer"
+            ):
+                write.is_valid(raise_exception=True)
+
+        factory = APIRequestFactory()
+        view = VideoExaminationViewSet()
+        for action in (
+            view.list,
+            view.retrieve,
+            view.by_video,
+            view.create,
+            view.update,
+            view.partial_update,
+            view.destroy,
+        ):
+            self.assertEqual(action(factory.post("/")).status_code, 410)
+
+        for handler, request in (
+            (add_label, factory.post("/")),
+            (update_label, factory.patch("/")),
+            (delete_label, factory.delete("/")),
+        ):
+            self.assertEqual(handler(request).status_code, 410)
 
 
 class TestPackageImports(unittest.TestCase):

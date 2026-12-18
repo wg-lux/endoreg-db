@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import uuid
@@ -960,19 +961,17 @@ def copy_verified_processed_video(
         return True
 
     processed_file = getattr(video, "processed_file", None)
-    if not processed_file or not getattr(processed_file, "name", None):
-        raise FileNotFoundError(f"processed video artifact missing for {video.pk}")
-
-    with ensure_local_file(processed_file) as stored_path:
-        if _copy_and_verify_video(
-            video,
-            source=stored_path,
-            destination=destination,
-            expected_sha256=expected_sha256,
-            source_kind="storage",
-            strict_media_validation=strict_media_validation,
-        ):
-            return True
+    if processed_file and processed_file.name:
+        with ensure_local_file(processed_file) as stored_path:
+            if _copy_and_verify_video(
+                video,
+                source=stored_path,
+                destination=destination,
+                expected_sha256=expected_sha256,
+                source_kind="storage",
+                strict_media_validation=strict_media_validation,
+            ):
+                return True
 
     emit_structured_event(
         logger,
@@ -2190,18 +2189,6 @@ def _manifest_segments(
     return entries
 
 
-def _row_in_segment(row: AnnotationRow, segment: FrameAnnotationExportSegment) -> bool:
-    return (
-        row["video_id"] == segment.video_id
-        and row["label_id"] == segment.label_id
-        and row["information_source_id"] == segment.information_source_id
-        and row["frame_number"] is not None
-        and segment.start_frame_number
-        <= row["frame_number"]
-        <= segment.end_frame_number
-    )
-
-
 def _assert_rows_line_up_with_segments(
     rows: list[AnnotationRow],
     segments: list[FrameAnnotationExportSegment],
@@ -2209,23 +2196,50 @@ def _assert_rows_line_up_with_segments(
     require_segment_membership: bool,
 ) -> None:
     """Every row inside a segment must lie within its boundary timestamps."""
-    for row in rows:
-        containing = [segment for segment in segments if _row_in_segment(row, segment)]
-        if require_segment_membership and not containing:
+    # Sweep frames without changing export order. Overlapping segments require
+    # the latest start and earliest end timestamp, even for nested intervals.
+    pending = sorted(segments, key=lambda s: s.start_frame_number, reverse=True)
+    # Each heap entry holds the timestamp limit, last included frame and segment ID.
+    bounds: dict[
+        tuple[int | None, int | None, int | None],
+        tuple[list[tuple[int, int, int]], list[tuple[int, int, int]]],
+    ] = {}
+    for row in sorted(rows, key=lambda r: r["frame_number"] or 0):
+        frame = row["frame_number"]
+        if frame is not None:
+            while pending and pending[-1].start_frame_number <= frame:
+                segment = pending.pop()
+                key = (
+                    segment.video_id,
+                    segment.label_id,
+                    segment.information_source_id,
+                )
+                starts, ends = bounds.setdefault(key, ([], []))
+                expiry = (segment.end_frame_number, segment.segment_id)
+                heapq.heappush(starts, (-segment.start_presentation_timestamp, *expiry))
+                heapq.heappush(ends, (segment.end_presentation_timestamp, *expiry))
+
+            key = (row["video_id"], row["label_id"], row["information_source_id"])
+            starts, ends = bounds.get(key, ([], []))
+            for heap in (starts, ends):
+                while heap and heap[0][1] < frame:
+                    heapq.heappop(heap)
+            if starts:
+                timestamp = row["presentation_timestamp"]
+                if timestamp is not None and -starts[0][0] <= timestamp <= ends[0][0]:
+                    continue
+                failed = (
+                    starts if timestamp is None or timestamp < -starts[0][0] else ends
+                )
+                raise ValueError(
+                    f"Annotation {row['annotation_id']} presentation timestamp "
+                    f"does not lie within segment {failed[0][2]}"
+                )
+
+        if require_segment_membership:
             raise ValueError(
                 f"Annotation {row['annotation_id']} is outside every exported segment"
             )
-        timestamp = row["presentation_timestamp"]
-        for segment in containing:
-            if timestamp is None or not (
-                segment.start_presentation_timestamp
-                <= timestamp
-                <= segment.end_presentation_timestamp
-            ):
-                raise ValueError(
-                    f"Annotation {row['annotation_id']} presentation timestamp "
-                    f"does not lie within segment {segment.segment_id}"
-                )
 
 
 def _recording_timestamp_identity(video: VideoFile) -> RecordingTimestampIdentity:
