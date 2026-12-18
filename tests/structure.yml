@@ -10,6 +10,14 @@ boundaries:
 - Do not run expensive background suites through editor coverage commands.
 - Declare default Django database access during collection; no_db opts pure tests out.
 files:
+- file: services/test_activation_science.py
+  role: Synthetic activation totals, precision scenarios, concentration and sensitivity boundaries.
+- file: services/test_polling_coordinator.py
+  role: Process-local polling exclusion, owner-safe release, filtered hint clearing and cooldown behavior.
+- file: services/test_reconciliation_service.py
+  role: Reconciliation exclusion, crash recovery, visibility of repair failures and persisted media consistency.
+- file: test_app_startup.py
+  role: Application startup imports and process-local recovery across PostgreSQL connections, including worker and management exclusions.
 - file: management/commands/test_check_system_health.py
   role: Verify shared streaming attempt deadlines and distinguish historical failures, retries and successful repairs.
 - file: management/commands/test_materialize_video_hls.py
@@ -98,8 +106,14 @@ files:
   role: Ciphertext staging, receiver handoff, rejection codes, cleanup and structured logging.
 - file: services/test_table_block_mapping_documentation.py
   role: Validate the documented version 1.1 grouped examination mapping against the shared contract.
+- file: app/test_imports.py
+  role: Check package imports and reject dependencies on the test suite in production modules.
+- file: helpers/default_objects.py
+  role: Build shared test objects and initialize real video fixtures through the video import service.
+- file: label/test_label.py
+  role: Verify named label lookups, label types and ordered membership in a saved label set.
 - file: label/test_label_video_segment.py
-  role: Segment and serializer regression tests sharing one real video, persisted timeline and catalogue per isolated TestCase class.
+  role: Verify imported video metadata, segment behavior and serialization using one real video and persisted timeline per test class.
 - file: media/video/test_video_file.py
   role: Real video creation and metadata checks with class-scoped catalogue and per-test media ownership.
 - file: import_files/test_import_file_locks.py
@@ -116,8 +130,14 @@ files:
   role: Exact native region-of-interest masking at the origin and beyond fixed-width integer bounds.
 - file: services/test_media_csv_export.py
   role: Native spreadsheet-safe CSV wire parity, text conversion and row-by-row streaming regressions.
+- file: deployment/test_prod_settings_contract.py
+  role: Production settings subprocess checks including role restrictions, database names and optional port bounds.
+- file: models/segmentation_model/test_model_meta.py
+  role: Model lookup, configuration serialization and weight acquisition.
+- file: utils/video/test_selected_frame_extraction.py
+  role: Native sparse frame selection and decoded frame identity.
 - file: environment/test_env.py
-  role: Development PostgreSQL settings isolation and native environment parser parity for defaults, strict configuration errors and Python Unicode and numeric grammar.
+  role: Base settings overrides and validation, development PostgreSQL settings isolation and native environment parser parity for defaults, strict configuration errors and Python Unicode and numeric grammar.
 - file: views/report/test_report_openapi_contract.py
   role: Check report mutation request and response schemas and resolve OpenAPI component references.
 - file: dataloader/test_dataloader.py
@@ -198,6 +218,8 @@ files:
   role: Shared half-open interval and processing-history task-ID contracts through existing caller aliases.
 - file: services/test_report_pdf_artifact.py
   role: Complete structured report rendering with embedded images, strict defaults and renderer-failure no-artifact regression tests.
+- file: utils/test_paths.py
+  role: Verify runtime path configuration, caching, directory creation and storage boundaries without database access.
 - file: utils/test_operation_log.py
   role: Audit failure propagation, real transaction rollback and audit preflight before import startup.
 - file: test_logger_conf.py
@@ -232,6 +254,8 @@ files:
   role: Conservative export-name fallback, patient-name detection and persisted decisions after identity purge.
 - file: services/test_recording_time.py
   role: Typed acquisition-time extraction before anonymization removes container metadata.
+- file: services/test_reference_catalog.py
+  role: Verify reference catalogue contract bindings, relation targets, import replay and rollback.
 - file: services/test_reference_catalog_receipt_reuse.py
   role: Current application-subset receipt reuse, missing-row/content fallback, --verify drift detection and reconciliation without historical repair.
 - file: import_files/test_import_checkpoints.py
@@ -246,6 +270,12 @@ files:
   role: Source isolation, provisioned model path validation and integrity, embedding versioning and similarity exports.
 - file: services/test_patient_uuid_generation.py
   role: Fixed UUIDv8 vectors, center/key separation, historical identity stability, and concurrent hash-based patient creation.
+- file: services/test_lifecycle_state_machine.py
+  role: Check every service and operation transition and native binding failures.
+- file: services/test_report_import_state_machine.py
+  role: Check report claims, interruption, outcomes and rejection reasons.
+- file: services/test_upload_job_state_machine.py
+  role: Verify every upload status pair, rejection reasons, interruption and retry safeguards.
 - file: services/test_clinical_lifecycle_state_machine.py
   role: Total clinical lifecycle matrix, final validation, purge-before-export and invariant rejection without database access.
 - file: services/test_clinical_lifecycle_legacy_exemption.py
@@ -272,6 +302,8 @@ files:
   role: Hub pseudonym boundaries, all-key demographic attacks, random-mapping comparison, case linkage and mapping-compromise counterexamples.
 - file: services/test_source_patient_matching.py
   role: Real source identity hashes rejected at the hub without salt resolution, including repeats and distinct examinations.
+- file: scripts/test_wheel_matrix.py
+  role: Reject mixed versions and missing platforms before publication.
 - file: scripts/test_benchmark_sha256.py
   role: Known-key digest vectors, bounded candidate recovery, CLI and invalid-input regressions without database access.
 - file: utils/test_encryption_streaming.py
@@ -283,7 +315,7 @@ files:
 - file: environment/test_database_fixture_contract.py
   role: Isolated default database creation, per-test rollback and explicit no-database access rejection.
 - file: environment/test_node_marker_matching.py
-  role: Whole-word ai/inference auto-marking in conftest and the matching collection ignore for always-skipped paths; substrings such as claim or failed stay in the fast lane.
+  role: Whole-word ai/inference auto-marking in conftest and the matching collection ignore for always-skipped paths; substrings such as claim or failed and unmarked video paths stay in the fast lane.
 - file: services/test_migrate_legacy_hashes.py
   role: PostgreSQL atomic identity migration, preflight rejection, idempotency, aliases and writer fencing.
 - file: services/test_patient_hash_aliases.py
@@ -310,7 +342,7 @@ files:
 - file: services/test_frame_coordinates.py
   role: Canonical and received generation-bound coordinate selection, ambiguity rejection, timestamp windows and durations.
 - file: conftest.py
-  role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and explicit full-video mode uses real media operations. Paths whose tests the active flags always skip are not collected, keeping torch and spaCy out of xdist processes.
+  role: Shared Django and clinical fixtures; the lightweight video record seeds only center and endoscopy catalogues, and media probes are never replaced. Video anonymization requires the stub_video_anonymizer fixture or an integration marker. Expensive paths skipped by the active flags are not collected and are counted in the terminal summary.
 - file: plugins/runtime_paths.py
   role: Select test settings before Celery imports, isolate process-owned runtime paths, remove its run root after a clean exit and sweep roots of exited processes
 - file: plugins/run_log.py

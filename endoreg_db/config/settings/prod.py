@@ -1,5 +1,8 @@
 import os
 from pathlib import Path
+
+from django.conf import global_settings
+
 from endoreg_db.config.identity_hashing import load_identity_salt
 from endoreg_db.config.secret_keyring import (
     configured_master_keys,
@@ -20,6 +23,7 @@ from endoreg_db.config.env import (
     SECURE_PROXY_SSL_HEADER_NAME_ENV,
     SECURE_PROXY_SSL_HEADER_VALUE_ENV,
     env_bool,
+    env_int,
     env_str,
     get_secure_proxy_ssl_header,
 )
@@ -84,7 +88,7 @@ DB_ENGINE = _db_engine
 
 
 _db_name = env_str("DB_NAME")
-if not _db_name:
+if not _db_name.strip():
     raise ValueError("DB_NAME must be set when in production")
 DB_NAME = _db_name
 
@@ -93,7 +97,13 @@ DB_NAME = _db_name
 DB_USER = env_str("DB_USER", "")
 DB_PASSWORD = env_str("DB_PASSWORD", "")
 DB_HOST = env_str("DB_HOST", "")
-DB_PORT = env_str("DB_PORT", "")
+_db_port = env_str("DB_PORT")
+if _db_port:
+    _port = env_int("DB_PORT", minimum=1)
+    if _port > 65535:
+        raise ValueError("DB_PORT must be a port between 1 and 65535")
+    _db_port = str(_port)
+DB_PORT = _db_port
 
 _db_config = {
     "ENGINE": DB_ENGINE,
@@ -110,7 +120,12 @@ if DB_PORT:
 
 DATABASES = {"default": _db_config}
 
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+STORAGES = {
+    **global_settings.STORAGES,
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
+}
 
 LOGGING = build_production_logging_config(
     root_level=env_str("DJANGO_LOG_LEVEL", "INFO"),

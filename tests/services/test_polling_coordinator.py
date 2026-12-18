@@ -29,10 +29,12 @@ class TestPollingCoordinator:
     def setup_method(self) -> None:
         """Clear cache before each test."""
         cache.clear()
+        PollingCoordinator.clear_all_locks()
 
     def teardown_method(self) -> None:
         """Clear cache after each test."""
         cache.clear()
+        PollingCoordinator.clear_all_locks()
 
     def test_acquire_processing_lock_success(self):
         """Test successful lock acquisition."""
@@ -275,10 +277,12 @@ class TestProcessingLockContext:
     def setup_method(self) -> None:
         """Clear cache before each test."""
         cache.clear()
+        PollingCoordinator.clear_all_locks()
 
     def teardown_method(self) -> None:
         """Clear cache after each test."""
         cache.clear()
+        PollingCoordinator.clear_all_locks()
 
     def test_context_manager_acquire_and_release(self):
         """Test context manager acquires and releases lock."""
@@ -345,3 +349,25 @@ class TestProcessingLockContext:
             assert lock.file_id == file_id
             assert lock.file_type == file_type
             assert lock.acquired is True
+
+
+@pytest.mark.no_db
+def test_filtered_clear_does_not_evict_unrelated_cache_or_successor() -> None:
+    cache.set("unrelated-control", "retain")
+    try:
+        with (
+            ProcessingLockContext(301, "video") as old,
+            ProcessingLockContext(301, "pdf") as pdf,
+        ):
+            assert old.acquired and pdf.acquired
+            assert PollingCoordinator.clear_all_locks("other") == 0
+            assert PollingCoordinator.is_processing_locked(301)
+            PollingCoordinator.clear_all_locks("video")
+            assert PollingCoordinator.is_processing_locked(301, "pdf")
+            assert PollingCoordinator.acquire_processing_lock(301)
+        assert PollingCoordinator.is_processing_locked(301)
+        PollingCoordinator.clear_all_locks()
+        assert cache.get("unrelated-control") == "retain"
+    finally:
+        PollingCoordinator.clear_all_locks()
+        cache.delete("unrelated-control")

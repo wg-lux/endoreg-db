@@ -7,7 +7,7 @@ from weakref import ReferenceType, ref
 import pytest
 from django.core.files.base import ContentFile
 from django.db.models.deletion import Collector
-from django.test import Client
+from tests.helpers.default_objects import media_client
 from django.utils import timezone
 
 from endoreg_db.exceptions import MediaOperationDeferred
@@ -99,7 +99,9 @@ def test_full_deletion_removes_dataset_frames_before_commit(video: VideoFile) ->
     )
     dataset.image_annotations.add(annotation)
     video_id = video.pk
-    response = Client().delete(f"/api/media-management/force-remove/video/{video_id}/")
+    response = media_client(video.center).delete(
+        f"/api/media-management/force-remove/video/{video_id}/"
+    )
     # pytest's outer transaction has not committed: cleanup must already be done.
     assert response.status_code == 200, response.content
     assert not frame_path.exists() and not temporary.exists()
@@ -152,12 +154,12 @@ def test_frame_cleanup_failure_keeps_owner_and_is_retryable(
 
     monkeypatch.setattr(deletion, "safe_rmtree", fail)
     endpoint = f"/api/media-management/force-remove/video/{video.pk}/"
-    response = Client().delete(endpoint)
+    response = media_client(video.center).delete(endpoint)
     assert response.status_code == 500
     assert VideoFile.objects.filter(pk=video.pk).exists()
     assert video.raw_file.storage.exists(str(video.raw_file.name))
     monkeypatch.setattr(deletion, "safe_rmtree", original_remove)
-    response = Client().delete(endpoint)
+    response = media_client(video.center).delete(endpoint)
     assert response.status_code == 200, response.content
     assert not directory.exists()
     assert not VideoFile.objects.filter(pk=video.pk).exists()
@@ -197,12 +199,16 @@ def test_force_removal_preserves_record_on_storage_failure(
         original_delete(storage_name)
 
     monkeypatch.setattr(storage, "delete", fail_selected_delete)
-    response = Client().delete(f"/api/media-management/force-remove/video/{video.pk}/")
+    response = media_client(video.center).delete(
+        f"/api/media-management/force-remove/video/{video.pk}/"
+    )
     assert response.status_code == 500
     assert VideoFile.objects.filter(pk=video.pk).exists()
     assert storage.exists(name)
     monkeypatch.setattr(storage, "delete", original_delete)
-    response = Client().delete(f"/api/media-management/force-remove/video/{video.pk}/")
+    response = media_client(video.center).delete(
+        f"/api/media-management/force-remove/video/{video.pk}/"
+    )
     assert response.status_code == 200, response.content
     assert not storage.exists(name)
 

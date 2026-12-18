@@ -26,6 +26,10 @@ from endoreg_db.utils.ai.model_training.config import (
     DEFAULT_TREAT_UNLABELED_AS_NEGATIVE,
     TRAINING_ROOT,
 )
+from endoreg_db.utils.ai.model_training.saved_split import (
+    load_saved_split,
+    validate_split_selection,
+)
 from endoreg_db.utils.ai.multilabel_dataset_builder import (
     ANNOTATION_SOURCE_SCOPE_ALL,
     normalize_annotation_source_scope,
@@ -158,6 +162,7 @@ class _ImageTrainingRunRequest:
     device: str
     treat_unlabeled_as_negative: bool
     annotation_source_scope: str
+    split_options: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -532,12 +537,33 @@ def _resolve_image_training_dataset(
     return dataset, None
 
 
+def _parse_split_options(
+    payload: dict[str, Any], dataset: AIDataSet
+) -> tuple[dict[str, int], dict[str, str]]:
+    plan_id = payload.get("split_plan_id")
+    fold = payload.get("validation_fold")
+    errors = validate_split_selection(plan_id, fold)
+    if errors or plan_id is None:
+        return {}, errors
+    try:
+        saved = load_saved_split(
+            split_plan_id=plan_id, validation_fold=fold, dataset_id=dataset.pk
+        )
+    except ValueError as exc:
+        return {}, {"split_plan_id": str(exc)}
+    return {
+        "split_plan_id": saved.plan_id,
+        "validation_fold": saved.validation_fold,
+    }, {}
+
+
 def _validated_image_training_request(
     raw: _RawImageTrainingRunRequest,
     *,
     dataset: AIDataSet,
     checkpoint: str | None,
     annotation_scope: str,
+    split_options: dict[str, int],
 ) -> _ImageTrainingRunRequest:
     assert isinstance(raw.epochs, int)
     assert isinstance(raw.batch_size, int)
@@ -554,6 +580,7 @@ def _validated_image_training_request(
         device=raw.device,
         treat_unlabeled_as_negative=raw.treat_unlabeled_as_negative,
         annotation_source_scope=annotation_scope,
+        split_options=split_options,
     )
 
 
@@ -569,12 +596,16 @@ def _parse_image_training_run_request(
     if dataset_error is not None:
         return None, {"dataset_id": dataset_error}
     assert dataset is not None
+    split_options, split_errors = _parse_split_options(payload, dataset)
+    if split_errors:
+        return None, split_errors
     return (
         _validated_image_training_request(
             raw,
             dataset=dataset,
             checkpoint=checkpoint,
             annotation_scope=annotation_scope,
+            split_options=split_options,
         ),
         {},
     )
@@ -598,6 +629,8 @@ def _create_image_training_run(
         "freeze_backbone": freeze_backbone,
         "annotation_source_scope": options.annotation_source_scope,
         "treat_unlabeled_as_negative": options.treat_unlabeled_as_negative,
+        # Omitted without a plan, so workers on an older release still accept it.
+        **options.split_options,
     }
     run = AIModelTrainingRun.objects.create(
         dataset=dataset,

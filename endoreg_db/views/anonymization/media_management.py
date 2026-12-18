@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from collections.abc import Iterable
 from typing import Protocol, cast
 
-from django.http import HttpRequest
+from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import ValidationError
 from rest_framework import status
@@ -24,9 +24,8 @@ from endoreg_db.schemas.case_documents import CaseDocumentMediaType
 from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.services.raw_pdf_files import get_raw_pdf_by_pk
-from endoreg_db.services.video_files.queries import get_video_by_pk
-from endoreg_db.utils.permissions import DEBUG_PERMISSIONS
+from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.views.access_control import filter_center_scoped_queryset
 from lx_dtypes.models.contracts.media_management import (
     MediaManagementCleanupQueryPayload,
     MediaManagementCleanupResultPayload,
@@ -51,8 +50,16 @@ class _VideoRecord(Protocol):
     def delete(self) -> None: ...
 
 
+def _scoped[M: (VideoFile, RawPdfFile)](
+    request: Request, model: type[M]
+) -> QuerySet[M]:
+    return filter_center_scoped_queryset(
+        queryset=model.objects.all(), user=request.user
+    )
+
+
 class MediaManagementView(APIView):
-    permission_classes = DEBUG_PERMISSIONS
+    permission_classes = [PolicyPermission]
 
     def get(self, request: Request) -> Response:
         try:
@@ -116,11 +123,15 @@ class MediaManagementView(APIView):
         video_stats = self._get_video_stats()
         pdf_stats = self._get_pdf_stats()
         stale_threshold = timezone.now() - timedelta(hours=2)
-        stale_videos = VideoFile.objects.filter(
-            uploaded_at__lt=stale_threshold,
-            state__frames_extracted=True,
-            state__sensitive_meta_processed=False,
-        ).count()
+        stale_videos = (
+            _scoped(self.request, VideoFile)
+            .filter(
+                uploaded_at__lt=stale_threshold,
+                state__frames_extracted=True,
+                state__sensitive_meta_processed=False,
+            )
+            .count()
+        )
         return {
             "videos": video_stats,
             "pdfs": pdf_stats,
@@ -134,10 +145,14 @@ class MediaManagementView(APIView):
         }
 
     def _get_video_stats(self) -> dict[str, int]:
-        return self._get_media_stats(VideoFile.objects.select_related("state").all())
+        return self._get_media_stats(
+            _scoped(self.request, VideoFile).select_related("state")
+        )
 
     def _get_pdf_stats(self) -> dict[str, int]:
-        return self._get_media_stats(RawPdfFile.objects.select_related("state").all())
+        return self._get_media_stats(
+            _scoped(self.request, RawPdfFile).select_related("state")
+        )
 
     @staticmethod
     def _get_media_stats(media: Iterable[VideoFile | RawPdfFile]) -> dict[str, int]:
@@ -210,18 +225,17 @@ class MediaManagementView(APIView):
             ),
         )
 
-    @staticmethod
     def _cleanup_single_media(
-        query: MediaManagementCleanupQueryPayload, file_id: int
+        self, query: MediaManagementCleanupQueryPayload, file_id: int
     ) -> MediaManagementCleanupResultPayload:
         kind = CaseDocumentMediaType(query.media_type)
         media: VideoFile | RawPdfFile
         match kind:
             case CaseDocumentMediaType.VIDEO:
-                media = get_video_by_pk(pk=file_id)
+                media = _scoped(self.request, VideoFile).get(pk=file_id)
                 uploaded_at = media.uploaded_at
             case CaseDocumentMediaType.PDF:
-                media = get_raw_pdf_by_pk(pk=file_id)
+                media = _scoped(self.request, RawPdfFile).get(pk=file_id)
                 uploaded_at = media.date_created
         item = MediaManagementItemPayload(
             id=file_id,
@@ -249,7 +263,9 @@ class MediaManagementView(APIView):
         self, force: bool
     ) -> MediaManagementCleanupResultPayload:
         removed_items: list[MediaManagementItemPayload] = []
-        unfinished_videos = VideoFile.objects.select_related("state").order_by("pk")
+        unfinished_videos = (
+            _scoped(self.request, VideoFile).select_related("state").order_by("pk")
+        )
         for video in unfinished_videos.iterator():
             if not video.state:
                 if force:
@@ -299,7 +315,9 @@ class MediaManagementView(APIView):
 
     def _cleanup_failed_media(self, force: bool) -> MediaManagementCleanupResultPayload:
         removed_items: list[MediaManagementItemPayload] = []
-        failed_videos = VideoFile.objects.select_related("state").order_by("pk")
+        failed_videos = (
+            _scoped(self.request, VideoFile).select_related("state").order_by("pk")
+        )
         for video in failed_videos.iterator():
             if video.state and video.state.anonymization_status.value == "failed":
                 video_record = cast(_VideoRecord, video)
@@ -333,7 +351,8 @@ class MediaManagementView(APIView):
         stale_threshold = timezone.now() - timedelta(hours=2)
         removed_items: list[MediaManagementItemPayload] = []
         stale_videos = (
-            VideoFile.objects.filter(
+            _scoped(self.request, VideoFile)
+            .filter(
                 uploaded_at__lt=stale_threshold,
                 state__frames_extracted=True,
                 state__sensitive_meta_processed=False,
@@ -380,7 +399,7 @@ class MediaManagementView(APIView):
 
 
 @api_view(["DELETE"])
-@permission_classes(DEBUG_PERMISSIONS)
+@permission_classes([PolicyPermission])
 def force_remove_media(
     request: Request, file_id: int, media_type: str | None = None
 ) -> Response:
@@ -397,10 +416,10 @@ def force_remove_media(
     try:
         match kind:
             case CaseDocumentMediaType.VIDEO:
-                media = VideoFile.objects.get(pk=file_id)
+                media = _scoped(request, VideoFile).get(pk=file_id)
                 file_type = "video"
             case CaseDocumentMediaType.PDF:
-                media = RawPdfFile.objects.get(pk=file_id)
+                media = _scoped(request, RawPdfFile).get(pk=file_id)
                 file_type = "pdf"
         # Model deletion owns storage cleanup and signals retain upload provenance.
         media.delete()
@@ -429,11 +448,11 @@ def force_remove_media(
 
 
 @api_view(["POST"])
-@permission_classes(DEBUG_PERMISSIONS)
-def reset_processing_status(request: HttpRequest, file_id: int) -> Response:
+@permission_classes([PolicyPermission])
+def reset_processing_status(request: Request, file_id: int) -> Response:
     try:
         try:
-            video = VideoFile.objects.get(id=file_id)
+            video = _scoped(request, VideoFile).get(id=file_id)
             if video.state is not None:
                 state = video.state
                 state.mark_processing_not_started()
@@ -453,7 +472,7 @@ def reset_processing_status(request: HttpRequest, file_id: int) -> Response:
             pass
 
         try:
-            pdf = RawPdfFile.objects.get(id=file_id)
+            pdf = _scoped(request, RawPdfFile).get(id=file_id)
             if pdf.state is not None:
                 pdf.state.mark_processing_not_started()
                 pdf.state.refresh_from_db()

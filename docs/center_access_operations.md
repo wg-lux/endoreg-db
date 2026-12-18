@@ -42,7 +42,8 @@ Never put tokens, complete claims or clinical payloads in tickets, shell output 
 ## Diagnosis
 
 For an empty video list, check `video:read`, deployment role and a fresh login.
-For denied playback, also check the processed artifact, `VideoState.anonymized`,
+For denied cross-center playback, check `video:read:cross-center`, the processed artifact,
+`VideoState.anonymized`, `VideoState.anonymization_validated`,
 unset `processing_error`, and `meta.integrity_status` other than `lost`.
 
 Inspect effective access without printing tokens:
@@ -97,8 +98,12 @@ The common rule applies to all four deployment roles unless noted.
 
 | Resource or action | Common rule | Role-specific exception |
 | --- | --- | --- |
-| Video list and anonymization overview | Own centers | `central_hub` also lists other centers' anonymized processed videos with pseudonymous metadata. |
-| Processed playback: HTTP Live Streaming (HLS), frames and timeline | Own centers and `video:read` | `central_hub` allows hub-wide reads only when processed, anonymized, error-free and not `lost`. |
+| Video list and anonymization overview | Own centers | `central_hub` also lists reviewed processed videos from other centers under the playback rule, with pseudonymous metadata. |
+| Processed playback: HTTP Live Streaming (HLS), frames and timeline | Own centers and `video:read` | `central_hub` requires `video:read:cross-center` for other centers and a processed, anonymized, review-confirmed, error-free artifact without a `lost` marker. |
+| Anonymization status and start | Own center and `anonymization:read` for status or `anonymization:write` for start | No hub read exception. |
+| Raw file presence | Own center and `video:read` | No hub read exception. |
+| Polling configuration | `anonymization:read` | Contains no patient or media identifiers. |
+| Clear processing locks | Explicit `maintenance:write` and global center scope (staff or superuser) | Clears process-wide hints, so a center-limited operator cannot use it. |
 | Raw video and frames | Own centers and `video:read` | None. |
 | Patients and reports | Own centers and specialist role | `standalone` requires `patient:read` or `patient:write`. No hub exception. |
 | Uploads | Own centers and `patient:write` | `local_study_server` requires exactly one declared own center. |

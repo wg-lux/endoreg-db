@@ -21,12 +21,13 @@ from django.db.models import F, Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
+from endoreg_db.services.runtime.native_state_vocabulary import choice_tokens
 from endoreg_db.services.imports.lease import (
     LeaseHeartbeat,
     LeaseVerdict,
     owns_live_lease,
     lease_phase,
-    claim_lease,
+    propose_lease_claim,
     heartbeat_interval,
 )
 from endoreg_db.models.aidataset.aidataset import AIDataSet, AIModelTrainingRun
@@ -117,8 +118,9 @@ def _validate_model_training_status_transition(
     current_status: str,
     target_status: str,
 ) -> None:
+    statuses = choice_tokens(AIModelTrainingRun.STATUS_CHOICES)
     for status in (current_status, target_status):
-        if status not in dict(AIModelTrainingRun.STATUS_CHOICES):
+        if status not in statuses:
             raise ValueError(f"unknown model-training status: {status}")
     kind = "non-idempotent" if current_status == target_status else "invalid"
     validate_status_transition(
@@ -163,11 +165,12 @@ def _claim_model_training_run(
         run = AIModelTrainingRun.objects.select_for_update().get(run_id=run_uuid)
         now = _model_training_database_now(run_uuid)
         # Only reconciliation may recover expired leases and release delayed retries.
-        if (
-            run.status != AIModelTrainingRun.STATUS_QUEUED
-            or claim_lease(run.owner_id, run.fencing_token, run.lease_expires_at, now)
-            == LeaseVerdict.BUSY
-        ):
+        if run.status != AIModelTrainingRun.STATUS_QUEUED:
+            return None
+        _, next_fence = propose_lease_claim(
+            run.owner_id, run.fencing_token, run.lease_expires_at, now
+        )
+        if next_fence is None:
             return None
         _validate_model_training_status_transition(
             current_status=run.status,
@@ -176,7 +179,7 @@ def _claim_model_training_run(
         run.status = AIModelTrainingRun.STATUS_RUNNING
         run.attempt_id = attempt_id
         run.owner_id = owner_id
-        run.fencing_token += 1
+        run.fencing_token = next_fence
         run.heartbeat_at = now
         run.lease_expires_at = now + timedelta(seconds=lease_seconds)
         run.started_at = now

@@ -39,12 +39,12 @@ from endoreg_db.serializers.video.video_file_list import VideoFileListSerializer
 from endoreg_db.serializers.video.video_file_list import (
     CrossCenterProcessedVideoSerializer,
 )
+from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.views.access_control import (
     CenterScopedVideoPermission,
     assert_anonymized_center_scope_allowed,
     assert_center_scope_allowed,
     filter_video_read_queryset,
-    has_cross_center_hub_processed_access,
 )
 
 logger = logging.getLogger(__name__)
@@ -201,7 +201,8 @@ class VideoMediaView(APIView):
             raise Http404(f"Video with ID {pk} not found")
         assert_anonymized_center_scope_allowed(request=request, obj=video)
         _video_contract_payload(video)
-        if has_cross_center_hub_processed_access(user=request.user, obj=video):
+        allowed_center_ids = resolve_allowed_center_ids(request.user)
+        if allowed_center_ids is not None and video.center_id not in allowed_center_ids:
             serializer = CrossCenterProcessedVideoSerializer(video)
         else:
             serializer = VideoDetailSerializer(video, context={"request": request})
@@ -245,14 +246,14 @@ class VideoMediaView(APIView):
             total_count = queryset.count()
             videos = list(queryset[offset : offset + limit])
 
+            allowed_center_ids = resolve_allowed_center_ids(request.user)
             serialized_data = [
                 _serialize_response_data(
                     cast(
                         _SerializerLike,
                         CrossCenterProcessedVideoSerializer(video)
-                        if has_cross_center_hub_processed_access(
-                            user=request.user, obj=video
-                        )
+                        if allowed_center_ids is not None
+                        and video.center_id not in allowed_center_ids
                         else VideoFileListSerializer(video),
                     )
                 )

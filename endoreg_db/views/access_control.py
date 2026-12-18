@@ -77,7 +77,7 @@ def _log_denial(*, user: Any, obj: Any, reason: str) -> None:
 def _allowed_center_ids(user: Any) -> frozenset[int] | None:
     """Bridge patched single-center callers during the plural-scope migration."""
     if not user or not bool(getattr(user, "is_authenticated", False)):
-        if is_debug_mode():
+        if is_debug_mode() and not hub_mode_enabled():
             return None
         return frozenset()
     try:
@@ -185,20 +185,31 @@ def is_anonymized_processed_video(obj: Any) -> bool:
     )
     integrity_status = str(meta_mapping.get("integrity_status") or "").strip().lower()
     return bool(
-        getattr(state, "anonymized", False)
+        getattr(state, "anonymized", False) is True
+        and getattr(state, "anonymization_validated", False) is True
         and not getattr(state, "processing_error", False)
         and integrity_status != "lost"
     )
 
 
+def _has_hub_read_grant(user: Any) -> bool:
+    """Require a dedicated, explicitly assigned role in addition to endpoint RBAC."""
+    return (
+        hub_mode_enabled()
+        and bool(getattr(user, "is_authenticated", False))
+        and bool(getattr(user, "is_active", False))
+        and user.groups.filter(name="video:read:cross-center").exists()
+    )
+
+
 def has_cross_center_hub_processed_access(*, user: Any, obj: Any) -> bool:
-    if not hub_mode_enabled() or not bool(getattr(user, "is_authenticated", False)):
+    if not _has_hub_read_grant(user):
         return False
     allowed_center_ids = _allowed_center_ids(user)
     if allowed_center_ids is None:
         return False
     object_center_id = resolve_object_center_id(obj)
-    if object_center_id is not None and object_center_id in allowed_center_ids:
+    if object_center_id is None or object_center_id in allowed_center_ids:
         return False
     return is_anonymized_processed_video(obj)
 
@@ -209,14 +220,18 @@ def filter_video_read_queryset(*, queryset: QuerySet[Any], user: Any) -> QuerySe
     if allowed_center_ids is None:
         return queryset
     center_query = Q(center_id__in=allowed_center_ids)
-    if not hub_mode_enabled() or not bool(getattr(user, "is_authenticated", False)):
+    if not _has_hub_read_grant(user):
         return queryset.filter(center_query)
     processed_query = (
-        ~Q(processed_file="")
-        & Q(state__anonymized=True)
+        Q(center_id__isnull=False, processed_file__isnull=False)
+        & ~Q(processed_file="")
+        & Q(state__anonymized=True, state__anonymization_validated=True)
         & Q(state__processing_error=False)
         # Match is_anonymized_processed_video: a missing marker is not LOST.
-        & ~Q(meta__has_key="integrity_status", meta__integrity_status="lost")
+        & ~Q(
+            meta__has_key="integrity_status",
+            meta__integrity_status__iregex=r"^\s*lost\s*$",
+        )
     )
     return queryset.filter(center_query | processed_query)
 

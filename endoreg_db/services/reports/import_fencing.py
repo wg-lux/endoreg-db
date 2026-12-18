@@ -16,7 +16,7 @@ from endoreg_db.services.imports.lease import (
     owns_live_lease,
     LeaseVerdict,
     lease_phase,
-    claim_lease,
+    propose_lease_claim,
     heartbeat_interval,
 )
 
@@ -130,18 +130,16 @@ def acquire_report_import_fence(
         if before_claim is not None:
             before_claim()
         now = _database_now(normalized_hash)
-        if (
-            claim_lease(
-                attempt.owner_id, attempt.fencing_token, attempt.lease_expires_at, now
-            )
-            == LeaseVerdict.BUSY
-        ):
+        _, next_fence = propose_lease_claim(
+            attempt.owner_id, attempt.fencing_token, attempt.lease_expires_at, now
+        )
+        if next_fence is None:
             raise ReportImportBusyError(
                 "Another report import attempt holds a non-expired lease "
                 f"for content_hash={normalized_hash}."
             )
         validate_report_import_claim(current_status=attempt.status, interrupted=False)
-        attempt.fencing_token = int(attempt.fencing_token) + 1
+        attempt.fencing_token = next_fence
         attempt.owner_id = owner_id
         attempt.status = ReportImportAttempt.STATUS_ACTIVE
         attempt.heartbeat_at = now

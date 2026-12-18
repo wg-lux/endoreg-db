@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
+from endoreg_db.services.runtime.native_state_vocabulary import choice_tokens
 from endoreg_db.services.runtime.status_writers import (
     StatusMachine,
     validate_status_transition,
@@ -8,7 +9,7 @@ from endoreg_db.services.runtime.status_writers import (
 
 
 def _validate_report_transition(*, current_status: str, target_status: str) -> None:
-    if current_status not in dict(ReportImportAttempt.STATUS_CHOICES):
+    if current_status not in choice_tokens(ReportImportAttempt.STATUS_CHOICES):
         raise ValueError(f"unknown ReportImportAttempt status: {current_status}")
     validate_status_transition(
         StatusMachine.REPORT_IMPORT_ATTEMPT,

@@ -5,6 +5,11 @@
 # native-validated service.
 version: 1
 writers:
+  - path: endoreg_db/management/commands/materialize_video_hls.py
+    fields: [status]
+    machine: hls_materialization_report
+    kind: result_record
+    note: _dispatch_result and _source_failure update command output dictionaries for failed dispatch and missing-source recovery.
   - path: endoreg_db/services/audit/integrity.py
     fields: [status]
     machine: audit_integrity_observation
@@ -15,11 +20,6 @@ writers:
     machine: fhir_api_error
     kind: result_record
     note: HTTP response status on FhirApiError; no persisted lifecycle mutation.
-  - path: endoreg_db/management/commands/materialize_video_hls.py
-    fields: [status]
-    machine: hls_backfill_report
-    kind: result_record
-    note: Per-video outcome in the command's JSON report; hls_artifact_state.py owns the persisted status.
   # Storage telemetry writes is_reachable and accepting_writes on storage devices only.
   # Frame initialization, anonymization and text metadata all delegate to media/state.py.
   - path: endoreg_db/services/media/state.py
@@ -264,12 +264,6 @@ writers:
     kind: native_validated
     decision: decide_hls_artifact_transition
     save_only: true
-  - path: endoreg_db/views/anonymization/validate.py
-    fields: [anonymized]
-    machine: media_progress_flags
-    kind: unreviewed
-    decision: Legacy explicit save after validated media identity commit. Requires guarded flag review.
-    save_only: true
 
   # Ownership, recovery and terminal record columns.
   - path: endoreg_db/import_files/context/import_context.py
@@ -350,5 +344,5 @@ writers:
   - path: endoreg_db/views/anonymization/overview.py
     fields: [next_retry_at]
     machine: upload_job
-    kind: unreviewed
-    decision: Manual acceleration of retrying upload. No native scheduling decision.
+    kind: locked
+    decision: UploadJobRetryView.post locks the upload before _make_retry_due advances an admitted retry. Timing is decided in Python.

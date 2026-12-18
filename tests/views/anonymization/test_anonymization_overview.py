@@ -3,7 +3,7 @@ from typing import Any, cast
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db.models.fields.files import FieldFile
@@ -11,11 +11,12 @@ from django.utils import timezone
 from django.test import override_settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework import status
 from django.core.files.uploadedfile import SimpleUploadedFile  # <--- Import this
 import json
 
+from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.schemas.import_processing import ImportProcessingEvent
 from endoreg_db.services.imports.processing import update_import_processing_stack
 
@@ -43,7 +44,7 @@ from endoreg_db.services.privacy.workflow import AnonymizationService
 from endoreg_db.serializers.misc.file_overview import current_overview_hls_artifacts
 from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
+from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 
 @pytest.mark.django_db
@@ -299,6 +300,116 @@ def test_shared_metadata_never_overrides_document_hash_or_media_type() -> None:
 
 
 @pytest.mark.django_db(transaction=True)
+@override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
+def test_anonymization_endpoints_require_local_scope() -> None:
+    from endoreg_db.services.runtime.polling_coordinator import PollingCoordinator
+
+    center = Center.objects.create(name="protected-media")
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash="protected-video",
+        meta={"integrity_status": "lost"},
+    )
+    report = RawPdfFile.objects.create(center=center, pdf_hash="protected-report")
+    user = User.objects.create_user(username="other-reviewer")
+    grant_cross_center_read(user)
+    portal = PortalUserInfo.objects.create(user=user)
+    portal.centers.add(Center.objects.create(name="other-center"))
+    client = APIClient()
+    base = f"/api/anonymization/{video.pk}/"
+    assert client.get(base + "has-raw/").status_code in {401, 403}
+    client.force_authenticate(user)
+    denied = client.get(base + "has-raw/")
+    assert denied.status_code == 404
+    assert denied.json() == client.get("/api/anonymization/999999/has-raw/").json()
+    for media, kind in ((video, "video"), (report, "pdf")):
+        path = f"/api/anonymization/{media.pk}/"
+        assert client.get(path + "status/", {"kind": kind}).status_code == 404
+        assert (
+            client.post(
+                path + "start/", {"media_type": kind}, format="json"
+            ).status_code
+            == 404
+        )
+        assert not PollingCoordinator.is_processing_locked(media.pk, kind)
+    portal.centers.add(center)
+    assert client.get(base + "has-raw/").status_code == 200
+    assert client.get(base + "status/", {"kind": "video"}).status_code == 200
+    assert (
+        client.post(base + "start/", {"media_type": "video"}, format="json").status_code
+        == 409
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(DEBUG=False)
+def test_local_anonymization_roles_with_unassigned_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Disable the test-only and development RBAC bypasses.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    monkeypatch.delenv("DJANGO_DEBUG", raising=False)
+    center = Center.objects.create(name="local-role-check")
+    metadata = SensitiveMeta.objects.create(center=center)
+    # Reproduce a legacy nullable FK. New saves require a center.
+    SensitiveMeta.objects.filter(pk=metadata.pk).update(center=None)
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash="role-check",
+        meta={"integrity_status": "lost"},
+        sensitive_meta=metadata,
+    )
+    user = User.objects.create_user(username="local-role-check")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
+    client = APIClient()
+    client.force_authenticate(user)
+    base = f"/api/anonymization/{video.pk}/"
+    start = base + "start/?kind=video"
+    status_url = base + "status/?kind=video"
+    polling = "/api/anonymization/polling-info/"
+    for path in (status_url, base + "has-raw/", polling):
+        assert client.get(path).status_code == 403
+    assert client.post(start).status_code == 403
+    roles = m2m_add_relation(getattr(user, "groups"))
+    roles.add(Group.objects.create(name="anonymization:read"))
+    assert client.get(status_url).status_code == 200
+    assert client.get(polling).status_code == 200
+    assert client.post(start).status_code == 403
+    assert client.get(base + "has-raw/").status_code == 403
+    roles.add(
+        Group.objects.create(name="anonymization:write"),
+        Group.objects.create(name="video:read"),
+    )
+    assert client.post(start).status_code == 409
+    assert client.get(base + "has-raw/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_clearing_processing_locks_requires_global_maintenance_write() -> None:
+    from endoreg_db.services.runtime.polling_coordinator import PollingCoordinator
+
+    user = User.objects.create_user(username="maintenance-operator")
+    client = APIClient()
+    client.force_authenticate(user)
+    path = "/api/anonymization/clear-locks/?type=video"
+    assert PollingCoordinator.acquire_processing_lock(905)
+    try:
+        user.is_staff = True
+        assert client.delete(path).status_code == 403
+        user.is_staff = False
+        m2m_add_relation(getattr(user, "groups")).add(
+            Group.objects.create(name="maintenance:write")
+        )
+        assert client.delete(path).status_code == 403
+        assert PollingCoordinator.is_processing_locked(905)
+        user.is_staff = True
+        assert client.delete(path).status_code == 200
+        assert not PollingCoordinator.is_processing_locked(905)
+    finally:
+        PollingCoordinator.release_processing_lock(905)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("kind", ["pdf", "report", "video", None, "invalid"])
 def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
     kind: str | None, monkeypatch: pytest.MonkeyPatch
@@ -327,6 +438,7 @@ def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
 
     monkeypatch.setattr(AnonymizationService, "start", start)
     user = User.objects.create_user(username="start-reader")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
     request = APIRequestFactory().post(
         "/api/anonymization/15/start/",
         {} if kind is None else {"media_type": kind},
@@ -348,6 +460,31 @@ def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("local_kind", ["video", "pdf"])
+def test_status_only_disambiguates_visible_media(local_kind: str) -> None:
+    cache.clear()
+    video_center = Center.objects.create(name="video-center")
+    pdf_center = Center.objects.create(name="pdf-center")
+    VideoFile.objects.create(
+        id=15, center=video_center, raw_video_hash="local-video", meta={}
+    )
+    RawPdfFile.objects.create(id=15, center=pdf_center, pdf_hash="local-pdf")
+    user = User.objects.create_user(username="local-reader")
+    profile = PortalUserInfo.objects.create(user=user)
+    profile.centers.add(video_center if local_kind == "video" else pdf_center)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    path = "/api/anonymization/15/status/"
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.data["file_type"] == local_kind
+    foreign_kind = "pdf" if local_kind == "video" else "video"
+    assert client.get(path, {"kind": foreign_kind}).status_code == 404
+    profile.centers.add(video_center, pdf_center)
+    assert client.get(path).status_code == 400
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("kind", ["pdf", "report", "video"])
 def test_status_honors_media_identity_with_colliding_ids(kind: str) -> None:
     cache.clear()
@@ -357,6 +494,7 @@ def test_status_honors_media_identity_with_colliding_ids(kind: str) -> None:
     )
     RawPdfFile.objects.create(id=15, center=center, pdf_hash="status-report")
     user = User.objects.create_user(username="status-reader")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
     request = APIRequestFactory().get("/api/anonymization/15/status/", {"kind": kind})
     force_authenticate(request, user=user)
     response = anonymization_status(request, file_id=15)
@@ -1034,24 +1172,22 @@ def test_retry_view_recovers_legacy_terminal_storage_failure() -> None:
             "Insufficient pipeline storage. Required: 11.1 GB, Available: 2.8 GB"
         ),
     )
-    request = APIRequestFactory().post(
-        f"/api/anonymization/upload-jobs/{upload_job.pk}/retry/"
-    )
-    force_authenticate(request, user=user)
+    retry = UploadJobRetryView.as_view(permission_classes=[])
+    for _ in range(2):
+        request = APIRequestFactory().post(
+            f"/api/anonymization/upload-jobs/{upload_job.pk}/retry/"
+        )
+        force_authenticate(request, user=user)
+        response = retry(request, job_id=upload_job.pk)
 
-    response = UploadJobRetryView.as_view(permission_classes=[])(
-        request,
-        job_id=upload_job.pk,
-    )
-
-    assert response.status_code == status.HTTP_202_ACCEPTED
-    upload_job.refresh_from_db()
-    assert upload_job.status == UploadJob.Status.RETRYING
-    assert upload_job.retryable is True
-    assert upload_job.retry_count == 1
-    assert upload_job.max_retries == 96
-    assert upload_job.next_retry_at is not None
-    assert upload_job.next_retry_at <= timezone.now()
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        upload_job.refresh_from_db()
+        assert upload_job.status == UploadJob.Status.RETRYING
+        assert upload_job.retryable is True
+        assert upload_job.retry_count == 1
+        assert upload_job.max_retries == 96
+        assert upload_job.next_retry_at is not None
+        assert upload_job.next_retry_at <= timezone.now()
 
 
 @pytest.mark.django_db
@@ -1069,10 +1205,13 @@ def test_central_hub_overview_unscopes_videos_but_not_reports() -> None:
         "foreign-anonymized.mp4", ContentFile(b"processed"), save=True
     )
     foreign_state = foreign_video.get_or_create_state()
-    update_media_state(foreign_state, changes={"anonymized": True})
+    update_media_state(
+        foreign_state, changes={"anonymized": True, "anonymization_validated": True}
+    )
     local_pdf = RawPdfFile.objects.create(center=local, pdf_hash="local-pdf")
     foreign_pdf = RawPdfFile.objects.create(center=foreign, pdf_hash="foreign-pdf")
     user = User.objects.create_user(username="hub-overview-reader")
+    grant_cross_center_read(user)
     portal_info = PortalUserInfo.objects.create(user=user)
     portal_info.centers.add(local)
 
@@ -1112,9 +1251,12 @@ def test_central_hub_centerless_user_discovers_processed_videos_only() -> None:
         "centerless-hub-anonymized.mp4", ContentFile(b"processed"), save=True
     )
     state = video.get_or_create_state()
-    update_media_state(state, changes={"anonymized": True})
+    update_media_state(
+        state, changes={"anonymized": True, "anonymization_validated": True}
+    )
     report = RawPdfFile.objects.create(center=center, pdf_hash="centerless-hub-report")
     user = User.objects.create_user(username="centerless-hub-overview-reader")
+    grant_cross_center_read(user)
 
     items = AnonymizationOverviewView().get_queryset(request_user=user)
 
@@ -1253,6 +1395,7 @@ def test_polling_reports_actual_lock(
         assert PollingCoordinator.acquire_processing_lock(media.pk, media_type)
     try:
         user = User.objects.create_user(username="polling-lock-reader")
+        PortalUserInfo.objects.create(user=user).centers.add(center)
         request = APIRequestFactory().get(
             f"/api/anonymization/{media.pk}/status/", {"kind": media_type}
         )

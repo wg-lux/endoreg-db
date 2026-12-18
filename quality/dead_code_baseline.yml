@@ -24,9 +24,6 @@ accepted_findings:
     path: endoreg_db/services/video_files/_ai.py
     message: "unused variable 'high_quality'"
   - <<: *protocol_signature
-    path: endoreg_db/utils/pydantic_models/db_config.py
-    message: "unused variable 'ask_override'"
-  - <<: *protocol_signature
     path: endoreg_db/views/anonymization/validate.py
     message: "unused variable 'through_defaults'"
   - <<: *protocol_signature
@@ -89,10 +86,6 @@ accepted_findings:
   - <<: *framework_contract
     path: endoreg_db/services/runtime/polling_coordinator.py
     message: "unused variable 'exc_tb'"
-    occurrences: 1
-  - <<: *framework_contract
-    path: endoreg_db/services/runtime/reconciliation.py
-    message: "unused variable 'tb'"
     occurrences: 1
 
   - &typing_only

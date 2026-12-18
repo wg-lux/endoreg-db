@@ -21,6 +21,10 @@ entrypoints:
   file: video_alignment.py
   purpose: Bounded identity-checked alignment page with canonical presentation seconds.
 files:
+- file: activation_science.py
+  role: Descriptive activation statistics, display precision checks and date influence on validated logs.
+- file: activation_matching.py
+  role: Reconcile raw metadata and original filename dates with source-local activation dates.
 - file: activation_alignment.py
   role: Recording-bound activation frame coverage using canonical clock interpolation and a native frame index over composed ancestry.
 - file: activation_storage.py

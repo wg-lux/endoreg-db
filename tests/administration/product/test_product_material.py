@@ -2,7 +2,6 @@ from django.test import TestCase
 from typing import Protocol, cast
 from logging import getLogger
 
-from endoreg_db.models.administration.product.product import Product
 from endoreg_db.models.administration.product.product_material import ProductMaterial
 from endoreg_db.models.other.unit import Unit
 
@@ -73,15 +72,6 @@ class ProductMaterialModelTest(TestCase):
             ).get_emission()
             self.assertIsInstance(emission, float)
             self.assertIsInstance(_unit, Unit)
-
-    def has_product(self):
-        """
-        Test if all product materials have a product.
-        """
-        product_materials = ProductMaterial.objects.all()
-        for product_material in product_materials:
-            product_material_like = cast(_ProductMaterialLike, product_material)
-            self.assertIsInstance(product_material_like.product, Product)
 
     def test_has_quantity(self):
         """

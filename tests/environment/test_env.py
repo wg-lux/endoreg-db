@@ -358,3 +358,34 @@ def _development_database(
         monkeypatch.setenv(f"DEV_DB_{key}", value)
     monkeypatch.setattr(base, "REST_FRAMEWORK", base.REST_FRAMEWORK.copy())
     return run_module("endoreg_db.config.settings.dev")["DATABASES"]["default"]
+
+
+def test_base_settings_use_typed_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from runpy import run_path
+
+    from endoreg_db.config.settings import base
+
+    overrides = {
+        "TIME_ZONE": "UTC",
+        "STATIC_URL": "/assets/",
+        "CACHE_TIMEOUT": "123",
+        "DRF_THROTTLE_USER": "10/minute",
+        "MODEL_TRAINING_JOB_MODE": "inline",
+        "ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES": "4096",
+        "CELERY_BEAT_AUDIT_LEDGER_INTEGRITY_ENABLED": "false",
+    }
+    for key, value in overrides.items():
+        monkeypatch.setenv(key, value)
+    settings = run_path(base.__file__)
+    assert settings["TIME_ZONE"] == settings["CELERY_TIMEZONE"] == "UTC"
+    assert settings["STATIC_URL"] == "/assets/"
+    assert settings["CACHES"]["default"]["TIMEOUT"] == 123
+    assert settings["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["user"] == "10/minute"
+    assert settings["MODEL_TRAINING_JOB_MODE"] == "inline"
+    assert settings["ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES"] == 4096
+    assert "audit-ledger-integrity-refresh" not in settings["CELERY_BEAT_SCHEDULE"]
+    monkeypatch.setenv("ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES", "0")
+    with pytest.raises(
+        EnvironmentValueError, match="ENDOREG_HUB_TRANSFER_MAX_UPLOAD_BYTES"
+    ):
+        run_path(base.__file__)

@@ -21,6 +21,7 @@ from endoreg_db.schemas.video_storage import (
 from endoreg_db.services.video_storage.workflow import evidence_as_json
 from endoreg_db.views.video.video_timeline import VideoFrameNeighborhoodView
 from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import grant_cross_center_read
 
 pytestmark = pytest.mark.django_db
 
@@ -184,8 +185,11 @@ def test_centerless_hub_user_can_read_processed_video_timeline() -> None:
         "timeline-anonymized.mp4", ContentFile(b"processed"), save=True
     )
     state = video.get_or_create_state()
-    update_media_state(state, changes={"anonymized": True})
+    update_media_state(
+        state, changes={"anonymized": True, "anonymization_validated": True}
+    )
     user = User.objects.create_user(username="centerless-hub-timeline-reader")
+    grant_cross_center_read(user)
     request = APIRequestFactory().get(
         f"/api/media/videos/{video.pk}/timeline/frame-neighborhood/",
         {"timestamp": "0.12"},

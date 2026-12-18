@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from lx_ai_core.training import ProcessedFrameReference
+from lx_ai_core.training import ProcessedFrameReference, TrainingDatasetManifest
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 AIFrameFormatStrategy = Literal[
@@ -38,18 +38,6 @@ def _coerce_relative_path(value: object) -> str | None:
     if ".." in path.parts:
         raise ValueError("relative_path must not contain parent traversal")
     return path.as_posix()
-
-
-def _validate_lx_ai_core_training_manifest(payload: dict[str, Any]) -> dict[str, Any]:
-    try:
-        from lx_ai_core.training import TrainingDatasetManifest
-    except ModuleNotFoundError as exc:
-        if exc.name != "lx_ai_core":
-            raise
-        return payload
-
-    TrainingDatasetManifest.model_validate(payload)
-    return payload
 
 
 class AITrainingLabel(BaseModel):
@@ -248,7 +236,10 @@ class AITrainingDatasetManifest(BaseModel):
             "class_frequencies": self.class_frequencies,
             "provenance": provenance,
         }
-        return _validate_lx_ai_core_training_manifest(payload)
+        # Keep omitted sources absent while retaining explicit null metadata.
+        return TrainingDatasetManifest.model_validate(payload).model_dump(
+            mode="json", exclude_unset=True
+        )
 
 
 AITrainingDatasetManifest.model_rebuild()

@@ -15,7 +15,6 @@ from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     ensure_directory,
     safe_unlink_file,
-    get_file_hash,
 )
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.administration.center.center import Center
@@ -32,7 +31,6 @@ from endoreg_db.utils.names import create_mock_patient_name
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-    from endoreg_db.models.media.video.video_file import VideoFile
 
 logger = getLogger("default_objects")
 
@@ -473,52 +471,3 @@ def get_default_egd_pdf() -> RawPdfFile:
     logger.info("report file created: %s", file_field.name)
 
     return pdf_file
-
-
-def get_default_video_file() -> VideoFile:
-    """
-    Creates and returns a VideoFile instance using a randomly selected EGD examination video.
-
-    Loads all necessary data dependencies, selects a random video file for the 'egd' examination, and initializes a VideoFile instance with the default center and processor names. The original video file is retained after creation.
-
-    Returns:
-        VideoFile: The created and initialized VideoFile instance.
-    """
-    from endoreg_db.services.video_files.imports import (
-        create_initialized_video_file_from_path,
-    )
-
-    from .data_load_orchestrator import (
-        load_ai_model_data,
-        load_ai_model_label_data,
-        load_center_data,
-        load_disease_data,
-        load_endoscope_data,
-        load_event_data,
-        load_examination_data,
-        load_information_source,
-    )
-    from tests.helpers.test_video_helper import (
-        get_random_video_path_by_examination_alias,
-    )
-
-    load_disease_data()
-    load_event_data()
-    load_information_source()
-    load_examination_data()
-    load_center_data()
-    load_endoscope_data()
-    load_ai_model_label_data()
-    load_ai_model_data()
-    video_path = get_random_video_path_by_examination_alias(
-        examination_alias="egd", is_anonymous=False
-    )
-
-    video_file = create_initialized_video_file_from_path(
-        file_path=video_path,
-        center_name=DEFAULT_CENTER_NAME,  # Pass center name as expected by _create_from_file
-        processor_name=DEFAULT_ENDOSCOPY_PROCESSOR_NAME,
-        raw_video_hash=get_file_hash(video_path),
-    )
-
-    return video_file

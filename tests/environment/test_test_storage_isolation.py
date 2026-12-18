@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from django.conf import settings
@@ -99,12 +100,25 @@ def test_video_and_pdf_storage_share_the_session_root() -> None:
         media_path.resolve().relative_to(storage_root)
 
 
-def test_unit_video_test_replaces_real_anonymizer() -> None:
+def test_unit_test_cannot_reach_an_unrequested_anonymizer() -> None:
     from endoreg_db.import_files import video_import_service
 
     anonymizer = video_import_service.VideoAnonymizer
     assert anonymizer is not None
-    assert anonymizer.__name__ == "DummyVideoAnonymizer"
+    with pytest.raises(pytest.fail.Exception, match="stub_video_anonymizer"):
+        anonymizer().anonymize_video(Mock())
+
+
+@pytest.mark.parametrize("content", [None, b"", b"not a video"])
+def test_unreadable_video_is_never_reported_as_healthy(
+    tmp_path: Path, content: bytes | None
+) -> None:
+    from endoreg_db.utils import ffmpeg_wrapper
+
+    source = tmp_path / "video.mp4"
+    if content is not None:
+        source.write_bytes(content)
+    assert ffmpeg_wrapper.get_stream_info(source) is None
 
 
 @pytest.mark.integration
@@ -115,5 +129,8 @@ def test_video_integration_keeps_real_anonymizer_without_temporary_directory(
 
     # None means the real class is still loaded lazily on first use.
     anonymizer = video_import_service.VideoAnonymizer
-    assert anonymizer is None or anonymizer.__name__ != "DummyVideoAnonymizer"
+    assert anonymizer is None or anonymizer.__name__ not in {
+        "StubVideoAnonymizer",
+        "UnrequestedVideoAnonymizer",
+    }
     assert "tmp_path" not in request.fixturenames

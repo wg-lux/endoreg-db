@@ -66,7 +66,7 @@ Production (endoreg_db.config.settings.prod)
 - DJANGO_SECRET_KEY: required (must be a strong random value; never commit real secrets)
 - DJANGO_DEBUG: must be false in production
 - DJANGO_ALLOWED_HOSTS: comma-separated
-- DB_ENGINE, DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT
+- Set `DB_ENGINE` and a nonblank `DB_NAME`. Omit `DB_USER`, `DB_HOST`, `DB_PORT` and `DB_PASSWORD` to use client defaults. A supplied port must be between 1 and 65535.
 - ENDOREG_DEPLOYMENT_ROLE: `standalone`|`site_node`|`local_study_server`|`central_hub`. `central_hub` enables strict API ingest policy; transfer endpoints additionally require `ENDOREG_ENABLE_HUB_TRANSFERS=true`.
 - ENDOREG_ENABLE_HUB_TRANSFERS: true|false. Defaults to false and enables incoming transfer endpoints only in `central_hub` deployments.
 - ENDOREG_HUB_TRANSFER_REQUIRE_SECURE_TRANSPORT: true|false. Defaults to true. Refuses insecure transfer requests.
@@ -168,7 +168,6 @@ When `central_hub` is enabled:
 - API uploads must declare `center_key`.
 - API uploads may not fall back to the default center.
 - watcher ingestion remains supported and retains local default-center behavior.
-- production configuration must use a non-SQLite database engine.
 
 The central-hub role is intentionally strict. It makes remote ingestion fail
 fast instead of guessing center identity from mutable names or local defaults.
@@ -177,7 +176,7 @@ fast instead of guessing center identity from mutable names or local defaults.
 
 For hub deployments, treat the following as required:
 
-- PostgreSQL or another durable multi-user production database. SQLite is not acceptable in hub mode.
+- PostgreSQL with `DB_ENGINE=django.db.backends.postgresql`.
 - Protected managed storage rooted under `LX_RUNTIME_ROOT` inside that root.
 - Durable shared or object-backed storage semantics for managed media and upload artifacts. Node-local ephemeral disks are not sufficient for a multi-node hub.
 - Host-project encryption, backup, retention, and access-control controls around the managed storage root.
@@ -235,10 +234,16 @@ This repo standalone (local):
 - Tests: `devenv tasks run test:fast` (or `.devenv/state/venv/bin/pytest <path>`). Each session starts its own temporary PostgreSQL server; no database, `.env`, or `DJANGO_SETTINGS_MODULE` setup is required.
 - Recreate the test database: add `--create-db` to the pytest command.
 - Remove worker runtimes and temporary test files: `devenv tasks run test:clean`.
-- Checks that need no database connection: `DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py check`.
 - `migrate`, `setup_endoreg_db`, `runserver`, and other commands that connect to the database: see the next section.
 
 ### Running management commands against a database
+
+Leave `DEV_DB_ENGINE` unset for a fresh checkout. If `manage.py check` reports
+`DEV_DB_ENGINE must be one of: django.db.backends.postgresql`, remove the
+obsolete override from the repository's local `.env` or shell startup file.
+Open a fresh development shell and rerun the check. If you previously used
+SQLite, also remove any file path from `DEV_DB_NAME` so it defaults to
+`endoreg_dev`. Switching settings does not migrate existing data.
 
 Use a dedicated local PostgreSQL database with synthetic data. The development
 shell supplies PostgreSQL binaries. Start your own server and create the database
@@ -246,6 +251,7 @@ once with a role that can create tables. For a server using the defaults above,
 
 ```bash
 export DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev
+python manage.py check
 createdb -h 127.0.0.1 -p 5432 endoreg_dev
 python manage.py migrate
 python manage.py setup_endoreg_db --skip-ai-setup
@@ -331,6 +337,6 @@ database backed.
 - Set DJANGO_ALLOWED_HOSTS to your domains.
 - Enforce HTTPS: SECURE_SSL_REDIRECT=true, cookie secure flags true.
 - Consider HSTS: set SECURE_HSTS_SECONDS (e.g., 31536000) only when ready; include subdomains/preload as appropriate.
-- For hub deployments, set `ENDOREG_DEPLOYMENT_ROLE=central_hub` and use PostgreSQL or another non-SQLite production database.
+- Set `DB_ENGINE=django.db.backends.postgresql` when `ENDOREG_DEPLOYMENT_ROLE` is `central_hub` or `local_study_server`.
 - Use the transfer endpoints only with `ENDOREG_DEPLOYMENT_ROLE=central_hub` and `ENDOREG_ENABLE_HUB_TRANSFERS=true`.
 - For remote ingest, provision authentication before exposing `/endoreg-api/upload/` (`/api/upload/` remains a compatibility alias).

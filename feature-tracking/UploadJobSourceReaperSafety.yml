@@ -238,7 +238,7 @@ definition_of_done:
     status: verified
     evidence:
     - kind: code
-      reference: endoreg_db/services/hub/cleanup.py; endoreg_db/utils/filesystem/file_operations.py; endoreg_db/services/hub/upload_job_import_lease.py
+      reference: endoreg_db/services/hub/cleanup.py; endoreg_db/utils/file_operations.py; endoreg_db/services/hub/upload_job_import_lease.py
     - kind: command
       reference: 'tests/services/test_hub_cleanup.py: 20 passed; tests/services/test_upload_job_import_lease.py
         included in 31 passed focused lane'

@@ -46,7 +46,7 @@ from endoreg_db.schemas.video_storage import VideoSourceTimelineEvidence
 from endoreg_db.services.video_files.frame_coordinates import artifact_frame_timeline
 from endoreg_db.utils.video.timeline import presentation_timestamp_seconds
 from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
+from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 pytestmark = pytest.mark.django_db
 
@@ -291,6 +291,7 @@ def test_hub_read_and_training_after_raw_deletion(
 ) -> None:
     video, dataset, label_set, _ = retained_video
     user = User.objects.create_user(username=f"hub-reader-{membership}")
+    grant_cross_center_read(user)
     m2m_add_relation(getattr(user, "groups")).add(
         Group.objects.get_or_create(name="video:read")[0]
     )
@@ -359,6 +360,7 @@ def test_hub_read_and_training_scope_treat_missing_integrity_marker_as_intact(
     video.meta = meta
     video.save(update_fields=["meta"])
     user = User.objects.create_user(username="hub-integrity-reader")
+    grant_cross_center_read(user)
     portal = PortalUserInfo.objects.create(user=user)
     portal.centers.add(Center.objects.create(name="Other", center_key="other"))
     expected = integrity_status != "lost"

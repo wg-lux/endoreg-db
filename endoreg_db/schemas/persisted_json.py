@@ -732,6 +732,8 @@ class AIModelTrainingRequestPayload(BaseModel):
     annotation_source_scope: Literal["all", "frame_only", "segment_only"] | None = None
     treat_unlabeled_as_negative: bool | None = None
     backbone_checkpoint: str | None = None
+    split_plan_id: int | None = Field(default=None, ge=1)
+    validation_fold: int | None = Field(default=None, ge=0)
     dataset_yaml: str | None = None
     output_dir: str | None = None
     base_model: str | None = None

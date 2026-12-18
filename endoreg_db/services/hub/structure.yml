@@ -91,7 +91,7 @@ files:
 - file: storage_transfer.py
   role: Exports record_stored_transfer_evidence, record_verified_transfer_evidence, replace_verified_transfer_evidence.
 - file: transfer_envelope.py
-  role: Receive site-to-hub media envelopes using native recipient-key file admission and Python cryptography.
+  role: Expose derive_hub_media_wrapping_key for the v1 protocol and receive envelopes using native recipient-key file admission.
 - file: transfer_logging.py
   role: Emit scoped transfer diagnostics with native sensitive-key and identifier classification.
 - file: transfers.py
@@ -109,7 +109,7 @@ files:
     reap_upload_staging_orphan is the verified single-unit deletion shared with
     the lx-annotate storage monitor.
 - file: upload_job_import_lease.py
-  role: Native lease admission, shared heartbeat, expired-attempt reconciliation and bounded retained-source recovery invoked by the retry dispatcher.
+  role: Native lease admission, queued video redelivery without worker retries, shared heartbeat, expired-attempt reconciliation and bounded retained-source recovery invoked by the retry dispatcher.
 - file: upload_job_state_machine.py
   role: Persists native upload and retry decisions under lock and owns recovery admission predicates shared by ingest reuse, interrupted imports and persisted-stack recovery.
 - file: video_provenance.py

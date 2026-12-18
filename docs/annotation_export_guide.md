@@ -141,6 +141,38 @@ the exporter must never fall back to raw media. Unvalidated, unavailable, failed
 or lost media fail closed. For most model-training runs, prefer
 `export_frames=true` and `export_videos=false`.
 
+Every copied video is hashed. A copy that differs from `artifact_sha256` is
+replaced from the next source (protected media path, then storage). If no
+source matches, the export still completes without that video. The manifest
+then records `video_file_exported: false` and the log has an
+`export_video_unverified` event for `reconcile_media_integrity`. In the
+manifest, `video_file_exported: true` always means the file in `videos/`
+hashed to `artifact_sha256`.
+
+### Verify a video paired with an export
+
+Only the exact processed artifact named in the manifest matches the
+annotation timestamps. A re-encoded copy can keep the frame count while
+re-timing every frame, for example a 59.94 fps constant-rate copy with time
+base 1/60000 of a variable-rate 1/90000 recording. Check and repair with:
+
+```bash
+python manage.py verify_export_video <export_dir>/export_manifest.json
+python manage.py verify_export_video <export_dir>/export_manifest.json \
+  --candidate 60=/path/to/backup.mp4      # file outside the export folder
+python manage.py verify_export_video <export_dir>/export_manifest.json --check-only
+```
+
+A candidate passes only if its SHA-256 matches. Otherwise the command counts
+frames whose exact rational presentation time differs from the persisted
+frame coordinates and reports the largest difference. By default it repairs:
+a mismatching file in `videos/` moves to `videos/unverified/` for
+investigation, the verified processed master is copied in, and the
+manifest's `video_file_exported` flag is updated. Files outside the export
+folder are never moved. If the video's current processed generation is no
+longer the manifest's artifact, the command reports it without repairing.
+It exits non-zero while any mismatch remains.
+
 Browser downloads and file exports share the integrity policy in
 `endoreg_db.services.media.export_policy`: the processed file must match
 `VideoFile.processed_video_hash`, and an existing export approval must refer to

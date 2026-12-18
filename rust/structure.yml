@@ -240,7 +240,7 @@ files:
 - file: endoreg_rust_backend/src/patient_identity/matching_output.rs
   role: Enforce the worker output budget and parse typed aggregate results without retaining subprocess diagnostics. Check role, dimensions and candidate index before returning an outcome.
 - file: endoreg_rust_backend/src/runtime/leases.rs
-  role: Bind pure lease proposals and owner classification, choose heartbeat cadence and route renewal failures.
+  role: Return the checked epoch with each admitted claim, bind owner classification, choose heartbeat cadence and route renewal failures.
 - file: endoreg_rust_backend/src/runtime/lifecycle_state.rs
   role: Service and bounded-operation lifecycle reducers with idempotent redelivery.
 - file: endoreg_rust_backend/src/runtime/log_redaction.rs

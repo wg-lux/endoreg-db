@@ -9,12 +9,8 @@ from pathlib import Path
 import cv2
 import pytest
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.video import frame_extraction
-from endoreg_db.utils.video.command_construction import (
-    _build_extract_selected_frames_command,
-    _selected_frame_runs,
-    _selected_frame_select_expression,
-)
 from endoreg_db.utils.video.executable_discovery import _resolve_ffmpeg_executable
 
 # Each synthetic frame has uniform luminance ``decode index * 10`` so an
@@ -35,7 +31,7 @@ _FRAME_COUNT = 20
 def test_selected_frame_runs_group_contiguous_indices(
     frame_numbers: list[int], expected_runs: list[tuple[int, int]]
 ) -> None:
-    assert _selected_frame_runs(frame_numbers) == expected_runs
+    assert native.selected_frame_runs(frame_numbers) == expected_runs
 
 
 @pytest.mark.parametrize(
@@ -51,22 +47,23 @@ def test_selected_frame_runs_reject_invalid_input(
     frame_numbers: list[int], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        _selected_frame_runs(frame_numbers)
+        native.selected_frame_runs(frame_numbers)
 
 
 def test_select_expression_uses_eq_and_between_terms() -> None:
     assert (
-        _selected_frame_select_expression([(1, 1), (3, 5)]) == "eq(n,1)+between(n,3,5)"
+        native.selected_frame_select_expression([(1, 1), (3, 5)])
+        == "eq(n,1)+between(n,3,5)"
     )
 
 
 def test_select_expression_rejects_empty_runs() -> None:
     with pytest.raises(ValueError, match="At least one frame run is required"):
-        _selected_frame_select_expression([])
+        native.selected_frame_select_expression([])
 
 
 def test_selected_frames_command_preserves_decoded_frame_identity() -> None:
-    command = _build_extract_selected_frames_command(
+    command = frame_extraction._build_extract_selected_frames_command(
         ffmpeg_executable="ffmpeg",
         video_path=Path("/media/in.mp4"),
         output_pattern=Path("/tmp/out/selected_%07d.jpg"),

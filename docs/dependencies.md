@@ -2,20 +2,33 @@
 
 ## Installation footprint
 
-The default Linux x86-64 CPython 3.12 export went from 282 to 245 distributions excluding EndoReg. Of the 37 omitted distributions, 34 had compatible wheels totaling 175.3 MiB in the preceding lock. The other three had source archives only. This estimates compressed downloads for a fresh environment. Shared caches, installed environments and separately provisioned models have different footprints.
+The locked Linux x86-64 CPython 3.12 hub export contains 171 distributions
+excluding EndoReg. The prior full installation selected 245. The hub includes
+PostgreSQL support. Select worker extras as described in the
+[upgrade notes](../README.md#pypi-distributions).
 
 | Dependency group | Selection and reason |
 |---|---|
 | Speech and audio | No application imports of Vocos, librosa, SoundFile, vector-quantize-pytorch or TorchAudio. The removed graph also drops Numba and llvmlite. LX-Annotate declares its own container requirements. |
-| Model execution | Torch, TorchVision and Transformers remain. No Optimum calls were found. The anonymizer GPU extra still brings in accelerator libraries. The CPU group alone does not remove them. |
+| Model execution | Processing adds Torch, TorchVision and Transformers. Select one ONNX runtime through the cpu or gpu extra. Use the CPU PyTorch index on CPU hosts. |
 | Tools | Zig is a build tool in the dev extra because `make package` links portable wheels with it. The release script provisions its own pinned copy. The Nix environment supplies the FFprobe and Tesseract executables. The similarly named Python packages are unnecessary. The deprecated dotenv shim supplied only metadata. |
 | Documentation | Use the docs extra for Sphinx and its Read the Docs theme. The Nix documentation command selects it. |
 
 Compare revisions with `uv export --offline --locked --no-dev --no-hashes --no-emit-project` and match wheel tags to the target Python interpreter. Verify with `uv lock --check --offline` and `uv pip check` in a synchronized environment.
 
+### Image processing compatibility
+
+OpenCV 5 removed the TensorFlow importer required for the EAST text detector.
+RapidOCR 3.8.3 uses the Latin recognition model expected by lx-anonymizer
+1.1.6. It depends on opencv-python while lx-anonymizer requires
+opencv-python-headless. Both provide `cv2`. Install workers in a clean environment
+and keep both at the same version. Removing one in place can delete shared files.
+The clinical rehearsal rejects a logged failure of the primary PDF detector.
+Recheck both import paths before changing these constraints.
+
 ### Largest remaining downloads
 
-These Linux x86-64 wheels are selected by the current runtime graph. Package licenses and model licenses are independent. GPU libraries remain required by the selected inference providers.
+These Linux x86-64 wheels are selected by the GPU worker graph. Package licenses and model licenses are independent. GPU libraries remain required by the selected inference providers.
 
 | Package | Open source and license | Wheel size, MiB |
 |---|---|---:|
@@ -42,6 +55,12 @@ These Linux x86-64 wheels are selected by the current runtime graph. Package lic
 | Scope | Package | Version | Open source and license | Locked wheels |
 |---|---|---|---|---:|
 | Build | maturin | ≥1.7, <2 | Yes, MIT or Apache-2.0 | Outside lock |
+| Runtime | django-stubs-ext | 6.0.5 | Yes, MIT | 1 |
+| Runtime | huggingface-hub | 0.36.2 | Yes, Apache | 1 |
+| Runtime | psycopg | 3.3.6 | Yes, LGPL-3.0-only | 1 |
+| Runtime | pymupdf | 1.27.2.3 | AGPL-3.0 or commercial | 2 |
+| processing | opencv-python | 4.13.0.92 | Yes, Apache-2.0 and bundled notices | 2 |
+| processing | rapidocr | 3.8.3 | Yes, Apache-2.0 | 1 |
 | Runtime | celery-types | 0.26.0 | Yes, Apache-2.0 | 1 |
 | Runtime | celery | 5.6.3 | Yes, BSD-3-Clause | 1 |
 | Runtime | cryptography | 51.0.1 | Yes, Apache-2.0 OR BSD-3-Clause | 14 |
@@ -60,7 +79,7 @@ These Linux x86-64 wheels are selected by the current runtime graph. Package lic
 | Runtime | gunicorn | 26.0.0 | Yes, MIT | 1 |
 | Runtime | icecream | 2.2.0 | Yes, MIT | 1 |
 | Runtime | kombu | 5.6.2 | Yes, BSD-3-Clause | 1 |
-| Runtime | lightning-fabric | 2.6.5 | Yes, Apache-2.0 | 1 |
+| training | lightning-fabric | 2.6.5 | Yes, Apache-2.0 | 1 |
 | Runtime | lx-ai-core | 0.0.6 | Yes, MIT | 1 |
 | Runtime | lx-anonymizer | 1.1.6 | Yes, MIT | 1 |
 | Runtime | lx-dtypes | 0.9.3 | Yes, MIT | 1 |
@@ -78,19 +97,19 @@ These Linux x86-64 wheels are selected by the current runtime graph. Package lic
 | Runtime | python-ffmpeg | 2.0.12 | Yes, MIT | 1 |
 | Runtime | python-jose | 3.5.0 | Yes, MIT | 1 |
 | Runtime | python-magic | 0.4.27 | Yes, MIT | 1 |
-| Runtime | pytorch-lightning | 2.6.5 | Yes, Apache-2.0 | 1 |
+| training | pytorch-lightning | 2.6.5 | Yes, Apache-2.0 | 1 |
 | Runtime | pyyaml | 6.0.3 | Yes, MIT | 2 |
 | Runtime | regex | 2026.5.9 | Yes, Apache-2.0 AND CNRI-Python | 2 |
 | Runtime | requests | 2.34.2 | Yes, Apache-2.0 | 1 |
 | Runtime | safetensors | 0.8.0 | Yes, Apache | 2 |
 | Runtime | scikit-learn | 1.9.0 | Yes, BSD-3-Clause | 1 |
 | Runtime | scipy | 1.17.1 | Yes, BSD-3-Clause and bundled notices | 2 |
-| Runtime | snakemake | 9.23.1 | Yes, MIT | 1 |
+| processing | snakemake | 9.23.1 | Yes, MIT | 1 |
 | Runtime | spacy | 3.8.18 | Yes, MIT | 2 |
-| Runtime | torch | 2.11.0 | Yes, BSD-3-Clause | 1 |
-| Runtime | torchvision | 0.26.0 | Yes, BSD | 1 |
+| processing | torch | 2.11.0 | Yes, BSD-3-Clause | 1 |
+| processing | torchvision | 0.26.0 | Yes, BSD | 1 |
 | Runtime | tqdm | 4.68.2 | Yes, MPL-2.0 AND MIT | 1 |
-| Runtime | transformers | 4.45.0 | Yes, Apache-2.0 | 1 |
+| processing | transformers | 4.45.0 | Yes, Apache-2.0 | 1 |
 | Runtime | urllib3 | 2.8.1 | Yes, MIT | 1 |
 | Runtime | whitenoise | 6.12.0 | Yes, MIT | 1 |
 | dev | black | 26.12.0 | Yes, MIT | 2 |

@@ -802,11 +802,17 @@ definition_of_done:
         sibling source overrides. Full Pyright 0 errors, 0 warnings. Focused pytest 251 passed, 2 warnings
         including the finding-tag catalog, tag backfill, standalone interventions, annotation comparisons,
         idle scheduling, native interface and lease concurrency.'
+    - kind: test
+      reference: 2026-12-17 a687632d plus working tree with lx-dtypes 0.9.2. Pyright clean on catalog.py
+        and test_reference_catalog.py. pytest -n 0 -q tests/services/test_reference_catalog.py tests/services/test_reference_catalog_receipt_reuse.py
+        passed 37 tests, 2 warnings in 509.18s. Checked 68 model bindings, 296 fields, 83 relations. Full
+        endoreg_reference 1.1.0 now reports unbound gender_alias before projection, while a supported
+        gender selection imports and replays unchanged. Alias persistence is still pending.
     note: Blocked on publishing a distinct lx-dtypes version and updating the project pin and lock. Published
       0.8.2 lacks finding_tags and tag_assignments. Full Pyright with the published pin reports five errors
       in report intervention handling. Repeat frozen checks and quality:code-regression before merge.
-    assessed_by: codex-release-d4e29
-    assessed_at: '2026-12-14T14:30:07.185386Z'
+    assessed_by: codex-audit-7f38
+    assessed_at: '2026-12-17T12:10:08.617909Z'
 - id: immutable_identity_and_history
   category: data_integrity
   title: Phase 3 - Preserve study identity and historical meaning across versions
@@ -1203,6 +1209,12 @@ definition_of_done:
     - kind: command
       reference: 'uv build --wheel --out-dir /tmp/codex-medlab-production-wheels (lx-data-models and endoreg-db):
         both succeeded; dependency declarations remain inconsistent.'
+    - kind: test
+      reference: 2026-12-17 a687632d plus working tree. Serial pytest tests/services/test_deployment_setup.py
+        had 28 passes and one failure because the Coloreg package loader read an unprovisioned global
+        registry. Passing service=registry to load_registered_package fixed test_coloreg_setup_uses_terminology_owned_references.
+        This test passed in the follow-up serial run (26 passed, 2 warnings), including clinical import
+        and unchanged replay.
     note: 'DeploymentSetup v1 mit vier YAML-Vorlagen, JSON Schema und setup_deployment provision/validate/plan/apply
       implementiert. Der geprüfte Lock bindet Manifest und tatsächlich geladene Paketabhängigkeiten; Center-Auswahl
       und alle Referenzkataloge werden gemeinsam transaktional geschrieben. Optionale Registry-Aktivierung
@@ -1237,8 +1249,8 @@ definition_of_done:
       deployment. The backend virtualenv launcher is currently unavailable; backend checks used the application
       interpreter with explicit source PYTHONPATH. No production deployment, immutable legacy cohort value-snapshot
       or complete backup/restore rehearsal is claimed.'
-    assessed_by: codex-medlab-20261012-a
-    assessed_at: '2026-10-13T09:48:36.065582Z'
+    assessed_by: codex-audit-7f38
+    assessed_at: '2026-12-17T11:43:27.072627Z'
 - id: researcher_and_operator_guides
   category: documentation
   title: Publish one canonical authoring guide and one host migration runbook

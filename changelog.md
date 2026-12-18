@@ -1,3 +1,19 @@
+# 2.0.1 — Python import compatibility
+
+- The unmounted `VideoExaminationViewSet`, `VideoExaminationCreateSerializer`
+  and `VideoExaminationUpdateSerializer` remain importable for migration.
+  The view returns HTTP 410 and the serializers reject writes. The old handlers
+  looked up records by ID without the current center checks. Migrate to
+  `endoreg_db.views.PatientExaminationViewSet` and
+  `endoreg_db.serializers.PatientExaminationSerializer`. Creation takes a
+  local `patient` ID and an optional `examination` name. Review the patient
+  association explicitly before migrating a video-based caller.
+- The unmounted `add_label`, `update_label` and `delete_label` functions in
+  `endoreg_db.views.video.ai` remain importable and return HTTP 410. Use `label_list` and
+  `label_set_list` for lookups. There is no replacement write endpoint.
+- `endoreg_db.utils.ffmpeg_wrapper` continues to export
+  `_timestamp_repair_input_args` and `_timestamp_repair_output_args`.
+
 # Unreleased — Mapped table blocks
 
 - Mapped study imports support TSV, XLSM, XLSB, ODS, HTML and DOCX alongside

@@ -230,7 +230,7 @@ operation into an attempt-owned path inside approved encrypted storage.
   identity. It must not publish or delete files.
 
 All filesystem mutations continue to use
-`endoreg_db.utils.filesystem.file_operations`, atomic replacement semantics,
+`endoreg_db.utils.file_operations`, atomic replacement semantics,
 and structured JSON logging.
 
 ## `lx-anonymizer` Invocation Rules

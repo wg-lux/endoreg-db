@@ -10,6 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection, transaction
 from django.db.models import Model
 from django.test import Client, RequestFactory
+from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import (
@@ -173,6 +174,16 @@ def test_pdf_redaction_database_changes_roll_back_when_audit_storage_fails() -> 
     # Database rollback does not imply rollback of encrypted filesystem writes.
 
 
+def _start_request(center: Center) -> Request:
+    request = APIRequestFactory().post(
+        "/anonymization/start/", {"media_type": "video"}, format="json"
+    )
+    user = User.objects.create_user(username="start-auditor")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
+    force_authenticate(request, user=user)
+    return request
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("fail_at", [None, 1, 2])
 def test_start_audits_request_before_autocommit_work(
@@ -203,9 +214,7 @@ def test_start_audits_request_before_autocommit_work(
         return original_start(service, file_id, kind=kind)
 
     monkeypatch.setattr(AnonymizationService, "start", observed_start)
-    request = APIRequestFactory().post(
-        "/anonymization/start/", {"media_type": "video"}, format="json"
-    )
+    request = _start_request(center)
     if fail_at is None:
         response = start_anonymization(request, file_id=video.pk)
         assert response.status_code == 200
@@ -241,9 +250,7 @@ def test_start_rejects_ambient_transaction_before_audit_or_processing(
         return original_start(service, file_id, kind=kind)
 
     monkeypatch.setattr(AnonymizationService, "start", observed_start)
-    request = APIRequestFactory().post(
-        "/anonymization/start/", {"media_type": "video"}, format="json"
-    )
+    request = _start_request(center)
     with transaction.atomic():
         response = start_anonymization(request, file_id=video.pk)
     assert response.status_code == 503

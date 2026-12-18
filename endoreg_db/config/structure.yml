@@ -12,15 +12,15 @@ files:
 - file: settings/dev.py
   role: Local PostgreSQL settings from DEV_DB_* using native environment parsers, separate from the pytest database.
 - file: settings/base.py
-  role: Shared Django settings, Celery routes and maintenance schedules including HLS queue recovery.
+  role: Shared Django settings with startup-only typed environment reads, Celery routes and maintenance schedules including HLS queue recovery.
 - file: settings/test.py
   role: Isolated test settings; configured identity salts take precedence over generated test material.
 - file: settings/prod.py
-  role: Production Django settings and deployment admission, including PostgreSQL for central hub and local study server roles.
+  role: Production Django settings with WhiteNoise compressed manifest static assets, database name and port validation and deployment admission, including PostgreSQL for central hub and local study server roles.
 - file: exception_reporter.py
   role: Shared Django error-report filtering for identity salts and injected bundles.
 - file: env.py
-  role: Typed environment access with native value parsing, encoder quality normalization, production profile classification, and proxy and broker admission.
+  role: Typed environment access shared with lx-annotate settings, including native value parsing, encoder quality normalization, production profile classification, and proxy and broker admission.
 - file: secret_keyring.py
   role: Resolve and parse keyring sources and delegate file admission, material validation, and generation uniqueness to Rust.
 - file: identity_hashing.py

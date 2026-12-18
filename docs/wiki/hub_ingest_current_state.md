@@ -180,7 +180,7 @@ Current behavior:
 - requires producers that bypass the lx-annotate watcher to write a temporary
   handoff file, flush and fsync it, close it, and atomically rename to the final
   watched name such as `.mp4`; Python producers can use
-  `atomic_handoff_file(...)` from `endoreg_db.utils.filesystem.file_operations`
+  `atomic_handoff_file(...)` from `endoreg_db.utils.file_operations`
 - performs a service-layer settle check before hashing and before persisting a
   watcher `UploadJob`, so a changing file is retried/deferred instead of
   captured mid-write
@@ -403,7 +403,7 @@ Relevant files:
 - `endoreg_db/models/hub/transfer_job.py`
 
 Upload source deletion runs through the typed Django-storage wrapper in
-`endoreg_db.utils.filesystem.file_operations` and emits both structured file-operation and
+`endoreg_db.utils.file_operations` and emits both structured file-operation and
 hub audit events. The lx-annotate administration view exposes recent outbound
 transfers with local/remote correlation and cleanup state.
 

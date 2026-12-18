@@ -5,7 +5,8 @@ from uuid import uuid4
 
 import pytest
 from django.core.files.base import ContentFile
-from django.test import Client, TestCase
+from django.test import TestCase
+from tests.helpers.default_objects import media_client
 
 from endoreg_db.models import RawPdfFile, UploadJob
 from endoreg_db.services.raw_pdf_files import validate_report_metadata_annotation
@@ -24,7 +25,7 @@ from tests.services.test_report_artifact_integrity import PDF_BYTES, completed_r
     "validate_first", [False, True], ids=["unfinished", "validated"]
 )
 def test_encrypted_report_lifecycle_removes_plaintext_and_recorded_sources(
-    base_db_data: object, client: Client, validate_first: bool
+    base_db_data: object, validate_first: bool
 ) -> None:
     report = completed_report()
     report.pdf_hash = get_file_hash(report.file)
@@ -81,7 +82,9 @@ def test_encrypted_report_lifecycle_removes_plaintext_and_recorded_sources(
         with processed_path.open("rb") as encrypted:
             read_header(encrypted)
 
-    response = client.delete(f"/api/media-management/force-remove/pdf/{report_id}/")
+    response = media_client(report.center).delete(
+        f"/api/media-management/force-remove/pdf/{report_id}/"
+    )
     assert response.status_code == 200, response.content
     assert not RawPdfFile.objects.filter(pk=report_id).exists()
     assert not any(p.exists() for p in (raw_path, processed_path, source, upload_path))

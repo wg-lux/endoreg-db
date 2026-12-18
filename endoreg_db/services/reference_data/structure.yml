@@ -14,7 +14,7 @@ entrypoints:
   purpose: Preserve and restore all registered package families through validated immutable receipts.
 - name: plan_reference_catalog
   file: catalog.py
-  purpose: Compare the selected versioned reference catalog with current persisted rows.
+  purpose: Validate the shared snapshot digest and local model bindings before comparing selected records with persisted rows.
 - name: reuse_current_catalog
   file: catalog.py
   purpose: Skip row comparison when catalogue and clinical package receipts match and all bound rows exist.

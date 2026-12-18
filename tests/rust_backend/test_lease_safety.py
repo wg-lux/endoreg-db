@@ -48,6 +48,10 @@ def test_claim_decisions_match_reference() -> None:
             if remaining is None or remaining <= 0
             else ("handoff" if reservation == owner else "busy")
         )
+        assert native.propose_lease_claim(remaining, owner, 7, reservation) == (
+            expected,
+            None if expected == "busy" else 8,
+        )
         assert (
             native.decide_lease(remaining, (owner, 7, ""), None, reservation, False)
             == expected
@@ -58,6 +62,14 @@ def test_claim_decisions_match_reference() -> None:
 def test_claim_rejects_malformed_or_exhausted_epoch(token: Any) -> None:
     with pytest.raises((ValueError, TypeError, OverflowError)):
         native.decide_lease(0, ("worker", token, ""), None, None, False)
+    with pytest.raises((ValueError, TypeError, OverflowError)):
+        native.propose_lease_claim(0, "worker", token, None)
+
+
+def test_claim_at_epoch_limit() -> None:
+    maximum = 2**63 - 1
+    assert native.propose_lease_claim(None, "", maximum - 1, None) == ("free", maximum)
+    assert native.propose_lease_claim(1, "worker", maximum, None) == ("busy", None)
 
 
 @pytest.mark.parametrize("time", [2**63, -(2**63) - 1, "1", 1.5])

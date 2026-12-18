@@ -266,3 +266,48 @@ definition_of_done:
   assessment:
     status: not_assessed
     evidence: []
+- id: activation_science
+  category: functionality
+  title: Highest priority separate next-release mission for reproducible activation analysis
+  acceptance:
+  - Match recording dates from raw hash-bound metadata and the original filename in the source timezone.
+    Report ambiguity and conflicts without disclosing filenames. Automatic import requires agreement,
+    center scope and independent synchronization bound to the raw identity.
+  - The same validated lx_dtypes activation log from a local export or verified stored source yields identical
+    mode counts, energy totals, type-7 quartiles, concentration and date-deletion sensitivity.
+  - Retain zero durations and distinguish device energy from reconstructed energy. Report compatibility
+    with explicit precision assumptions. No fabricated samples, patient counts or video matches.
+  - Produce editable vector panels and aggregate source data without absolute times, raw rows or identifiers.
+    Verify totals on synthetic and supplied inputs. Verify lx-annotate access and generation checks before
+    any linked analysis. Require independently established recording anchors and procedure units.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the synthetic service tests and reproduce the local aggregate figure using docs/activation_science.md.
+    timeout_seconds: 600
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: tests/services/test_activation_science.py plus tests/services/test_electrosurgical_activation_storage.py::test_operator_supplied_exports[csv]
+        with -n 0 passed 5 tests with one pytest cache warning. The supplied 868-row CSV round-tripped
+        through encrypted storage and paginated synthetic alignment. No real recording association was
+        tested.
+    - kind: review
+      reference: scripts/activation_figure.py and docs/activation_science.md. Rendered PDF, SVG and PNG.
+        Independent integer arithmetic reproduced 21 interval checks. Independent quantile and omission
+        calculations agreed for all 11 modes. Existing lx-annotate ElectricalActivationLane.test.ts passed
+        10 component tests with its fixture transport. Clinical anchors, independent procedure linkage
+        and device validation remain open.
+    - kind: test
+      reference: tests/services/test_activation_science.py, test_electrosurgical_activation_storage.py
+        and test_electrosurgical_activation_import.py. 47 passed with 3 warnings, optional operator XLSX
+        deselected. Includes center preview, same-day ambiguity, disagreement, synthetic alignment and
+        supplied CSV. Pyright clean. No clinical recording matched.
+    - kind: test
+      reference: devenv tasks run test:fast on 2aa29650 passed 6727 with 64 skipped and two failures.
+        Both passed separately with -n 0. tests/app/test_imports.py passed with DEV_DB_ENGINE=django.db.backends.postgresql
+        and tests/scripts/test_application_persistence_inventory.py passed after registering activation_matching.py
+        as a VideoFile consumer. No full rerun.
+    assessed_by: codex-tb-7a913
+    assessed_at: '2026-12-17T14:31:44.546613Z'

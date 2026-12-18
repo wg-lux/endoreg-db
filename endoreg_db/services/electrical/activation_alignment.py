@@ -6,6 +6,12 @@ they do not claim a reconstructed power curve or sub-frame timing precision.
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+from endoreg_db.services.electrical.activation_matching import (
+    activation_dates,
+    match_recording_date,
+)
+
 from datetime import UTC, datetime
 from decimal import Decimal
 from fractions import Fraction
@@ -165,6 +171,9 @@ def align_activation_export(
     end = min(first_activation + activation_count, metadata.activation_count)
     sync = metadata.synchronization
     return ActivationAlignedPage(
+        recording_date_match=match_recording_date(
+            video, ZoneInfo(parsed.log.source_timezone), activation_dates(parsed.log)
+        ),
         video_id=video.pk,
         activation_log_id=record.pk,
         source_sha256=record.source_sha256,

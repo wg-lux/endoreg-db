@@ -5,14 +5,16 @@ from tests.helpers.pdf import render_single_page_pdf
 # pyright: reportUnknownMemberType=false
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict, cast
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection
+from django.db import connection, connections
 from django.test import Client as DjangoClient
+from django.db.models.signals import post_init
 
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.media.pdf.pdf_processing_history import PdfProcessingHistory
@@ -159,6 +161,58 @@ class TestPdfRedactionEndpoints:
         assert len(history_data) == 1
         assert history_data[0]["operation"] == "pdf_redaction"
         assert history_data[0]["revision_id"] == history.pk
+
+    @pytest.mark.parametrize("review_only", [False, True])
+    def test_stale_redaction_cannot_replace_newer_revision(self, review_only: bool):
+        current = self._create_pdf()
+
+        def commit_revision() -> None:
+            try:
+                if review_only:
+                    assert current.state is not None
+                    update_media_state(
+                        current.state, changes={"anonymization_validated": False}
+                    )
+                else:
+                    current.save(update_fields=["date_modified"])
+            finally:
+                connections.close_all()
+
+        def change_after_read(instance: RawPdfFile, **kwargs: object) -> None:
+            if instance.pk != current.pk:
+                return
+            # The JOIN has read both versions. Commit through another DB session.
+            post_init.disconnect(change_after_read, sender=RawPdfFile)
+            with ThreadPoolExecutor(max_workers=1) as writer:
+                writer.submit(commit_revision).result(timeout=30)
+
+        post_init.connect(change_after_read, sender=RawPdfFile)
+        try:
+            response = DjangoClient().post(
+                f"/api/media/pdfs/{current.pk}/apply-redactions/",
+                data={
+                    "file": SimpleUploadedFile(
+                        "stale.pdf", MINIMAL_PDF_BYTES, content_type="application/pdf"
+                    ),
+                    "redaction_manifest": json.dumps(MINIMAL_PDF_MANIFEST),
+                    "source_type": "raw",
+                },
+            )
+        finally:
+            post_init.disconnect(change_after_read, sender=RawPdfFile)
+        assert response.status_code == 409
+        assert (
+            response.json()["error"]
+            == "Report changed during redaction. Reload before retrying."
+        )
+        current.refresh_from_db()
+        assert not current.processed_file
+        assert current.state is not None
+        assert current.state.anonymization_validated == (not review_only)
+        assert not PdfProcessingHistory.objects.filter(pdf=current).exists()
+        assert not OperationLog.objects.filter(
+            action="pdf_redaction", resource_type="pdf", resource_id=current.pk
+        ).exists()
 
     def test_apply_redactions_rejects_wrong_media_type(self):
         client = DjangoClient()

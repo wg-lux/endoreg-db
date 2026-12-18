@@ -23,12 +23,18 @@ files:
   role: Restrict pull requests to main to release sources.
 - file: README.md
   role: User workflows, contributor priorities and local setup.
+- file: setup/CONFIGURATION_GUIDE.md
+  role: Django settings, database connections and deployment profiles.
+- file: setup/HOW_WE_KEEP_DATA_PRIVATE.md
+  role: Privacy safeguards for clinical data.
+- file: setup/AI_MODEL_SETUP.md
+  role: AI model metadata setup.
 - file: AGENTS.md
   role: Binding outcome priorities, agent instructions and map maintenance protocol
 - file: CLAUDE.md
   role: Symlink to AGENTS.md so Claude Code loads the same single instruction source
 - file: pyproject.toml
-  role: Project dependencies, packaging and editable Rust rebuild inputs; large model data is deployment-provisioned.
+  role: Hub and worker dependencies, packaging and editable Rust rebuild inputs. Deployments provision large models.
 - file: pyrightconfig.json
   role: Strict type checking against installed locked dependencies without sibling source overrides.
 - file: .pre-commit-config.yaml
@@ -38,11 +44,11 @@ files:
 - file: .codex/hooks.json
   role: Codex project hooks raising feature-tracker message alarms
 - file: pytest.ini
-  role: Pytest markers, runtime isolation and grouped parallel execution capped at two workers by default.
+  role: Pytest markers, runtime isolation, PostgreSQL for development settings imports, media tests enabled by default and grouped execution capped at two workers.
 - file: .github/workflows/ci.yml
   role: Pinned, bounded CI invoking shared local quality tasks and Python/native tests.
 - file: .github/workflows/publish.yml
-  role: Thin runner matrix over scripts/release_wheel.sh plus PyPI Trusted Publishing; not required to build or verify wheels.
+  role: Platform builds, complete artifact validation and installed PostgreSQL and clinical rehearsals before PyPI Trusted Publishing.
 - file: .github/dependabot.yml
   role: Weekly reviewed updates for pinned GitHub Actions.
 submodules:

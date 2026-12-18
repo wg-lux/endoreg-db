@@ -379,31 +379,6 @@ def get_inference_dataset_config_logic(
     )
 
 
-def get_config_dict_logic(
-    model_meta: "ModelMeta",
-) -> model_meta_contract.ModelMetaConfigPayload:
-    # Returns a dictionary representation of the model's configuration
-    return model_meta_contract.ModelMetaConfigPayload.model_validate(
-        {
-            "name": model_meta.name,
-            "version": model_meta.version,
-            "model_name": model_meta.model.name,
-            "labelset_name": model_meta.labelset.name,
-            "activation": model_meta.activation,
-            "weights_path": model_meta.weights.path if model_meta.weights else "",
-            "mean": model_meta.mean,
-            "std": model_meta.std,
-            "size_x": model_meta.size_x,
-            "size_y": model_meta.size_y,
-            "axes": model_meta.axes,
-            "batchsize": model_meta.batchsize,
-            "num_workers": model_meta.num_workers,
-            "description": model_meta.description or "",
-        }
-    )
-
-
-# Placeholder for get_model_meta_by_name_version_logic
 def get_model_meta_by_name_version_logic(
     cls: type["ModelMeta"],
     meta_name: str,

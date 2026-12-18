@@ -28,7 +28,7 @@ files:
 - file: execution.py
   role: Shared execution authority; ownership and renewal remain domain responsibilities.
 - file: lease.py
-  role: Database time, typed native lease verdicts and a shared autocommit heartbeat for import, transfer, training, frame export and exclusive media operations.
+  role: Database time, typed native claim proposals with checked fencing tokens and a shared autocommit heartbeat for import, transfer, training, frame export and exclusive media operations.
 - file: tabular_import_formats.py
   role: Load tabular import templates and adapt Unicode headers around native template ranking, ordered row and preanonymized payload projection, and scalar normalization.
 dependencies:

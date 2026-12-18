@@ -62,6 +62,8 @@ definition_of_done:
     bevor er ein verschlüsseltes verarbeitetes Mastervideo übernimmt.
   - Segmentgrenzen und Frame-Annotationen werden gegen die Zeitachse geprüft. Die Wiederholung wahrt bestehende
     Generationen und setzt eine unterbrochene Streaming-Bereitstellung fort.
+  - Der ZIP-Test prüft die verschlüsselte Wiedergabeliste mit dem echten FFprobe und besteht auch ohne
+    gesetzte RUN_VIDEO_TESTS und SKIP_EXPENSIVE_TESTS.
   required: true
   verification:
     kind: command
@@ -70,8 +72,17 @@ definition_of_done:
     - tests/services/test_annotation_export_import.py
     timeout_seconds: 600
   assessment:
-    status: not_assessed
-    evidence: []
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: 2026-12-16. Isolated origin/main 9766c7c2 with RUN_VIDEO_TESTS and SKIP_EXPENSIVE_TESTS
+        unset. ZIP replay alone failed at frame 1 with a 1/16000 mock clock instead of 1/90000. After
+        the test-only change, stock native module and pytest -n 0 tests/services/test_annotation_export_import.py
+        passed 11 tests with 1 plugin warning in 68.93s.
+    note: CI used the global FFprobe mock for encrypted HLS. The ZIP replay test now uses the real probe.
+      Release verification assigned to Claude.
+    assessed_by: codex-edb-7f28bd
+    assessed_at: '2026-12-16T14:29:47.654194Z'
 - id: bounded_timestamp_probe_decoding
   category: operations
   title: Vollständige Zeitstempelprüfungen nutzen begrenzte Decoderparallelität
@@ -440,8 +451,10 @@ definition_of_done:
   category: functionality
   title: Einheitlicher Zugriff auf HLS-Derivate ohne Legacy-Adoption
   acceptance:
-  - Malformed playlists and empty segments trigger one fenced repair on demand. Redis bulk backfill yields to interactive playback requests.
-  - A playback request promotes a video waiting in the bulk backfill once, ahead of other media jobs. A second delivery of a settled attempt ends without an error.
+  - Malformed playlists and empty segments trigger one fenced repair on demand. Redis bulk backfill yields
+    to interactive playback requests.
+  - A playback request promotes a video waiting in the bulk backfill once, ahead of other media jobs.
+    A second delivery of a settled attempt ends without an error.
   - Playlist-, Schlüssel- und Segmentzugriffe laden im lokalen Wiedergabepfad keine vollständigen Video-Timeline-Metadaten.
     Lease-Erwerb sperrt dieselbe Videozeile über ihre ID, ohne Medienpayloads zu laden. Bereichsübergreifende
     Autorisierung liest erforderliche Integritätsdaten weiterhin; wiederholte Wiedergabe nutzt den bestehenden

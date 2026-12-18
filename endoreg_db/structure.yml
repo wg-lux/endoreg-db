@@ -109,7 +109,7 @@ files:
 entrypoints:
 - name: EndoregDbConfig
   file: apps.py
-  purpose: Application startup registration, including dataset membership and native admission of the lazy reconciliation hook.
+  purpose: Application startup registration, including dataset membership and native admission of the strongly referenced Django connection_created receiver for reconciliation.
 - name: urlpatterns
   file: urls/__init__.py
   purpose: Application API routes.

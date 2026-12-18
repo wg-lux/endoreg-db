@@ -6,6 +6,14 @@ from logging import getLogger
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Protocol, TypeAlias, cast
 
+from uuid import uuid4
+
+from django.contrib.auth.models import Group, User
+from django.test import Client
+from endoreg_db.helpers.typing import m2m_add_relation
+from endoreg_db.models.administration.person.user.portal_user_information import (
+    PortalUserInfo,
+)
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db.models.fields.files import FieldFile
@@ -40,6 +48,22 @@ if TYPE_CHECKING:
 
 
 logger = getLogger("default_objects")
+
+
+def media_client(
+    center: Center | None, role: str | None = "maintenance:write"
+) -> Client:
+    user = User.objects.create_user(username=f"media-{uuid4().hex}")
+    if center is not None:
+        info, _ = PortalUserInfo.objects.get_or_create(user=user)
+        info.centers.add(center)
+    if role:
+        m2m_add_relation(getattr(user, "groups")).add(
+            Group.objects.get_or_create(name=role)[0]
+        )
+    client = Client()
+    client.force_login(user)
+    return client
 
 
 DEFAULT_CENTER_NAME = "university_hospital_wuerzburg"
@@ -398,7 +422,9 @@ def get_default_video_file() -> "VideoFile":
     Returns:
         The created and initialized VideoFile instance.
     """
-    from endoreg_db.models import VideoFile
+    from endoreg_db.services.video_files.imports import (
+        create_initialized_video_file_from_path,
+    )
 
     from ..media.video.helper import get_random_video_path_by_examination_alias
     from .data_loader import load_base_db_data
@@ -408,7 +434,7 @@ def get_default_video_file() -> "VideoFile":
         examination_alias="egd", is_anonymous=False
     )
 
-    video_file = VideoFile.create_from_file_initialized(
+    video_file = create_initialized_video_file_from_path(
         file_path=video_path,
         center_name=DEFAULT_CENTER_NAME,
         processor_name=DEFAULT_ENDOSCOPY_PROCESSOR_NAME,

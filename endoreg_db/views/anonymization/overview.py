@@ -8,6 +8,7 @@ from uuid import UUID
 from django.contrib.auth.models import Group, User
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from lx_dtypes.models.contracts.anonymization_overview import (
     AnonymizationStatusInfoData,
@@ -58,7 +59,6 @@ from endoreg_db.services.runtime.polling_coordinator import (
     PollingCoordinator,
     ProcessingLockContext,
 )
-from endoreg_db.services.video_files.queries import get_video_by_pk
 from endoreg_db.utils.operation_log import (
     ACTION_ANONYMIZATION_START,
     ACTION_ANONYMIZATION_START_REQUESTED,
@@ -66,16 +66,16 @@ from endoreg_db.utils.operation_log import (
     STATUS_PROCESSING,
     record_operation,
 )
-from endoreg_db.utils.permissions import DEBUG_PERMISSIONS
 from endoreg_db.views.access_control import (
+    assert_center_scope_allowed,
+    filter_center_scoped_queryset,
     filter_video_read_queryset,
-    has_cross_center_hub_processed_access,
 )
 
 from ...serializers import VoPPatientDataSerializer
 
 logger = logging.getLogger(__name__)
-PERMS = DEBUG_PERMISSIONS  # shorten
+PERMS = [IsAuthenticated, PolicyPermission]
 
 # Attempts still doing or awaiting work stay visible so operators can act on them.
 _ACTIVE_UPLOAD_JOB_STATUSES = frozenset(
@@ -244,10 +244,8 @@ class AnonymizationOverviewView(APIView):
                     Any,
                     CrossCenterProcessedOverviewSerializer(item)
                     if isinstance(item, VideoFile)
-                    and has_cross_center_hub_processed_access(
-                        user=request.user,
-                        obj=item,
-                    )
+                    and allowed_center_ids is not None
+                    and item.center_id not in allowed_center_ids
                     else FileOverviewSerializer(
                         cast(Any, item),
                         context={
@@ -606,8 +604,7 @@ class UploadJobRetryView(APIView):
             upload_job.status == UploadJob.Status.RETRYING.value
             and upload_job.retryable
         ):
-            upload_job.next_retry_at = timezone.now()
-            upload_job.save(update_fields=["next_retry_at", "updated_at"])
+            self._make_retry_due(upload_job)
         elif checkpoint_retry_media(upload_job) is not None:
             from endoreg_db.services.hub.upload_job_state_machine import (
                 admit_upload_job_recovery,
@@ -625,8 +622,7 @@ class UploadJobRetryView(APIView):
                 technical_detail=upload_job.error_detail,
             ):
                 return self._retry_refusal(exhausted=True)
-            upload_job.next_retry_at = timezone.now()
-            upload_job.save(update_fields=["next_retry_at", "updated_at"])
+            self._make_retry_due(upload_job)
         else:
             return self._retry_refusal(
                 exhausted=upload_job.status == UploadJob.Status.ERROR.value
@@ -642,6 +638,12 @@ class UploadJobRetryView(APIView):
         )
 
     @staticmethod
+    def _make_retry_due(upload_job: UploadJob) -> None:
+        """Advance an admitted retry under the row lock held by post()."""
+        upload_job.next_retry_at = timezone.now()
+        upload_job.save(update_fields=["next_retry_at", "updated_at"])
+
+    @staticmethod
     def _retry_refusal(*, exhausted: bool) -> Response:
         code, detail = (
             ("retry_exhausted", "The retry limit has been exhausted.")
@@ -654,7 +656,7 @@ class UploadJobRetryView(APIView):
 
 
 # ---------- status with polling protection ------------------------------
-def _requested_anonymization_kind(request: Request, file_id: int) -> str | None:
+def _requested_anonymization_kind(request: Request) -> str | None:
     payload = cast(object, request.data)
     if not isinstance(payload, Mapping):
         raise ValidationError({"media_type": "Expected a request object."})
@@ -669,16 +671,51 @@ def _requested_anonymization_kind(request: Request, file_id: int) -> str | None:
         kinds.add("report" if hint == "pdf" else hint)
     if len(kinds) > 1:
         raise ValidationError({"media_type": "Conflicting media identities."})
-    if kinds:
-        return kinds.pop()
-    if (
-        VideoFile.objects.filter(pk=file_id).exists()
-        and RawPdfFile.objects.filter(pk=file_id).exists()
-    ):
-        raise ValidationError(
-            {"media_type": "This identifier is ambiguous; specify video or pdf."}
+    return kinds.pop() if kinds else None
+
+
+def _scoped_anonymization_media(
+    request: Request, file_id: int
+) -> VideoFile | RawPdfFile:
+    kind = _requested_anonymization_kind(request)
+    for model, media_kind in ((VideoFile, "video"), (RawPdfFile, "report")):
+        if kind is not None and kind != media_kind:
+            continue
+        media = (
+            filter_center_scoped_queryset(
+                queryset=model.objects.select_related("sensitive_meta"),
+                user=request.user,
+            )
+            .filter(pk=file_id)
+            .first()
         )
-    return None
+        if media is None:
+            continue
+        if kind is None:
+            other = RawPdfFile if media_kind == "video" else VideoFile
+            if filter_center_scoped_queryset(
+                queryset=other.objects.filter(pk=file_id), user=request.user
+            ).exists():
+                raise ValidationError(
+                    {
+                        "media_type": "This identifier is ambiguous; specify video or pdf."
+                    }
+                )
+        return media
+    raise Http404
+
+
+def _scoped_anonymization_status(
+    request: Request, file_id: int
+) -> AnonymizationStatusInfoData:
+    media = _scoped_anonymization_media(request, file_id)
+    if media.sensitive_meta is not None and media.sensitive_meta.center_id is not None:
+        assert_center_scope_allowed(request=request, obj=media.sensitive_meta)
+    kind = "video" if isinstance(media, VideoFile) else "report"
+    info = AnonymizationService.get_status(file_id, kind=kind)
+    if not info:
+        raise Http404
+    return cast(AnonymizationStatusInfoData, info)
 
 
 @api_view(["GET"])
@@ -687,13 +724,7 @@ def anonymization_status(request: Request, file_id: int) -> Response:
     """
     Get anonymization status with polling rate limiting.
     """
-    # Ermittele erst den echten Typ und Status
-    kind = _requested_anonymization_kind(request, file_id)
-    info = AnonymizationService.get_status(file_id, kind=kind)
-    if not info:
-        return Response({"detail": "File not found"}, status=status.HTTP_404_NOT_FOUND)
-
-    status_info = cast(AnonymizationStatusInfoData, info)
+    status_info = _scoped_anonymization_status(request, file_id)
     file_type = status_info.get("media_type") or status_info.get("type") or "video"
 
     # Wende Rate-Limiting auf den echten Typ an (nicht auf einen evtl. falschen request-Parameter)
@@ -745,13 +776,7 @@ def start_anonymization(request: Request, file_id: int) -> Response:
             },
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-    # First check what type of file this is
-    kind = _requested_anonymization_kind(request, file_id)
-    info = AnonymizationService.get_status(file_id, kind=kind)
-    if not info:
-        return Response({"detail": "File not found"}, status=status.HTTP_404_NOT_FOUND)
-
-    status_info = cast(AnonymizationStatusInfoData, info)
+    status_info = _scoped_anonymization_status(request, file_id)
     file_type = status_info.get("media_type") or "unknown"
     status_val = (
         status_info.get("anonymization_status")
@@ -835,43 +860,22 @@ def start_anonymization(request: Request, file_id: int) -> Response:
 
 # ---------- current with coordination ------------------------------------
 @api_view(["GET", "POST", "PUT"])
-@permission_classes(DEBUG_PERMISSIONS)
+@permission_classes(PERMS)
 def anonymization_current(request: Request, file_id: int) -> Response:
-    """
-    Set current file for validation and return patient data
-    """
-    # Try to find the file in VideoFile first
-    try:
-        video_file = VideoFile.objects.select_related("sensitive_meta").get(id=file_id)
-        serializer = cast(
-            _SerializerDataCarrier,
-            VoPPatientDataSerializer(video_file, context={"request": request}),
-        )
-        return Response(serializer.data)
-    except VideoFile.DoesNotExist:
-        pass
-    # Try to find the file in RawPdfFile
-    try:
-        pdf_file = RawPdfFile.objects.select_related("sensitive_meta").get(id=file_id)
-        serializer = cast(
-            _SerializerDataCarrier,
-            VoPPatientDataSerializer(pdf_file, context={"request": request}),
-        )
-        return Response(serializer.data)
-
-    except RawPdfFile.DoesNotExist:
-        pass
-
-    except (ValueError, TypeError, AttributeError) as e:
-        logger.exception(f"Error in set_current_for_validation: {e}")
-        return Response({"status": "error", "message": str(e)}, status=500)
-
-    return Response({"status": "error", "message": "File not found"}, status=404)
+    """Return patient data only for an unambiguous, in-scope review target."""
+    media = _scoped_anonymization_media(request, file_id)
+    if media.sensitive_meta is not None:
+        assert_center_scope_allowed(request=request, obj=media.sensitive_meta)
+    serializer = cast(
+        _SerializerDataCarrier,
+        VoPPatientDataSerializer(media, context={"request": request}),
+    )
+    return Response(serializer.data)
 
 
 # ---------- polling coordinator info ------------------------------------
 @api_view(["GET"])
-@permission_classes(DEBUG_PERMISSIONS)
+@permission_classes(PERMS)
 def polling_coordinator_info(request: Request) -> Response:
     """
     GET /api/anonymization/polling-info/
@@ -890,12 +894,14 @@ def polling_coordinator_info(request: Request) -> Response:
 
 # ---------- emergency lock management -----------------------------------
 @api_view(["DELETE"])
-@permission_classes(DEBUG_PERMISSIONS)
+@permission_classes(PERMS)
 def clear_processing_locks(request: Request) -> Response:
     """
     DELETE /api/anonymization/clear-locks/
     Emergency endpoint to clear all processing locks
     """
+    if resolve_allowed_center_ids(request.user) is not None:
+        raise PermissionDenied("Clearing process-wide locks requires global access.")
     try:
         file_type = request.query_params.get("type")
         cleared_count = PollingCoordinator.clear_all_locks(file_type)
@@ -920,12 +926,13 @@ def has_raw_video_file(request: Request, file_id: int) -> Response:
     """
     Return whether the video still has a raw video file.
     """
-    try:
-        video = get_video_by_pk(pk=file_id)
-    except VideoFile.DoesNotExist:
-        return Response(
-            {"detail": "Video not found", "file_id": file_id},
-            status=status.HTTP_404_NOT_FOUND,
+    video = (
+        filter_center_scoped_queryset(
+            queryset=VideoFile.objects.all(), user=request.user
         )
-
+        .filter(pk=file_id)
+        .first()
+    )
+    if video is None:
+        raise Http404
     return Response({"file_id": file_id, "has_raw": video.has_raw})

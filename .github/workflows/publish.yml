@@ -68,10 +68,38 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  verify:
+    name: Verify complete release and rehearse installed Linux package
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist/
+      - name: Validate release set and install rehearsal tools
+        run: |
+          scripts/release_wheel.sh matrix dist
+          sudo apt-get update
+          sudo apt-get install --yes postgresql python3.12-venv ffmpeg libgl1 libmagic1 tesseract-ocr tesseract-ocr-deu
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+          python3.12 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install uv
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Verify hub installation and database upgrade
+        run: scripts/release_wheel.sh rehearse dist/*manylinux*_x86_64.whl
+      - name: Verify synthetic report and video processing
+        run: scripts/release_wheel.sh rehearse dist/*manylinux*_x86_64.whl clinical
+
   publish:
     name: Publish to PyPI
     if: github.event_name == 'release'
-    needs: build
+    needs: verify
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:

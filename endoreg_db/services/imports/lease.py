@@ -14,6 +14,7 @@ from django.db.models import Model, QuerySet
 from django.db.models.functions import Now
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.endoreg_rust_backend import propose_lease_claim as _native_claim
 from endoreg_db.services.jobs.error_handling import database_recovery_reason
 
 _Model = TypeVar("_Model", bound=Model)
@@ -43,6 +44,20 @@ def lease_phase(expires_at: datetime | None, now: datetime) -> LeaseVerdict:
     )
 
 
+def propose_lease_claim(
+    owner: str | UUID | None,
+    token: int,
+    expires_at: datetime | None,
+    now: datetime,
+    reservation: str | None = None,
+) -> tuple[LeaseVerdict, int | None]:
+    """The native proposal has no next fence when the locked row is busy."""
+    verdict, next_fence = _native_claim(
+        _remaining(expires_at, now), str(owner or ""), token, reservation
+    )
+    return LeaseVerdict(verdict), next_fence
+
+
 def claim_lease(
     owner: str | UUID | None,
     token: int,
@@ -50,15 +65,8 @@ def claim_lease(
     now: datetime,
     reservation: str | None = None,
 ) -> LeaseVerdict:
-    return LeaseVerdict(
-        native.decide_lease(
-            _remaining(expires_at, now),
-            (str(owner or ""), token, ""),
-            None,
-            reservation,
-            False,
-        )
-    )
+    """Verdict-only interface for consumers that do not persist a claim."""
+    return propose_lease_claim(owner, token, expires_at, now, reservation)[0]
 
 
 def fence_matches(

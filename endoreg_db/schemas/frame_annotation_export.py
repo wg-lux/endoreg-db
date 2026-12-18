@@ -7,6 +7,7 @@ as the annotation rows, so every row of a segment satisfies
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -31,6 +32,7 @@ class FrameAnnotationExportVideo(BaseModel):
     video_id: int = Field(gt=0)
     video_file_name: str = Field(min_length=1)
     video_file_name_source: VideoExportFileNameSource
+    # True only when the file under videos/ hashed to ``artifact_sha256``.
     video_file_exported: bool
     artifact_sha256: str = Field(min_length=1)
     stream_time_base_num: int = Field(gt=0)
@@ -81,6 +83,23 @@ class FrameAnnotationExportManifest(BaseModel):
     )
     videos: list[FrameAnnotationExportVideo]
     segments: list[FrameAnnotationExportSegment]
+
+    def with_video_file_exported(self, exported: Mapping[int, bool]) -> Self:
+        """Record which videos were written beside the table with a verified hash."""
+        return self.model_copy(
+            update={
+                "videos": [
+                    video.model_copy(
+                        update={
+                            "video_file_exported": exported.get(
+                                video.video_id, video.video_file_exported
+                            )
+                        }
+                    )
+                    for video in self.videos
+                ]
+            }
+        )
 
 
 __all__ = [

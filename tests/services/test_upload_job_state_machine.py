@@ -109,64 +109,7 @@ def test_model_retry_requires_native_capability(
     assert job.retry_count == 0
 
 
-@pytest.mark.parametrize(
-    ("current_status", "target_status"),
-    [
-        (UploadJob.Status.PENDING.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.RETRYING.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.ERROR.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.ANONYMIZED.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.PENDING.value, UploadJob.Status.RETRYING.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.RETRYING.value),
-        (UploadJob.Status.ERROR.value, UploadJob.Status.RETRYING.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.ANONYMIZED.value),
-        (UploadJob.Status.PENDING.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.RETRYING.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.ANONYMIZED.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.PENDING.value, UploadJob.Status.LOST.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.LOST.value),
-        (UploadJob.Status.RETRYING.value, UploadJob.Status.LOST.value),
-        (UploadJob.Status.ANONYMIZED.value, UploadJob.Status.LOST.value),
-    ],
-)
-def test_upload_job_status_transition_uses_native_operation_reducer(
-    current_status: str,
-    target_status: str,
-) -> None:
-    validate_upload_job_status_transition(
-        current_status=current_status,
-        target_status=target_status,
-    )
-
-
-@pytest.mark.parametrize(
-    ("current_status", "target_status"),
-    [
-        (UploadJob.Status.LOST.value, UploadJob.Status.ANONYMIZED.value),
-        (UploadJob.Status.LOST.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.PENDING.value, UploadJob.Status.ANONYMIZED.value),
-    ],
-)
-def test_upload_job_status_transition_rejects_terminal_or_skipped_paths(
-    current_status: str,
-    target_status: str,
-) -> None:
-    with pytest.raises(ValueError, match="invalid UploadJob status transition"):
-        validate_upload_job_status_transition(
-            current_status=current_status,
-            target_status=target_status,
-        )
-
-
-def test_upload_job_status_transition_rejects_unknown_status() -> None:
-    with pytest.raises(ValueError, match="unknown UploadJob status"):
-        validate_upload_job_status_transition(
-            current_status="invented",
-            target_status=UploadJob.Status.ERROR.value,
-        )
-
-
+@pytest.mark.no_db
 @pytest.mark.parametrize(
     "current_status",
     [
@@ -181,6 +124,7 @@ def test_upload_job_interrupted_retry_recovers_to_running(
     validate_upload_job_interrupted_retry(current_status=current_status)
 
 
+@pytest.mark.no_db
 @pytest.mark.parametrize(
     "current_status",
     [
@@ -198,6 +142,7 @@ def test_upload_job_terminal_outcome_is_not_an_interrupted_attempt(
         validate_upload_job_interrupted_retry(current_status=current_status)
 
 
+@pytest.mark.no_db
 @pytest.mark.parametrize("current_status", list(UploadJob.Status) + ["invented"])
 def test_upload_job_interruption_requires_active_execution(current_status: str) -> None:
     if current_status in (
@@ -210,61 +155,13 @@ def test_upload_job_interruption_requires_active_execution(current_status: str) 
             validate_upload_job_interruption(current_status=current_status)
 
 
-@pytest.mark.parametrize("status", list(UploadJob.Status))
-def test_every_upload_job_status_reduces_through_the_native_lifecycle(
-    status: UploadJob.Status,
-) -> None:
-    validate_upload_job_status_transition(
-        current_status=status.value, target_status=status.value
-    )
-
-
-@pytest.mark.parametrize(
-    ("current_status", "target_status"),
-    [
-        (UploadJob.Status.PENDING.value, UploadJob.Status.CANCELLED.value),
-        (UploadJob.Status.RETRYING.value, UploadJob.Status.CANCELLED.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.CANCELLED.value),
-        (UploadJob.Status.PROCESSING.value, UploadJob.Status.CANCEL_REQUESTED.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.CANCELLED.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.LOST.value),
-    ],
-)
-def test_cancellation_reduces_through_native_cancel(
-    current_status: str, target_status: str
-) -> None:
-    validate_upload_job_status_transition(
-        current_status=current_status, target_status=target_status
-    )
-
-
-@pytest.mark.parametrize(
-    ("current_status", "target_status"),
-    [
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.RETRYING.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.PENDING.value),
-        (UploadJob.Status.CANCEL_REQUESTED.value, UploadJob.Status.ANONYMIZED.value),
-        (UploadJob.Status.CANCELLED.value, UploadJob.Status.PROCESSING.value),
-        (UploadJob.Status.CANCELLED.value, UploadJob.Status.RETRYING.value),
-        (UploadJob.Status.CANCELLED.value, UploadJob.Status.ERROR.value),
-        (UploadJob.Status.ANONYMIZED.value, UploadJob.Status.CANCELLED.value),
-        (UploadJob.Status.ERROR.value, UploadJob.Status.CANCELLED.value),
-    ],
-)
-def test_cancellation_intent_and_outcome_are_irreversible(
-    current_status: str, target_status: str
-) -> None:
-    with pytest.raises(ValueError, match="invalid UploadJob status transition"):
-        validate_upload_job_status_transition(
-            current_status=current_status, target_status=target_status
-        )
+UPLOAD_STATUSES = UploadJob.Status.values
+UPLOAD_STATUS_INPUTS = (*UPLOAD_STATUSES, "", "unknown")
 
 
 @pytest.mark.no_db
-@pytest.mark.parametrize("current_status", [*UploadJob.Status, "", "unknown"])
-@pytest.mark.parametrize("target_status", [*UploadJob.Status, "", "unknown"])
+@pytest.mark.parametrize("current_status", UPLOAD_STATUS_INPUTS)
+@pytest.mark.parametrize("target_status", UPLOAD_STATUS_INPUTS)
 def test_upload_transition_contract_is_exhaustive(
     current_status: str,
     target_status: str,
@@ -304,13 +201,19 @@ def test_upload_transition_contract_is_exhaustive(
         "cancel_requested": {"error", "lost", "cancel_requested", "cancelled"},
         "cancelled": {"cancelled"},
     }
+    assert allowed.keys() == set(UPLOAD_STATUSES)
     if target_status in allowed.get(current_status, set()):
         validate_upload_job_status_transition(
             current_status=current_status,
             target_status=target_status,
         )
     else:
-        with pytest.raises(ValueError):
+        message = (
+            "invalid UploadJob status transition"
+            if current_status in allowed and target_status in allowed
+            else "unknown UploadJob status"
+        )
+        with pytest.raises(ValueError, match=message):
             validate_upload_job_status_transition(
                 current_status=current_status,
                 target_status=target_status,

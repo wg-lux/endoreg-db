@@ -11,6 +11,7 @@ from ..transcode_execution import get_stream_info
 import cv2
 from tqdm import tqdm
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     ensure_directory,
@@ -21,9 +22,6 @@ from endoreg_db.utils.file_operations import (
 from .command_construction import (
     _build_extract_frame_range_command,
     _build_extract_frames_command,
-    _build_extract_selected_frames_command,
-    _frame_image_encoder_args,
-    _selected_frame_runs,
 )
 from .executable_discovery import (
     _resolve_ffmpeg_executable,
@@ -348,7 +346,7 @@ def extract_selected_frames(
     if not frame_numbers:
         raise ValueError("extract_selected_frames requires at least one frame")
     requested = sorted(set(frame_numbers))
-    runs = _selected_frame_runs(requested)
+    runs = native.selected_frame_runs(requested)
 
     ffmpeg_executable = _resolve_ffmpeg_executable()
     if not ffmpeg_executable:
@@ -389,6 +387,32 @@ def extract_selected_frames(
         video_path.name,
     )
     return extracted
+
+
+def _build_extract_selected_frames_command(
+    *,
+    ffmpeg_executable: str,
+    video_path: Path,
+    output_pattern: Path,
+    runs: list[tuple[int, int]],
+    quality: int,
+    ext: str,
+) -> list[str]:
+    """Decode once and encode only the selected zero-based decode indices.
+
+    ``-fps_mode passthrough`` keeps one output image per selected decoded
+    frame, so variable-frame-rate media is neither duplicated nor dropped.
+    ``-frames:v`` stops decoding after the last selected frame.
+    """
+    return native.ffmpeg_extract_selected_frames_command(
+        ffmpeg_executable,
+        str(video_path),
+        str(output_pattern),
+        native.selected_frame_select_expression(runs),
+        str(sum(end - start + 1 for start, end in runs)),
+        ext,
+        quality,
+    )
 
 
 def _run_selected_frames_pass(
@@ -564,7 +588,7 @@ def extract_frames_by_presentation_timestamp(
             str(index),
             "-fps_mode",
             "passthrough",
-            *_frame_image_encoder_args(ext=ext, quality=quality),
+            *native.ffmpeg_frame_image_encoder_args(ext, quality),
             "-n",
             str(output_dir / f"frame_%07d.{ext}"),
         ]

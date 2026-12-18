@@ -298,6 +298,8 @@ definition_of_done:
   acceptance:
   - PDF-Schwärzungen sperren unter PostgreSQL den Reportdatensatz gezielt, auch wenn der optionale Zustand
     fehlt; nullable Join-Zeilen verursachen keinen FOR-UPDATE-Fehler.
+  - Ändert sich der Bericht oder sein Prüfzustand während der Vorbereitung einer PDF-Schwärzung, antwortet
+    die API vor Datei-, Verlaufs- oder Zustandsänderungen mit HTTP 409.
   - Finalisierung verlangt Untersuchung und Dokumenttyp.
   - Materialisierung und Reimport erzeugen nachvollziehbare Versionen ohne stille Duplikate.
   required: true
@@ -307,6 +309,7 @@ definition_of_done:
     - .devenv/state/venv/bin/pytest
     - tests/services/test_report_import_service_unit.py
     - tests/services/test_report_materialization_contracts.py
+    - tests/views/report/test_pdf_redaction.py
     - tests/views/report/test_patient_examination_report_ninja_api.py
     - -q
     timeout_seconds: 900
@@ -384,11 +387,14 @@ definition_of_done:
     - kind: code
       reference: 'endoreg_db/views/pdf/pdf_redaction.py::_persist_redaction: select_for_update(of=("self",))
         sperrt ausschließlich den Reportdatensatz.'
-    note: Gezielter Fix des auf gc-02 beobachteten PostgreSQL-Lockfehlers; echte PostgreSQL-Regression
-      bestanden. Keine Produktionsmigration und kein Deployment. Weitere Abnahme des Reporting-Gesamtworkflows
-      bleibt offen.
-    assessed_by: codex-import-20260924-a
-    assessed_at: '2026-09-25T06:06:37.607588Z'
+    - kind: code
+      reference: endoreg_db/views/pdf/pdf_redaction.py
+    - kind: test
+      reference: tests/views/report/test_pdf_redaction.py::TestPdfRedactionEndpoints::test_stale_redaction_cannot_replace_newer_revision
+    note: Die frühere PostgreSQL-Regression für nullable Joins bestand auf isoliertem PostgreSQL.
+      Die neue Revisionsprüfung sperrt den optionalen Prüfzustand separat. Abnahme des Gesamtworkflows offen.
+    assessed_by: codex-pdf-1d72
+    assessed_at: '2026-12-17T15:40:09.989269Z'
 - id: report_draft_persistence_contract
   category: data_integrity
   title: Berichtsentwürfe werden repositoryübergreifend strikt und kanonisch persistiert

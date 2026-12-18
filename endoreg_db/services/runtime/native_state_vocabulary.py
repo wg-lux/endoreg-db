@@ -24,7 +24,8 @@ def _enum_tokens(mirror: type[Enum]) -> frozenset[str]:
     return frozenset(str(member.value) for member in mirror)
 
 
-def _choice_tokens(choices: Iterable[tuple[str, str]]) -> frozenset[str]:
+def choice_tokens(choices: Iterable[tuple[str, str]]) -> frozenset[str]:
+    """Extract persisted status values without their display labels."""
     return frozenset(value for value, _label in choices)
 
 
@@ -169,21 +170,21 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         "report_progress_flag": media_flags(RawPdfState),
         "status_machine": _enum_tokens(StatusMachine),
         "upload_job_status": _enum_tokens(UploadJob.Status),
-        "model_training_run_status": _choice_tokens(AIModelTrainingRun.STATUS_CHOICES),
-        "report_import_attempt_status": _choice_tokens(
+        "model_training_run_status": choice_tokens(AIModelTrainingRun.STATUS_CHOICES),
+        "report_import_attempt_status": choice_tokens(
             ReportImportAttempt.STATUS_CHOICES
         ),
-        "report_llm_inference_job_status": _choice_tokens(
+        "report_llm_inference_job_status": choice_tokens(
             ReportLlmInferenceJob.STATUS_CHOICES
         ),
-        "video_processing_history_status": _choice_tokens(
+        "video_processing_history_status": choice_tokens(
             VideoProcessingHistory.STATUS_CHOICES
         ),
         "quarantine_item_status": _enum_tokens(QuarantineItem.Status),
         "frame_annotation_export_job_status": _enum_tokens(
             FrameAnnotationExportJob.Status
         ),
-        "ai_dataset_export_artifact_status": _choice_tokens(
+        "ai_dataset_export_artifact_status": choice_tokens(
             AIDataSetExportArtifact.STATUS_CHOICES
         ),
         "dicom_export_job_status": _enum_tokens(DicomExportJob.Status),

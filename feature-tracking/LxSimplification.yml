@@ -1,0 +1,326 @@
+schema_version: '1.0'
+id: lx_simplification
+name: LX ecosystem simplification
+description: Ranked cross-repository acceptance criteria from the December 2026 complexity audit. LuxNix
+  owns host policy and activation, LX-Annotate owns process entrypoints and task routing, EndoReg DB owns
+  durable clinical decisions with Rust reducers, and LX-Dtypes owns portable payloads. Compare the LuxNix
+  wheel selection with its actual dependencies before drawing conclusions from a checkout. Each entry
+  tracks the user outcome across releases. Local changes alone cannot establish deployment readiness.
+  For implementation evidence see LuxNix feature-tracking/lx_deployment_simplification.yaml (Reproducible
+  LX deployment and recovery), LX-Annotate feature-tracking/LxAnnotatePressingIssues.yml (LX-Annotate
+  Pressing Issues) and LX-Annotate feature-tracking/HubStorageLoadBalancing.yml (Hub Storage-Node Load
+  Balancing). EndoReg lease and report changes remain under long_running_service_state_machines/native_lease_fence_decisions
+  and reporting/report_workflow.
+owners:
+- EndoReg DB maintainers
+- LX-Annotate maintainers
+- LuxNix maintainers
+production_critical: true
+tracking:
+  state: active
+  history: []
+source_documents:
+- path: docs/endoreg_db_state_management.md
+  disposition: reference
+  note: Ownership, persistence and host boundaries.
+- path: docs/hub_transfer_typed_contract.md
+  disposition: reference
+  note: Authenticated transfer and envelope invariants.
+definition_of_done:
+- id: release_environment
+  category: operations
+  title: 1. Stage reproducible releases before activation
+  acceptance:
+  - A clean offline installation and upgrade use the approved dependency closure without resolving versions
+    at activation. Failed staging leaves the previous runtime usable.
+  required: true
+  verification:
+    kind: manual
+    instructions: LuxNix wheel runtime tests, interrupted installation, downgrade rejection and rollback
+      on each supported platform.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_wheel_downgrade_guard.py
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_wheel_downgrade_guard.py::test_offline_store_admission_and_failed_replacement
+        and test_store_wheelhouse_selects_immutable_assets_and_runtime
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_wheel_downgrade_guard.py::test_offline_store_admission_and_failed_replacement
+        including interrupted staging and compatible rollback
+    - kind: command
+      reference: nix build --offline with gc-02 module extension and pip --no-index --require-hashes dry-run.
+        Dependency manifest SHA256 23b49d5ca77fa639d7518924875a6f06e6a04e8ce9844bceb73ab72e12aa7d48. See
+        LuxNix lx_deployment_simplification release_environment.
+    note: Verified offline staging and admission locally for the Linux x86-64 LuxNix wheel profile. The
+      official 1.9.4 and 1.9.5 releases use the same isolated GPU wheelhouse, 284 public wheels plus five
+      cached source builds. The 1.9.5 Nix build passed. Both environments ran PyTorch CUDA and ONNX Runtime
+      with CPU fallback disabled. The generated wrapper using temporary state rejected a premature worker
+      and a downgrade while admitting the upgrade with no pip resolution. Compatible rollback and interrupted
+      installation passed in fixtures. No live switch or deployment approval is implied.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T09:14:11.896637Z'
+- id: operation_ownership
+  category: functionality
+  title: 2. Reject stale writers across processes
+  acceptance:
+  - Native claims supply the checked next fence. Independent PDF writers cannot publish stale prepared
+    work. Cache expiry never confers publication rights.
+  required: true
+  verification:
+    kind: manual
+    instructions: Exercise takeover, handoff, overflow, old owner publication and concurrent PDF revision
+      conflicts against PostgreSQL.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: tests/views/report/test_pdf_redaction.py, tests/services/test_polling_coordinator.py,
+        tests/services/test_upload_job_import_lease_postgresql.py
+    - kind: test
+      reference: tests/views/report/test_pdf_redaction.py::TestPdfRedactionEndpoints::test_stale_redaction_cannot_replace_newer_revision
+        and tests/rust_backend/test_lease_safety.py
+    - kind: command
+      reference: PYTEST_XDIST_AUTO_NUM_WORKERS=1 UV_LOCKED=true devenv tasks run test:fast
+    note: All four claim writers persist the checked Rust epoch. Focused 266 tests and 16 subtests passed
+      including process takeover, stale owner rejection, handoff and exhaustion. Both public PDF conflicts
+      passed with independent PostgreSQL sessions. Report and review changes each returned 409 without
+      publication. EndoReg test:fast finished with 10025 passed and 71 skipped on one worker. Pyright
+      passed with no diagnostics.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-17T17:06:58.998455Z'
+- id: startup_recovery
+  category: operations
+  title: 3. Recover after interrupted startup
+  acceptance:
+  - Packaged web startup admits one recovery pass per process. Concurrent local passes are excluded, abrupt
+    exit releases exclusion and errors inside the pass remain visible. Worker and management entrypoints
+    do not initiate server repair.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run tests/services/test_reconciliation_service.py and tests/test_app_startup.py plus
+      the LX-Annotate packaged console contract and LuxNix maintenance restart tests.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: tests/services/test_reconciliation_service.py and tests/test_app_startup.py
+    - kind: code
+      reference: luxnix modules/nixos/services/lx-annotate-local/subservices/lx-annotate-start-retry.nix
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_lx_annotate_nix_eval_contract.py and lx-annotate tests/system/test_console_scripts_contract.py
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_lx_annotate_nix_eval_contract.py::test_retry_in_private_manager
+        with LX_TEST_USER_SYSTEMD=1
+    note: PostgreSQL reconnects triggered recovery once for Daphne and never for migrate or worker. EndoReg
+      exclusion, abrupt exit and failure visibility and packaged admission passed. The current retry sweep
+      passed private systemd tests. Three units stayed stopped during each simulated dependency outage,
+      started once after recovery, remained stopped for maintenance and resumed once. Actual encrypted
+      mounts and secret delivery at guest boot remain a separate LuxNix rollout gate.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T08:35:37.265477Z'
+- id: deployment_inputs
+  category: requirements
+  title: 4. Reduce configuration precedence
+  acceptance:
+  - Each supported host selects one role, database owner and runtime. Conflicting aliases fail evaluation.
+    Removal of aliases requires equivalent evaluated service, secret and network settings.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare all supported host evaluations and negative alias fixtures in LuxNix.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: code
+      reference: luxnix modules/nixos/services/lx-annotate-local/scripts/env.nix
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_application_services.py::test_hub_state, tests/test_inventory_contract.py
+        and tests/test_ansible_inventory.py
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_database_ownership.py and feature-tracking/lx_deployment_simplification.yaml
+        canonical_options
+    note: Migrated gc-08 to hub.state and shared one endpoint schema. All 17 offline before-and-after
+      host projections matched for 14 sites, two hubs and one standalone, including role, TLS, transfer,
+      database ownership, environment and provisioning. 56 focused tests passed including legacy and conflict
+      cases. No fleet inventory used the deprecated database aliases. Retained compatibility for external
+      input and the independent gs-02 LX-AI port.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T08:20:26.986385Z'
+- id: artifact_interface
+  category: documentation
+  title: 5. Publish the installed service contract
+  acceptance:
+  - The release documents executable names, required commands, versions and native capabilities. Installation
+    checks reject a missing command before activation.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare LX-Annotate package metadata and installed commands against LuxNix service definitions
+      on the oldest and newest supported releases.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: code
+      reference: luxnix modules/nixos/services/lx-annotate-local/scripts/wheel-static-check.py
+    - kind: test
+      reference: lx-annotate tests/system/test_console_scripts_contract.py::test_web_admits_recovery_at_asgi_import_only
+    - kind: test
+      reference: lx-annotate tests/system/test_console_scripts_contract.py::test_installed_service_interface
+        and .github/workflows/wheel-testpypi.yml
+    - kind: test
+      reference: luxnix tests/lx-annotate/test_wheel_static_check.py and lx-annotate tests/system/test_console_scripts_contract.py
+        on tagged wheel SHA256 5dd0d6d829d13267ee252691147621862d91a60dee5cb888aec65c9a289cd2fe
+    - kind: test
+      reference: lx-annotate tests/system/test_console_scripts_contract.py and tests/system/test_production_celery_routing.py,
+        published wheel SHA256 b599ce436ab89d917cb3c5d982a556c936bfeeb07031de017711e5c58a48136d. LuxNix
+        tests/lx-annotate/test_wheel_static_check.py.
+    note: Verified published LX-Annotate 1.9.4 and 1.9.5 in clean offline Linux x86-64 environments with
+      EndoReg DB 2.0.0 and LX-Dtypes 0.9.3. All 15 launchers and 28 management commands resolved under
+      isolated production settings. Checked native HLS admission, preserve and cleanup decisions, and
+      rejection of missing commands and incompatible versions. Five probes passed on read-only Nix 1.9.5.
+      LuxNix checks nine required launchers plus hub provisioning where configured. This does not certify
+      older releases or a live deployment.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T09:17:31.185222Z'
+- id: storage_recovery
+  category: functionality
+  title: 6. Bound and isolate optional storage coordination
+  acceptance:
+  - Disabled balancing schedules no rotations. Refused rows cannot starve eligible work. Concurrent receipt
+    deliveries cannot start competing dispatches. Recovery preserves cancellation and reservation evidence.
+  required: true
+  verification:
+    kind: manual
+    instructions: Exercise disabled settings, a refusal prefix larger than four batches, simultaneous
+      dispatch, broker failure and replay after publication in LX-Annotate.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: lx-annotate tests/hub/test_storage_recovery.py and tests/hub/test_tasks.py
+    - kind: test
+      reference: lx-annotate tests/system/test_production_celery_redis_recovery.py::test_operator_receipt_survives_broker_loss_and_publisher_crash
+    note: Disabled deployments skip queued work as well as scheduling. Operator pauses preserve observation.
+      The refusal-prefix and concurrency checks passed. In a 46-test run isolated Redis failure retained
+      the request. Killing the publisher after send yielded two deliveries with one stable receipt and
+      one persisted synthetic unreachable-node reconciliation. Successful dispatch stopped replay. Publication
+      holds a database transaction and remains at least once. No live storage transfers were exercised.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T08:20:28.154927Z'
+- id: task_routes
+  category: testing
+  title: 7. Remove obsolete task routes
+  acceptance:
+  - The installed application declares no retired frame extraction route. Each enabled queue has a consumer
+    and every active task routes to its intended resource class.
+  required: true
+  verification:
+    kind: manual
+    instructions: Compare registered tasks with LX-Annotate routing and LuxNix worker units, including
+      a mixed producer upgrade and pending message inventory.
+    timeout_seconds: 1800
+  assessment:
+    status: in_progress
+    evidence:
+    - kind: test
+      reference: lx-annotate tests/system/test_production_celery_routing.py and luxnix tests/lx-annotate/test_lx_annotate_worker_shape.py
+    - kind: test
+      reference: lx-annotate tests/system/test_production_celery_routing.py and tests/system/test_console_scripts_contract.py
+        on local wheel sha256 6f5722c32fdb8c2110950993bb2bfbc29dd043819485901edc904138c42d3548
+    - kind: test
+      reference: lx-annotate tests/system/test_production_celery_redis_recovery.py::test_legacy_backlog_survives_current_queue_drain
+        and luxnix tests/lx-annotate/test_lx_annotate_worker_shape.py::test_fleet_queue_subscriptions
+    - kind: test
+      reference: lx-annotate scripts/check_queue_retirement.py and tests/system/test_production_celery_redis_recovery.py::test_legacy_backlog_survives_current_queue_drain
+        with real prefork workers
+    note: The published 1.9.5 routing probes passed. Twelve enabled LuxNix hosts declare eight queues.
+      The read-only probe detected priority backlog, reservations, retired consumers, incomplete worker
+      replies and broker loss on isolated Redis. On 2026-12-18 gc-02 ran 1.9.3 with the legacy declaration,
+      six active worker units and manual training inactive. Local Redis DB 0 counters were zero at one
+      instant. Verify producer removal and active consumers across the fleet for the visibility and retry
+      windows before retirement.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T09:05:43.568084Z'
+- id: transfer_interop
+  category: security
+  title: 8. Preserve authenticated transfer compatibility
+  acceptance:
+  - Sender and receiver agree on wire parameters and authenticated context. Historical transfers remain
+    readable. Wrong recipients, altered context and truncated data fail closed.
+  required: true
+  verification:
+    kind: manual
+    instructions: Exercise independent sender and receiver fixtures with no clinical data and compare
+      with LX-Dtypes envelope validation.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: lx-annotate tests/hub/test_hub_export_envelope.py
+    - kind: test
+      reference: tests/services/test_hub_transfer_envelope.py and lx-annotate tests/hub/test_hub_export_envelope.py
+    note: All 12 LX-Annotate envelope tests passed on both the installed receiver and the isolated candidate
+      wheel, including synthetic 1.8.4 replay, wrong recipient, changed context and truncation. EndoReg
+      verifies the v1 wrapping helper and invalid salt length. Wire compatibility is verified. Sender
+      adoption requires a published helper absent from released 1.9.9 and 2.0.0.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T08:18:57.877177Z'
+- id: native_boundary
+  category: testing
+  title: 9. Keep native decisions authoritative
+  acceptance:
+  - Python applies checked lease proposals without recalculation. Invalid state pairs and incompatible
+    native implementations fail visibly, and supported public interfaces remain tested.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run the lease and lifecycle matrices and verify installed wheel capabilities and generated
+      bindings.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: tests/rust_backend/test_lease_safety.py and tests/rust_backend/test_native_api_surface.py
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/runtime/leases.rs and endoreg_db/services/imports/lease.py
+    - kind: test
+      reference: scripts/smoke_native_wheel.py and tests/services/test_lifecycle_state_machine.py
+    note: Lease, lifecycle, startup, envelope and native matrices passed together with 95 tests and 7
+      subtests. The Linux x86-64 manylinux2014 wheel passed build, metadata check and isolated smoke.
+      Six installed claims and 400 functions and 25 classes matched the interface. An older binary without
+      propose_lease_claim failed import before writes. ARM64 and macOS release qualification are separate
+      and unverified.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-18T08:18:56.328733Z'
+- id: training_contract
+  category: functionality
+  title: 10. Serialize the validated training contract
+  acceptance:
+  - Both streamed and local samples preserve provenance and explicit fields. Invalid masks fail at the
+    LX-AI-Core boundary and missing mandatory dependencies cannot bypass it.
+  required: true
+  verification:
+    kind: manual
+    instructions: Run tests/ai/test_aidataset_training_manifest.py against the pinned LX-AI-Core distribution.
+    timeout_seconds: 1800
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: tests/ai/test_aidataset_training_manifest.py
+    note: Validated against installed LX-AI-Core 0.0.6. Local and streamed probes passed. Typed export,
+      omitted inputs, provenance, explicit nulls and rejected unreviewed masks passed in the 266-test
+      run.
+    assessed_by: codex-lx-audit-72d9
+    assessed_at: '2026-12-17T15:48:18.426500Z'

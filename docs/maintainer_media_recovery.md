@@ -235,7 +235,7 @@ deletion with the two cases above.
   `RecoveryAction` enum, `assert_never` on the default branch. Each arm calls
   an existing guarded service:
   - `quarantine` → typed quarantine move in
-    `endoreg_db.utils.filesystem.file_operations` with structured JSON logs;
+    `endoreg_db.utils.file_operations` with structured JSON logs;
   - `route_to_generation_cleanup` → `generation_cleanup` entry point;
   - `keep_and_retain` → `register_upload_job_file(..., role=RETAINED)`;
   - `queue_reprocessing_from_raw` → existing video reimport dispatch, plus the

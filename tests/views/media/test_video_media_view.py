@@ -21,7 +21,7 @@ from endoreg_db.models import (
 )
 from tests.helpers.video_timeline import constant_rate_video_metadata
 from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
+from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 
 class VideoMediaViewTests(TestCase):
@@ -212,6 +212,9 @@ class VideoMediaViewTests(TestCase):
         m2m_add_relation(centerless.groups).add(Group.objects.get(name="video:read"))  # type: ignore
         self.client.force_login(centerless)
 
+        grant_cross_center_read(centerless)
+        assert self.client.get("/api/media/videos/").json()["count"] == 0
+        state.mark_anonymization_validated()
         response = self.client.get("/api/media/videos/")
 
         assert response.status_code == 200, response.content
@@ -238,10 +241,14 @@ class VideoMediaViewTests(TestCase):
             "processed-secret.mp4", ContentFile(b"processed"), save=True
         )
         state = self.video.get_or_create_state()
-        update_media_state(state, changes={"anonymized": True})
+        update_media_state(
+            state, changes={"anonymized": True, "anonymization_validated": True}
+        )
         centerless = User.objects.create_user(username=f"hub-detail-{uuid4().hex}")
         m2m_add_relation(centerless.groups).add(Group.objects.get(name="video:read"))  # type: ignore
         self.client.force_login(centerless)
+        assert self.client.get("/api/media/videos/").json()["count"] == 0
+        grant_cross_center_read(centerless)
 
         response = self.client.get(f"/api/media/videos/{self.video.pk}/details/")
 
@@ -267,12 +274,15 @@ class VideoMediaViewTests(TestCase):
             "processed-write-boundary.mp4", ContentFile(b"processed"), save=True
         )
         state = self.video.get_or_create_state()
-        update_media_state(state, changes={"anonymized": True})
+        update_media_state(
+            state, changes={"anonymized": True, "anonymization_validated": True}
+        )
         centerless = User.objects.create_user(username=f"hub-writer-{uuid4().hex}")
         m2m_add_relation(centerless.groups).add(  # type: ignore
             Group.objects.create(name="video:write"),
             Group.objects.get(name="video:read"),
         )
+        grant_cross_center_read(centerless)
         self.client.force_login(centerless)
 
         response = self.client.patch(

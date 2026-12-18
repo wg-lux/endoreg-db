@@ -21,16 +21,10 @@ For durable upload stages, expired-lease recovery and the clinical lifecycle aft
 - The versioned storage profile validates resolution, frame rate, bitrate, byte budget, codec, pixel format, duration, and timeline constraints. Invalid media fails loudly or enters an explicit quarantine path.
 - Persisted presentation timestamps are authoritative for clinical segment and frame identity. Storage normalization preserves the source timeline.
 - Publication is atomic, and cleanup must preserve the previous valid generation until validation, integrity, lease, and reconciliation gates succeed.
-- New filesystem mutation code must use the typed helpers exposed through `endoreg_db.utils.filesystem.file_operations` and emit structured JavaScript Object Notation (JSON) logs. The normalization tracker records remaining migration evidence.
+- New filesystem mutation code must use the typed helpers exposed through `endoreg_db.utils.file_operations` and emit structured JavaScript Object Notation (JSON) logs. The normalization tracker records remaining migration evidence.
 
 ## Producer handoff
 
-Producers that place files into a watched directory must write to a temporary name outside the watched final-name pattern, flush and close the file, and atomically rename it to the final name only when complete. The current Python helper is `endoreg_db.utils.filesystem.file_operations.atomic_handoff_file(...)`; its implementation lives in the canonical filesystem package.
-
-Direct imports from the removed `endoreg_db.utils.file_operations` module must
-use `endoreg_db.utils.filesystem.file_operations`. All helper names remain
-available there. The package export `from endoreg_db.utils import file_operations`
-still resolves to that same module, and the operational logger retains its
-existing name `endoreg_db.utils.file_operations`.
+Producers that place files into a watched directory must write to a temporary name outside the watched final-name pattern, flush and close the file, and atomically rename it to the final name only when complete. The current Python helper is `endoreg_db.utils.file_operations.atomic_handoff_file(...)`.
 
 For exact execution order, leases, cleanup gates, presentation-timestamp rules, and operational recovery, follow the canonical runbook and its feature-tracker evidence rather than duplicating those details here.

@@ -56,8 +56,13 @@ definition_of_done:
       reference: Strict Twine metadata checks passed for Linux artifacts and local source archives for
         all three projects. Release workflow actionlint passed. Artifact aggregation and upload await
         a GitHub Actions run.
-    assessed_by: codex-multiplatform-wheels-7f6d2
-    assessed_at: '2026-12-02T13:23:33.328954Z'
+    - kind: test
+      reference: tests/scripts/test_wheel_matrix.py passed for a complete set, absent target and mixed
+        versions. scripts/release_wheel.sh check passed both manylinux2014 wheels and the sdist. Compared
+        1,422 package and workflow entries per wheel to the sdist, zero differences. Local matrix check
+        rejected the three-file set as expected. macOS hosts unavailable.
+    assessed_by: codex-wheel-review-17d9
+    assessed_at: '2026-12-17T14:50:38.819805Z'
 - id: installed_smokes
   category: testing
   title: Native wheels run from an isolated installation
@@ -103,6 +108,10 @@ definition_of_done:
   - Maintainers build, metadata-check and smoke both Linux wheels and the source distribution locally
     through scripts/release_wheel.sh without GitHub Actions; macOS wheels need a macOS host of the matching
     architecture.
+  - The installed Linux x86-64 hub resolves without GPU packages and passes Django checks, PostgreSQL
+    migrations from empty and 0127, historical tag projection, and Celery task discovery.
+  - Synthetic report and video ingestion exercise anonymization and retrieval before rollout.
+  - Publication requires exactly four target wheels and one source archive at the declared version.
   - A release tag matches the package version validated by the build.
   required: true
   verification:
@@ -118,8 +127,16 @@ definition_of_done:
         check passed Twine strict for all three; smoke passed for x86_64 in a network-less container.
         ARM64 smoke failed loudly without QEMU binfmt; macOS build refused on Linux. publish.yml now calls
         the script; actionlint passed; no GitHub Actions run yet.'
-    assessed_by: claude-wheels-local
-    assessed_at: '2026-12-03T13:51:30.089146Z'
+    - kind: command
+      reference: Local prototype 1.9.9 rebuild, scripts/release_wheel.sh smoke and rehearse on manylinux
+        x86-64 passed. Clean hub installed 172 distributions including psycopg without Torch or NVIDIA.
+        PostgreSQL fresh catalogue and migration 0127 to head preserved receipt and projected tag. Django
+        checks and eager Celery recovery passed. All 129 historical migration Python files matched published
+        1.9.7. CPU clinical rehearsal installed 218 distributions, EAST detected two regions without OCR
+        fallback and both synthetic processed artifacts were retrieved. ARM64 built but QEMU is absent,
+        macOS hosts unavailable. No publication.
+    assessed_by: codex-wheel-review-17d9
+    assessed_at: '2026-12-17T14:51:54.899000Z'
 - id: wheel_documentation
   category: documentation
   title: Readers can identify wheel targets and distinguish wheel checks from runtime certification

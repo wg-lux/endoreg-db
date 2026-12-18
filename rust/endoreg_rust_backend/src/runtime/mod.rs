@@ -25,6 +25,7 @@ pub(crate) mod workload_metrics;
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(leases::lease_owner_present, module)?)?;
 
+    module.add_function(wrap_pyfunction!(leases::propose_lease_claim, module)?)?;
     module.add_function(wrap_pyfunction!(leases::decide_lease, module)?)?;
     module.add_function(wrap_pyfunction!(leases::heartbeat_interval, module)?)?;
     module.add_function(wrap_pyfunction!(leases::heartbeat_failure, module)?)?;

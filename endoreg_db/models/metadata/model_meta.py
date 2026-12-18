@@ -247,10 +247,24 @@ class ModelMeta(models.Model):
         return (self.name, self.version, self.model.name)
 
     def get_config_dict(self) -> ModelMetaConfigPayload:
-        """
-        Retrieves the configuration dictionary using external logic.
-        """
-        return model_meta_logic.get_config_dict_logic(self)
+        return ModelMetaConfigPayload.model_validate(
+            {
+                "name": self.name,
+                "version": self.version,
+                "model_name": self.model.name,
+                "labelset_name": self.labelset.name,
+                "activation": self.activation,
+                "weights_path": self.weights.path if self.weights else "",
+                "mean": self.mean,
+                "std": self.std,
+                "size_x": self.size_x,
+                "size_y": self.size_y,
+                "axes": self.axes,
+                "batchsize": self.batchsize,
+                "num_workers": self.num_workers,
+                "description": self.description or "",
+            }
+        )
 
     @classmethod
     def get_latest(

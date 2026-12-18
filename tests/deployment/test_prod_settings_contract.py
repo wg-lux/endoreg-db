@@ -47,6 +47,7 @@ def _run_prod_settings_probe(
     env.pop("DJANGO_SECURE_PROXY_SSL_HEADER_NAME", None)
     env.pop("DJANGO_SECURE_PROXY_SSL_HEADER_VALUE", None)
     env.pop("WATCHER_CELERY_INLINE_FALLBACK_ENABLED", None)
+    env.pop("DB_PORT", None)
     env.update(env_overrides)
 
     probe = """
@@ -55,6 +56,7 @@ import os
 
 os.environ["DJANGO_SETTINGS_MODULE"] = "endoreg_db.config.settings.prod"
 
+from django.conf import settings
 from endoreg_db.config.settings import prod
 
 secure_proxy_ssl_header = (
@@ -62,8 +64,10 @@ secure_proxy_ssl_header = (
 )
 
 payload = {
+    "storage_backends": {key: value["BACKEND"] for key, value in settings.STORAGES.items()},
     "debug": prod.DEBUG,
     "allowed_hosts": prod.ALLOWED_HOSTS,
+    "db_port": prod.DATABASES["default"].get("PORT"),
     "db_engine": prod.DATABASES["default"]["ENGINE"],
     "endoreg_deployment_role": prod.ENDOREG_DEPLOYMENT_ROLE,
     "endoreg_enable_hub_transfers": prod.ENDOREG_ENABLE_HUB_TRANSFERS,
@@ -96,6 +100,25 @@ print(json.dumps(payload))
     )
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("DB_NAME", " "), ("DB_PORT", "0"), ("DB_PORT", "65536"), ("DB_PORT", "bad")],
+)
+def test_prod_settings_reject_invalid_database(key: str, value: str) -> None:
+    result = _run_prod_settings_probe(
+        {
+            "DJANGO_DEBUG": "false",
+            "DJANGO_SECRET_KEY": "x" * 64,
+            "DJANGO_ALLOWED_HOSTS": "annotate.example.org",
+            "DB_ENGINE": "django.db.backends.postgresql",
+            "DB_NAME": "endoreg",
+            key: value,
+        }
+    )
+    assert result.returncode != 0
+    assert f"{key} must be" in result.stderr
+
+
 def test_prod_settings_accept_service_style_env_contract() -> None:
     result = _run_prod_settings_probe(
         {
@@ -114,6 +137,14 @@ def test_prod_settings_accept_service_style_env_contract() -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout.strip().splitlines()[-1])
 
+    assert payload["storage_backends"]["staticfiles"] == (
+        "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    )
+    assert (
+        payload["storage_backends"]["default"]
+        == "django.core.files.storage.FileSystemStorage"
+    )
+    assert payload["db_port"] is None
     assert payload["debug"] is False
     assert payload["allowed_hosts"] == ["annotate.example.org", "api.example.org"]
     assert payload["endoreg_deployment_role"] == "standalone"
@@ -331,6 +362,7 @@ def test_prod_settings_accept_local_study_server_role() -> None:
             "DJANGO_ALLOWED_HOSTS": "study.example.org",
             "DB_ENGINE": "django.db.backends.postgresql",
             "DB_NAME": "endoreg_study",
+            "DB_PORT": "65535",
             "OIDC_RP_CLIENT_ID": "endoregdb-api",
             "OIDC_RP_CLIENT_SECRET": "test-secret",
             "ENDOREG_DEPLOYMENT_ROLE": "local_study_server",
@@ -341,6 +373,7 @@ def test_prod_settings_accept_local_study_server_role() -> None:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout.strip().splitlines()[-1])
     assert payload["endoreg_deployment_role"] == "local_study_server"
+    assert payload["db_port"] == "65535"
     assert payload["db_engine"] == "django.db.backends.postgresql"
     assert payload["endoreg_enable_hub_transfers"] is False
     assert payload["endoreg_hub_transfer_require_mtls"] is False

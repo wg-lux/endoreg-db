@@ -7,12 +7,16 @@ responsibilities:
 boundaries:
 - Use snake_case API fields; parse requests at the boundary and delegate workflows to services.
 files:
+- file: video/video_examination_viewset.py
+  role: Import compatibility for retired video examination handlers. Deny every action without consulting records.
 - file: misc/application_settings_model_training.py
   role: Expose training options and queue image runs with explicit opt-in for treating unknown labels as negative.
 - file: examination/finding_tags.py
   role: Permission-checked human finding tag assignment.
+- file: anonymization/validate.py
+  role: Coordinate center-scoped video and report review with guarded media state persistence.
 - file: anonymization/overview.py
-  role: Anonymization overview and synchronous start boundary; persist start-request audit before autocommit import work.
+  role: Anonymization overview, row-locked retry acceleration and start-request audit before autocommit import work.
 - file: misc/upload_views.py
   role: API uploads load libmagic on first content check; missing, failed or unsupported content detection rejects before persistence and dispatch.
 - file: patient_examination/patient_examination_detail.py
@@ -25,6 +29,8 @@ files:
   role: Clinical case endpoints.
 - file: examination_revision.py
   role: Examination revision endpoints.
+- file: pdf/pdf_redaction.py
+  role: Reject stale redactions under report and review row locks before writing processed PDF content.
 - file: report/reimport.py
   role: Report reimport and inference-job endpoints.
 - file: report/report_stream.py
@@ -44,6 +50,9 @@ dependencies:
   - magic
 tests:
   directory: tests/views
+  files:
+  - tests/views/anonymization/test_validate_view.py
+  - tests/views/anonymization/test_anonymization_overview.py
   fast_lane_command: .devenv/state/venv/bin/pytest tests/views
 parent: ../structure.yml
 submodules:

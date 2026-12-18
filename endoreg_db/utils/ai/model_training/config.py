@@ -9,6 +9,7 @@ from typing import Optional
 
 from django.conf import settings
 from endoreg_db.config.env import get_runtime_root
+from endoreg_db.utils.ai.model_training.saved_split import validate_split_selection
 from endoreg_db.utils.ai.multilabel_dataset_builder import (
     ANNOTATION_SOURCE_SCOPE_ALL,
     AnnotationSourceScope,
@@ -96,6 +97,11 @@ class TrainingConfig:
     val_split: float = 0.2
     test_split: float = 0.1
 
+    # A saved AIDatasetSplitPlan replaces the ratios above and keeps its test
+    # videos fixed while the dataset grows. validation_fold defaults to 0.
+    split_plan_id: Optional[int] = None
+    validation_fold: Optional[int] = None
+
     # --- LEARNING RATES --------------------------------------------------
     # Base learning rates for classifier head and backbone.
     lr_head: float = 1e-3  # usually larger (newly initialized layer)
@@ -142,5 +148,8 @@ class TrainingConfig:
 
     def __post_init__(self) -> None:
         validate_training_split_ratios(self.val_split, self.test_split)
+        errors = validate_split_selection(self.split_plan_id, self.validation_fold)
+        if errors:
+            raise ValueError(" ".join(errors.values()))
         if type(self.treat_unlabeled_as_negative) is not bool:
             raise ValueError("treat_unlabeled_as_negative must be a boolean")

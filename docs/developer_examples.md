@@ -1,68 +1,65 @@
-# Developer examples
+# Explore model relationships in the Django shell
 
-This page collects the interactive Django shell examples formerly embedded in
-the repository README. Run the shell after configuring Django:
+After the [quick start](../README.md#quick-start), run this command from the
+repository root in the active development shell.
 
 ```bash
-uv run python manage.py shell
+DEV_DB_ENGINE=django.db.backends.postgresql DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.dev python manage.py shell
 ```
 
-## Inspect a patient's examinations
+Paste the Python examples into the shell. They inspect Django's model metadata
+without querying records, so you can try them before loading any data.
+
+## Find a patient's examinations
+
+Use `_meta.get_fields()` to discover the relationship name on `Patient`.
+The reverse relationship points to `PatientExamination`, which represents an
+examination performed on a patient.
 
 ```python
-from endoreg_db.models import Patient
+from endoreg_db.models.administration.person.patient.patient import Patient
 
-patient = Patient.objects.get(pk=1)
-for examination in patient.examinations.all():
-    print(examination)
+print([f.name for f in Patient._meta.get_fields() if f.name.endswith("examinations")])
+# ['patient_examinations']
 ```
 
-The related manager name depends on the current model relationship. Inspect the
-model or use Django shell completion when adapting this example.
+## Trace an indication to its expected interventions
 
-## Inspect an examination indication and its interventions
+Once you know a field name, `get_field()` tells you what it links to and
+whether it can link multiple records on both sides.
 
 ```python
-from endoreg_db.models import ExaminationIndication
+from endoreg_db.models.medical.examination.examination_indication import ExaminationIndication
 
-indication = ExaminationIndication.objects.get(name="colonoscopy_screening")
-for intervention in indication.expected_interventions.all():
-    print(intervention)
+field = ExaminationIndication._meta.get_field("expected_interventions")
+print(field.related_model.__name__, field.many_to_many)
+# FindingIntervention True
 ```
 
-This shows how a terminology definition can expose related expected
-interventions. Relationship names and seed values are defined by the current
-models and loaded data.
-
-## Inspect video labels and annotated segments
+## Find labeled video segments
 
 ```python
-from endoreg_db.models import VideoFile
+from endoreg_db.models.media.video.video_file import VideoFile
 
-video = VideoFile.objects.first()
-if video is not None:
-    print("Video:", video.pk)
-    print("Frame directory:", video.frame_dir)
+segments = VideoFile._meta.get_field("label_video_segments")
+print(segments.related_model.__name__, segments.one_to_many)
+# LabelVideoSegment True
 ```
 
-To inspect available labels and segment relationships, follow the
-[frame annotation support guide](wiki/frame_annotation_current_support.md).
-Never use unscoped shell queries to access clinical data outside an authorized
-development dataset.
+The [frame annotation support guide](wiki/frame_annotation_current_support.md)
+explains how annotations relate to video frames.
 
-## Inspect classification choices
+## Find classification choices
 
 ```python
-from endoreg_db.models import FindingClassification
+from endoreg_db.models.medical.finding.finding_classification import FindingClassification
 
-classification = FindingClassification.objects.get(name="morphology")
-print(classification)
+choices = FindingClassification._meta.get_field("choices")
+print(choices.related_model.__name__)
+# FindingClassificationChoice
 ```
 
-Follow the classification's relations in the model definitions to list its
-types and choices. The previous README screenshots are retained in
-[`Images/`](../Images/) as historical illustrations; they may reflect data or
-model versions that have since changed.
+Type `exit()` to return to the development shell.
 
 ## More detail
 

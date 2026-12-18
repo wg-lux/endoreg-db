@@ -22,7 +22,11 @@ from endoreg_db.services.clinical_lifecycle.state_machine import (
     ClinicalRecordKind,
 )
 from endoreg_db.services.clinical_lifecycle.facts import report_record_facts
-from .integrity import require_usable_completed_report, verify_processed_report_artifact
+from .integrity import (
+    ProcessedReportIntegrityError,
+    require_usable_completed_report,
+    verify_processed_report_artifact,
+)
 from .io import delete_raw_pdf_raw_file
 from .state import (
     get_or_create_raw_pdf_state,
@@ -51,6 +55,7 @@ def validate_report_metadata_annotation(
     enforce_processed_artifact: bool = True,
 ) -> bool:
     from endoreg_db.services.cases.auto_resolution import correct_inferred_case_identity
+    from endoreg_db.services.privacy.quality_evaluation import report_identifier_matcher
 
     report.refresh_from_db(from_queryset=type(report).objects.select_for_update())
     raw_meta = report.raw_meta or {}
@@ -66,16 +71,21 @@ def validate_report_metadata_annotation(
         logger.error("No extracted data provided for validation.")
         return False
 
-    processed_file_sha256 = (
-        require_usable_completed_report(report) if enforce_processed_artifact else None
-    )
+    processed_file_sha256 = None
 
     with correct_inferred_case_identity(media_type="pdf", media_obj=report):
         sensitive_meta = report.sensitive_meta
         if sensitive_meta is None:
+            if enforce_processed_artifact:
+                raise ProcessedReportIntegrityError(
+                    "Completed report import has no sensitive metadata record."
+                )
             logger.error("No sensitive meta attached to report %s.", report.pk)
             return False
 
+        original_match = (
+            report_identifier_matcher(report) if enforce_processed_artifact else None
+        )
         model_payload, external_id_pair = split_patient_external_id(extracted_data_dict)
         validated_sensitive_meta = cast(_ValidatedSensitiveMeta, sensitive_meta)
         validated_sensitive_meta.update_from_dict(
@@ -87,6 +97,25 @@ def validate_report_metadata_annotation(
                 external_id_pair=external_id_pair,
             )
         validated_sensitive_meta.save()
+
+        if original_match is not None:
+            reviewed_match = report_identifier_matcher(report)
+
+            def contains_identifier(text: str) -> bool:
+                return original_match(text) or reviewed_match(text)
+
+            for text in (
+                report.anonymized_text,
+                sensitive_meta.anonymized_text,
+                extracted_data_dict.get("anonymized_text"),
+            ):
+                if isinstance(text, str) and contains_identifier(text):
+                    raise ProcessedReportIntegrityError(
+                        "Reviewed text contains a known identifier."
+                    )
+            processed_file_sha256 = require_usable_completed_report(
+                report, contains_identifier=contains_identifier
+            )
 
         report.save()
 

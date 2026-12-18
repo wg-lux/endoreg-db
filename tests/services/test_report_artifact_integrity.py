@@ -43,7 +43,7 @@ def report_reference_data(db: object) -> None:
     load_gender_data()
 
 
-def completed_report() -> RawPdfFile:
+def completed_report(*, processed_pdf: bytes = PDF_BYTES) -> RawPdfFile:
     center = get_default_center()
     report = RawPdfFile.objects.create(
         center=center,
@@ -55,7 +55,7 @@ def completed_report() -> RawPdfFile:
         ),
         processed_file=SimpleUploadedFile(
             "processed-report.pdf",
-            PDF_BYTES + b"% anonymized\n",
+            processed_pdf + b"% anonymized\n",
             content_type="application/pdf",
         ),
         anonymized_text="Anonymized report text",
@@ -223,25 +223,53 @@ def test_validation_surfaces_cleanup_failure_and_can_retry(
     assert file_exists(report.processed_file)
 
 
-@pytest.mark.parametrize("failure", ["missing", "digest_mismatch"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "missing",
+        "digest_mismatch",
+        "pdf_identifier",
+        "text_identifier",
+        "prior_identifier",
+    ],
+)
 def test_rejected_approval_preserves_raw_and_validation_state(
     django_capture_on_commit_callbacks: Callable[..., Any],
     failure: str,
 ) -> None:
-    report = completed_report()
+    report = completed_report(
+        processed_pdf=render_single_page_pdf("Mustermann")
+        if failure == "pdf_identifier"
+        else PDF_BYTES
+    )
     state = report.state
     assert state is not None
     if failure == "missing":
         report.processed_file.name = ""
         report.save(update_fields=["processed_file"])
-    else:
+    elif failure in {"text_identifier", "prior_identifier"}:
+        report.anonymized_text = "Mustermann"
+        report.save(update_fields=["anonymized_text"])
+        if failure == "prior_identifier":
+            assert report.sensitive_meta is not None
+            report.sensitive_meta.patient_last_name = "Mustermann"
+            report.sensitive_meta.save()
+    elif failure == "digest_mismatch":
         update_media_state(state, changes={"processed_file_sha256": "0" * 64})
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
-        with pytest.raises(ProcessedReportIntegrityError):
+        with pytest.raises(ProcessedReportIntegrityError) as rejected:
             validate_report_metadata_annotation(
                 report,
-                {"patient_first_name": "Max", "patient_last_name": "Mustermann"},
+                {
+                    "patient_first_name": "Max",
+                    "patient_last_name": "Example"
+                    if failure == "prior_identifier"
+                    else "Mustermann",
+                },
             )
+    if failure.endswith("_identifier"):
+        assert "known identifier" in str(rejected.value)
+        assert "Mustermann" not in str(rejected.value)
     state.refresh_from_db()
     assert state.anonymization_validated is False
     assert file_exists(report.file)

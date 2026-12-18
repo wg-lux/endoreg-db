@@ -463,8 +463,22 @@ definition_of_done:
         tests/services/test_media_integrity_reconciliation_plan.py; tests/import_files/test_video_finalize_success.py
     - kind: command
       reference: 'Finale gemeinsame Transfer-/Training-Lane: 76 passed, 3 subtests passed, 2 warnings'
-    assessed_by: codex-state-machine-tracker
-    assessed_at: '2026-09-02T15:15:25.596656Z'
+    - kind: command
+      reference: Pyright ohne Fehler und Warnungen. .devenv/state/venv/bin/pytest -n 0 -q tests/services/test_upload_job_state_machine.py
+        --tb=short (127 bestanden, 1 Warnung). Die 100 Statuspaare prüfen auch Ablehnungsgründe und ersetzen
+        43 Einzelprüfungen bekannter Übergänge sowie einen weiteren Fall mit unbekanntem Status.
+    - kind: command
+      reference: Pyright ohne Fehler und Warnungen. .devenv/state/venv/bin/pytest -n 0 -q tests/services/test_lifecycle_state_machine.py
+        tests/services/test_report_import_state_machine.py tests/services/test_model_training_jobs.py
+        --tb=short (145 bestanden, 1 Warnung). Die vollständigen Matrizen ersetzen 22 Lifecycle-, 8 Berichtimport-
+        und 6 Trainingsfälle. Eingaben und Ablehnungsgründe abgeglichen.
+    - kind: command
+      reference: Pyright der sechs geänderten Python-Dateien fehlerfrei. .devenv/state/venv/bin/pytest
+        -n 0 -q tests/rust_backend/test_state_enum_parity.py tests/services/test_{report_import_state_machine,model_training_jobs,upload_job_state_machine,status_writers}.py
+        tests/scripts/test_state_mutation_owners.py --tb=short (436 bestanden, 1 Warnung in 83,94 s).
+        Modellwerte bestimmen die Eingaben, unabhängige Übergangstabellen prüfen Zustandsmenge und Ablehnungsgründe.
+    assessed_by: codex-test-prune-10d7
+    assessed_at: '2026-12-17T11:35:30.853529Z'
 - id: typed_control_api
   category: interoperability
   title: Steuerungs- und Statusschnittstellen besitzen einen stabilen typisierten Vertrag
@@ -617,11 +631,22 @@ definition_of_done:
       reference: The 251-test local wheel run recorded under dtypes_study_definitions/reference_data_projection
         passed all four PostgreSQL tests in tests/services/test_training_concurrency.py plus import lease,
         media gate and transfer decision tests.
-    note: The lease typing and snapshot regressions are resolved. Complete call-site and race coverage
-      remains under review. scripts/check_state_mutation_owners.py exits 0 with one locked writer and
-      two unreviewed writes in views/anonymization/validate.py (anonymized) and overview.py (next_retry_at).
-    assessed_by: codex-release-d4e29
-    assessed_at: '2026-12-14T14:29:51.615045Z'
+    - kind: code
+      reference: rust/endoreg_rust_backend/src/runtime/leases.rs and endoreg_db/services/imports/lease.py
+        expose propose_lease_claim. tests/rust_backend/test_lease_safety.py covers busy, handoff, takeover,
+        free and exhaustion.
+    - kind: command
+      reference: 2026-12-18 working tree a687632d. scripts/release_wheel.sh build linux-x86_64, check,
+        smoke passed for cp312 manylinux2014 EndoReg DB 1.9.9 SHA256 0323bc069bdb405b573bc3c344b3aea444b11634395e663f1bde76952fd3d8aa.
+        Installed in disposable uv environment, uv pip check passed 172 packages. Python -I verified package
+        paths inside environment, six native and Python claims including legacy verdicts, negative and
+        exhausted epoch rejection, workflow_ownership_v1 accepted, v0/v2/empty refused. Installed stub
+        matched source bytes and native API snapshot of 400 functions and 25 classes.
+    note: Native claims supply the checked epoch to four locked writers. The installed Linux x86-64 wheel
+      passed proposal, capability and stub checks. Full race and call-site coverage still requires independent
+      verification.
+    assessed_by: lx-fence-18b5
+    assessed_at: '2026-12-18T08:15:58.286741Z'
 - id: shared_native_heartbeat
   category: operations
   title: One shared heartbeat replaces the per-domain heartbeat threads
@@ -701,11 +726,11 @@ definition_of_done:
     a non-negative check, 0 to 2^63-1) and the native Identity carries Option<i64>. Tests cover 0, a negative
     value, the maximum, the maximum minus one and an increment past the maximum at every increment site
     (model_training_jobs.py, transfers.py, upload_job_import_lease.py twice, upload_job_cancellation.py).
-    The overflow raises, rolls back and leaves ownership unchanged. Exhaustion (NativeValidationError from
-    the claim decision, or a PostgreSQL numeric range error) is a permanent integrity failure. It is never
-    classified as a database retry, consumes no dispatch-retry attempt, dispatches no new attempt and stays
-    visible until an operator intervenes. At 2026-12-14 the training claim path reaches the dispatch-retry
-    budget through a broad exception handler.
+    The overflow raises, rolls back and leaves ownership unchanged. Exhaustion (NativeValidationError
+    from the claim decision, or a PostgreSQL numeric range error) is a permanent integrity failure. It
+    is never classified as a database retry, consumes no dispatch-retry attempt, dispatches no new attempt
+    and stays visible until an operator intervenes. At 2026-12-14 the training claim path reaches the
+    dispatch-retry budget through a broad exception handler.
   - Miri runs the pure state core's tests. Clippy with warnings denied, cargo-deny and cargo-audit run
     in a pinned devenv task. The same commands are recorded as evidence.
   - Binding tests cover concurrent calls from Python threads, Celery prefork processes after fork, invalid

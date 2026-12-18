@@ -285,6 +285,48 @@ def test_concurrent_recovery_admits_only_one_retry() -> None:
     assert job.status == UploadJob.Status.RETRYING
 
 
+@pytest.mark.django_db
+def test_serial_video_backlog_preserves_reservations_and_execution_budget() -> None:
+    from django.test import TestCase
+    from endoreg_db.services.hub.ingest import _reserve_video_upload_import_handoff
+
+    center = Center.objects.create(name="serial-backlog")
+    jobs = [_upload_job(center) for _ in range(6)]
+    for index, job in enumerate(jobs):
+        _, reservation, sent = _reserve_video_upload_import_handoff(
+            upload_job_id=str(job.pk), queue="ffmpeg_media", task_id=str(index)
+        )
+        assert sent and reservation is not None
+        assert reservation.expires_at > timezone.now() + timedelta(hours=1)
+
+    # Advance every reservation beyond even the lost-message deadline.
+    UploadJob.objects.filter(pk__in=[j.pk for j in jobs]).update(
+        processing_lease_expires_at=timezone.now() - timedelta(hours=3)
+    )
+    with pytest.raises(UploadJobImportLeaseBusy):
+        acquire_upload_job_import_lease(
+            upload_job_id=str(jobs[0].pk),
+            owner="foreign",
+            reservation_owner="queued-task:other",
+        )
+    with TestCase.captureOnCommitCallbacks() as deliveries:
+        assert reconcile_expired_upload_job_import_leases() == 0
+        assert reconcile_expired_upload_job_import_leases() == 0
+    assert len(deliveries) == len(jobs)
+    for index, job in enumerate(jobs):
+        job.refresh_from_db()
+        assert job.status == UploadJob.Status.PROCESSING
+        assert job.retry_count == 0 and not job.error_code
+        execution = acquire_upload_job_import_lease(
+            upload_job_id=str(job.pk),
+            owner="worker",
+            reservation_owner=f"queued-task:{index}",
+        )
+        assert execution.fencing_epoch == 2
+        assert execution.expires_at < timezone.now() + timedelta(minutes=6)
+        release_upload_job_import_lease(execution)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_queued_reservation_is_claimed_by_only_one_delivery() -> None:
     center = Center.objects.create(

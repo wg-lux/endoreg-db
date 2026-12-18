@@ -16,9 +16,6 @@ from .test_temporal_prediction_materialization import (
     _test_temporal_prediction_materialization,
 )
 from .test_video_anonymization import _test_video_anonymization
-from tests.conftest import (
-    temporarily_disable_global_video_mocks,
-)
 
 RUN_VIDEO_TESTS = settings.RUN_VIDEO_TESTS
 assert isinstance(RUN_VIDEO_TESTS, bool), "RUN_VIDEO_TESTS must be a boolean value"
@@ -87,8 +84,6 @@ class VideoFileModelExtractedTest(TransactionTestCase):
         """
         if not RUN_VIDEO_TESTS:
             self.skipTest("Video tests disabled (RUN_VIDEO_TESTS=False)")
-
-        self.enterContext(temporarily_disable_global_video_mocks())
 
         self.ai_model_meta = self.enterContext(local_inference_model())
         self.video_file = get_default_video_file()

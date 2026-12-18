@@ -44,7 +44,7 @@ files:
 - file: import_lifecycle.py
   role: Read-only admission checks and job mutations owned by the report content fence.
 - file: import_state_machine.py
-  role: Thin native report-status and expired-lease claim adapters; callers own fencing and persistence.
+  role: Validate report outcomes against model choices and delegate transitions and expired-lease claims to Rust. Callers own fencing and persistence.
 - file: materialization.py
   role: Resolve and persist report context with native text precedence and lazy access to sensitive metadata.
 - file: patient_context.py

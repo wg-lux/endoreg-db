@@ -610,7 +610,7 @@ def test_coloreg_setup_uses_terminology_owned_references(
     first = apply_deployment(setup, resolved.lock, registry)
     assert first.reference_plans[0].clinical_plan is not None
     assert import_clinical_package(
-        load_registered_package("coloreg", version="0.3.0")
+        load_registered_package("coloreg", version="0.3.0", service=registry)
     ).can_import
     assert all(
         plan.unchanged

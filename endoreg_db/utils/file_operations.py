@@ -754,6 +754,39 @@ def _safe_delete_field_file_contents(
     return True
 
 
+@contextmanager
+def staged_output_directory(destination: Path) -> Generator[Path, None, None]:
+    """Publish a complete private directory without adopting an existing path."""
+    ensure_directory(destination.parent)
+    staging = _temporary_destination(destination)
+    _create_private_directory(staging)
+    try:
+        yield staging
+        # os.replace alone would silently overwrite an existing empty directory.
+        _create_private_directory(destination)
+        try:
+            atomic_move_path(source=staging, destination=destination)
+        except OSError:
+            destination.rmdir()
+            _emit_file_operation_event(
+                operation="rmdir", status="ok", source=destination
+            )
+            raise
+    finally:
+        safe_rmtree(staging)
+
+
+def _create_private_directory(path: Path) -> None:
+    try:
+        path.mkdir(mode=0o700)
+    except OSError as exc:
+        _emit_file_operation_event(
+            operation="mkdir", status="error", destination=path, detail=str(exc)
+        )
+        raise
+    _emit_file_operation_event(operation="mkdir", status="ok", destination=path)
+
+
 def ensure_directory(
     path: Path,
     *,
@@ -922,4 +955,5 @@ __all__ = [
     "safe_delete_field_file",
     "safe_rmtree",
     "safe_unlink_file",
+    "staged_output_directory",
 ]

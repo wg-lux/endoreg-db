@@ -9,7 +9,6 @@ from django.shortcuts import get_object_or_404
 from lx_dtypes.models.contracts.video_ai_labels import (
     VideoAiHuggingFaceModelPayload,
     VideoAiJsonObject,
-    VideoAiLabelMutationResponsePayload,
     VideoAiLabelPayload,
     VideoAiLabelSetPayload,
     VideoAiPredictionJobPayload,
@@ -17,8 +16,6 @@ from lx_dtypes.models.contracts.video_ai_labels import (
     VideoAiPredictionModelMetaPayload,
     VideoAiRerunPredictionRequestPayload,
     VideoAiRerunPredictionResponsePayload,
-    validate_video_ai_label_name_payload,
-    validate_video_ai_label_rename_payload,
     validate_video_ai_rerun_prediction_request,
     video_ai_json_safe_dict,
 )
@@ -60,13 +57,21 @@ DEFAULT_SEGMENTATION_LABELSET_NAME = "multilabel_classification_colonoscopy_defa
 VideoAiResponseData: TypeAlias = VideoAiJsonObject | list[VideoAiJsonObject]
 
 
+def _retired_label_write(_request: Request) -> Response:
+    return Response(
+        {"detail": "Label writes are retired. Use label_list for read-only access."},
+        status=status.HTTP_410_GONE,
+    )
+
+
+add_label = api_view(["POST"])(_retired_label_write)
+update_label = api_view(["PATCH", "POST"])(_retired_label_write)
+delete_label = api_view(["DELETE"])(_retired_label_write)
+
+
 class _LabelSource(Protocol):
     pk: int
     name: str
-
-
-class _MutableLabelSource(_LabelSource, Protocol):
-    def save(self) -> None: ...
 
 
 class _LabelRelation(Protocol):
@@ -152,13 +157,6 @@ def _error_response(
     if error_type is not None:
         payload["error_type"] = error_type
     return Response(payload, status=status_code)
-
-
-def _missing_required_field_response(field_name: str) -> Response:
-    return _error_response(
-        f"Field '{field_name}' is required",
-        status_code=status.HTTP_400_BAD_REQUEST,
-    )
 
 
 def _serialize_label_payload(label: _LabelSource) -> VideoAiLabelPayload:
@@ -446,123 +444,5 @@ def label_set_list(request: Request) -> Response:
         logger.exception("Error fetching label sets")
         return _error_response(
             "Failed to fetch label sets",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-
-
-@api_view(["POST"])
-@permission_classes([EnvironmentAwarePermission])
-def add_label(request: Request) -> Response:
-    try:
-        payload = validate_video_ai_label_name_payload(_request_payload_data(request))
-    except (ValidationError, ValueError):
-        return _missing_required_field_response("name")
-
-    try:
-        label_model, created = Label.get_or_create_from_name(payload.name)
-        label = cast(_LabelSource, label_model)
-
-        response_payload = VideoAiLabelMutationResponsePayload(
-            success="label added to database" if created else "label already existed",
-            id=int(label.pk),
-            name=label.name,
-        )
-        return Response(
-            response_payload.to_response_dict(),
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-        )
-    except Exception as exc:
-        logger.exception("Error creating label: %s", exc)
-        return _error_response(
-            "Failed to create label",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-
-
-@api_view(["DELETE"])
-def delete_label(request: Request) -> Response:
-    try:
-        payload = validate_video_ai_label_name_payload(_request_payload_data(request))
-    except (ValidationError, ValueError):
-        return _missing_required_field_response("name")
-
-    try:
-        deleted_count, _ = Label.objects.filter(name=payload.name).delete()
-        if deleted_count < 1:
-            return _error_response(
-                f"Label '{payload.name}' not found",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-
-        response_payload = VideoAiLabelMutationResponsePayload(
-            success=f"label {payload.name} deleted"
-        )
-        return Response(response_payload.to_response_dict(), status=status.HTTP_200_OK)
-    except Exception as exc:
-        logger.exception("Error deleting label: %s", exc)
-        return _error_response(
-            "Failed to delete label",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-
-
-@api_view(["PATCH", "POST"])
-@permission_classes([EnvironmentAwarePermission])
-def update_label(request: Request) -> Response:
-    """
-    Update/rename a label.
-    """
-    try:
-        payload = validate_video_ai_label_rename_payload(_request_payload_data(request))
-    except (ValidationError, ValueError) as exc:
-        if not isinstance(exc, ValidationError):
-            return _error_response(
-                _validation_error_message(exc),
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        field_names = {error.get("loc", ("",))[0] for error in exc.errors()}
-        if "name_old" in field_names:
-            return _missing_required_field_response("name_old")
-        if "name" in field_names:
-            return _missing_required_field_response("name")
-        return _error_response(
-            _validation_error_message(exc),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    try:
-        try:
-            label_model = Label.objects.get(name=payload.name_old)
-        except Label.DoesNotExist:
-            return _error_response(
-                f"Label '{payload.name_old}' not found",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-
-        label = cast(_MutableLabelSource, label_model)
-        if Label.objects.filter(name=payload.name).exclude(pk=label.pk).exists():
-            return _error_response(
-                f"Label '{payload.name}' already exists",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-
-        label.name = payload.name
-        label.save()
-
-        response_payload = VideoAiLabelMutationResponsePayload(
-            success=f"Label '{payload.name_old}' renamed to '{payload.name}'",
-            id=int(label.pk),
-            name=label.name,
-        )
-        return Response(response_payload.to_response_dict(), status=status.HTTP_200_OK)
-    except Exception as exc:
-        logger.exception(
-            "Error updating label '%s' -> '%s': %s",
-            payload.name_old,
-            payload.name,
-            exc,
-        )
-        return _error_response(
-            "Failed to update label",
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )

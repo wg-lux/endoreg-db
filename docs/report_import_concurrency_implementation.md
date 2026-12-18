@@ -55,7 +55,7 @@ payload encryption, or create another status tracker.
 7. Invalid or inconsistent state fails loudly; there is no silent repair or
    silent downgrade to a weaker security profile.
 8. Filesystem mutations initiated by `endoreg-db` use the typed wrappers in
-   `endoreg_db.utils.filesystem.file_operations` and emit structured JSON logs.
+   `endoreg_db.utils.file_operations` and emit structured JSON logs.
 
 ## Target workflow
 

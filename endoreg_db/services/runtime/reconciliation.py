@@ -2,8 +2,8 @@ import logging
 import os
 import time
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Literal
 
 from django.db import OperationalError, ProgrammingError, transaction
 
@@ -25,6 +25,7 @@ from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
 from endoreg_db.utils.file_operations import (
+    advisory_file_lock,
     atomic_copy_file,
     atomic_move_file,
     ensure_directory,
@@ -70,14 +71,27 @@ class ReconciliationService:
         if reconciliation_disabled():
             return
 
-        try:
-            with self._startup_lock():
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(
+                    advisory_file_lock(
+                        lock_path=get_runtime_paths().storage / self.lock_filename,
+                        timeout_seconds=0,
+                    )
+                )
+            except TimeoutError:
+                logger.info(
+                    "Reconciliation already running in another process; skipping."
+                )
+                return
+            # Another thread might have finished between the first check and acquisition.
+            if _reconciliation_ran:
+                return
+            try:
                 self.run()
                 _reconciliation_ran = True
-        except FileExistsError:
-            logger.info("Reconciliation already running in another process; skipping.")
-        except (OperationalError, ProgrammingError) as exc:
-            logger.warning("Skipping reconciliation during startup: %s", exc)
+            except (OperationalError, ProgrammingError) as exc:
+                logger.warning("Skipping reconciliation during startup: %s", exc)
 
     def run(self) -> None:
         """Execute the full recovery pass in a deterministic order."""
@@ -536,26 +550,3 @@ class ReconciliationService:
             return (self._now() - path.stat().st_mtime) > seconds
         except FileNotFoundError:
             return False
-
-    def _startup_lock(self):
-        lock_path = get_runtime_paths().storage / self.lock_filename
-        return _exclusive_lock(lock_path)
-
-
-class _exclusive_lock:
-    def __init__(self, path: Path):
-        self.path = path
-        self.fd: int | None = None
-
-    def __enter__(self) -> "_exclusive_lock":
-        self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        os.write(self.fd, str(os.getpid()).encode("ascii"))
-        os.close(self.fd)
-        self.fd = None
-        return self
-
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> Literal[False]:
-        if self.fd is not None:
-            os.close(self.fd)
-        safe_unlink_file(self.path, missing_ok=True)
-        return False

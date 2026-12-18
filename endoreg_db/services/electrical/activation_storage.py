@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import logging
+from zoneinfo import ZoneInfo
+from endoreg_db.services.electrical.activation_matching import (
+    activation_dates,
+    match_recording_date,
+)
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -21,6 +26,7 @@ from endoreg_db.models.media.video.electrosurgical_activation import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.electrosurgical_activation import (
+    RecordingDateMatch,
     ActivationImportMetadata,
     ActivationSourceFormat,
 )
@@ -44,8 +50,9 @@ class ActivationImportResult:
 
 
 def import_activation_export(
-    video_id: int,
+    video_id: int | None,
     *,
+    match_center_id: int | None = None,
     content: bytes,
     source_format: ActivationSourceFormat,
     source_timezone: str,
@@ -66,7 +73,29 @@ def import_activation_export(
         max_timing_error_seconds=max_timing_error_seconds,
     )
     with transaction.atomic():
-        video = VideoFile.objects.select_for_update().get(pk=video_id)
+        locked = VideoFile.objects.select_for_update()
+        if video_id is None:
+            if not match_center_id:
+                raise ValueError("Automatic matching requires a center")
+            try:
+                video = locked.get(
+                    center_id=match_center_id,
+                    raw_video_hash=synchronization.source_content_hash,
+                )
+            except VideoFile.MultipleObjectsReturned as exc:
+                raise ValueError("Ambiguous raw recording identity") from exc
+            if (
+                match_recording_date(
+                    video, ZoneInfo(source_timezone), activation_dates(parsed.log)
+                )
+                != RecordingDateMatch.CONFIRMED
+            ):
+                raise ValueError("Recording dates must agree for automatic import")
+            video_id = video.pk
+        else:
+            if match_center_id is not None:
+                raise ValueError("Choose automatic or explicit video selection")
+            video = locked.get(pk=video_id)
         record_video_synchronization(video, synchronization)
         existing = VideoElectrosurgicalActivationLog.objects.filter(
             video=video, source_sha256=parsed.source_sha256

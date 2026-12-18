@@ -275,10 +275,14 @@ def _import_all_model_modules() -> None:
         import_module(".".join(relative_module.parts))
 
 
-def discover_registered_models() -> tuple[ModelInventoryEntry, ...]:
+def _ensure_django() -> None:
     if not apps.ready:
         os.environ.setdefault("DJANGO_SETTINGS_MODULE", DEFAULT_SETTINGS_MODULE)
         django.setup()
+
+
+def discover_registered_models() -> tuple[ModelInventoryEntry, ...]:
+    _ensure_django()
     _import_all_model_modules()
 
     discovered = (
@@ -330,9 +334,7 @@ def _abstract_model_declarations() -> tuple[tuple[str, str], ...]:
 
 
 def discover_abstract_models() -> tuple[ModelInventoryEntry, ...]:
-    if not apps.ready:
-        os.environ.setdefault("DJANGO_SETTINGS_MODULE", DEFAULT_SETTINGS_MODULE)
-        django.setup()
+    _ensure_django()
 
     discovered: list[ModelInventoryEntry] = []
     for module_name, class_name in _abstract_model_declarations():
@@ -653,6 +655,57 @@ def classification_errors(
     return tuple(errors)
 
 
+def discover_catalog_contract_evidence() -> tuple[dict[str, str], tuple[str, ...]]:
+    """Map each reference-catalog model label to its required lx-dtypes evidence.
+
+    The catalog loader validates every bound model through the record contract
+    registered for its kind, so the inventory should name that contract. Kinds
+    without a record contract are returned as findings instead of raising.
+    """
+    _ensure_django()
+    from lx_dtypes.models.contracts.reference_catalog import CATALOG_RECORD_TYPES
+
+    from endoreg_db.services.reference_data.catalog_models import CATALOG_MODELS
+
+    evidence: dict[str, str] = {}
+    unbound: list[str] = []
+    for kind, model in CATALOG_MODELS.items():
+        meta = cast(_ModelMeta, model._meta)
+        record_type = CATALOG_RECORD_TYPES.get(kind)
+        if record_type is None:
+            unbound.append(
+                f"{meta.label} reference kind {kind} has no lx-dtypes record contract"
+            )
+            continue
+        evidence[meta.label] = (
+            f"lx-dtypes:{record_type.__module__}.{record_type.__qualname__}"
+        )
+    return evidence, tuple(unbound)
+
+
+def catalog_contract_errors(
+    inventory: ModelInventory,
+    required_evidence: dict[str, str],
+) -> tuple[str, ...]:
+    entries = {entry.label: entry for entry in inventory.models}
+    errors: list[str] = []
+    for label in sorted(required_evidence):
+        entry = entries.get(label)
+        if entry is None:
+            errors.append(f"{label} is catalog-bound but missing from the inventory")
+            continue
+        if entry.target is not ModelTarget.SHARED_LX_DTYPES_CONTRACT:
+            errors.append(
+                f"{label} is validated by a reference-catalog contract but "
+                f"classified as {entry.target.value}"
+            )
+        if required_evidence[label] not in entry.ownership_evidence:
+            errors.append(
+                f"{label} ownership_evidence must name {required_evidence[label]}"
+            )
+    return tuple(errors)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -717,6 +770,14 @@ def main() -> int:
     _print_comparison(comparison)
     if not comparison.is_clean:
         return 1
+    # Advisory only: contract-binding drift is reported but never fails the
+    # preflight, so documentation lag cannot block other work.
+    catalog_evidence, unbound_kinds = discover_catalog_contract_evidence()
+    for finding in (
+        *unbound_kinds,
+        *catalog_contract_errors(inventory, catalog_evidence),
+    ):
+        print(f"ADVISORY {finding}")
     errors = classification_errors(inventory)
     if errors:
         for error in errors:

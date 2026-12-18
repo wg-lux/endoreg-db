@@ -28,15 +28,15 @@ files:
 - file: lifecycle_state_machine.py
   role: Exports typed single-event transition_service_lifecycle and transition_operation_lifecycle adapters.
 - file: native_state_vocabulary.py
-  role: Require native workflow ownership at startup and verify every native vocabulary against Python enums or guarded model fields.
+  role: Extract persisted choice tokens for validators and verify Python mirrors against native vocabularies at startup.
 - file: status_writers.py
   role: Shared domain-error validation adapter and single locked writers for lifecycle statuses decided by the native decide_status_transition tables (report LLM jobs, processing history, quarantine, exports, DICOM, reports, inbound transfers, upload and outbound cleanup).
 - file: offline_batch_runner.py
   role: Load reviewed offline batch configuration and supervise child execution using native command policy, bounded waits and heartbeat cadence.
 - file: polling_coordinator.py
-  role: Coordinates Django cache locks and timestamps, delegating polling cooldown admission and remaining time to Rust.
+  role: Isolates process-local hints by media type and owner. Rust computes polling cooldown from Django cache timestamps.
 - file: reconciliation.py
-  role: Runs persisted media reconciliation and preserves the startup admission import.
+  role: Runs persisted media reconciliation with process-owned advisory exclusion that survives stale files and releases on process exit.
 - file: startup_reconciliation.py
   role: Adapts arguments and environment to native startup admission before Django imports the reconciliation service.
 - file: runtime_wheel_staging.py

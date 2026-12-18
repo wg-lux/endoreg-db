@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 from collections import defaultdict
 from pathlib import Path
 
 CONTRACT_PACKAGE = "lx_dtypes.models.contracts"
+CONTRACT_REFERENCE = re.compile(rf"\b{re.escape(CONTRACT_PACKAGE)}\.(\w+)")
 
 
 def _python_files(root: Path) -> list[Path]:
@@ -45,9 +47,16 @@ def _defined_public_symbols(tree: ast.Module) -> list[str]:
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             if not node.name.startswith("_"):
                 symbols.add(node.name)
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            if not node.target.id.startswith("_"):
-                symbols.add(node.target.id)
+        elif isinstance(node, (ast.AnnAssign, ast.TypeAlias)):
+            target = node.name if isinstance(node, ast.TypeAlias) else node.target
+            if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                symbols.add(target.id)
+        elif isinstance(node, ast.Assign):
+            symbols.update(
+                t.id
+                for t in node.targets
+                if isinstance(t, ast.Name) and not t.id.startswith("_")
+            )
     return sorted(symbols)
 
 
@@ -55,7 +64,7 @@ def _package_reexports(init_path: Path) -> dict[str, set[str]]:
     tree = ast.parse(init_path.read_text(encoding="utf-8"), filename=str(init_path))
     allowed = set(_literal_all(tree))
     result: dict[str, set[str]] = defaultdict(set)
-    for node in tree.body:
+    for node in ast.walk(tree):
         if not isinstance(node, ast.ImportFrom) or node.level != 1 or not node.module:
             continue
         for alias in node.names:
@@ -66,22 +75,21 @@ def _package_reexports(init_path: Path) -> dict[str, set[str]]:
 
 
 def _imports_by_contract(
-    files: list[Path], exports: dict[str, set[str]], repo: Path
+    files: list[Path], reexports: dict[str, set[str]], modules: set[str], repo: Path
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     direct: dict[str, set[str]] = defaultdict(set)
     dynamic: dict[str, set[str]] = defaultdict(set)
     symbol_modules: dict[str, set[str]] = defaultdict(set)
-    for module, names in exports.items():
+    for module in modules:
+        symbol_modules[module].add(module)
+    for module, names in reexports.items():
         for name in names:
             symbol_modules[name].add(module)
 
     for path in files:
         relative = str(path.relative_to(repo))
         text = path.read_text(encoding="utf-8", errors="replace")
-        try:
-            tree = ast.parse(text, filename=str(path))
-        except SyntaxError:
-            continue
+        tree = ast.parse(text, filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 if node.module == CONTRACT_PACKAGE:
@@ -100,12 +108,11 @@ def _imports_by_contract(
                             "."
                         )[0]
                         direct[module].add(relative)
-        for module in exports:
-            if (
-                f"{CONTRACT_PACKAGE}.{module}" in text
-                and relative not in direct[module]
-            ):
-                dynamic[module].add(relative)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                for match in CONTRACT_REFERENCE.finditer(node.value):
+                    dynamic[match.group(1)].add(relative)
+    for module in dynamic:
+        dynamic[module].difference_update(direct[module])
     return direct, dynamic
 
 
@@ -178,18 +185,25 @@ def generate(lxdm_root: Path, endoreg_root: Path) -> str:
         source_text[module] = text
 
     direct, dynamic = _imports_by_contract(
-        _python_files(endoreg_root / "endoreg_db")
-        + _python_files(endoreg_root / "tests"),
-        exports,
+        [
+            path
+            for folder in ("endoreg_db", "scripts", "tests", "workflow")
+            for path in _python_files(endoreg_root / folder)
+        ],
+        reexports,
+        set(exports),
         endoreg_root,
     )
-    test_files = _python_files(contracts_root / "tests")
-    tests_by_module: dict[str, set[str]] = defaultdict(set)
-    for test_path in test_files:
-        text = test_path.read_text(encoding="utf-8", errors="replace")
-        for module, names in exports.items():
-            if module in test_path.stem or any(name in text for name in names):
-                tests_by_module[module].add(str(test_path.relative_to(lxdm_root)))
+    tests_by_module, _ = _imports_by_contract(
+        [
+            path
+            for path in _python_files(lxdm_root / "tests")
+            if path.name.startswith("test_")
+        ],
+        reexports,
+        set(exports),
+        lxdm_root,
+    )
 
     rows: list[str] = []
     for module in sorted(exports):
@@ -242,14 +256,14 @@ def generate(lxdm_root: Path, endoreg_root: Path) -> str:
 This file is generated by `feature-tracking/audit_lxdm_contracts.py`. It covers
 every non-test module directly under `lx_dtypes/models/contracts`, its public
 symbols/re-exports, mechanically detectable invariants and tests, and static or
-dynamic references in Endoreg. Absence of an import is classified as uncertain,
-not as proof that the contract is obsolete.
+literal references in Endoreg. Test links indicate direct imports in the shared
+repository. A missing link leaves indirect coverage and runtime use unresolved.
 
 Regenerate from `endoreg-db`:
 
 ```bash
 .devenv/state/venv/bin/python feature-tracking/audit_lxdm_contracts.py \\
-  --lxdm-root /lx-data-models \\
+  --lxdm-root ../lx-data-models \\
   --output docs/lxdm_contract_inventory.md
 ```
 
@@ -262,7 +276,7 @@ Regenerate from `endoreg-db`:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--lxdm-root", type=Path, default=Path("/lx-data-models"))
+    parser.add_argument("--lxdm-root", type=Path, default=Path("../lx-data-models"))
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     content = generate(args.lxdm_root.resolve(), Path.cwd().resolve())

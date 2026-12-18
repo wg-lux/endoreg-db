@@ -7,12 +7,14 @@ responsibilities:
 boundaries:
 - Shared clinical contracts belong in lx_dtypes; local schemas do not own ORM queries or workflows.
 files:
+- file: ai_training_manifest.py
+  role: Project clinical samples and provenance through the installed LX-AI-Core manifest contract.
 - file: study_vocabulary_publication.py
   role: Node-authenticated publication and response contracts limited to cohort choices and provenance.
 - file: classification_choice.py
   role: Shared classification-choice validation with native shape inspection and patient payload projection.
 - file: electrosurgical_activation.py
-  role: Typed activation source formats, UTC clock binding and explicit timing-error limits.
+  role: Typed recording date agreement, activation source formats, UTC clock binding and explicit timing-error limits.
 - file: electrosurgical_measurement.py
   role: Model-boundary validation of persisted electrosurgical channel descriptors and aggregation profiles.
 - file: import_processing.py

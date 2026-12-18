@@ -354,14 +354,20 @@ definition_of_done:
         --check --dry-run: fehlgeschlagen, ausstehende Migration 0109_alter_center_center_key (Center.center_key
         in d2c1adab ohne unique=True, Datenbank erzwingt weiterhin Eindeutigkeit). Nicht automatisch erzeugt;
         Entscheidung ueber Eindeutigkeit des Zentrumsschluessels offen.'
+    - kind: test
+      reference: 2026-12-17 a687632d plus working tree. GitHub push runs 189, 191 and 200 failed test_full_export_roundtrip_and_zip_replay.
+        Local serial pytest passed the round trip with RUN_VIDEO_TESTS=false and again with repository
+        defaults. Pyright clean, Ruff checked 1810 files, local aliases 148/148, no new dead code. Reviewed
+        broad handler changes reproduce the original 324 fingerprint and now pass at 316. Hosted CI not
+        rerun.
     note: 'Quality-Boundary- und Dead-Code-Baseline am 2026-10-23 nach Einzelreview wieder sauber (354/107;
       31 akzeptierte Befunde). Dokumentationsgovernance 0 Fehler. Blockiert: makemigrations --check scheitert
       an ausstehender center_key-Migration; Pyright meldet einen Fehler in einer uncommitteten Testaenderung.
       Hosted-CI-Lauf der konkreten Revision, versioniertes Release-Artefakt und kontrollierter Rollback
       bleiben unbelegt; die Exception-Baseline bleibt technische Schuld, insbesondere Fehlertext in der
       Prediction-Refresh-Payload.'
-    assessed_by: claude-ppf-20261023
-    assessed_at: '2026-10-23T07:27:08.751903Z'
+    assessed_by: codex-audit-7f38
+    assessed_at: '2026-12-17T11:43:26.411479Z'
 - id: maintainable_contracts_documentation
   category: documentation
   title: Architecture, interfaces, and operational behavior are maintainable
@@ -437,13 +443,18 @@ definition_of_done:
         tests/views/test_interoperability_errors.py -q --tb=short: 53 passed, 2 warnings in 23.43s. Warnungen:
         pytest Assertion-Rewrite und spaCy/Click-Deprecation. Kein vollstaendiger Import-, PostgreSQL-Konkurrenz-
         oder Betriebsnachweis.'
+    - kind: test
+      reference: 2026-12-17 a687632d plus working tree. tests/deployment/test_prod_settings_contract.py
+        passed in serial pytest. Production django collectstatic --noinput in a temporary runtime created
+        staticfiles.json and 296 gzip files from 157 collected assets. Django STORAGES retains default
+        file storage and selects WhiteNoise for staticfiles.
     note: Produktionsvalidierung, Health-Checks und Runbooks sind vorhanden. Ein kontrollierter Deployment-,
       Ausfall-, Rollback- und Recovery-Lauf fuer ein benanntes Betriebsprofil ist nicht belegt. Hostverschluesselung,
       Shutdown-Verhalten, Ressourcenlimits sowie Incident-Verantwortung, Schweregrad und Nutzerauswirkung
       sind am eingesetzten Dienst nachzuweisen. Lokale Konfigurationstests ersetzen diese Betriebsabnahme
       nicht.
-    assessed_by: codex-professional-foundations-20260909
-    assessed_at: '2026-09-09T09:46:15.359458Z'
+    assessed_by: codex-audit-7f38
+    assessed_at: '2026-12-17T11:41:41.296265Z'
 - id: clinical_reporting_identity
   category: security
   title: Clinical report writes preserve patient identity and center authorization

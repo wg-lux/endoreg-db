@@ -31,9 +31,9 @@ definition_of_done:
     API recovery, marking and encrypted receiver acceptance cover missing and mismatched legacy ancestry;
     human approvals, content integrity and exact receiver timestamps remain mandatory.
   - Herkunft und elektrische Synchronisation beginnen bei raw_video_hash; eine spätere kanonische Transformation
-    ersetzt die Aufnahmeidentität nicht. Fehlen Ursprungsbelege, wird die geprüfte verarbeitete Datei mit
-    ihrer dekodierten Frame-Zeitachse übertragen. Aufnahmezeit und Originalframe-Zuordnung dürfen unbekannt
-    bleiben; elektrischer Abgleich erfordert weiterhin gesonderte Herkunfts- und Synchronisationsbelege.
+    ersetzt die Aufnahmeidentität nicht. Fehlen Ursprungsbelege, wird die geprüfte verarbeitete Datei
+    mit ihrer dekodierten Frame-Zeitachse übertragen. Aufnahmezeit und Originalframe-Zuordnung dürfen
+    unbekannt bleiben; elektrischer Abgleich erfordert weiterhin gesonderte Herkunfts- und Synchronisationsbelege.
   - Exklusive Medienoperationen und ungültige Herkunft werden vor teurer Inhaltsprüfung erkannt. Der Sender
     prüft weiterhin Freigabe und aktuellen Inhalts-Hash, verwendet danach die typisierten inhaltsgebundenen
     Zeitstempelbelege; der Empfänger dekodiert und prüft die empfangene Generation weiterhin.
@@ -785,12 +785,18 @@ definition_of_done:
     - kind: command
       reference: LuxNix Hub eval 5 passed; rotation/CSV eval 2 passed; isolated Vault envelope nixtest
         1 passed; Nix parse/nixfmt/YAML/diff checks passed
-    note: Phase 2 locally implemented across lx_dtypes, lx-annotate, endoreg-db, and LuxNix. Atomic sender/receiver
-      tests and encrypted cross-repository E2E are green; production verification remains pending a clean
-      coordinated lx-dtypes/endoreg package build plus deployed gs-02 current-and-retiring key rotation
-      and live mTLS transfer evidence.
-    assessed_by: codex-hub-envelope-20260817
-    assessed_at: '2026-08-17T09:12:47.216984Z'
+    - kind: test
+      reference: LX-Annotate tests/hub/test_hub_export_envelope.py with the isolated sender change in
+        docs/hub_transfer_typed_contract.md and locally built cp312 manylinux x86_64 EndoReg wheel SHA256
+        0323bc069bdb405b573bc3c344b3aea444b11634395e663f1bde76952fd3d8aa. All 12 passed including historical
+        replay, altered context and truncation.
+    note: Phase 2 local sender, receiver and encrypted cross-repository tests passed. A temporary LX-Annotate
+      sender using the shared v1 helper passed all 12 tests against a local candidate. Published 1.9.9
+      and 2.0.0 lack this helper. Coordinate LX-Dtypes and EndoReg release before sender adoption. Production
+      verification still requires gs-02 current and retiring key rotation and live mutual TLS with distinct
+      storage keys.
+    assessed_by: codex-envelope-8472
+    assessed_at: '2026-12-18T08:29:35.993313Z'
 - id: automated_boundary_tests
   category: testing
   title: Sender, receiver, UI, authorization, retry, and negative integrity paths are regression tested
@@ -1088,8 +1094,8 @@ definition_of_done:
   assessment:
     status: not_assessed
     evidence: []
-    note: Consolidated from the retired multi-centre storage hub roadmap on 2026-12-03. Optional until LuxNix
-      offers a KMS/Vault key lifecycle integration.
+    note: Consolidated from the retired multi-centre storage hub roadmap on 2026-12-03. Optional until
+      LuxNix offers a KMS/Vault key lifecycle integration.
 - id: operator_runbook
   category: documentation
   title: Deployment, approval, transfer, incident, and recovery procedures are executable

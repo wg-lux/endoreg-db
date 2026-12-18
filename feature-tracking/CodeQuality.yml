@@ -643,12 +643,17 @@ definition_of_done:
         cases passed across two runs. The first recorded 3 passes before SIGTERM; the 5 remaining cases
         passed in 573.7 s with one worker. Historical schema isolation, leaf restoration, legacy links,
         conflicts, and receipt rollback were exercised.'
-    note: Gezielte Fixture- und Protokolloptimierung verifiziert. Originale Testkörper und Transaktionsmarker
-      der betroffenen Prüfungen wurden erhalten. Die Messwerte summieren Setup, Ausführung und Teardown
+    - kind: test
+      reference: Pyright ohne Fehler und Warnungen. .devenv/state/venv/bin/pytest -n 0 -q tests/utils/test_paths.py
+        --setup-show --durations=30 --tb=short (57 bestanden, 1 Warnung in 0,48 s). Kein django_db_setup,
+        _django_db_helper oder postgresql_proc. Vier separate Fälle für Cache, Verzeichnisse, Speichervertrag
+        und geschützten Medienpfad in bestehende Prüfungen integriert.
+    note: Vorhandene Nachweise zur Fixture- und Protokolloptimierung geprüft. Neu ausgeführt wurden die
+      Laufzeitpfadtests ohne Datenbank. Die früheren Messwerte summieren Setup, Ausführung und Teardown
       ausgewählter identischer Fälle unter paralleler Last. Ein kontrollierter Laufzeitvergleich der Gesamtsuite
       steht aus.
-    assessed_by: codex-rust-rewrite-6f31
-    assessed_at: '2026-11-30T16:04:35.359964Z'
+    assessed_by: codex-test-prune-10d7
+    assessed_at: '2026-12-17T11:23:36.846061Z'
 - id: import_function_profiling
   category: operations
   title: Large import and reimport functions support opt-in call profiling
@@ -1130,11 +1135,21 @@ definition_of_done:
         _frames._get_frame* in Python. 684 Tests im vorherigen Lauf bestanden. Aktuell bestätigen test_frame_reads_keep_order_and_inclusive_range
         und test_get_outside_frames_respects_validation_and_endpoints die Leseverträge. quality:dead-code
         bestanden.'
-    note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
-      readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
-      run. See quality_regression_guards.
-    assessed_by: codex-release-d4e29
-    assessed_at: '2026-12-14T14:22:22.110263Z'
+    - kind: command
+      reference: pytest -n 0 tests/utils/test_media_urlpatterns_contract.py tests/services/test_case_media_attachments.py
+        tests/views/misc/test_stats_endpoints.py tests/views/video/test_study_label_presentation.py tests/views/video/test_video_annotation_lookup_views.py
+        tests/views/video/test_annotation_access_controls.py tests/test_app_startup.py (46 passed)
+    - kind: command
+      reference: 'lx-annotate with PYTHONPATH=endoreg-db checkout: lx_annotate.urls resolver loads 773
+        routes; scripts/check_lx_dtypes_model_inventory.py --refresh-boundaries then clean'
+    note: 'Unrouted view cohort removed: views/stats package (duplicate of views/misc/stats.py), VideoExaminationViewSet
+      plus its only consumers VideoExaminationCreate/UpdateSerializer, get_instruments.py, unmounted urls/ai.py
+      with add_label/delete_label/update_label. Django resolvers of endoreg_db.urls and lx_annotate.urls
+      showed no route; no reference in lx-annotate lx_annotate/ or frontend/src, or LuxNix. video_segments_collection
+      is still unrouted but kept until tests/views/video/test_segment_video_hydration.py and test_study_label_presentation.py
+      move to routed endpoints.'
+    assessed_by: claude-views-5c2e
+    assessed_at: '2026-12-17T10:10:50.869620Z'
 - id: helper_class_boundaries
   category: maintainability
   title: Helper-, Klassen-, Modell- und Servicegrenzen sind konsistent
@@ -1176,6 +1191,12 @@ definition_of_done:
     Namen verzögert bereit. Modellfassaden, Patienten- und Untersuchungshashes, Idempotenz, Rollback und
     konkurrierende Updates bleiben durch Regressionen belegt; die Anzahl modulweiter Modell-Service-Importe
     und Barrel-Importe steigt nicht.
+  - Das ausgelieferte Paket endoreg_db importiert das Testpaket tests weder auf Modulebene noch verzögert;
+    TestPackageImports.test_package_never_imports_the_test_suite prüft dies per AST. Testvideo-Fixtures
+    existieren einmal unter tests/helpers und erzeugen Videos über create_initialized_video_file_from_path.
+  - Filesystem guidance references the audited implementation directly. Settings-only environment reads
+    retain defaults, overrides and validation. Model configuration and sparse frame extraction preserve
+    their payloads and decoded frame identity with fewer production lines.
   required: true
   verification:
     kind: manual
@@ -1185,6 +1206,13 @@ definition_of_done:
   assessment:
     status: in_progress
     evidence:
+    - kind: test
+      reference: '2026-12-17, claude-test-weeding: endoreg_db/helpers/default_objects.get_default_video_file
+        (verzögerter Import aus tests.helpers.test_video_helper) entfernt; Duplikat tests/helpers/test_video_helper.py
+        und ungenutztes tests/media/video/test_helpers.py gelöscht; tests/helpers/default_objects nutzt
+        den Importservice. Neuer AST-Test meldet den alten Stand (default_objects.py:501) und besteht
+        auf dem neuen (1 passed, unittest ohne Datenbank). Pyright 0 Fehler, 68 Strukturmanifeste gültig.
+        Volllauf tests/app/test_imports.py übernimmt codex-test-prune-10d7.'
     - kind: code
       reference: '2026-11-24, codex-complexity-20261124-a: _anonymization.py nutzt die gemeinsame Außenintervall-Sammlung
         und den validierten ROI-Typ. timelines.py verwendet einmal geprüfte Zeitstempelsekunden erneut;
@@ -1347,11 +1375,20 @@ definition_of_done:
         18 SensitiveMeta-, 47 Logging-, 16 Videoservice- und 6 Segmenttests bestanden. test_repeated_reanonymization_retires_transcoded_and_previous_generations
         und test_cleanup_raw_assets_deletes_raw_paths_and_updates_state bestanden. Gesamt 322 bestanden,
         1 Fehler im separaten lx-dtypes-Tagvertrag.'
+    - kind: test
+      reference: '2026-12-17: RUN_VIDEO_TESTS=true .devenv/state/venv/bin/pytest -n 0 -q --tb=short tests/environment/test_env.py
+        tests/deployment/test_prod_settings_contract.py tests/test_celery_config_checks.py tests/utils/test_file_operations.py
+        tests/models/segmentation_model/test_model_meta.py tests/utils/video/test_selected_frame_extraction.py
+        tests/utils/video/test_ffmpeg_wrapper.py (231 passed, 1 pytest plugin warning). Pyright clean.
+        178 fewer production lines. 19 base settings and audit schedule matched HEAD defaults and overrides.
+        Keep the five shared getters imported by lx-annotate lx_annotate/settings/settings_base.py. Its
+        django.setup() and tests/system/test_secretspec_environment_contract.py passed against this checkout
+        (4 passed).'
     note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
       readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
       run. See quality_regression_guards.
-    assessed_by: codex-release-d4e29
-    assessed_at: '2026-12-14T14:22:06.600130Z'
+    assessed_by: codex-db-7b31
+    assessed_at: '2026-12-17T09:27:20.445691Z'
 - id: centralized_exception_contracts
   category: functionality
   title: Exception-Verträge und Boundary-Übersetzung sind zentralisiert
@@ -1457,6 +1494,32 @@ definition_of_done:
       Abweichungen, belegt aber keine vollständige Ablösung breiter interner Fehlerbehandlung.
     assessed_by: codex-rust-7b31
     assessed_at: '2026-12-14T12:32:40.240786Z'
+- id: media_test_lane_integrity
+  category: testing
+  title: Media tests run by default and never report unreadable media as healthy
+  acceptance:
+  - Bare pytest and ci:tests collect and run every media test. No test is excluded because its path or
+    name contains video.
+  - Lanes that omit expensive modules at collection print the number of omitted modules.
+  - Missing, empty and undecodable media return no stream information in every lane. Shared fixtures never
+    replace the probe or transcoder.
+  - A unit test reaches a stub anonymizer only through an explicitly requested fixture. Reaching the anonymizer
+    without that fixture or an integration marker fails the test.
+  - Errors while seeding shared base data fail the requesting test.
+  required: true
+  verification:
+    kind: command
+    command:
+    - .devenv/state/venv/bin/pytest
+    - -n
+    - '0'
+    - tests/environment/test_test_storage_isolation.py
+    - tests/environment/test_node_marker_matching.py
+    - tests/scripts/test_devenv_quality_tasks.py
+    timeout_seconds: 900
+  assessment:
+    status: not_assessed
+    evidence: []
 - id: quality_regression_guards
   category: testing
   title: Automatisierte Guards verhindern neue Qualitätsregressionen
@@ -1724,6 +1787,8 @@ definition_of_done:
   - Privacy-preserving Nichtoffenlegung und unterscheidbare interne Auditursachen bleiben trotz zentraler
     Übersetzung erhalten.
   - Unbekannte Fehler werden nicht als Erfolg, leere Antwort oder unsicherer Fallback behandelt.
+  - Development and production reject blank database names and ports outside 1–65535. An omitted production
+    port retains the PostgreSQL client default. Pytest keeps its isolated database.
   required: true
   verification:
     kind: manual
@@ -1800,11 +1865,22 @@ definition_of_done:
         (10), tests/views/test_interoperability_errors.py (3), tests/utils/test_structured_logging.py
         (47) sowie ausgewählte Worker-, Frame- und Außensegmentfehler bestanden. Der Fehler beim Lesen
         von tag_assignments in der gepinnten Distribution ist unter quality_regression_guards dokumentiert.'
+    - kind: test
+      reference: tests/environment/test_env.py tests/deployment/test_prod_settings_contract.py -n 0 (77
+        passed, 1 warning). Inline DEV_DB_* authenticated to temporary PostgreSQL. LuxNix lx-annotate-local
+        scripts/env.nix owns DJANGO_DB_* for lx-annotate.
+    - kind: test
+      reference: '2026-12-17: config consolidation (env helpers inlined into settings/base.py, prod DB_NAME/DB_PORT
+        validation, STORAGES): pyright 0 errors; manage.py check clean; makemigrations --check no changes;
+        pytest -n 0 tests/environment/test_env.py tests/deployment/test_prod_settings_contract.py tests/test_app_startup.py
+        tests/test_celery_config_checks.py tests/services/test_environment_readiness_unit.py tests/utils/test_paths.py
+        tests/services/test_hls_media.py -k ''not video or recover'' 233 passed + HLS worker-kill recovery
+        1 passed with devenv PATH; no remaining callers of removed env helpers in endoreg-db or lx-annotate'
     note: Reopened after review of the 14 December shared tree. Earlier runs do not establish release
       readiness. Reassess after the published lx-dtypes pin, frozen type check and complete regression
       run. See quality_regression_guards.
-    assessed_by: codex-release-d4e29
-    assessed_at: '2026-12-14T14:22:11.544348Z'
+    assessed_by: claude-opus-guardian
+    assessed_at: '2026-12-17T11:58:10.419078Z'
 - id: incremental_rollout
   category: operations
   title: Qualitätsrefactorings besitzen einen kontrollierten Rollout- und Rollbackpfad
@@ -2277,11 +2353,11 @@ definition_of_done:
         und Auswahl der benannten Labelmenge im gemeinsamen Lauf mit 29 bestandenen Tests und 13 bestandenen
         Untertests. Pyright im gesamten Repository ohne Fehler und Warnungen.'
     - kind: test
-      reference: '2026-12-16 codex-edb-7f28bd. USE_STUB_MODEL_META=true RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false
+      reference: 2026-12-16 codex-edb-7f28bd. USE_STUB_MODEL_META=true RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false
         pytest -n 0 tests/media/video/test_video_file_extracted.py tests/media/video/test_video_inference_weights.py::test_predict_video_with_local_fixture_weights
         tests/media/video/test_video_file_ai_stream.py tests/ai/test_multilabel_classification_net.py
-        (66 bestanden, 8 Warnungen, 392.75s). Die reale Pipeline verwendet die lokale RegNet-Datei
-        unabhängig vom globalen Testmodell.'
+        (66 bestanden, 8 Warnungen, 392.75s). Die reale Pipeline verwendet die lokale RegNet-Datei unabhängig
+        vom globalen Testmodell.
     note: Geprüft mit lokaler 14-Klassen-RegNet-Datei und Labelversion 2. Keine Prüfung entfernter Gewichte.
       Ohne eingebettete Labelnamen bleibt die semantische Reihenfolge von der Modellfreigabe abhängig.
     assessed_by: codex-load-74fa
@@ -2345,6 +2421,32 @@ definition_of_done:
       oder klinische Validierung.
     assessed_by: codex-load-74fa
     assessed_at: '2026-12-15T08:43:02.779456Z'
+- id: stable_training_holdout
+  category: data_integrity
+  title: Comparable GastroNet test sets as a dataset grows
+  acceptance:
+  - A run that selects a saved split plan tests only the plan's test videos. Later videos of test patients
+    are left out and patients added later join training.
+  - A saved video linked to a different patient, a plan of another dataset and an unknown fold stop the
+    run.
+  - The manifest identifies the plan, the fold and a digest of the test frames, labels and masks, without
+    patient identifiers.
+  - Runs without a plan keep the existing split.
+  required: false
+  verification:
+    kind: manual
+    instructions: SKIP_EXPENSIVE_TESTS=false RUN_VIDEO_TESTS=true pytest -n 0 tests/ai/test_training_saved_split.py
+    timeout_seconds: 600
+  assessment:
+    status: verified
+    evidence:
+    - kind: test
+      reference: '2026-12-18: pytest -n 0 with SKIP_EXPENSIVE_TESTS=false. tests/ai/test_training_saved_split.py
+        and six related trainer test files 118 passed. Training API, jobs and persistence 184 passed.'
+    note: Partition assignment and provenance are tested with synthetic records. No model was trained on
+      clinical data. Idle retraining and the LX-Annotate interface do not select a plan yet.
+    assessed_by: claude-validation-fix
+    assessed_at: '2026-12-18T09:31:48Z'
 - id: clinical_model_release_evidence
   category: operations
   title: Freigabe und Rücknahme klinischer Modelle sind überprüfbar
