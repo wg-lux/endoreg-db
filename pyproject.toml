@@ -118,6 +118,7 @@ dev = [
   "ruff>=0.14.0",
   "django-stubs>=5.2.8",
   "djangorestframework-stubs>=3.16.6",
+  "scipy-stubs>=1.17.1.5",
   "types-django-filter>=25.2.0.20251010",
   "types-pyyaml>=6.0.12.20250915",
   "types-requests>=2.32.4.20250913",
