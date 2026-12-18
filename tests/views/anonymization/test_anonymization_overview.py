@@ -3,7 +3,7 @@ from typing import Any, cast
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db.models.fields.files import FieldFile
@@ -11,11 +11,12 @@ from django.utils import timezone
 from django.test import override_settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework import status
 from django.core.files.uploadedfile import SimpleUploadedFile  # <--- Import this
 import json
 
+from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.schemas.import_processing import ImportProcessingEvent
 from endoreg_db.services.imports.processing import update_import_processing_stack
 
@@ -299,6 +300,116 @@ def test_shared_metadata_never_overrides_document_hash_or_media_type() -> None:
 
 
 @pytest.mark.django_db(transaction=True)
+@override_settings(ENDOREG_DEPLOYMENT_ROLE="central_hub")
+def test_anonymization_endpoints_require_local_scope() -> None:
+    from endoreg_db.services.runtime.polling_coordinator import PollingCoordinator
+
+    center = Center.objects.create(name="protected-media")
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash="protected-video",
+        meta={"integrity_status": "lost"},
+    )
+    report = RawPdfFile.objects.create(center=center, pdf_hash="protected-report")
+    user = User.objects.create_user(username="other-reviewer")
+    grant_cross_center_read(user)
+    portal = PortalUserInfo.objects.create(user=user)
+    portal.centers.add(Center.objects.create(name="other-center"))
+    client = APIClient()
+    base = f"/api/anonymization/{video.pk}/"
+    assert client.get(base + "has-raw/").status_code in {401, 403}
+    client.force_authenticate(user)
+    denied = client.get(base + "has-raw/")
+    assert denied.status_code == 404
+    assert denied.json() == client.get("/api/anonymization/999999/has-raw/").json()
+    for media, kind in ((video, "video"), (report, "pdf")):
+        path = f"/api/anonymization/{media.pk}/"
+        assert client.get(path + "status/", {"kind": kind}).status_code == 404
+        assert (
+            client.post(
+                path + "start/", {"media_type": kind}, format="json"
+            ).status_code
+            == 404
+        )
+        assert not PollingCoordinator.is_processing_locked(media.pk, kind)
+    portal.centers.add(center)
+    assert client.get(base + "has-raw/").status_code == 200
+    assert client.get(base + "status/", {"kind": "video"}).status_code == 200
+    assert (
+        client.post(base + "start/", {"media_type": "video"}, format="json").status_code
+        == 409
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(DEBUG=False)
+def test_local_anonymization_roles_with_unassigned_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Disable the test-only and development RBAC bypasses.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    monkeypatch.delenv("DJANGO_DEBUG", raising=False)
+    center = Center.objects.create(name="local-role-check")
+    metadata = SensitiveMeta.objects.create(center=center)
+    # Reproduce a legacy nullable FK. New saves require a center.
+    SensitiveMeta.objects.filter(pk=metadata.pk).update(center=None)
+    video = VideoFile.objects.create(
+        center=center,
+        raw_video_hash="role-check",
+        meta={"integrity_status": "lost"},
+        sensitive_meta=metadata,
+    )
+    user = User.objects.create_user(username="local-role-check")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
+    client = APIClient()
+    client.force_authenticate(user)
+    base = f"/api/anonymization/{video.pk}/"
+    start = base + "start/?kind=video"
+    status_url = base + "status/?kind=video"
+    polling = "/api/anonymization/polling-info/"
+    for path in (status_url, base + "has-raw/", polling):
+        assert client.get(path).status_code == 403
+    assert client.post(start).status_code == 403
+    roles = m2m_add_relation(getattr(user, "groups"))
+    roles.add(Group.objects.create(name="anonymization:read"))
+    assert client.get(status_url).status_code == 200
+    assert client.get(polling).status_code == 200
+    assert client.post(start).status_code == 403
+    assert client.get(base + "has-raw/").status_code == 403
+    roles.add(
+        Group.objects.create(name="anonymization:write"),
+        Group.objects.create(name="video:read"),
+    )
+    assert client.post(start).status_code == 409
+    assert client.get(base + "has-raw/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_clearing_processing_locks_requires_global_maintenance_write() -> None:
+    from endoreg_db.services.runtime.polling_coordinator import PollingCoordinator
+
+    user = User.objects.create_user(username="maintenance-operator")
+    client = APIClient()
+    client.force_authenticate(user)
+    path = "/api/anonymization/clear-locks/?type=video"
+    assert PollingCoordinator.acquire_processing_lock(905)
+    try:
+        user.is_staff = True
+        assert client.delete(path).status_code == 403
+        user.is_staff = False
+        m2m_add_relation(getattr(user, "groups")).add(
+            Group.objects.create(name="maintenance:write")
+        )
+        assert client.delete(path).status_code == 403
+        assert PollingCoordinator.is_processing_locked(905)
+        user.is_staff = True
+        assert client.delete(path).status_code == 200
+        assert not PollingCoordinator.is_processing_locked(905)
+    finally:
+        PollingCoordinator.release_processing_lock(905)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("kind", ["pdf", "report", "video", None, "invalid"])
 def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
     kind: str | None, monkeypatch: pytest.MonkeyPatch
@@ -327,6 +438,7 @@ def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
 
     monkeypatch.setattr(AnonymizationService, "start", start)
     user = User.objects.create_user(username="start-reader")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
     request = APIRequestFactory().post(
         "/api/anonymization/15/start/",
         {} if kind is None else {"media_type": kind},
@@ -357,6 +469,7 @@ def test_status_honors_media_identity_with_colliding_ids(kind: str) -> None:
     )
     RawPdfFile.objects.create(id=15, center=center, pdf_hash="status-report")
     user = User.objects.create_user(username="status-reader")
+    PortalUserInfo.objects.create(user=user).centers.add(center)
     request = APIRequestFactory().get("/api/anonymization/15/status/", {"kind": kind})
     force_authenticate(request, user=user)
     response = anonymization_status(request, file_id=15)
@@ -1257,6 +1370,7 @@ def test_polling_reports_actual_lock(
         assert PollingCoordinator.acquire_processing_lock(media.pk, media_type)
     try:
         user = User.objects.create_user(username="polling-lock-reader")
+        PortalUserInfo.objects.create(user=user).centers.add(center)
         request = APIRequestFactory().get(
             f"/api/anonymization/{media.pk}/status/", {"kind": media_type}
         )
