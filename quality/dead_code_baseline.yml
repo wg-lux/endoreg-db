@@ -87,10 +87,6 @@ accepted_findings:
     path: endoreg_db/services/runtime/polling_coordinator.py
     message: "unused variable 'exc_tb'"
     occurrences: 1
-  - <<: *framework_contract
-    path: endoreg_db/services/runtime/reconciliation.py
-    message: "unused variable 'tb'"
-    occurrences: 1
 
   - &typing_only
     path: endoreg_db/models/media/anonymization_metrics.py

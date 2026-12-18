@@ -312,7 +312,6 @@ def run_check(
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            _stop(process)
             return Result(
                 criterion,
                 check,
@@ -320,9 +319,9 @@ def run_check(
                 f"stopped after {timeout}s, see {log}",
                 time.monotonic() - started,
             )
-        except BaseException:
-            _stop(process)
-            raise
+        finally:
+            if process.poll() is None:
+                _stop(process)
     seconds = time.monotonic() - started
     if code == 0:
         outcome, detail = read_report(report)
