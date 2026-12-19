@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -253,9 +254,17 @@ def verify_export_video(
         )
 
     quarantined: Path | None = None
-    if candidate is not None and inspects_export:
-        quarantined = _quarantine(candidate, videos_dir)
-    if copy_verified_processed_video(video, destination=canonical):
+    with ExitStack() as rollback:
+        if candidate is not None and inspects_export:
+            quarantined = _quarantine(candidate, videos_dir)
+            rollback.callback(
+                atomic_move_file, source=quarantined, destination=candidate
+            )
+        copied = copy_verified_processed_video(video, destination=canonical)
+        # A completed hash mismatch keeps the candidate quarantined and
+        # clears the manifest flag. Only an interrupted copy needs rollback.
+        rollback.pop_all()
+    if copied:
         return ExportVideoCheck(
             entry.video_id,
             "repaired",

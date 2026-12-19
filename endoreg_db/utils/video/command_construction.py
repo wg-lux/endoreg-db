@@ -27,6 +27,14 @@ _TIMESTAMP_REPAIR_SEQUENCE = (
 )
 
 
+def _timestamp_repair_input_args(mode: TimestampRepairMode) -> list[str]:
+    return native.ffmpeg_timestamp_repair_input_args(str.__str__(mode))
+
+
+def _timestamp_repair_output_args(mode: TimestampRepairMode) -> list[str]:
+    return native.ffmpeg_timestamp_repair_output_args(str.__str__(mode))
+
+
 def _build_transcode_command(
     *,
     ffmpeg_executable: str,

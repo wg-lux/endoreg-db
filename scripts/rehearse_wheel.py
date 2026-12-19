@@ -8,9 +8,25 @@ import sys
 from importlib.metadata import distributions
 from io import StringIO
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 
 import django
+
+
+class _Page(Protocol):
+    def insert_text(self, _point: tuple[int, int], text: str, /) -> int: ...
+
+
+class _Document(Protocol):
+    def new_page(self) -> _Page: ...
+    def save(self, filename: Path, /) -> None: ...
+
+
+def _write_report(document: _Document, pdf: Path) -> None:
+    document.new_page().insert_text(
+        (72, 72), "Koloskopie bis Zökum, Schleimhaut unauffällig, keine Polypen."
+    )
+    document.save(pdf)
 
 
 def upgrade() -> None:
@@ -74,11 +90,7 @@ def exercise_imports() -> None:
     processor = get_default_processor()
     pdf = Path.cwd() / "synthetic.pdf"
     with pymupdf.open() as document:
-        page = document.new_page()
-        page.insert_text(  # pyright: ignore[reportUnknownMemberType]
-            (72, 72), "Koloskopie bis Zökum, Schleimhaut unauffällig, keine Polypen."
-        )
-        document.save(pdf)  # pyright: ignore[reportUnknownMemberType]
+        _write_report(document, pdf)
     report = ReportImportService().import_and_anonymize(pdf, center_name=center.name)
     report.refresh_from_db()
     assert report.state and report.state.anonymized

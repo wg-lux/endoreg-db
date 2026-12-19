@@ -246,19 +246,33 @@ def build_command(check: Check, report: Path) -> tuple[str, ...]:
         "pytest",
         *serial,
         "-q",
+        # Pytest only emits each testcase's file attribute in xunit1.
+        "-o",
+        "junit_family=xunit1",
         f"--junitxml={report}",
         *check.targets,
     )
 
 
-def read_report(report: Path) -> tuple[Outcome, str]:
-    """Judge a successful pytest exit; a run that only skipped proves nothing."""
+def read_report(report: Path, targets: Sequence[str]) -> tuple[Outcome, str]:
+    """Require evidence of a passing test in every selected file."""
     try:
         suites = list(ElementTree.parse(report).getroot().iter("testsuite"))
         tests = sum(int(suite.attrib["tests"]) for suite in suites)
         skipped = sum(int(suite.attrib["skipped"]) for suite in suites)
     except (OSError, ElementTree.ParseError, KeyError, ValueError) as error:
         return Outcome.NOT_RUN, f"unreadable test report: {error}"
+    passed_files = {
+        case.get("file")
+        for suite in suites
+        for case in suite.findall("testcase")
+        if not any(
+            case.find(tag) is not None for tag in ("skipped", "failure", "error")
+        )
+    }
+    missing = {target.partition("::")[0] for target in targets} - passed_files
+    if missing:
+        return Outcome.NOT_RUN, f"no passing tests in: {', '.join(sorted(missing))}"
     passed = tests - skipped
     detail = f"{passed} passed, {skipped} skipped"
     return (Outcome.PASSED if passed > 0 else Outcome.NOT_RUN), detail
@@ -300,19 +314,21 @@ def run_check(
     environment.pop("DJANGO_SETTINGS_MODULE", None)
     started = time.monotonic()
     with log.open("wb") as output:
-        process = subprocess.Popen(
-            build_command(check, report),
-            cwd=repository,
-            env=environment,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        try:
+            process = subprocess.Popen(
+                build_command(check, report),
+                cwd=repository,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as error:
+            return not_run(f"could not start check: {error}")
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            _stop(process)
             return Result(
                 criterion,
                 check,
@@ -320,12 +336,12 @@ def run_check(
                 f"stopped after {timeout}s, see {log}",
                 time.monotonic() - started,
             )
-        except BaseException:
-            _stop(process)
-            raise
+        finally:
+            if process.poll() is None:
+                _stop(process)
     seconds = time.monotonic() - started
     if code == 0:
-        outcome, detail = read_report(report)
+        outcome, detail = read_report(report, check.targets)
     elif code == 1 and report.is_file():
         outcome, detail = Outcome.FAILED, f"tests failed, see {log}"
     else:

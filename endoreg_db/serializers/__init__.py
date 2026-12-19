@@ -46,7 +46,9 @@ from .report import (
 )
 from .video.video_processing_history import VideoProcessingHistorySerializer
 from .video_examination import (
+    VideoExaminationCreateSerializer,
     VideoExaminationSerializer,
+    VideoExaminationUpdateSerializer,
 )
 
 __all__ = [
@@ -95,4 +97,6 @@ __all__ = [
     "VideoProcessingHistorySerializer",
     # Video Examination
     "VideoExaminationSerializer",
+    "VideoExaminationCreateSerializer",
+    "VideoExaminationUpdateSerializer",
 ]

@@ -29,6 +29,8 @@ from .video.command_construction import (
     _build_ffprobe_stream_info_command,
     _build_filter_transcode_command,
     _build_transcode_command,
+    _timestamp_repair_input_args,
+    _timestamp_repair_output_args,
     _update_or_append_ffmpeg_arg,
 )
 from .video.encoder_policy import (
@@ -97,6 +99,8 @@ __all__ = [
     "_roi_mask_and_blacken_filter_args",
     "_run_ffmpeg_command",
     "_stderr_indicates_timestamp_fault",
+    "_timestamp_repair_input_args",
+    "_timestamp_repair_output_args",
     "_transcode_output_is_valid",
     "_transcode_video_fallback",
     "_transcode_video_with_timestamp_repair",

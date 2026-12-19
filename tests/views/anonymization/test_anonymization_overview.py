@@ -460,6 +460,31 @@ def test_start_disambiguates_shared_ids_and_preserves_har_integrity_gate(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("local_kind", ["video", "pdf"])
+def test_status_only_disambiguates_visible_media(local_kind: str) -> None:
+    cache.clear()
+    video_center = Center.objects.create(name="video-center")
+    pdf_center = Center.objects.create(name="pdf-center")
+    VideoFile.objects.create(
+        id=15, center=video_center, raw_video_hash="local-video", meta={}
+    )
+    RawPdfFile.objects.create(id=15, center=pdf_center, pdf_hash="local-pdf")
+    user = User.objects.create_user(username="local-reader")
+    profile = PortalUserInfo.objects.create(user=user)
+    profile.centers.add(video_center if local_kind == "video" else pdf_center)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    path = "/api/anonymization/15/status/"
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.data["file_type"] == local_kind
+    foreign_kind = "pdf" if local_kind == "video" else "video"
+    assert client.get(path, {"kind": foreign_kind}).status_code == 404
+    profile.centers.add(video_center, pdf_center)
+    assert client.get(path).status_code == 400
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("kind", ["pdf", "report", "video"])
 def test_status_honors_media_identity_with_colliding_ids(kind: str) -> None:
     cache.clear()

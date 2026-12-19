@@ -21,7 +21,7 @@ from endoreg_db.services.electrical.activation_science import (
     ActivationStudy,
     analyze_activations,
 )
-from endoreg_db.utils.file_operations import atomic_create_file
+from endoreg_db.utils.file_operations import atomic_create_file, staged_output_directory
 
 INK, BLUE, ORANGE, GRID = "#162C40", "#11628A", "#BB4911", "#DDE5E9"
 
@@ -233,11 +233,11 @@ def main() -> None:
         )
         outputs[f"figure.{fmt}"] = buf.getvalue()
     plt.close(chart)
-    args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    for name, payload in outputs.items():
-        atomic_create_file(
-            destination=args.output / name, content=[payload], file_mode=0o600
-        )
+    with staged_output_directory(args.output) as staging:
+        for name, payload in outputs.items():
+            atomic_create_file(
+                destination=staging / name, content=[payload], file_mode=0o600
+            )
 
 
 if __name__ == "__main__":

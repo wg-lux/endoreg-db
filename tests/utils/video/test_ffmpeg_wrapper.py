@@ -27,6 +27,18 @@ from endoreg_db.utils.video.command_construction import (
 )
 
 
+def test_timestamp_repair_helpers_remain_exported() -> None:
+    assert {"_timestamp_repair_input_args", "_timestamp_repair_output_args"} <= set(
+        ffmpeg_wrapper.__all__
+    )
+    assert ffmpeg_wrapper._timestamp_repair_input_args(
+        TimestampRepairMode.GENERATE_PTS
+    ) == ["-fflags", "+genpts"]
+    assert ffmpeg_wrapper._timestamp_repair_output_args(
+        TimestampRepairMode.RESET_TO_ZERO
+    ) == ["-avoid_negative_ts", "make_zero", "-muxdelay", "0"]
+
+
 class FakePopen:
     command: list[str]
     returncode: int

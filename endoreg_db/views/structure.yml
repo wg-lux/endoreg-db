@@ -7,6 +7,8 @@ responsibilities:
 boundaries:
 - Use snake_case API fields; parse requests at the boundary and delegate workflows to services.
 files:
+- file: video/video_examination_viewset.py
+  role: Import compatibility for retired video examination handlers. Deny every action without consulting records.
 - file: misc/application_settings_model_training.py
   role: Expose training options and queue image runs with explicit opt-in for treating unknown labels as negative.
 - file: examination/finding_tags.py

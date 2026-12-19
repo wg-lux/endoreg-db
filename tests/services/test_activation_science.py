@@ -1,10 +1,12 @@
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from lx_dtypes.models.contracts.electrosurgical_activations import (
     parse_electrosurgical_activation_csv,
 )
 from endoreg_db.services.electrical.activation_science import analyze_activations
+from endoreg_db.utils.file_operations import atomic_create_file, staged_output_directory
 
 pytestmark = pytest.mark.no_db
 SOURCE = b""",t,hfmode,hfmode_options,effect,duration_s,P_avg_W,E_tot_J,slot_number,instrument
@@ -13,6 +15,31 @@ SOURCE = b""",t,hfmode,hfmode_options,effect,duration_s,P_avg_W,E_tot_J,slot_num
 2,2026-01-02 00:01:00.000000,B,,1,0.1,20,2,1,unit
 3,2026-01-02 00:02:00.000000,B,,1,0,0,0,1,unit
 """
+
+
+def test_figure_write_failure_removes_partial_output_and_allows_retry(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "figure"
+    with pytest.raises(FileExistsError), staged_output_directory(output) as staging:
+        first = staging / "analysis.json"
+        atomic_create_file(destination=first, content=[b"{}"], file_mode=0o600)
+        assert not output.exists()
+        atomic_create_file(destination=first, content=[b"duplicate"])
+    assert not list(tmp_path.iterdir())
+    with staged_output_directory(output) as staging:
+        atomic_create_file(
+            destination=staging / "analysis.json", content=[b"{}"], file_mode=0o600
+        )
+    assert (output / "analysis.json").read_bytes() == b"{}"
+    assert output.stat().st_mode & 0o777 == 0o700
+    assert (output / "analysis.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_figure_never_replaces_existing_empty_directory(tmp_path: Path) -> None:
+    with pytest.raises(FileExistsError), staged_output_directory(tmp_path) as staging:
+        atomic_create_file(destination=staging / "analysis.json", content=[b"{}"])
+    assert not list(tmp_path.iterdir())
 
 
 def test_unequal_date_totals_and_display_intervals() -> None:

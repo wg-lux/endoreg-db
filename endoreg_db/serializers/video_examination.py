@@ -9,7 +9,7 @@ and manage examinations within the video annotation workflow.
 """
 
 from datetime import datetime
-from typing import cast
+from typing import Never, cast
 
 from lx_dtypes.models.contracts import (
     VideoExaminationFindingData,
@@ -21,6 +21,24 @@ from rest_framework import serializers
 from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
+
+
+class _RetiredVideoExaminationWrite(serializers.Serializer[PatientExamination]):
+    def _reject(self, *_args: object, **_kwargs: object) -> Never:
+        raise serializers.ValidationError(
+            "Video-based writes are retired. Use PatientExaminationSerializer "
+            "with an explicitly authorized patient."
+        )
+
+    validate = create = update = _reject
+
+
+class VideoExaminationCreateSerializer(_RetiredVideoExaminationWrite):
+    """Deprecated import for callers migrating away from video-based creation."""
+
+
+class VideoExaminationUpdateSerializer(_RetiredVideoExaminationWrite):
+    """Deprecated import for callers migrating away from video-based updates."""
 
 
 class VideoExaminationSerializer(serializers.ModelSerializer[PatientExamination]):

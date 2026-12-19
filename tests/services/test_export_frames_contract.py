@@ -1321,6 +1321,46 @@ def test_rows_within_inclusive_segment_timestamps_line_up(
     )
 
 
+def test_nested_segments_expire_and_do_not_reorder_annotations() -> None:
+    class SinglePassSegments(list[FrameAnnotationExportSegment]):
+        scans = 0
+
+        def __iter__(self) -> Iterator[FrameAnnotationExportSegment]:
+            self.scans += 1
+            return super().__iter__()
+
+    outer = _line_up_segment()
+    nested = outer.model_copy(
+        update={
+            "segment_id": 2,
+            "start_frame_number": 14,
+            "end_frame_number": 16,
+            "start_presentation_timestamp": 42_000,
+            "end_presentation_timestamp": 48_000,
+        }
+    )
+    other = nested.model_copy(update={"segment_id": 3, "information_source_id": 5})
+    segments = SinglePassSegments([nested, outer, other])
+    rows = [
+        _line_up_row(frame_number=frame, presentation_timestamp=frame * 3000)
+        for frame in range(20, 9, -1)
+    ]
+    export_module._assert_rows_line_up_with_segments(
+        rows, segments, require_segment_membership=True
+    )
+    assert segments.scans == 1
+    assert [row["frame_number"] for row in rows] == list(range(20, 9, -1))
+    for timestamp in (41_999, 48_001):
+        row = _line_up_row(frame_number=15, presentation_timestamp=timestamp)
+        export_module._assert_rows_line_up_with_segments(
+            [row], [outer, other], require_segment_membership=True
+        )
+        with pytest.raises(ValueError, match="does not lie within segment 2"):
+            export_module._assert_rows_line_up_with_segments(
+                [row], [outer, nested], require_segment_membership=False
+            )
+
+
 @pytest.mark.parametrize(
     ("frame_number", "presentation_timestamp", "message"),
     [
@@ -1749,8 +1789,12 @@ def test_exported_video_hash_mismatch_is_repaired_from_storage(
     assert destination.read_bytes() == b"processed master"
 
 
+@pytest.mark.parametrize("storage_name", ["processed.mp4", ""])
 def test_unrepairable_video_is_left_out_without_failing_the_export(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    storage_name: str,
 ) -> None:
     video, destination = _verified_copy_sources(
         tmp_path,
@@ -1758,6 +1802,7 @@ def test_unrepairable_video_is_left_out_without_failing_the_export(
         protected_bytes=b"re-encoded copy",
         stored_bytes=b"another copy",
     )
+    video.processed_file = _NamedFile(storage_name)
     frame = _FrameDouble(
         pk=17, video=cast(VideoFile, video), relative_path="f.png", file_path="f.png"
     )
