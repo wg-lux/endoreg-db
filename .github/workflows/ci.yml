@@ -3,6 +3,9 @@ name: CI
 on:
   pull_request:
   push:
+    # Not main: the daily promotion moves main to commits already tested here.
+    # Other branches are covered by their pull requests.
+    branches: [prototype]
   workflow_dispatch:
   schedule:
     - cron: "31 2 * * *"
