@@ -520,6 +520,29 @@ class VideoSegmentsByVideoPayloadModeTest(TestCase):
             ]
         )
 
+    def test_unavailable_timeline_blocks_segment_list_and_rolls_back_creation(self):
+        VideoFile.objects.filter(pk=self.video.pk).update(meta={})
+        path = f"/api/media/videos/{self.video.pk}/segments/"
+        for request in (
+            self.factory.get(path),
+            self.factory.post(
+                path,
+                {
+                    "label_id": self.label.pk,
+                    "start_frame_number": 10,
+                    "end_frame_number": 12,
+                },
+                format="json",
+            ),
+        ):
+            with self.subTest(method=request.method):
+                response = video_segments_by_video(request, pk=self.video.pk)
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.data["code"], "video_timeline_unavailable")
+                self.assertEqual(
+                    LabelVideoSegment.objects.get(video_file=self.video), self.segment
+                )
+
     def test_default_list_payload_skips_annotation_expansion(self):
         request = self.factory.get(f"/api/media/videos/{self.video.pk}/segments/")
         response = video_segments_by_video(request, pk=self.video.pk)
