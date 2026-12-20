@@ -242,7 +242,7 @@ hash references need their own coordinated migration.
 
 ## Historical gc-02 incident, 2026-09-24
 
-The [recovery thread](codex://threads/01a0d25b-c68b-7282-aec8-23191d1321e8)
+The recovery session (an internal agent transcript, not published)
 and privileged read-only checks established the following historical findings;
 this document conversion performs no migration or recovery.
 
