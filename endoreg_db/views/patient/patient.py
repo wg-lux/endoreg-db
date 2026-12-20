@@ -632,16 +632,23 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
                 payload.model_dump(mode="python"), status=status.HTTP_200_OK
             )
 
-        except ValueError:
+        except ValueError as exc:
+            # Exception text and tracebacks may carry identity hashes: log the type only.
             logger.warning(
-                "Pseudonym generation failed for patient %s", patient_id, exc_info=True
+                "Pseudonym generation failed for patient %s: %s",
+                patient_id,
+                type(exc).__name__,
             )
             return Response(
                 {"error": "Pseudonym generation failed"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except Exception:
-            logger.exception("Pseudonym generation failed for patient %s", patient_id)
+        except Exception as exc:
+            logger.error(
+                "Pseudonym generation failed for patient %s: %s",
+                patient_id,
+                type(exc).__name__,
+            )
             return Response(
                 {"error": "Internal server error during pseudonym generation"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
