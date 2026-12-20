@@ -331,7 +331,6 @@ in
         .devenv/state/venv/bin/python scripts/check_lx_dtypes_contract_boundaries.py
         .devenv/state/venv/bin/python scripts/check_lx_dtypes_model_inventory.py
         .devenv/state/venv/bin/python scripts/check_state_mutation_owners.py
-        .devenv/state/venv/bin/python scripts/check_documentation_governance.py --repository endoreg-db
         .devenv/state/venv/bin/python scripts/check_route_matrix.py
         .devenv/state/venv/bin/python scripts/check_django_startup_imports.py
         export DJANGO_SETTINGS_MODULE=endoreg_db.config.settings.test

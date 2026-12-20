@@ -54,7 +54,7 @@ Start with your task below. Guides describe operation; the
 | Clinical reporting | Report import, editing, persistence, and assisted reporting | [Reporting](../feature-tracking/Reporting.yml), [API integration](../feature-tracking/AssistedReportingApiIntegration.yml) |
 | Shared clinical definitions | Typed, repeatable loading of terminology and YAML data | [Data loading](../feature-tracking/DataLoading.yml) |
 | APIs and privacy | Stable endpoints, access control, anonymization, and review | [API contracts](../feature-tracking/ApiContracts.yml), [anonymization](../feature-tracking/Anonymization.yml) |
-| Maintainability | Clear ownership, focused helpers, useful tests, and documentation | [Code quality](../feature-tracking/CodeQuality.yml), [documentation](../feature-tracking/Documentation.yml) |
+| Maintainability | Clear ownership, focused helpers, useful tests, and documentation | [Code quality](../feature-tracking/CodeQuality.yml), [documentation governance](https://wg-lux.github.io/lx-ecosystem/maintenance/documentation-governance) |
 
 ## Browse by task
 
@@ -156,4 +156,4 @@ Write short English Markdown guides for human readers. Lead with the task,
 required conditions, steps, expected result, and recovery action. Link to the
 owning contract instead of repeating it. Preserve exact commands and identifiers.
 Keep readiness assessments in feature YAML and follow
-[documentation governance](documentation_governance.md) for review and publication.
+the ecosystem [documentation governance](https://wg-lux.github.io/lx-ecosystem/maintenance/documentation-governance) for review and canonical topics.

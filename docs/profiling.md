@@ -133,5 +133,5 @@ result or original exception. Management-command `--profile-output` and
   Do not interpret synthetic test throughput as production traffic volume.
 
 Implementation: [`utils/profiling.py`](../endoreg_db/utils/profiling.py).
-Scope and evidence: [CodeQuality.yml](../feature-tracking/CodeQuality.yml),
-`import_function_profiling`, and [Documentation.yml](../feature-tracking/Documentation.yml).
+Scope and evidence: `import_function_profiling` in
+[CodeQuality.yml](../feature-tracking/CodeQuality.yml).
