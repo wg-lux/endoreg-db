@@ -9,6 +9,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import RequestFactory, TestCase, override_settings
 from rest_framework import mixins, serializers, status
 from rest_framework.response import Response
@@ -67,6 +68,22 @@ class PatientViewSetErrorRedactionTests(TestCase):
             view.update(view.request, pk=1)
 
         self.assertEqual(raised.exception.detail, field_errors)
+
+    def test_create_keeps_django_field_errors(self) -> None:
+        view = self._viewset("post")
+        serializer = MagicMock()
+        serializer.validated_data = {}
+        serializer.save.side_effect = DjangoValidationError(
+            {"dob": ["Enter a valid date."]}
+        )
+
+        with (
+            patch("endoreg_db.views.patient.patient.assert_center_id_allowed"),
+            self.assertRaises(serializers.ValidationError) as raised,
+        ):
+            view.perform_create(serializer)
+
+        self.assertEqual(raised.exception.detail, {"dob": ["Enter a valid date."]})
 
     def test_create_failure_hides_exception_text(self) -> None:
         view = self._viewset("post")

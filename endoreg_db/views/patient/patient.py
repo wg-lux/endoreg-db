@@ -13,6 +13,7 @@ from django.db import transaction
 
 from rest_framework import serializers, status, viewsets
 from rest_framework.exceptions import APIException
+from rest_framework.fields import get_error_detail
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -422,7 +423,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         except APIException:
             raise
         except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
+            raise serializers.ValidationError(get_error_detail(exc)) from exc
         except Exception as exc:
             logger.exception("Patient creation failed")
             raise serializers.ValidationError(
@@ -443,7 +444,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
             # the client; DRF renders them with their own status and details.
             raise
         except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
+            raise serializers.ValidationError(get_error_detail(exc)) from exc
         except Exception:
             logger.exception("Patient update failed")
             return Response(
