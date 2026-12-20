@@ -28,7 +28,9 @@ def _response_text(response: Response) -> str:
 
 class PatientViewSetErrorRedactionTests(TestCase):
     def _viewset(self, method: str) -> PatientViewSet:
-        request = Request(getattr(APIRequestFactory(), method)("/api/patients/1/"))
+        request = Request(
+            APIRequestFactory().generic(method.upper(), "/api/patients/1/")
+        )
         view = PatientViewSet()
         view.request = request
         view.format_kwarg = None
