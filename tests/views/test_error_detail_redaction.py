@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.test import RequestFactory, TestCase, override_settings
 from rest_framework import mixins, serializers, status
-from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
@@ -28,11 +27,13 @@ def _response_text(response: Response) -> str:
 
 class PatientViewSetErrorRedactionTests(TestCase):
     def _viewset(self, method: str) -> PatientViewSet:
-        request = Request(
+        view = PatientViewSet()
+        view.action_map = {}
+        view.args = ()
+        view.kwargs = {}
+        view.request = view.initialize_request(
             APIRequestFactory().generic(method.upper(), "/api/patients/1/")
         )
-        view = PatientViewSet()
-        view.request = request
         view.format_kwarg = None
         return view
 
