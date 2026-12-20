@@ -9,7 +9,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import requests
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from rest_framework import mixins, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -26,7 +26,7 @@ def _response_text(response: Response) -> str:
     return str(response.data)
 
 
-class PatientViewSetErrorRedactionTests(SimpleTestCase):
+class PatientViewSetErrorRedactionTests(TestCase):
     def _viewset(self, method: str) -> PatientViewSet:
         request = Request(getattr(APIRequestFactory(), method)("/api/patients/1/"))
         view = PatientViewSet()
@@ -49,6 +49,21 @@ class PatientViewSetErrorRedactionTests(SimpleTestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertNotIn(INTERNAL_DETAIL, _response_text(response))
         self.assertIn(INTERNAL_DETAIL, "\n".join(logs.output))
+
+    def test_update_keeps_field_validation_errors(self) -> None:
+        view = self._viewset("put")
+        field_errors = {"dob": ["Enter a valid date."]}
+        with (
+            patch.object(
+                mixins.UpdateModelMixin,
+                "update",
+                side_effect=serializers.ValidationError(field_errors),
+            ),
+            self.assertRaises(serializers.ValidationError) as raised,
+        ):
+            view.update(view.request, pk=1)
+
+        self.assertEqual(raised.exception.detail, field_errors)
 
     def test_create_failure_hides_exception_text(self) -> None:
         view = self._viewset("post")
@@ -73,7 +88,7 @@ class PatientViewSetErrorRedactionTests(SimpleTestCase):
     OIDC_RP_CLIENT_ID="endoreg-test",
     OIDC_RP_CLIENT_SECRET="not-a-real-secret",
 )
-class KeycloakCallbackErrorRedactionTests(SimpleTestCase):
+class KeycloakCallbackErrorRedactionTests(TestCase):
     def _request(self):
         return RequestFactory().get("/login/callback/", {"code": "abc"})
 

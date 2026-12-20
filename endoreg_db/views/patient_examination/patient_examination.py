@@ -11,6 +11,7 @@ from django.utils import timezone
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -317,6 +318,8 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
                 return Response(
                     response_data, status=status.HTTP_201_CREATED, headers=headers
                 )
+            except APIException:
+                raise
             except Exception:
                 logger.exception("Patient examination creation failed")
                 return Response(
@@ -348,6 +351,8 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
             try:
                 self.perform_update(serializer)
                 return Response(_serializer_data(cast(_SerializerDataLike, serializer)))
+            except APIException:
+                raise
             except Exception:
                 logger.exception("Patient examination update failed")
                 return Response(

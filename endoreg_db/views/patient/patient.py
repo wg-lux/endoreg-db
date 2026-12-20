@@ -5,11 +5,14 @@ from typing import Any, Protocol, cast
 from collections.abc import Callable
 
 from django.contrib.admin.views.decorators import staff_member_required  # pyright: ignore[reportUnknownVariableType]
-from django.http import HttpRequest, HttpResponse
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.db import transaction
 
 from rest_framework import serializers, status, viewsets
+from rest_framework.exceptions import APIException
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -416,6 +419,10 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         )
         try:
             serializer.save()
+        except APIException:
+            raise
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
         except Exception as exc:
             logger.exception("Patient creation failed")
             raise serializers.ValidationError(
@@ -431,6 +438,12 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         """Erweiterte Logik für das Aktualisieren von Patienten"""
         try:
             return super().update(request, *args, **kwargs)
+        except (APIException, Http404, DjangoPermissionDenied):
+            # Field validation, permission and not-found errors are written for
+            # the client; DRF renders them with their own status and details.
+            raise
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
         except Exception:
             logger.exception("Patient update failed")
             return Response(
