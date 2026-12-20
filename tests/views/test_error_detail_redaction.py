@@ -9,7 +9,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
 from django.test import RequestFactory, TestCase, override_settings
 from rest_framework import mixins, serializers, status
 from rest_framework.response import Response
@@ -84,6 +86,20 @@ class PatientViewSetErrorRedactionTests(TestCase):
             view.perform_create(serializer)
 
         self.assertEqual(raised.exception.detail, {"dob": ["Enter a valid date."]})
+
+    def test_create_keeps_permission_and_not_found_errors(self) -> None:
+        for error in (DjangoPermissionDenied("no access"), Http404("missing")):
+            with self.subTest(error=type(error).__name__):
+                view = self._viewset("post")
+                serializer = MagicMock()
+                serializer.validated_data = {}
+                serializer.save.side_effect = error
+
+                with (
+                    patch("endoreg_db.views.patient.patient.assert_center_id_allowed"),
+                    self.assertRaises(type(error)),
+                ):
+                    view.perform_create(serializer)
 
     def test_create_failure_hides_exception_text(self) -> None:
         view = self._viewset("post")

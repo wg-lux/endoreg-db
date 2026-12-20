@@ -420,7 +420,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         )
         try:
             serializer.save()
-        except APIException:
+        except (APIException, Http404, DjangoPermissionDenied):
             raise
         except DjangoValidationError as exc:
             raise serializers.ValidationError(get_error_detail(exc)) from exc
