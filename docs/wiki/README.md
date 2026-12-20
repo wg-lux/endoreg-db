@@ -4,8 +4,9 @@ These pages cover setup, data loading, annotation, and hub workflows. For the
 full catalog and a guided introduction, use the
 [documentation index](../README.md#contributor-roadmap).
 
-The [publication guide](../documentation_governance.md#publication-boundary)
-explains how repository pages may be selected for a generated Wiki.
+The ecosystem hub publishes these pages on its documentation site and sets the
+rules for review and canonical topics in its
+[documentation governance](https://wg-lux.github.io/lx-ecosystem/maintenance/documentation-governance) page.
 
 ## Pages
 
