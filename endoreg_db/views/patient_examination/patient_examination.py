@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Protocol, TypeAlias, cast
@@ -39,6 +40,9 @@ from endoreg_db.serializers.patient_examination.patient_examination import (
     PatientExaminationDetailsSerializer,
 )
 from endoreg_db.views.interoperability_errors import interoperability_error_response
+
+logger = logging.getLogger(__name__)
+
 
 RouteKwarg: TypeAlias = str | int | bool
 
@@ -313,9 +317,10 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
                 return Response(
                     response_data, status=status.HTTP_201_CREATED, headers=headers
                 )
-            except Exception as e:
+            except Exception:
+                logger.exception("Patient examination creation failed")
                 return Response(
-                    {"error": f"Fehler beim Erstellen der Untersuchung: {str(e)}"},
+                    {"error": "Fehler beim Erstellen der Untersuchung."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         return Response(
@@ -343,9 +348,10 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
             try:
                 self.perform_update(serializer)
                 return Response(_serializer_data(cast(_SerializerDataLike, serializer)))
-            except Exception as e:
+            except Exception:
+                logger.exception("Patient examination update failed")
                 return Response(
-                    {"error": f"Fehler beim Aktualisieren der Untersuchung: {str(e)}"},
+                    {"error": "Fehler beim Aktualisieren der Untersuchung."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         return Response(

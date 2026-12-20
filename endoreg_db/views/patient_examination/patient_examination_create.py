@@ -81,9 +81,9 @@ class ExaminationCreateView(generics.CreateAPIView[PatientExamination]):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        except Exception as e:
-            logger.exception(f"Error creating examination: {str(e)}")
+        except Exception:
+            logger.exception("Error creating examination")
             return Response(
-                {"error": "Failed to create examination", "message": str(e)},
+                {"error": "Failed to create examination"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
