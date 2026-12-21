@@ -90,10 +90,10 @@ Repository = "https://github.com/wg-lux/endoreg-db"
 # The default installation is the hub. Workers opt into their execution stack.
 processing = [
   # 3.10 defaults to an unsupported Latin PP-OCRv4 recognition model.
-  "rapidocr==3.8.3",
+  "rapidocr==3.10.1",
   # RapidOCR requires this distribution too. Both expose cv2.
   "opencv-python==4.13.0.92",
-  "snakemake==9.23.1",
+  "snakemake==9.27.2",
   "torch==2.11.0",
   "torchvision==0.26.0",
   "transformers==4.45.0",
