@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import cast
 from urllib.parse import urlencode
@@ -11,6 +12,9 @@ from lx_dtypes.models.contracts import JsonValue
 from lx_dtypes.models.contracts.authz import validate_keycloak_token_response
 from pydantic import ValidationError as PydanticValidationError
 import requests
+
+
+logger = logging.getLogger(__name__)
 
 
 def _setting_text(name: str) -> str:
@@ -105,9 +109,10 @@ def keycloak_callback(request: HttpRequest) -> HttpResponse:
         response = requests.post(token_url, data=data)
 
         if response.status_code != 200:
-            return HttpResponse(
-                f"<h2> Token exchange failed</h2><pre>{response.text}</pre>", status=500
+            logger.warning(
+                "Keycloak token exchange failed with HTTP %s", response.status_code
             )
+            return HttpResponse("<h2> Token exchange failed</h2>", status=500)
 
         try:
             token_data = validate_keycloak_token_response(
@@ -122,8 +127,9 @@ def keycloak_callback(request: HttpRequest) -> HttpResponse:
 
         return redirect("/videos/")
 
-    except requests.RequestException as e:
-        return HttpResponse(f" Exception during token exchange: {str(e)}", status=500)
+    except requests.RequestException:
+        logger.exception("Keycloak token exchange request failed")
+        return HttpResponse(" Exception during token exchange.", status=500)
 
 
 def public_home(request: HttpRequest) -> HttpResponse:

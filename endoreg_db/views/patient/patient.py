@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, Protocol, cast
 from collections.abc import Callable
 
 from django.contrib.admin.views.decorators import staff_member_required  # pyright: ignore[reportUnknownVariableType]
-from django.http import HttpRequest, HttpResponse
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.db import transaction
 
 from rest_framework import serializers, status, viewsets
+from rest_framework.exceptions import APIException
+from rest_framework.fields import get_error_detail
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -29,6 +34,8 @@ from endoreg_db.views.access_control import (
     assert_center_id_allowed,
     filter_center_scoped_queryset,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class _PatientNameLike(Protocol):
@@ -413,10 +420,15 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         )
         try:
             serializer.save()
-        except Exception as e:
+        except (APIException, Http404, DjangoPermissionDenied):
+            raise
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(get_error_detail(exc)) from exc
+        except Exception as exc:
+            logger.exception("Patient creation failed")
             raise serializers.ValidationError(
-                f"Fehler beim Erstellen des Patienten: {str(e)}"
-            )
+                "Fehler beim Erstellen des Patienten."
+            ) from exc
 
     def update(
         self,
@@ -427,9 +439,16 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         """Erweiterte Logik für das Aktualisieren von Patienten"""
         try:
             return super().update(request, *args, **kwargs)
-        except Exception as e:
+        except (APIException, Http404, DjangoPermissionDenied):
+            # Field validation, permission and not-found errors are written for
+            # the client; DRF renders them with their own status and details.
+            raise
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(get_error_detail(exc)) from exc
+        except Exception:
+            logger.exception("Patient update failed")
             return Response(
-                {"error": f"Fehler beim Aktualisieren des Patienten: {str(e)}"},
+                {"error": "Fehler beim Aktualisieren des Patienten."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -484,12 +503,12 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
                     status=status.HTTP_200_OK,
                 )
 
-        except Exception as e:
+        except Exception:
+            logger.exception("Patient deletion failed for patient %s", patient.pk)
             return Response(
                 {
                     "error": "Patient deletion failed",
                     "reason": "Patient has protected related objects.",
-                    "detail": str(e),
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -613,12 +632,23 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
                 payload.model_dump(mode="python"), status=status.HTTP_200_OK
             )
 
-        except ValueError:
+        except ValueError as exc:
+            # Exception text and tracebacks may carry identity hashes: log the type only.
+            logger.warning(
+                "Pseudonym generation failed for patient %s: %s",
+                patient_id,
+                type(exc).__name__,
+            )
             return Response(
                 {"error": "Pseudonym generation failed"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except Exception:
+        except Exception as exc:
+            logger.error(
+                "Pseudonym generation failed for patient %s: %s",
+                patient_id,
+                type(exc).__name__,
+            )
             return Response(
                 {"error": "Internal server error during pseudonym generation"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,

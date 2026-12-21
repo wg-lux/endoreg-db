@@ -14,6 +14,18 @@
 - `endoreg_db.utils.ffmpeg_wrapper` continues to export
   `_timestamp_repair_input_args` and `_timestamp_repair_output_args`.
 
+# Unreleased — API error redaction
+
+- Patient, patient examination and Keycloak callback endpoints no longer return
+  internal exception text or the identity provider's response body to clients.
+  They return a generic message with the same HTTP status and log the details
+  server-side (#250). Validation, permission and not-found errors still reach
+  the client unchanged.
+- `PatientExamination.get_or_create_patient_examination_by_id` is replaced by
+  the classmethod `PatientExamination.get_by_id(pk)`, which returns one
+  instance or `None`. The old instance method could not run, because Django
+  managers are not reachable from instances (#240).
+
 # Unreleased — Mapped table blocks
 
 - Mapped study imports support TSV, XLSM, XLSB, ODS, HTML and DOCX alongside

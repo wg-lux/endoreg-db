@@ -213,14 +213,10 @@ class PatientExamination(models.Model):
                 choices.append(indication_choice)
         return choices
 
-    def get_or_create_patient_examination_by_id(
-        self, pk: int
-    ) -> Optional["PatientExamination"]:
-        """Hilfsmethode zum Abrufen oder Erstellen einer PatientExamination nach ID"""
-        if not self.objects.filter(pk=pk).exists():
-            return None
-        else:
-            return self.objects.filter(pk=pk).first()
+    @classmethod
+    def get_by_id(cls, pk: int) -> Optional["PatientExamination"]:
+        """Return the PatientExamination with this primary key, or None."""
+        return cls.objects.filter(pk=pk).first()
 
     def create_finding(self, finding: "Finding") -> "PatientFinding":
         """
