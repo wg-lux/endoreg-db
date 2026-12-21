@@ -16,6 +16,7 @@ from lx_dtypes.models.contracts.ffmpeg_metadata import FfmpegProbeDataPayload
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
+from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models.aidataset.aidataset import AIModelTrainingRun
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.transfer_job import TransferJob
@@ -1172,8 +1173,20 @@ def _reconcile_videos(
         videos = videos.filter(pk__in=options.video_ids)
 
     for video in videos.iterator():
+        try:
+            repaired, lost, report = reconcile_video_integrity(video, options=options)
+        except MediaOperationDeferred:
+            # A targeted repair must still report that it could not complete.
+            if options.video_ids:
+                raise
+            emit_structured_event(
+                logger,
+                "media.integrity_deferred",
+                level=logging.WARNING,
+                video_id=video.pk,
+            )
+            continue
         summary.checked_videos += 1
-        repaired, lost, report = reconcile_video_integrity(video, options=options)
         summary.repaired_records += repaired
         summary.lost_records += lost
         _update_optional_video_summaries(

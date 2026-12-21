@@ -1,6 +1,7 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
+from datetime import timedelta
 import uuid
 import hashlib
 from pathlib import Path
@@ -10,6 +11,9 @@ from typing import cast
 import pytest
 from pytest import MonkeyPatch
 from django.core.files.base import ContentFile
+from django.utils import timezone
+from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.paths import get_runtime_paths
 
@@ -339,6 +343,38 @@ def _write_test_file(
     path: Path, payload: bytes, *, file_mode: int | None = None
 ) -> Path:
     return atomic_write_file(destination=path, content=[payload], file_mode=file_mode)
+
+
+@pytest.mark.parametrize(
+    ("lease_type", "minutes"),
+    [
+        (MediaOperationLease.LEASE_TRANSCODE, 5),
+        (MediaOperationLease.LEASE_ARTIFACT_WRITE, -5),
+    ],
+)
+def test_startup_scan_defers_busy_video_and_continues(
+    tmp_path: Path, lease_type: str, minutes: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    busy = _video_with_initialized_frames(tmp_path)
+    available = _video_with_initialized_frames(tmp_path)
+    original_meta = busy.meta
+    lease = MediaOperationLease.objects.create(
+        video=busy,
+        lease_type=lease_type,
+        expires_at=timezone.now() + timedelta(minutes=minutes),
+    )
+
+    summary = reconcile_media_integrity()
+
+    assert summary.checked_videos == VideoFile.objects.count() - 1
+    assert "media.integrity_deferred" in caplog.text
+    busy.refresh_from_db()
+    available.refresh_from_db()
+    assert busy.meta == original_meta
+    assert available.meta and available.meta["integrity_status"] == "ok"
+    assert MediaOperationLease.objects.filter(pk=lease.pk).exists()
+    with pytest.raises(MediaOperationDeferred):
+        reconcile_media_integrity(video_ids=[busy.pk])
 
 
 def test_reconcile_does_not_touch_frame_rows_without_frame_files(

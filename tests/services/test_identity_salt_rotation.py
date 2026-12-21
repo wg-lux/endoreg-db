@@ -19,6 +19,7 @@ from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.services.secret_rotation.identity import (
+    ExaminerIdentityReviewRequired,
     IdentityReviewRequired,
     ReviewedIdentity,
     legacy_hash,
@@ -411,7 +412,7 @@ def test_online_examiner_rotation_reuses_existing_identity(
         assert repeated.identity_salt_fingerprint == salt_fingerprint(new)
     assert Examiner.objects.filter(center=center).count() == 1
     Examiner.objects.filter(pk=original.pk).update(identity_fingerprint="invalid")
-    with pytest.raises(ValueError, match="explicit review"):
+    with pytest.raises(ExaminerIdentityReviewRequired, match="explicit review"):
         Examiner.custom_get_or_create("Ada", "Lovelace", center)
     original.refresh_from_db()
     assert original.identity_fingerprint == "invalid"

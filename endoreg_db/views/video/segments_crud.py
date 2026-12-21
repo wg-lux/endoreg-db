@@ -24,6 +24,7 @@ from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.decorators import permission_classes
 from endoreg_db.openapi import api_view
+from rest_framework.exceptions import ValidationError as SerializerValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from lx_dtypes.models.contracts.video_segments import (
@@ -90,6 +91,7 @@ from endoreg_db.serializers.label_video_segment import (
     LabelVideoSegmentSerializer,
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.views.access_control import CenterScopedVideoPermission
 
@@ -107,6 +109,12 @@ PREDICTION_CORRECTION_SOURCE_NAME = "prediction_correction"
 
 
 _ViewParameters = ParamSpec("_ViewParameters")
+# Let the write transaction roll back before the view or DRF handles the error.
+_SEGMENT_WRITE_CONFLICTS = (
+    MediaOperationDeferred,
+    VideoTimelineMappingError,
+    SerializerValidationError,
+)
 
 
 def _media_operation_conflicts(
@@ -118,6 +126,14 @@ def _media_operation_conflicts(
     ) -> Response:
         try:
             return view(*args, **kwargs)
+        except VideoTimelineMappingError:
+            return Response(
+                {
+                    "error": "Video timeline unavailable. Verify the source media and timestamps before retrying.",
+                    "code": "video_timeline_unavailable",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         except MediaOperationDeferred:
             return Response(
                 {
@@ -665,7 +681,7 @@ def video_segments_collection(request: Request) -> Response:
                         _serializer_data(LabelVideoSegmentSerializer(segment)),
                         status=status.HTTP_201_CREATED,
                     )
-                except MediaOperationDeferred:
+                except _SEGMENT_WRITE_CONFLICTS:
                     raise
                 except Exception as e:
                     logger.exception(f"Error creating video segment: {str(e)}")
@@ -832,7 +848,7 @@ def video_segments_by_video(request: Request, pk: int) -> Response:
                         _serializer_data(LabelVideoSegmentSerializer(segment)),
                         status=status.HTTP_201_CREATED,
                     )
-                except MediaOperationDeferred:
+                except _SEGMENT_WRITE_CONFLICTS:
                     raise
                 except Exception as e:
                     logger.exception(f"Error creating segment for video {pk}: {str(e)}")
@@ -1051,17 +1067,17 @@ def import_prediction_segments_to_manual(request: Request, pk: int) -> Response:
             _sync_frame_annotations(segment=segment)
             created_segments.append(segment)
 
-    response_serializer = LabelVideoSegmentTimelineSerializer(
-        created_segments,
-        many=True,
-    )
+        # A failed timeline projection must roll back replacement of the prior track.
+        segments = _serializer_data(
+            LabelVideoSegmentTimelineSerializer(created_segments, many=True)
+        )
     return Response(
         {
             "message": "Prediction corrections imported to a separate annotation track.",
             "created_count": len(created_segments),
             "replaced_existing": import_payload.replace_existing,
             "source_name": PREDICTION_CORRECTION_SOURCE_NAME,
-            "segments": _serializer_data(response_serializer),
+            "segments": segments,
         },
         status=status.HTTP_200_OK,
     )
@@ -1146,7 +1162,7 @@ def video_segment_detail(request: Request, pk: int, segment_id: int) -> Response
                     return Response(
                         _serializer_data(LabelVideoSegmentSerializer(segment))
                     )
-                except MediaOperationDeferred:
+                except _SEGMENT_WRITE_CONFLICTS:
                     raise
                 except Exception as e:
                     logger.exception(f"Error updating segment {segment_id}: {str(e)}")
