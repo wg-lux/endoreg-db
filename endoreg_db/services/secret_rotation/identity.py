@@ -46,6 +46,10 @@ class IdentityReviewRequired(ValueError):
     """Existing identity evidence must be reviewed before processing can resume."""
 
 
+class ExaminerIdentityReviewRequired(IdentityReviewRequired):
+    """Examiner evidence is inconsistent with the proposed assignment."""
+
+
 class IdentityEvidenceIncomplete(IdentityReviewRequired):
     """Evidence is missing, not contradictory, so a group cannot be rehashed yet.
 
@@ -674,7 +678,9 @@ def rotate_examiner_match(
     hashes = _examiner_hash_candidates(first_name, last_name, center, ring.readers)
     matches = list(Examiner.objects.select_for_update().filter(hash__in=hashes))
     if len(matches) > 1 or any(row.center_id != center_id for row in matches):
-        raise ValueError("Examiner salt rotation requires collision/ownership review")
+        raise ExaminerIdentityReviewRequired(
+            "Examiner salt rotation requires collision/ownership review"
+        )
     if matches:
         row = matches[0]
         old_salt = hashes[row.hash]
@@ -682,7 +688,7 @@ def rotate_examiner_match(
             row.identity_salt_fingerprint
             and row.identity_salt_fingerprint != salt_fingerprint(old_salt)
         ):
-            raise ValueError(
+            raise ExaminerIdentityReviewRequired(
                 "Examiner salt generation conflicts with persisted evidence"
             )
         expected_candidates = {
@@ -693,7 +699,9 @@ def rotate_examiner_match(
             row.identity_fingerprint
             and row.identity_fingerprint not in expected_candidates
         ):
-            raise ValueError("Ambiguous examiner identity requires explicit review")
+            raise ExaminerIdentityReviewRequired(
+                "Ambiguous examiner identity requires explicit review"
+            )
         Examiner.objects.filter(pk=row.pk).update(
             hash=active_hash,
             **examiner_identity_fields(first_name, last_name, center.center_key),

@@ -751,6 +751,8 @@ definition_of_done:
   - Additive keyed identity fingerprints reject ambiguous legacy concatenation and incompatible salt reuse,
     including after identifier erasure. Erased legacy rows without enrollment evidence require explicit
     review.
+  - Examiner evidence conflicts during approval return HTTP 409 with examiner-specific review guidance.
+    Preserve the stored fingerprints, clinical links and approval state without disclosing identity inputs.
   - PostgreSQL concurrent writes keep one metadata relation per media and reuse one patient and examination
     for equivalent input. Rollback leaves no dangling relation.
   - Coordinated package rollout, established-salt enrollment, legacy-data collision review, and clinical
@@ -770,6 +772,8 @@ definition_of_done:
     - tests/import_files/test_sensitive_meta_storage.py
     - tests/views/anonymization/test_sensitive_metadata_view.py
     - tests/environment/test_identity_hashing.py
+    - tests/views/anonymization/test_validate_view.py::TestAnonymizationValidateView::test_pdf_examiner_conflict_preserves_identity
+    - tests/services/test_identity_salt_rotation.py::test_online_examiner_rotation_reuses_existing_identity
     - -q
     timeout_seconds: 600
   assessment:
@@ -779,6 +783,11 @@ definition_of_done:
       reference: endoreg_db/import_files/processing/video_processing/video_anonymization.py
     - kind: code
       reference: tests/import_files/test_sensitive_metadata_resolution.py
+    - kind: test
+      reference: >-
+        tests/views/anonymization/test_validate_view.py::TestAnonymizationValidateView::test_pdf_examiner_conflict_preserves_identity
+        reproduces a trimmed hash match with a different exact-name fingerprint. The verifier checks the
+        stable center key and historical numeric ID. Neither a hash match nor normalization authorizes reassignment.
     - kind: command
       reference: TEST_DB_ENGINE=django.db.backends.postgresql RUN_VIDEO_TESTS=true SKIP_EXPENSIVE_TESTS=false
         .devenv/state/venv/bin/pytest --ds=endoreg_db.config.settings.test tests/import_files/test_sensitive_metadata_resolution.py
