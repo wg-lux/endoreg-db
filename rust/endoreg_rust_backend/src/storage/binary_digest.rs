@@ -1,6 +1,6 @@
 use crate::errors::validation_error;
 use endoreg_crypto::{sha256_hex as core_sha256_hex, StreamingSha256 as CoreSha256};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use pyo3::exceptions::{PyBufferError, PyTypeError};
 use pyo3::ffi;
 use pyo3::prelude::*;

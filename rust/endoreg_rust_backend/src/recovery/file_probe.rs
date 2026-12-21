@@ -277,7 +277,7 @@ mod tests {
         let wrapped = Aes256Gcm::new_from_slice(key)
             .unwrap()
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: &aad,
@@ -309,7 +309,7 @@ mod tests {
             );
             let record = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &aad,
@@ -333,7 +333,10 @@ mod tests {
         fs::write(&path, &ciphertext).unwrap();
         let actual = probe_one(bytes, std::slice::from_ref(&key), true);
         assert_eq!(actual.0, "authenticated");
-        assert_eq!(actual.2, Some(format!("{:x}", Sha256::digest(plaintext))));
+        assert_eq!(
+            actual.2,
+            Some(endoreg_crypto::lower_hex(&Sha256::digest(plaintext)))
+        );
         assert_eq!(probe_one(bytes, &[vec![13; 32]], true), UNSAFE);
         *ciphertext.last_mut().unwrap() ^= 1;
         fs::write(&path, &ciphertext).unwrap();
