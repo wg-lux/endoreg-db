@@ -58,6 +58,7 @@ from endoreg_db.services.reports.materialization import (
     upsert_anonym_examination_report_from_pdf,
 )
 from endoreg_db.services.secret_rotation.identity import (
+    ExaminerIdentityReviewRequired,
     IdentityReviewRequired,
     identity_rotation_transaction,
 )
@@ -536,13 +537,22 @@ def _video_integrity_error(
     )
 
 
-def _identity_review_conflict(file_id: int) -> Response:
+def _identity_review_conflict(file_id: int, error: IdentityReviewRequired) -> Response:
     transaction.set_rollback(True)
-    logger.warning("Anonymization approval requires identity review for id=%s", file_id)
+    examiner = isinstance(error, ExaminerIdentityReviewRequired)
+    code = (
+        "examiner_identity_review_required" if examiner else "identity_review_required"
+    )
+    logger.warning("Anonymization approval blocked for id=%s: %s", file_id, code)
     return Response(
         {
-            "error": "Patient identity requires review. Approval was not saved.",
-            "error_code": "identity_review_required",
+            "error": (
+                "Examiner identity requires review. Approval was not saved. "
+                "Ask an administrator to verify the examiner assignment before retrying."
+                if examiner
+                else "Patient identity requires review. Approval was not saved."
+            ),
+            "error_code": code,
         },
         status=status.HTTP_409_CONFLICT,
     )
@@ -557,8 +567,8 @@ def _run_video_metadata_validation(
     prepared_payload = _prepare_video_validation_payload(payload, video_obj)
     try:
         ok = video_obj.validate_metadata_annotation(prepared_payload)
-    except IdentityReviewRequired:
-        return _identity_review_conflict(file_id)
+    except IdentityReviewRequired as error:
+        return _identity_review_conflict(file_id, error)
     except (RuntimeError, ValueError):
         transaction.set_rollback(True)
         logger.exception("Video validation crashed for id=%s", file_id)
@@ -746,8 +756,8 @@ def _run_pdf_metadata_validation(
             prepared_payload,
             enforce_processed_artifact=True,
         )
-    except IdentityReviewRequired:
-        return _identity_review_conflict(file_id)
+    except IdentityReviewRequired as error:
+        return _identity_review_conflict(file_id, error)
     except ProcessedReportIntegrityError:
         transaction.set_rollback(True)
         logger.warning(

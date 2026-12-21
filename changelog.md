@@ -1,3 +1,9 @@
+# 2.0.2 — Anonymization and media recovery
+
+- Defer busy videos during startup reconciliation without dropping write barriers.
+- Reject segment operations with a conflict when the video timeline cannot be mapped. Preserve the existing track on failed replacement.
+- Return an examiner review conflict on PDF and video approval when identity evidence disagrees.
+
 # 2.0.1 — Python import compatibility
 
 - The unmounted `VideoExaminationViewSet`, `VideoExaminationCreateSerializer`

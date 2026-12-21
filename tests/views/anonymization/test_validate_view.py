@@ -13,6 +13,7 @@ from endoreg_db.services.media.state import update_media_state
 import json
 import logging
 from datetime import date, datetime
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import Any, Literal, Protocol, TypedDict, cast
 from unittest.mock import patch
@@ -29,6 +30,7 @@ from rest_framework.response import Response as DRFResponse
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.examiner.examiner import Examiner
 from endoreg_db.models.administration.person.user.portal_user_information import (
     PortalUserInfo,
 )
@@ -478,6 +480,69 @@ class TestAnonymizationValidateView:
         assert self._response_data(response)["error_code"] == "identity_review_required"
         assert "private evidence" not in str(response.data)
         assert not Center.objects.filter(name="Rolled back").exists()
+
+    def test_pdf_examiner_conflict_preserves_identity(
+        self,
+        factory: APIRequestFactory,
+        user: User,
+        center: Center,
+        pdf_file: _MediaFileFixture,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from tests.conftest import gen_salt_pair
+        from tests.services.test_secret_rotation import write_ring
+
+        _, salt = gen_salt_pair()
+        ring = write_ring(tmp_path, salt, (), kind="identity")
+        monkeypatch.setenv("DJANGO_IDENTITY_SALT_KEYRING_FILE", str(ring))
+        # The hash trims names, but enrollment fingerprints preserve exact input.
+        examiner, _ = Examiner.custom_get_or_create("Ada ", "Lovelace", center)
+        evidence = (
+            examiner.hash,
+            examiner.identity_fingerprint,
+            examiner.identity_salt_fingerprint,
+        )
+        data = {
+            "patient_first_name": "Max",
+            "patient_last_name": "Mustermann",
+            "patient_dob": "21.03.1994",
+            "examination_date": "15.02.2024",
+            "casenumber": "",
+            "file_type": "pdf",
+            "document_type": "report_final",
+        }
+        self._seed_validated_pdf_identity(pdf_file, data)
+        meta = pdf_file.sensitive_meta
+        assert isinstance(meta, SensitiveMeta)
+        # Approval reads examiner names from the imported metadata, not the request.
+        SensitiveMeta.objects.filter(pk=meta.pk).update(
+            examiner_first_name="Ada", examiner_last_name="Lovelace"
+        )
+        patient_id = meta.pseudo_patient_id
+        links = list(meta.examiners.all())
+        request = self._post_request(
+            factory,
+            f"/api/anonymization/{pdf_file.id}/validate/",
+            data,
+        )
+        self._force_authenticate(request, user)
+        response = self._call_view(self._validate_view(), request, file_id=pdf_file.id)
+        assert response.status_code == status.HTTP_409_CONFLICT, response.data
+        assert response.data["error_code"] == "examiner_identity_review_required"
+        assert "administrator" in response.data["error"]
+        assert "Lovelace" not in str(response.data)
+        examiner.refresh_from_db()
+        assert (
+            examiner.hash,
+            examiner.identity_fingerprint,
+            examiner.identity_salt_fingerprint,
+        ) == evidence
+        meta.refresh_from_db()
+        assert meta.pseudo_patient_id == patient_id is not None
+        assert list(meta.examiners.all()) == links
+        pdf_file.refresh_from_db()
+        assert pdf_file.state_id is None
 
     def test_validate_pdf_rejects_unusable_transfer_artifact(
         self, factory: APIRequestFactory, user: User, pdf_file: _MediaFileFixture
