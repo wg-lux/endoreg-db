@@ -41,6 +41,11 @@ updates:
       include: scope
     allow:
       - dependency-type: all
+    ignore:
+      # 3.10 defaults to an unsupported Latin PP-OCRv4 recognition model;
+      # keep the pin from pyproject.toml (see docs/dependencies.md).
+      - dependency-name: rapidocr
+        versions: [">=3.10"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
