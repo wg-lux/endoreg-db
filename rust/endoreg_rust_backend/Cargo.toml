@@ -29,7 +29,7 @@ num-bigint = "0.4.8"
 num-rational = "0.4.2"
 num-traits = "0.2.19"
 pyo3 = { version = "0.22", features = ["num-bigint"] }
-pyo3-stub-gen = { version = "0.6", default-features = false }
+pyo3-stub-gen = { version = "0.8", default-features = false }
 quick-xml = "=0.42.0"
 rayon = "1.10"
 ryu = "=1.0.23"
