@@ -14,7 +14,7 @@ files:
 - file: ai/model_training/losses.py
   role: Weight classes with known positives and aggregate loss by supported, observed target count.
 - file: ai/model_training/trainer_gastronet_multilabel.py
-  role: Partition videos by resolved patient, compute training-only weights and verify membership before artifact publication.
+  role: Partition videos by resolved patient, compute training-only weights, report split sizes and holdout identity and verify membership before artifact publication.
 - file: ai/model_training/metrics.py
   role: Validate known targets and use the same strict probability threshold as video inference.
 - file: ai/checkpoint.py
