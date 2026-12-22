@@ -37,6 +37,8 @@ files:
   role: Symlink to AGENTS.md so Claude Code loads the same single instruction source
 - file: pyproject.toml
   role: Hub and worker dependencies, packaging and editable Rust rebuild inputs. Deployments provision large models.
+- file: uv.lock
+  role: Resolved Python dependencies for the hub and optional workers.
 - file: pyrightconfig.json
   role: Strict type checking against installed locked dependencies without sibling source overrides.
 - file: .pre-commit-config.yaml
