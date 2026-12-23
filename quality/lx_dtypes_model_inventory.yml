@@ -11,7 +11,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -75,9 +74,6 @@ models:
   - endoreg_db.schemas.validate_ai_model_training_command_kwargs
   - endoreg_db.schemas.validate_ai_model_training_request_payload
   - endoreg_db.schemas.validate_ai_model_training_result_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AIDataSetExportArtifact
   kind: registered
   python_path: endoreg_db.models.aidataset.aidataset.AIDataSetExportArtifact
@@ -107,7 +103,6 @@ models:
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
   - service:endoreg_db/services/studies/vocabulary_datasets.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract
@@ -130,9 +125,6 @@ models:
   - endoreg_db.schemas.validate_ai_model_training_command_kwargs
   - endoreg_db.schemas.validate_ai_model_training_request_payload
   - endoreg_db.schemas.validate_ai_model_training_result_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AIDatasetSplitPlan
   kind: registered
   python_path: endoreg_db.models.aidataset.ai_dataset_split_plan.AIDatasetSplitPlan
@@ -157,14 +149,10 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/utils/ai/model_training/saved_split.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.ai_dataset_splits.SplitSnapshot
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AIModelTrainingRun
   kind: registered
   python_path: endoreg_db.models.aidataset.aidataset.AIModelTrainingRun
@@ -197,7 +185,6 @@ models:
   - service:endoreg_db/services/media/integrity.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/studies/vocabulary_datasets.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract
   - lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract
@@ -220,9 +207,6 @@ models:
   - endoreg_db.schemas.validate_ai_model_training_command_kwargs
   - endoreg_db.schemas.validate_ai_model_training_request_payload
   - endoreg_db.schemas.validate_ai_model_training_result_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AbstractDocument
   kind: abstract
   python_path: endoreg_db.models.media.pdf.report_file.AbstractDocument
@@ -243,15 +227,10 @@ models:
     require separate contracts.
   ownership_evidence:
   - endoreg_db/models/media/pdf/report_file.py:AbstractDocument.Meta
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_report_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AbstractExaminationReport
   kind: abstract
   python_path: endoreg_db.models.media.pdf.report_file.AbstractExaminationReport
@@ -272,15 +251,10 @@ models:
     are classified separately.
   ownership_evidence:
   - endoreg_db/models/media/pdf/report_file.py:AbstractExaminationReport.Meta
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_report_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AbstractState
   kind: abstract
   python_path: endoreg_db.models.state.abstract.AbstractState
@@ -291,7 +265,6 @@ models:
   abstract: true
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -299,13 +272,6 @@ models:
   rationale: Abstract Django persistence base that owns timestamp columns only.
   ownership_evidence:
   - endoreg_db/models/state/abstract.py:AbstractState.Meta
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ActiveModel
   kind: registered
   python_path: endoreg_db.models.administration.ai.active_model.ActiveModel
@@ -316,7 +282,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -328,12 +293,6 @@ models:
   - endoreg_db/models/administration/ai/active_model.py:ActiveModel
   boundary_consumers:
   - api:endoreg_db/serializers/administration/ai/active_model.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AiModel
   kind: registered
   python_path: endoreg_db.models.administration.ai.ai_model.AiModel
@@ -344,7 +303,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -367,12 +325,6 @@ models:
   - service:endoreg_db/services/ai/model_meta_from_hf.py
   - service:endoreg_db/services/hub/ingest.py
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AnonymExaminationReport
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_file.AnonymExaminationReport
@@ -402,14 +354,10 @@ models:
   - service:endoreg_db/services/reports/materialization.py
   - service:endoreg_db/services/reports/persistence.py
   - service:endoreg_db/services/studies/vocabulary_clinical.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_report_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AnonymHistologyReport
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_file.AnonymHistologyReport
@@ -435,14 +383,10 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/studies/vocabulary_clinical.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_report_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AnonymizationFieldMetric
   kind: registered
   python_path: endoreg_db.models.media.anonymization_metrics.AnonymizationFieldMetric
@@ -453,7 +397,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -466,12 +409,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/privacy/evaluation_manifest.py
   - service:endoreg_db/services/privacy/metrics.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AnonymizationValidationMetric
   kind: registered
   python_path: endoreg_db.models.media.anonymization_metrics.AnonymizationValidationMetric
@@ -482,7 +419,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -497,12 +433,6 @@ models:
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/quality_evaluation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ApplicationSettings
   kind: registered
   python_path: endoreg_db.models.administration.app_settings.ApplicationSettings
@@ -513,7 +443,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -529,12 +458,6 @@ models:
   - service:endoreg_db/services/runtime/deployment_setup.py
   - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/utils/set_default_center.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AuditIntegrityStatus
   kind: registered
   python_path: endoreg_db.models.state.audit_ledger.AuditIntegrityStatus
@@ -545,7 +468,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -556,14 +478,9 @@ models:
   - endoreg_db/models/state/audit_ledger.py:AuditIntegrityStatus
   boundary_consumers:
   - service:endoreg_db/services/audit/integrity.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.audit_ledger.AuditLedgerHashPayload
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.AuditLedger
   kind: registered
   python_path: endoreg_db.models.state.audit_ledger.AuditLedger
@@ -599,14 +516,9 @@ models:
   - service:endoreg_db/services/media/recovery/quarantine.py
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/patient_identity/validated_media_identity.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.audit_ledger.AuditLedgerHashPayload
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.BaseValueDistribution
   kind: abstract
   python_path: endoreg_db.models.other.distribution.base_value_distribution.BaseValueDistribution
@@ -617,7 +529,6 @@ models:
   abstract: true
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -626,13 +537,6 @@ models:
     to concrete consumers.
   ownership_evidence:
   - endoreg_db/models/other/distribution/base_value_distribution.py:BaseValueDistribution.Meta
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Case
   kind: registered
   python_path: endoreg_db.models.administration.case.case.Case
@@ -643,7 +547,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -670,11 +573,6 @@ models:
   - service:endoreg_db/services/studies/collections.py
   dynamic_model_references:
   - endoreg_db/views/case.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.CaseExaminationRecord
   kind: registered
   python_path: endoreg_db.models.medical.patient.examination_revision.CaseExaminationRecord
@@ -685,7 +583,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -699,14 +596,9 @@ models:
   - export:endoreg_db/services/studies/revision_export.py
   - service:endoreg_db/services/cases/examination_revisions.py
   - service:endoreg_db/services/cases/lifecycle.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.examination_revision.ExaminationRevisionSnapshot
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Center
   kind: registered
   python_path: endoreg_db.models.administration.center.center.Center
@@ -717,7 +609,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: shared_lx_dtypes_contract
@@ -791,11 +682,6 @@ models:
   - service:endoreg_db/utils/set_default_center.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.CenterProduct
   kind: registered
   python_path: endoreg_db.models.administration.center.center_product.CenterProduct
@@ -806,7 +692,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -816,13 +701,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/center/center_product.py:CenterProduct
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.CenterResource
   kind: registered
   python_path: endoreg_db.models.administration.center.center_resource.CenterResource
@@ -833,7 +711,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -847,12 +724,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/center_resource/green_endoscopy_dashboard_CenterResource.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.CenterShift
   kind: registered
   python_path: endoreg_db.models.administration.center.center_shift.CenterShift
@@ -863,7 +734,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -873,13 +743,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/center/center_shift.py:CenterShift
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.CenterWaste
   kind: registered
   python_path: endoreg_db.models.administration.center.center_waste.CenterWaste
@@ -890,7 +753,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -904,12 +766,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/center_waste/green_endoscopy_dashboard_CenterWaste.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ClinicalReferenceImport
   kind: registered
   python_path: endoreg_db.models.other.clinical_reference_import.ClinicalReferenceImport
@@ -935,14 +791,10 @@ models:
   - service:endoreg_db/services/reference_data/clinical_projection.py
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.clinical_reference.ClinicalReferenceReceipt
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ClinicalWorkflowRecord
   kind: registered
   python_path: endoreg_db.models.state.clinical_workflow.ClinicalWorkflowRecord
@@ -953,7 +805,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -967,11 +818,6 @@ models:
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   dynamic_model_references:
   - endoreg_db/services/clinical_lifecycle/persistence.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ClinicalWorkflowTransition
   kind: registered
   python_path: endoreg_db.models.state.clinical_workflow.ClinicalWorkflowTransition
@@ -982,7 +828,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: persistence_only
@@ -992,12 +837,6 @@ models:
   - endoreg_db/models/state/clinical_workflow.py:ClinicalWorkflowTransition.save
   boundary_consumers:
   - service:endoreg_db/services/clinical_lifecycle/persistence.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Contraindication
   kind: registered
   python_path: endoreg_db.models.medical.contraindication.Contraindication
@@ -1008,7 +847,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1022,13 +860,8 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ContraindicationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.contraindication.ContraindicationCore
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DatasetMigrationLink
   kind: registered
   python_path: endoreg_db.models.other.reference_review.DatasetMigrationLink
@@ -1039,7 +872,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -1049,12 +881,6 @@ models:
   - endoreg_db/models/other/reference_review.py:DatasetMigrationLink
   boundary_consumers:
   - service:endoreg_db/services/studies/vocabulary_datasets.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DateValueDistribution
   kind: registered
   python_path: endoreg_db.models.other.distribution.date_value_distribution.DateValueDistribution
@@ -1065,7 +891,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1078,12 +903,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DateValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DicomExportJob
   kind: registered
   python_path: endoreg_db.models.interoperability.dicom.DicomExportJob
@@ -1110,15 +929,10 @@ models:
   - service:endoreg_db/services/interoperability/dicom_manifest_backfill.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.dicom_export.DICOM_EXPORT_MANIFEST_SCHEMA_VERSION
   - endoreg_db.schemas.dicom_export.dicom_export_manifest_sha256
   - endoreg_db.schemas.dicom_export.dump_dicom_export_manifest_v2
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DicomInstance
   kind: registered
   python_path: endoreg_db.models.interoperability.dicom.DicomInstance
@@ -1129,7 +943,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -1141,15 +954,10 @@ models:
   - endoreg_db/models/interoperability/dicom.py:DicomInstance
   boundary_consumers:
   - import:endoreg_db/services/interoperability/dicom_import.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.dicom_export.DICOM_EXPORT_MANIFEST_SCHEMA_VERSION
   - endoreg_db.schemas.dicom_export.dicom_export_manifest_sha256
   - endoreg_db.schemas.dicom_export.dump_dicom_export_manifest_v2
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DicomSeries
   kind: registered
   python_path: endoreg_db.models.interoperability.dicom.DicomSeries
@@ -1160,7 +968,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -1173,15 +980,10 @@ models:
   boundary_consumers:
   - import:endoreg_db/services/interoperability/dicom_import.py
   - service:endoreg_db/services/interoperability/fhir_r4.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.dicom_export.DICOM_EXPORT_MANIFEST_SCHEMA_VERSION
   - endoreg_db.schemas.dicom_export.dicom_export_manifest_sha256
   - endoreg_db.schemas.dicom_export.dump_dicom_export_manifest_v2
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DicomStudy
   kind: registered
   python_path: endoreg_db.models.interoperability.dicom.DicomStudy
@@ -1192,7 +994,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -1206,15 +1007,10 @@ models:
   - import:endoreg_db/services/interoperability/dicom_import.py
   - service:endoreg_db/services/interoperability/fhir_r4.py
   - service:endoreg_db/services/interoperability/fhir_r4_api.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.dicom_export.DICOM_EXPORT_MANIFEST_SCHEMA_VERSION
   - endoreg_db.schemas.dicom_export.dicom_export_manifest_sha256
   - endoreg_db.schemas.dicom_export.dump_dicom_export_manifest_v2
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Disease
   kind: registered
   python_path: endoreg_db.models.medical.disease.Disease
@@ -1249,14 +1045,9 @@ models:
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DiseaseClassification
   kind: registered
   python_path: endoreg_db.models.medical.disease.DiseaseClassification
@@ -1267,7 +1058,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1280,14 +1070,9 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.DiseaseClassificationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DiseaseClassificationChoice
   kind: registered
   python_path: endoreg_db.models.medical.disease.DiseaseClassificationChoice
@@ -1298,7 +1083,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1313,14 +1097,9 @@ models:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.DocumentType
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_file.DocumentType
@@ -1331,7 +1110,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1344,14 +1122,10 @@ models:
   - schema:endoreg_db/schemas/persisted_json.py
   boundary_consumers:
   - schema:endoreg_db/schemas/persisted_json.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.report.ReportMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_report_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EmissionFactor
   kind: registered
   python_path: endoreg_db.models.other.emission.emission_factor.EmissionFactor
@@ -1362,7 +1136,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1376,12 +1149,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/emission_factor/green_endoscopy_dashboard_EmissionFactor.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Employee
   kind: registered
   python_path: endoreg_db.models.administration.person.employee.employee.Employee
@@ -1392,7 +1159,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -1402,13 +1168,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/person/employee/employee.py:Employee
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EmployeeQualification
   kind: registered
   python_path: endoreg_db.models.administration.person.employee.employee_qualification.EmployeeQualification
@@ -1419,7 +1178,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -1429,13 +1187,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/person/employee/employee_qualification.py:EmployeeQualification
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EmployeeType
   kind: registered
   python_path: endoreg_db.models.administration.person.employee.employee_type.EmployeeType
@@ -1446,7 +1197,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -1456,13 +1206,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/person/employee/employee_type.py:EmployeeType
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Endoscope
   kind: registered
   python_path: endoreg_db.models.medical.hardware.endoscope.Endoscope
@@ -1473,7 +1216,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1486,12 +1228,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EndoscopeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EndoscopeType
   kind: registered
   python_path: endoreg_db.models.medical.hardware.endoscope.EndoscopeType
@@ -1502,7 +1238,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1515,12 +1250,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.EndoscopeTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EndoscopyProcessor
   kind: registered
   python_path: endoreg_db.models.medical.hardware.endoscopy_processor.EndoscopyProcessor
@@ -1531,7 +1260,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1553,14 +1281,9 @@ models:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/video_files/_ai.py
   - service:endoreg_db/utils/set_default_center.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.endoscopy_processor.EndoscopeImageRoiCore
   - lx_dtypes.models.contracts.endoscopy_processor.RoiBoxCore
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Event
   kind: registered
   python_path: endoreg_db.models.medical.event.Event
@@ -1571,7 +1294,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1588,14 +1310,9 @@ models:
   - service:endoreg_db/services/media/operation_gate.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EventClassification
   kind: registered
   python_path: endoreg_db.models.medical.event.EventClassification
@@ -1606,7 +1323,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -1616,15 +1332,9 @@ models:
   ownership_evidence:
   - endoreg_db/models/medical/event.py:EventClassification
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.EventClassificationChoice
   kind: registered
   python_path: endoreg_db.models.medical.event.EventClassificationChoice
@@ -1649,14 +1359,9 @@ models:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   boundary_consumers:
   - service:endoreg_db/services/interoperability/medical_ledger.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Examination
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination.Examination
@@ -1667,7 +1372,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1705,11 +1409,6 @@ models:
   - endoreg_db/services/reference_data/terminology_review.py
   - endoreg_db/services/studies/presets.py
   - endoreg_db/services/studies/table_mappings.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationIndication
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_indication.ExaminationIndication
@@ -1720,7 +1419,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1749,9 +1447,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationIndicationClassification
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_indication.ExaminationIndicationClassification
@@ -1762,7 +1457,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1784,9 +1478,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationIndicationClassificationChoice
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_indication.ExaminationIndicationClassificationChoice
@@ -1825,9 +1516,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationRevision
   kind: registered
   python_path: endoreg_db.models.medical.patient.examination_revision.ExaminationRevision
@@ -1852,14 +1540,9 @@ models:
   boundary_consumers:
   - api:endoreg_db/views/examination_revision.py
   - service:endoreg_db/services/cases/examination_revisions.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.examination_revision.ExaminationRevisionSnapshot
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationTime
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_time.ExaminationTime
@@ -1870,7 +1553,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1884,12 +1566,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/examination/time/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationTimeType
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_time_type.ExaminationTimeType
@@ -1900,7 +1576,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1914,12 +1589,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/examination/time/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ExaminationType
   kind: registered
   python_path: endoreg_db.models.medical.examination.examination_type.ExaminationType
@@ -1930,7 +1599,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1950,11 +1618,6 @@ models:
   - service:endoreg_db/services/studies/presets.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Examiner
   kind: registered
   python_path: endoreg_db.models.administration.person.examiner.examiner.Examiner
@@ -1965,7 +1628,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -1980,12 +1642,6 @@ models:
   - service:endoreg_db/services/secret_rotation/identity.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
   - service:endoreg_db/services/secret_rotation/migration.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FFMpegMeta
   kind: registered
   python_path: endoreg_db.models.metadata.video_meta.FFMpegMeta
@@ -2016,10 +1672,6 @@ models:
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegMetaPayload
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegProbeDataPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Finding
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding.Finding
@@ -2030,7 +1682,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2064,11 +1715,6 @@ models:
   - endoreg_db/schemas/clinical_reference.py
   - endoreg_db/services/reference_data/terminology_review.py
   - endoreg_db/services/studies/table_mappings.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingClassification
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_classification.FindingClassification
@@ -2079,7 +1725,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2105,13 +1750,9 @@ models:
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingClassificationChoice
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_classification.FindingClassificationChoice
@@ -2149,13 +1790,9 @@ models:
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingClassificationType
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_classification.FindingClassificationType
@@ -2166,7 +1803,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2182,13 +1818,9 @@ models:
   - service:endoreg_db/services/reference_data/clinical_projection.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.classification_choice.ClassificationChoiceJSONValidationError
   - endoreg_db.schemas.classification_choice.validate_classification_choice_json_fields
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingFeedback
   kind: registered
   python_path: endoreg_db.models.report.finding_feedback.FindingFeedback
@@ -2212,14 +1844,9 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.finding_extraction
   boundary_consumers:
   - service:endoreg_db/services/reports/finding_recommendations.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.finding_extraction.FindingReviewEvent
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingIntervention
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_intervention.FindingIntervention
@@ -2230,7 +1857,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2251,11 +1877,6 @@ models:
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingInterventionType
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_intervention.FindingInterventionType
@@ -2266,7 +1887,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2283,11 +1903,6 @@ models:
   - service:endoreg_db/services/reference_data/clinical_projection.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingTagAssignment
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding.FindingTagAssignment
@@ -2298,7 +1913,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -2311,12 +1925,6 @@ models:
   - api:endoreg_db/views/examination/finding_tags.py
   - service:endoreg_db/services/reference_data/clinical_projection.py
   - service:endoreg_db/services/reports/finding_ner.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FindingType
   kind: registered
   python_path: endoreg_db.models.medical.finding.finding_type.FindingType
@@ -2327,7 +1935,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2344,11 +1951,6 @@ models:
   - service:endoreg_db/services/reference_data/clinical_projection.py
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FirstName
   kind: registered
   python_path: endoreg_db.models.administration.person.names.first_name.FirstName
@@ -2359,7 +1961,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -2372,12 +1973,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/centers/employees.py
   - service:endoreg_db/services/patient_identity/sensitive_meta_ingestion.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Frame
   kind: registered
   python_path: endoreg_db.models.media.frame.frame.Frame
@@ -2388,7 +1983,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2443,11 +2037,6 @@ models:
   - endoreg_db/services/video_files/_frames/_initialize_frames.py
   - endoreg_db/services/video_files/frames.py
   - endoreg_db/services/video_storage/timelines.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FrameAnnotationExportJob
   kind: registered
   python_path: endoreg_db.models.media.video.frame_annotation_export_job.FrameAnnotationExportJob
@@ -2476,15 +2065,11 @@ models:
   - export:endoreg_db/services/media/frame_annotation_export_downloads.py
   - job:endoreg_db/services/media/frame_annotation_export_jobs.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.video_frame_export.YamlValue
   module_endoreg_schema_imports:
   - endoreg_db.schemas.frame_annotation_export_job.dump_frame_annotation_export_job_config
   - endoreg_db.schemas.frame_annotation_export_job.dump_frame_annotation_export_job_result
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.FrameBoxAnnotation
   kind: registered
   python_path: endoreg_db.models.label.annotation.frame_box.FrameBoxAnnotation
@@ -2495,7 +2080,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2513,12 +2097,6 @@ models:
   - service:endoreg_db/services/privacy/evaluation_manifest.py
   - service:endoreg_db/services/privacy/metrics.py
   - service:endoreg_db/services/privacy/quality_evaluation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Gender
   kind: registered
   python_path: endoreg_db.models.other.gender.Gender
@@ -2529,7 +2107,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2559,11 +2136,6 @@ models:
   - service:endoreg_db/services/studies/vocabulary_clinical.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.GuardedStateModel
   kind: abstract
   python_path: endoreg_db.models.state.write_guard.GuardedStateModel
@@ -2574,7 +2146,6 @@ models:
   abstract: true
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: persistence_only
@@ -2583,13 +2154,6 @@ models:
     state writes; no independent workflow reducer.
   ownership_evidence:
   - endoreg_db/models/state/write_guard.py:GuardedStateModel
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ImageClassificationAnnotation
   kind: registered
   python_path: endoreg_db.models.label.annotation.image_classification.ImageClassificationAnnotation
@@ -2600,7 +2164,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2635,12 +2198,6 @@ models:
   - service:endoreg_db/services/studies/cohort.py
   - service:endoreg_db/services/video_files/post_validation_blackening.py
   - service:endoreg_db/utils/ai/multilabel_dataset_builder.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.InformationSource
   kind: registered
   python_path: endoreg_db.models.other.information_source.InformationSource
@@ -2651,7 +2208,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2687,11 +2243,6 @@ models:
   dynamic_model_references:
   - endoreg_db/schemas/clinical_reference.py
   - endoreg_db/services/video_files/_segments.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.InformationSourceType
   kind: registered
   python_path: endoreg_db.models.other.information_source.InformationSourceType
@@ -2702,7 +2253,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2717,12 +2267,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/information_source_type/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LabValue
   kind: registered
   python_path: endoreg_db.models.medical.laboratory.lab_value.LabValue
@@ -2751,14 +2295,10 @@ models:
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.lab_value.LabValueNormalRangePayload
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_lab_value_normal_range
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Label
   kind: registered
   python_path: endoreg_db.models.label.label.Label
@@ -2769,7 +2309,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2817,11 +2356,6 @@ models:
   - endoreg_db/services/datasets/exports.py
   - endoreg_db/services/datasets/frame_buckets.py
   - endoreg_db/utils/ai/model_training/trainer_gastronet_multilabel.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LabelSet
   kind: registered
   python_path: endoreg_db.models.label.label_set.LabelSet
@@ -2832,7 +2366,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2866,11 +2399,6 @@ models:
   - service:endoreg_db/utils/ai/multilabel_dataset_builder.py
   dynamic_model_references:
   - endoreg_db/management/commands/model_input.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LabelType
   kind: registered
   python_path: endoreg_db.models.label.label_type.LabelType
@@ -2881,7 +2409,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -2897,12 +2424,6 @@ models:
   - service:endoreg_db/data/ai_model_label/label-type/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/services/studies/presets.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LabelVideoSegment
   kind: registered
   python_path: endoreg_db.models.label.label_video_segment.label_video_segment.LabelVideoSegment
@@ -2913,7 +2434,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: shared_lx_dtypes_contract
@@ -2965,11 +2485,6 @@ models:
   dynamic_model_references:
   - endoreg_db/management/commands/profile_segment_updates.py
   - endoreg_db/services/video_files/segments.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LabelVideoSegmentState
   kind: registered
   python_path: endoreg_db.models.state.label_video_segment.LabelVideoSegmentState
@@ -2980,7 +2495,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -2995,12 +2509,6 @@ models:
   - service:endoreg_db/services/annotations/label_video_segment_states.py
   - service:endoreg_db/services/hub/transfers.py
   - service:endoreg_db/services/video_files/timestamp_backfill.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LastName
   kind: registered
   python_path: endoreg_db.models.administration.person.names.last_name.LastName
@@ -3011,7 +2519,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -3024,12 +2531,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/centers/employees.py
   - service:endoreg_db/services/patient_identity/sensitive_meta_ingestion.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.LedgerHead
   kind: registered
   python_path: endoreg_db.models.state.audit_ledger.LedgerHead
@@ -3040,7 +2541,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -3052,14 +2552,9 @@ models:
   - service:endoreg_db/services/audit/integrity.py
   boundary_consumers:
   - service:endoreg_db/services/audit/integrity.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.audit_ledger.AuditLedgerHashPayload
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Material
   kind: registered
   python_path: endoreg_db.models.other.material.Material
@@ -3070,7 +2565,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3084,12 +2578,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/material/material.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MediaOperationLease
   kind: registered
   python_path: endoreg_db.models.media.operation_lease.MediaOperationLease
@@ -3119,13 +2607,8 @@ models:
   - service:endoreg_db/services/media/operation_gate.py
   - service:endoreg_db/services/media/recovery/facts.py
   - service:endoreg_db/services/video_files/timestamp_backfill.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_media_operation_lease_metadata
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MediaRecoveryItem
   kind: registered
   python_path: endoreg_db.models.media.media_recovery.MediaRecoveryItem
@@ -3157,10 +2640,6 @@ models:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.media_recovery.MediaRecoveryCheck
   - lx_dtypes.models.contracts.media_recovery.MediaRecoveryPlannedFinding
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MediaRecoveryQuarantineEntry
   kind: registered
   python_path: endoreg_db.models.media.media_recovery_quarantine.MediaRecoveryQuarantineEntry
@@ -3171,7 +2650,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -3184,12 +2662,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/media/recovery/executor.py
   - service:endoreg_db/services/media/recovery/quarantine.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MediaRecoveryRun
   kind: registered
   python_path: endoreg_db.models.media.media_recovery.MediaRecoveryRun
@@ -3214,15 +2686,10 @@ models:
   - endoreg_db/services/media/recovery/runs.py
   boundary_consumers:
   - service:endoreg_db/services/media/recovery/runs.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.media_recovery.MediaRecoveryCheck
   - lx_dtypes.models.contracts.media_recovery.MediaRecoveryPlannedFinding
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MedicalLedgerWriteReceipt
   kind: registered
   python_path: endoreg_db.models.medical.patient.medical_ledger_write_receipt.MedicalLedgerWriteReceipt
@@ -3248,12 +2715,8 @@ models:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   dynamic_model_references:
   - endoreg_db/services/interoperability/medical_ledger.py
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.medical_ledger.MedicalLedgerRecordIds
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Medication
   kind: registered
   python_path: endoreg_db.models.medical.medication.medication.Medication
@@ -3264,7 +2727,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3281,12 +2743,6 @@ models:
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MedicationIndication
   kind: registered
   python_path: endoreg_db.models.medical.medication.medication_indication.MedicationIndication
@@ -3297,7 +2753,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3312,12 +2767,6 @@ models:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MedicationIndicationType
   kind: registered
   python_path: endoreg_db.models.medical.medication.medication_indication_type.MedicationIndicationType
@@ -3328,7 +2777,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3341,12 +2789,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MedicationIndicationTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MedicationIntakeTime
   kind: registered
   python_path: endoreg_db.models.medical.medication.medication_intake_time.MedicationIntakeTime
@@ -3357,7 +2799,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3372,12 +2813,6 @@ models:
   - service:endoreg_db/services/interoperability/medical_ledger.py
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MedicationSchedule
   kind: registered
   python_path: endoreg_db.models.medical.medication.medication_schedule.MedicationSchedule
@@ -3388,7 +2823,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3402,12 +2836,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ModelMeta
   kind: registered
   python_path: endoreg_db.models.metadata.model_meta.ModelMeta
@@ -3418,7 +2846,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3458,10 +2885,6 @@ models:
   - lx_dtypes.models.contracts.model_meta.ModelMetaInferenceDatasetConfigPayload
   - lx_dtypes.models.contracts.model_meta_logic.ModelMetaCreateFromFileKwargsData
   - lx_dtypes.models.contracts.model_meta_logic.ModelMetaCreateFromFilePayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ModelType
   kind: registered
   python_path: endoreg_db.models.administration.ai.model_type.ModelType
@@ -3472,7 +2895,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3488,12 +2910,6 @@ models:
   - api:endoreg_db/serializers/administration/ai/model_type.py
   - job:endoreg_db/management/commands/register_ai_model.py
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.MultipleCategoricalValueDistribution
   kind: registered
   python_path: endoreg_db.models.other.distribution.multiple_categorical_value_distribution.MultipleCategoricalValueDistribution
@@ -3518,13 +2934,8 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.MultipleCategoricalValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.anonymization.normalize_categorical_distribution
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.NetworkNode
   kind: registered
   python_path: endoreg_db.models.hub.network_node.NetworkNode
@@ -3535,7 +2946,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -3559,11 +2969,6 @@ models:
   - service:endoreg_db/services/studies/vocabulary_sender.py
   dynamic_model_references:
   - endoreg_db/views/media/hub/transfers.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.NumericValueDistribution
   kind: registered
   python_path: endoreg_db.models.other.distribution.numeric_value_distribution.NumericValueDistribution
@@ -3574,7 +2979,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3587,15 +2991,10 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.NumericValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.numeric_value_distribution.NumericValueDescriptorOperator
   - lx_dtypes.models.contracts.numeric_value_distribution.NumericValueDistributionPayload
   - lx_dtypes.models.contracts.numeric_value_distribution.NumericValueDistributionType
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.OperationLog
   kind: registered
   python_path: endoreg_db.models.operation_log.OperationLog
@@ -3619,13 +3018,8 @@ models:
   - service:endoreg_db/utils/operation_log.py
   boundary_consumers:
   - service:endoreg_db/utils/operation_log.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_operation_log_meta
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Organ
   kind: registered
   python_path: endoreg_db.models.medical.organ.Organ
@@ -3636,7 +3030,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3649,12 +3042,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.OrganReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.OutboundHubTransferJob
   kind: registered
   python_path: endoreg_db.models.hub.outbound_hub_transfer_job.OutboundHubTransferJob
@@ -3684,14 +3071,9 @@ models:
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.hub_media_envelope.HubMediaEnvelopeReceipt
   - lx_dtypes.models.contracts.json_types.JsonObject
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Patient
   kind: registered
   python_path: endoreg_db.models.administration.person.patient.patient.Patient
@@ -3702,7 +3084,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3754,11 +3135,6 @@ models:
   - endoreg_db/schemas/fhir_r4.py
   - endoreg_db/services/interoperability/fhir_r4.py
   - endoreg_db/services/interoperability/fhir_r4_api.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientDisease
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_disease.PatientDisease
@@ -3793,9 +3169,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_patient_numerical_descriptors
   - endoreg_db.schemas.validate_patient_subcategories
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientEvent
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_event.PatientEvent
@@ -3829,9 +3202,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_patient_numerical_descriptors
   - endoreg_db.schemas.validate_patient_subcategories
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientExamination
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_examination.PatientExamination
@@ -3910,13 +3280,9 @@ models:
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.dump_patient_examination_report_draft
   - endoreg_db.schemas.validate_dtypes_p_examination_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientExaminationIndication
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_examination_indication.PatientExaminationIndication
@@ -3927,7 +3293,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -3942,12 +3307,6 @@ models:
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reports/persistence.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientExaminationReport
   kind: registered
   python_path: endoreg_db.models.report.patient_examination_report.PatientExaminationReport
@@ -3995,7 +3354,6 @@ models:
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
   - service:endoreg_db/services/studies/collections.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.application_settings.AnnotationProfession
   - lx_dtypes.models.contracts.application_settings.validated_annotation_academic_titles
@@ -4005,9 +3363,6 @@ models:
   - endoreg_db.schemas.report_persistence.validate_persisted_report_json_object
   - endoreg_db.schemas.report_persistence.validate_report_editor_payload
   - endoreg_db.schemas.report_persistence.validate_report_runtime_snapshot
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientExternalID
   kind: registered
   python_path: endoreg_db.models.administration.person.patient.patient_external_id.PatientExternalID
@@ -4018,7 +3373,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -4032,12 +3386,6 @@ models:
   - service:endoreg_db/services/hub/preanonymized_metadata.py
   - service:endoreg_db/services/interoperability/sap_ish_clinical.py
   - service:endoreg_db/services/patient_identity/external_ids.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientFinding
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_finding.PatientFinding
@@ -4048,7 +3396,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4080,11 +3427,6 @@ models:
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientFindingClassification
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_finding_classification.PatientFindingClassification
@@ -4129,9 +3471,6 @@ models:
   - endoreg_db.schemas.build_patient_finding_subcategories
   - endoreg_db.schemas.validate_patient_finding_numerical_descriptors
   - endoreg_db.schemas.validate_patient_finding_subcategories
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientFindingIntervention
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_finding_intervention.PatientFindingIntervention
@@ -4142,7 +3481,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4159,13 +3497,8 @@ models:
   - service:endoreg_db/services/cases/examination_links.py
   - service:endoreg_db/services/reports/finding_sync.py
   - service:endoreg_db/services/reports/history.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.patient_finding_intervention.PatientFindingInterventionCore
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientHashAlias
   kind: registered
   python_path: endoreg_db.models.administration.person.patient.patient_hash_alias.PatientHashAlias
@@ -4176,7 +3509,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -4189,12 +3521,6 @@ models:
   - service:endoreg_db/services/patient_identity/matching/matching_inputs.py
   - service:endoreg_db/services/reports/persistence.py
   - service:endoreg_db/services/secret_rotation/legacy_hashes.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientLabSample
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_lab_sample.PatientLabSample
@@ -4205,7 +3531,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4226,11 +3551,6 @@ models:
   - service:endoreg_db/utils/links/model_links.py
   dynamic_model_references:
   - endoreg_db/integrations/lx_dtypes_host_models.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientLabSampleType
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_lab_sample.PatientLabSampleType
@@ -4241,7 +3561,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4258,12 +3577,6 @@ models:
   - service:endoreg_db/services/reference_data/catalog_models.py
   - service:endoreg_db/utils/case_generator/lab_sample_factory.py
   - service:endoreg_db/utils/links/model_links.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientLabValue
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_lab_value.PatientLabValue
@@ -4302,9 +3615,6 @@ models:
   - lx_dtypes.models.contracts.numeric_value_distribution.NumericValueDistributionType
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_lab_value_normal_range
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientMatchingBudget
   kind: registered
   python_path: endoreg_db.models.hub.patient_matching.PatientMatchingBudget
@@ -4315,7 +3625,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -4326,15 +3635,10 @@ models:
   - endoreg_db/models/hub/patient_matching.py:PatientMatchingBudget
   boundary_consumers:
   - service:endoreg_db/services/patient_identity/matching/matching_acceptance.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.patient_matching.MatchingRequest
   - endoreg_db.schemas.patient_matching.MatchingResult
   - endoreg_db.schemas.patient_matching.MatchingSignature
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientMatchingRelationship
   kind: registered
   python_path: endoreg_db.models.hub.patient_matching.PatientMatchingRelationship
@@ -4345,7 +3649,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -4355,15 +3658,10 @@ models:
   - endoreg_db/models/hub/patient_matching.py:PatientMatchingRelationship
   boundary_consumers:
   - service:endoreg_db/services/patient_identity/matching/matching_acceptance.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.patient_matching.MatchingRequest
   - endoreg_db.schemas.patient_matching.MatchingResult
   - endoreg_db.schemas.patient_matching.MatchingSignature
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientMatchingSession
   kind: registered
   python_path: endoreg_db.models.hub.patient_matching.PatientMatchingSession
@@ -4374,7 +3672,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -4386,15 +3683,10 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/patient_identity/matching/matching.py
   - service:endoreg_db/services/patient_identity/matching/matching_acceptance.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.patient_matching.MatchingRequest
   - endoreg_db.schemas.patient_matching.MatchingResult
   - endoreg_db.schemas.patient_matching.MatchingSignature
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientMedication
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_medication.PatientMedication
@@ -4432,9 +3724,6 @@ models:
   - lx_dtypes.models.ledger.medical.Write.PatientMedicationCreate
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_patient_medication_dosage
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PatientMedicationSchedule
   kind: registered
   python_path: endoreg_db.models.medical.patient.patient_medication_schedule.PatientMedicationSchedule
@@ -4467,10 +3756,6 @@ models:
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.ledger.medical.Write.PatientMedicationScheduleCreate
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PdfMeta
   kind: registered
   python_path: endoreg_db.models.metadata.pdf_meta.PdfMeta
@@ -4481,7 +3766,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -4491,15 +3775,9 @@ models:
   ownership_evidence:
   - endoreg_db/models/metadata/pdf_meta.py:PdfMeta
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.pdf_meta.PdfMetaPayload
   - lx_dtypes.models.contracts.pdf_meta.PdfTypeSummaryPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PdfProcessingHistory
   kind: registered
   python_path: endoreg_db.models.media.pdf.pdf_processing_history.PdfProcessingHistory
@@ -4526,13 +3804,8 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/pdf/pdf_processing_history.py
   - api:endoreg_db/views/pdf/pdf_redaction.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.pdf_redaction.PdfRedactionManifest
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PdfType
   kind: registered
   python_path: endoreg_db.models.metadata.pdf_meta.PdfType
@@ -4543,7 +3816,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4557,14 +3829,9 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/raw_pdf_files/metadata.py
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.pdf_meta.PdfMetaPayload
   - lx_dtypes.models.contracts.pdf_meta.PdfTypeSummaryPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Person
   kind: abstract
   python_path: endoreg_db.models.administration.person.person.Person
@@ -4575,7 +3842,6 @@ models:
   abstract: true
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -4583,13 +3849,6 @@ models:
   rationale: Abstract Django persistence base for person columns; it is not a standalone exchange payload.
   ownership_evidence:
   - endoreg_db/models/administration/person/person.py:Person.Meta
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.PortalUserInfo
   kind: registered
   python_path: endoreg_db.models.administration.person.user.portal_user_information.PortalUserInfo
@@ -4615,15 +3874,10 @@ models:
   - api:endoreg_db/views/misc/application_settings.py
   - service:endoreg_db/services/centers/access.py
   - service:endoreg_db/services/reports/persistence.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.application_settings.ANNOTATION_PROFESSION_LABELS_DE
   - lx_dtypes.models.contracts.application_settings.AnnotationProfession
   - lx_dtypes.models.contracts.application_settings.validated_annotation_academic_titles
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ProcessingHistory
   kind: registered
   python_path: endoreg_db.models.state.processing_history.processing_history.ProcessingHistory
@@ -4634,7 +3888,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -4652,12 +3905,6 @@ models:
   - import:endoreg_db/import_files/video_import_service.py
   - service:endoreg_db/services/hub/cleanup.py
   - service:endoreg_db/services/hub/transfers.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Product
   kind: registered
   python_path: endoreg_db.models.administration.product.product.Product
@@ -4668,7 +3915,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4682,12 +3928,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/product/green_endoscopy_dashboard_Product.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ProductGroup
   kind: registered
   python_path: endoreg_db.models.administration.product.product_group.ProductGroup
@@ -4698,7 +3938,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4712,12 +3951,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/product_group/green_endoscopy_dashboard_ProductGroup.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ProductMaterial
   kind: registered
   python_path: endoreg_db.models.administration.product.product_material.ProductMaterial
@@ -4728,7 +3961,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4745,11 +3977,6 @@ models:
   dynamic_model_references:
   - endoreg_db/utils/product/sum_emissions.py
   - endoreg_db/utils/product/sum_weights.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ProductWeight
   kind: registered
   python_path: endoreg_db.models.administration.product.product_weight.ProductWeight
@@ -4760,7 +3987,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4774,12 +4000,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/product_weight/green_endoscopy_dashboard_ProductWeight.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Profession
   kind: registered
   python_path: endoreg_db.models.administration.person.profession.Profession
@@ -4790,7 +4010,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4804,12 +4023,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/profession/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Qualification
   kind: registered
   python_path: endoreg_db.models.administration.qualification.qualification.Qualification
@@ -4820,7 +4033,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4833,12 +4045,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.QualificationReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.QualificationType
   kind: registered
   python_path: endoreg_db.models.administration.qualification.qualification_type.QualificationType
@@ -4849,7 +4055,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -4862,12 +4067,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.QualificationTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.QuarantineItem
   kind: registered
   python_path: endoreg_db.models.hub.quarantine_item.QuarantineItem
@@ -4896,13 +4095,8 @@ models:
   - service:endoreg_db/services/hub/quarantine.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_quarantine_item_metadata
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.RawPdfFile
   kind: registered
   python_path: endoreg_db.models.media.pdf.raw_pdf.RawPdfFile
@@ -5006,9 +4200,6 @@ models:
   - lx_dtypes.models.contracts.pdf_file.PdfFileMetaJsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_raw_pdf_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.RawPdfState
   kind: registered
   python_path: endoreg_db.models.state.raw_pdf.RawPdfState
@@ -5019,7 +4210,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -5042,11 +4232,6 @@ models:
   - service:endoreg_db/services/runtime/reconciliation.py
   dynamic_model_references:
   - endoreg_db/services/raw_pdf_files/state.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReferenceCatalogImport
   kind: registered
   python_path: endoreg_db.models.other.reference_catalog_import.ReferenceCatalogImport
@@ -5072,14 +4257,9 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog.py
   - service:endoreg_db/services/reference_data/catalog_migration.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.reference_catalog_snapshot.ReferenceCatalogReceipt
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReferenceProduct
   kind: registered
   python_path: endoreg_db.models.administration.product.reference_product.ReferenceProduct
@@ -5090,7 +4270,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5104,12 +4283,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/reference_product/green_endoscopy_dashboard_ReferenceProduct.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReferenceReview
   kind: registered
   python_path: endoreg_db.models.other.reference_review.ReferenceReview
@@ -5120,7 +4293,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5130,12 +4302,6 @@ models:
   - endoreg_db/models/other/reference_review.py:ReferenceReview
   boundary_consumers:
   - service:endoreg_db/services/reference_data/migration_review.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Report
   kind: registered
   python_path: endoreg_db.models.report.report.Report
@@ -5146,7 +4312,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5158,12 +4323,6 @@ models:
   - service:endoreg_db/data/lab_value/misc.yaml
   boundary_consumers:
   - service:endoreg_db/data/lab_value/misc.yaml
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReportConceptEmbedding
   kind: registered
   python_path: endoreg_db.models.report.concept_embedding.ReportConceptEmbedding
@@ -5189,14 +4348,9 @@ models:
   - job:endoreg_db/management/commands/report_concept_embeddings.py
   - service:endoreg_db/services/reports/concept_embeddings.py
   - service:endoreg_db/services/reports/finding_ner.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.text_embedding.TextEmbedding
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReportImportAttempt
   kind: registered
   python_path: endoreg_db.models.state.report_import_attempt.ReportImportAttempt
@@ -5207,7 +4361,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -5224,12 +4377,6 @@ models:
   - service:endoreg_db/services/imports/recovery.py
   - service:endoreg_db/services/reports/completion.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReportLlmInferenceJob
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_llm_job.ReportLlmInferenceJob
@@ -5261,16 +4408,12 @@ models:
   - service:endoreg_db/services/reports/completion.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.report_llm.ReportLlmOperation
   - endoreg_db.schemas.report_llm.dump_report_llm_job_config
   - endoreg_db.schemas.report_llm.dump_report_llm_job_result
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReportReaderConfig
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_reader.report_reader_config.ReportReaderConfig
@@ -5281,7 +4424,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -5291,13 +4433,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/media/pdf/report_reader/report_reader_config.py:ReportReaderConfig
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ReportReaderFlag
   kind: registered
   python_path: endoreg_db.models.media.pdf.report_reader.report_reader_flag.ReportReaderFlag
@@ -5308,7 +4443,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5321,12 +4455,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ReportReaderFlagReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Resource
   kind: registered
   python_path: endoreg_db.models.other.resource.Resource
@@ -5337,7 +4465,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5351,12 +4478,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/resource/green_endoscopy_dashboard_Resource.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Risk
   kind: registered
   python_path: endoreg_db.models.medical.risk.risk.Risk
@@ -5367,7 +4488,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5380,12 +4500,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.RiskReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.RiskType
   kind: registered
   python_path: endoreg_db.models.medical.risk.risk_type.RiskType
@@ -5396,7 +4510,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5409,12 +4522,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.RiskTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ScheduledDays
   kind: registered
   python_path: endoreg_db.models.administration.shift.scheduled_days.ScheduledDays
@@ -5425,7 +4532,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5435,13 +4541,6 @@ models:
   ownership_evidence:
   - endoreg_db/models/administration/shift/scheduled_days.py:ScheduledDays
   - scripts/check_lx_dtypes_model_inventory.py:discover_boundary_references
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.SensitiveMeta
   kind: registered
   python_path: endoreg_db.models.metadata.sensitive_meta.SensitiveMeta
@@ -5516,9 +4615,6 @@ models:
   - lx_dtypes.models.meta.SensitiveMeta.SensitiveMeta
   module_endoreg_schema_imports:
   - endoreg_db.schemas.anonymization.normalize_direct_identifier_tombstone
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.SensitiveMetaState
   kind: registered
   python_path: endoreg_db.models.state.sensitive_meta.SensitiveMetaState
@@ -5529,7 +4625,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5545,13 +4640,8 @@ models:
   - service:endoreg_db/services/clinical_lifecycle/facts.py
   - service:endoreg_db/services/patient_identity/matching/matching_inputs.py
   - service:endoreg_db/services/patient_identity/verification.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.sensitive_meta_verification.SensitiveMetaVerificationCommand
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Shift
   kind: registered
   python_path: endoreg_db.models.administration.shift.shift.Shift
@@ -5562,7 +4652,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5576,12 +4665,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/qualification_type/base.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.ShiftType
   kind: registered
   python_path: endoreg_db.models.administration.shift.shift_type.ShiftType
@@ -5592,7 +4675,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -5605,12 +4687,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.ShiftTypeReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.SingleCategoricalValueDistribution
   kind: registered
   python_path: endoreg_db.models.other.distribution.single_categorical_value_distribution.SingleCategoricalValueDistribution
@@ -5635,13 +4711,8 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.reference_catalog.SingleCategoricalValueDistributionReference
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.anonymization.normalize_categorical_distribution
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageArtifactPlacement
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageArtifactPlacement
@@ -5652,7 +4723,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5673,12 +4743,6 @@ models:
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/video_files/deletion.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageArtifactPublication
   kind: registered
   python_path: endoreg_db.models.hub.storage_artifact_publication.StorageArtifactPublication
@@ -5689,7 +4753,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5698,13 +4761,6 @@ models:
     remain in the consuming application.
   ownership_evidence:
   - endoreg_db/models/hub/storage_artifact_publication.py:StorageArtifactPublication
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageBalanceCancellationReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageBalanceCancellationReceipt
@@ -5715,7 +4771,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5726,12 +4781,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageBalanceCancellationReceipt
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_balancing.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageBalanceWorkItem
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageBalanceWorkItem
@@ -5742,7 +4791,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5754,12 +4802,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_balancing.py
   - service:endoreg_db/services/hub/storage_operator_control.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageBalancingControlState
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageBalancingControlState
@@ -5770,7 +4812,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5781,12 +4822,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageBalancingControlState
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_operator_control.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageHealthSnapshot
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageHealthSnapshot
@@ -5797,7 +4832,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5808,12 +4842,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageHealthSnapshot
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_reconciliation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageNodeActionReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_node_action_receipt.StorageNodeActionReceipt
@@ -5824,7 +4852,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5833,13 +4860,6 @@ models:
     remain in the consuming application.
   ownership_evidence:
   - endoreg_db/models/hub/storage_node_action_receipt.py:StorageNodeActionReceipt
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageNodeCapability
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageNodeCapability
@@ -5850,7 +4870,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -5861,12 +4880,6 @@ models:
   - endoreg_db/models/hub/storage_placement.py:StorageNodeCapability
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_telemetry.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageNodeState
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageNodeState
@@ -5877,7 +4890,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5894,12 +4906,6 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_telemetry.py
   - service:endoreg_db/services/hub/storage_transfer.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageOperatorControlReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageOperatorControlReceipt
@@ -5910,7 +4916,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -5922,12 +4927,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_balancing.py
   - service:endoreg_db/services/hub/storage_operator_control.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageOperatorDispatchReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_operator_dispatch_receipt.StorageOperatorDispatchReceipt
@@ -5938,7 +4937,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -5947,13 +4945,6 @@ models:
     remain in the consuming application.
   ownership_evidence:
   - endoreg_db/models/hub/storage_operator_dispatch_receipt.py:StorageOperatorDispatchReceipt
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StoragePlacementCommitReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_transfer.StoragePlacementCommitReceipt
@@ -5964,7 +4955,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -5975,12 +4965,6 @@ models:
   - endoreg_db/models/hub/storage_transfer.py:StoragePlacementCommitReceipt
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_transfer.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReconciliationEvent
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageReconciliationEvent
@@ -5991,7 +4975,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6002,12 +4985,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageReconciliationEvent
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_reconciliation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReconciliationObservation
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageReconciliationObservation
@@ -6018,7 +4995,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6029,12 +5005,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageReconciliationObservation
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_reconciliation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReconciliationOutcome
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageReconciliationOutcome
@@ -6045,7 +5015,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6056,12 +5025,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageReconciliationOutcome
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_reconciliation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReconciliationRun
   kind: registered
   python_path: endoreg_db.models.hub.storage_balancing.StorageReconciliationRun
@@ -6072,7 +5035,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6083,12 +5045,6 @@ models:
   - endoreg_db/models/hub/storage_balancing.py:StorageReconciliationRun
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_reconciliation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReservation
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageReservation
@@ -6099,7 +5055,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6116,12 +5071,6 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageReservationTransition
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageReservationTransition
@@ -6132,7 +5081,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -6143,12 +5091,6 @@ models:
   - endoreg_db/models/hub/storage_placement.py:StorageReservationTransition
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_placement.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageRotation
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageRotation
@@ -6159,7 +5101,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6176,12 +5117,6 @@ models:
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/media/operation_gate.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageRotationCleanupReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageRotationCleanupReceipt
@@ -6192,7 +5127,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6206,12 +5140,6 @@ models:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
   - service:endoreg_db/services/media/operation_gate.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageRotationTransition
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageRotationTransition
@@ -6222,7 +5150,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -6233,12 +5160,6 @@ models:
   - endoreg_db/models/hub/storage_placement.py:StorageRotationTransition
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_rotation.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageRotationVerificationReceipt
   kind: registered
   python_path: endoreg_db.models.hub.storage_placement.StorageRotationVerificationReceipt
@@ -6249,7 +5170,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6261,12 +5181,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StorageTransferEvidence
   kind: registered
   python_path: endoreg_db.models.hub.storage_transfer.StorageTransferEvidence
@@ -6277,7 +5191,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: local_boundary_schema
@@ -6290,12 +5203,6 @@ models:
   - service:endoreg_db/services/hub/storage_artifact_resolution.py
   - service:endoreg_db/services/hub/storage_rotation.py
   - service:endoreg_db/services/hub/storage_transfer.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Study
   kind: registered
   python_path: endoreg_db.models.other.study.Study
@@ -6306,7 +5213,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: shared_lx_dtypes_contract
@@ -6320,13 +5226,8 @@ models:
   - job:endoreg_db/management/commands/collect_study_examination.py
   - service:endoreg_db/services/studies/collections.py
   - service:endoreg_db/services/studies/exchange.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.study.StudyDefinition
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyCohort
   kind: registered
   python_path: endoreg_db.models.other.study_cohort.StudyCohort
@@ -6363,15 +5264,10 @@ models:
   - service:endoreg_db/services/studies/vocabulary_publication.py
   - service:endoreg_db/services/studies/vocabulary_review.py
   - service:endoreg_db/services/studies/vocabulary_sender.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.cohort_definition.CohortDefinition
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_setup.StudySetupDefinition
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyCollectionEntry
   kind: registered
   python_path: endoreg_db.models.other.study_collection_entry.StudyCollectionEntry
@@ -6401,15 +5297,11 @@ models:
   - service:endoreg_db/services/studies/exchange.py
   - service:endoreg_db/services/studies/vocabulary_clinical.py
   - service:endoreg_db/services/studies/vocabulary_impact.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_collection.StudyCollectionRecord
   module_endoreg_schema_imports:
   - endoreg_db.schemas.clinical_reference.ClinicalReferenceReceipt
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyCollectionVocabularyProjection
   kind: registered
   python_path: endoreg_db.models.other.study_collection_vocabulary.StudyCollectionVocabularyProjection
@@ -6420,7 +5312,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -6428,14 +5319,8 @@ models:
   rationale: Link study entry or cohort field interpretations to approved local decisions.
   ownership_evidence:
   - endoreg_db/models/other/study_collection_vocabulary.py:StudyCollectionVocabularyProjection
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyCollectionVocabularyReview
   kind: registered
   python_path: endoreg_db.models.other.study_collection_vocabulary.StudyCollectionVocabularyReview
@@ -6446,7 +5331,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -6457,13 +5341,8 @@ models:
   boundary_consumers:
   - api:endoreg_db/views/media/study_vocabulary_entries.py
   - service:endoreg_db/services/studies/vocabulary_impact.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.study_vocabulary.StudyVocabularyDecision
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyReportTextExtraction
   kind: registered
   python_path: endoreg_db.models.other.study_report_text_extraction.StudyReportTextExtraction
@@ -6485,15 +5364,9 @@ models:
   ownership_evidence:
   - endoreg_db/models/other/study_report_text_extraction.py:StudyReportTextExtraction.validated_evidence
   - lx-dtypes:lx_dtypes.models.contracts.study_text_extraction
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_text_extraction.StudyTextExtractionEvidence
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudySetupImport
   kind: registered
   python_path: endoreg_db.models.other.study_setup_import.StudySetupImport
@@ -6515,15 +5388,9 @@ models:
   ownership_evidence:
   - endoreg_db/models/other/study_setup_import.py:StudySetupImport.clean
   - lx-dtypes:lx_dtypes.models.contracts.study_setup.StudySetupImportReceipt
-  boundary_consumers: []
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_setup.StudySetupImportReceipt
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyTableImport
   kind: registered
   python_path: endoreg_db.models.other.study_table_import.StudyTableImport
@@ -6548,15 +5415,10 @@ models:
   boundary_consumers:
   - import:endoreg_db/services/studies/table_import.py
   - service:endoreg_db/services/cases/examination_revisions.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.dtypes_record_persistence.DtypesRecordPersistencePayload
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.table_import.TableImportReceiptPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyVocabularyClinicalChange
   kind: registered
   python_path: endoreg_db.models.other.study_vocabulary_clinical.StudyVocabularyClinicalChange
@@ -6567,7 +5429,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -6577,12 +5438,6 @@ models:
   - endoreg_db/models/other/study_vocabulary_clinical.py:StudyVocabularyClinicalChange
   boundary_consumers:
   - service:endoreg_db/services/studies/cohort.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyVocabularyReceipt
   kind: registered
   python_path: endoreg_db.models.other.study_vocabulary_publication.StudyVocabularyReceipt
@@ -6607,7 +5462,6 @@ models:
   - service:endoreg_db/services/studies/vocabulary.py
   - service:endoreg_db/services/studies/vocabulary_publication.py
   - service:endoreg_db/services/studies/vocabulary_review.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_metadata.StudyMetadata
@@ -6615,9 +5469,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.study_vocabulary_publication.StudyVocabularyPublication
   - endoreg_db.schemas.study_vocabulary_publication.VocabularyDecisions
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.StudyVocabularyResolution
   kind: registered
   python_path: endoreg_db.models.other.study_vocabulary_publication.StudyVocabularyResolution
@@ -6645,7 +5496,6 @@ models:
   - service:endoreg_db/services/studies/vocabulary_datasets.py
   - service:endoreg_db/services/studies/vocabulary_impact.py
   - service:endoreg_db/services/studies/vocabulary_review.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.study_metadata.StudyMetadata
@@ -6653,9 +5503,6 @@ models:
   module_endoreg_schema_imports:
   - endoreg_db.schemas.study_vocabulary_publication.StudyVocabularyPublication
   - endoreg_db.schemas.study_vocabulary_publication.VocabularyDecisions
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Tag
   kind: registered
   python_path: endoreg_db.models.other.tag.Tag
@@ -6666,7 +5513,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -6682,12 +5528,6 @@ models:
   - api:endoreg_db/views/anonymization/validate.py
   - api:endoreg_db/views/examination/finding_tags.py
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.TerminologyReviewEntry
   kind: registered
   python_path: endoreg_db.models.other.terminology_review.TerminologyReviewEntry
@@ -6698,7 +5538,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: true
   target: persistence_only
@@ -6706,13 +5545,6 @@ models:
   rationale: Record correction decisions for individual terminology references.
   ownership_evidence:
   - endoreg_db/models/other/terminology_review.py:TerminologyReviewEntry
-  boundary_consumers: []
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.TransferJob
   kind: registered
   python_path: endoreg_db.models.hub.transfer_job.TransferJob
@@ -6747,16 +5579,12 @@ models:
   - service:endoreg_db/services/media/integrity.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/status_writers.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.hub_transfer.HubTransferStudyTransferPayload
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_transfer_processing_snapshot
   - endoreg_db.schemas.validate_transfer_provenance_payload
   - endoreg_db.schemas.validate_transfer_resource_rows
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.TransportRoute
   kind: registered
   python_path: endoreg_db.models.other.transport_route.TransportRoute
@@ -6767,7 +5595,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -6781,12 +5608,6 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/transport_route/green_endoscopy_dashboard_TransportRoute.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Unit
   kind: registered
   python_path: endoreg_db.models.other.unit.Unit
@@ -6797,7 +5618,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -6826,11 +5646,6 @@ models:
   - endoreg_db/schemas/clinical_reference.py
   - endoreg_db/utils/product/sum_emissions.py
   - endoreg_db/utils/product/sum_weights.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.UploadJob
   kind: registered
   python_path: endoreg_db.models.hub.upload_job.UploadJob
@@ -6888,14 +5703,9 @@ models:
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
   - service:endoreg_db/services/video_files/deletion.py
   - service:endoreg_db/services/video_storage/generation_cleanup.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
   module_endoreg_schema_imports:
   - endoreg_db.schemas.import_processing.ImportProcessingStack
   - endoreg_db.schemas.validate_upload_provenance_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.UploadJobFile
   kind: registered
   python_path: endoreg_db.models.hub.upload_job_file.UploadJobFile
@@ -6906,7 +5716,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -6925,12 +5734,6 @@ models:
   - service:endoreg_db/services/media/source_deletion.py
   - service:endoreg_db/services/runtime/native_state_vocabulary.py
   - service:endoreg_db/services/runtime/transient_artifact_cleanup.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoElectrosurgicalActivationLog
   kind: registered
   python_path: endoreg_db.models.media.video.electrosurgical_activation.VideoElectrosurgicalActivationLog
@@ -6956,14 +5759,10 @@ models:
   - api:endoreg_db/views/video/electrical_measurements.py
   - service:endoreg_db/services/electrical/activation_alignment.py
   - service:endoreg_db/services/electrical/activation_storage.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.electrosurgical_activation.ActivationImportMetadata
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoElectrosurgicalMeasurement
   kind: registered
   python_path: endoreg_db.models.media.video.electrosurgical_measurement.VideoElectrosurgicalMeasurement
@@ -6991,15 +5790,11 @@ models:
   - api:endoreg_db/views/video/electrical_measurements.py
   - import:endoreg_db/services/electrical/measurement_import.py
   - service:endoreg_db/services/electrical/video_alignment.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   module_endoreg_schema_imports:
   - endoreg_db.schemas.electrosurgical_measurement.dump_aggregation_profile
   - endoreg_db.schemas.electrosurgical_measurement.dump_channel_descriptors
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoFile
   kind: registered
   python_path: endoreg_db.models.media.video.video_file.VideoFile
@@ -7239,9 +6034,6 @@ models:
   - lx_dtypes.models.contracts.video_text_metadata.VideoTextMetaPayload
   module_endoreg_schema_imports:
   - endoreg_db.schemas.validate_video_file_meta_payload
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoFrameProvenance
   kind: registered
   python_path: endoreg_db.models.media.video.frame_provenance.VideoFrameProvenance
@@ -7264,14 +6056,9 @@ models:
   - lx_dtypes.models.contracts.video_provenance.VideoFrameProvenancePayload
   boundary_consumers:
   - service:endoreg_db/services/video_storage/frame_provenance.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.video_provenance.VideoFrameProvenancePayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoHlsArtifact
   kind: registered
   python_path: endoreg_db.models.media.video.hls_artifact.VideoHlsArtifact
@@ -7282,7 +6069,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: true
   custom_save: false
   target: local_boundary_schema
@@ -7315,12 +6101,6 @@ models:
   - service:endoreg_db/services/video_storage/generation_cleanup.py
   - service:endoreg_db/services/video_storage/inventory.py
   - service:endoreg_db/tasks.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoImportMeta
   kind: registered
   python_path: endoreg_db.models.metadata.video_meta.VideoImportMeta
@@ -7331,7 +6111,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -7344,14 +6123,9 @@ models:
   boundary_consumers:
   - api:endoreg_db/serializers/meta/video_meta.py
   - service:endoreg_db/services/media/recovery/video_actions.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegMetaPayload
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegProbeDataPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoMeta
   kind: registered
   python_path: endoreg_db.models.metadata.video_meta.VideoMeta
@@ -7362,7 +6136,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: true
   target: shared_lx_dtypes_contract
@@ -7378,14 +6151,9 @@ models:
   - service:endoreg_db/services/media/integrity.py
   - service:endoreg_db/services/media/recovery/video_actions.py
   - service:endoreg_db/services/video_files/_metadata/video_meta.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegMetaPayload
   - lx_dtypes.models.contracts.ffmpeg_metadata.FfmpegProbeDataPayload
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoMetadata
   kind: registered
   python_path: endoreg_db.models.media.video.video_metadata.VideoMetadata
@@ -7396,7 +6164,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -7408,12 +6175,6 @@ models:
   - endoreg_db/models/media/video/video_metadata.py:VideoMetadata
   boundary_consumers:
   - api:endoreg_db/views/video/correction.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoPredictionMeta
   kind: registered
   python_path: endoreg_db.models.metadata.video_prediction_meta.VideoPredictionMeta
@@ -7424,7 +6185,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -7440,11 +6200,6 @@ models:
   - service:endoreg_db/services/video_files/temporal_inference.py
   dynamic_model_references:
   - endoreg_db/services/video_files/_segments.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoProcessingHistory
   kind: registered
   python_path: endoreg_db.models.media.video.video_processing.VideoProcessingHistory
@@ -7488,16 +6243,12 @@ models:
   - service:endoreg_db/services/video_files/segment_blackening.py
   - service:endoreg_db/services/video_files/temporal_inference.py
   - service:endoreg_db/services/video_files/timestamp_backfill.py
-  dynamic_model_references: []
   module_lx_dtypes_imports:
   - lx_dtypes.models.contracts.json_types.JsonObject
   - lx_dtypes.models.contracts.video_processing_history.VideoProcessingHistoryOperation
   - lx_dtypes.models.contracts.video_processing_history.VideoProcessingHistoryStatus
   module_endoreg_schema_imports:
   - endoreg_db.schemas.video_processing_history.validate_video_processing_history_config
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoSegmentationAnnotation
   kind: registered
   python_path: endoreg_db.models.label.annotation.video_segmentation_annotation.VideoSegmentationAnnotation
@@ -7508,7 +6259,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -7524,12 +6274,6 @@ models:
   - service:endoreg_db/services/video_files/timestamp_backfill.py
   - service:endoreg_db/services/video_storage/processed_timelines.py
   - service:endoreg_db/services/video_storage/timelines.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoSegmentationLabel
   kind: registered
   python_path: endoreg_db.models.label.video_segmentation_label.VideoSegmentationLabel
@@ -7540,7 +6284,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -7554,12 +6297,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoSegmentationLabelSet
   kind: registered
   python_path: endoreg_db.models.label.video_segmentation_labelset.VideoSegmentationLabelSet
@@ -7570,7 +6307,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -7584,12 +6320,6 @@ models:
   - lx-dtypes:lx_dtypes.models.contracts.video_ai_labels
   boundary_consumers:
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoState
   kind: registered
   python_path: endoreg_db.models.state.video.VideoState
@@ -7600,7 +6330,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: local_boundary_schema
@@ -7630,11 +6359,6 @@ models:
   dynamic_model_references:
   - endoreg_db/services/video_files/_frames/_delete_frames.py
   - endoreg_db/services/video_files/state.py
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.VideoTranscodeJob
   kind: registered
   python_path: endoreg_db.models.media.video.video_transcode_job.VideoTranscodeJob
@@ -7645,7 +6369,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: persistence_only
@@ -7656,12 +6379,6 @@ models:
   - endoreg_db/models/media/video/video_transcode_job.py:VideoTranscodeJob
   boundary_consumers:
   - service:endoreg_db/services/hub/transfer_cleanup.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null
 - label: endoreg_db.Waste
   kind: registered
   python_path: endoreg_db.models.other.waste.Waste
@@ -7672,7 +6389,6 @@ models:
   abstract: false
   proxy: false
   managed: true
-  json_fields: []
   custom_clean: false
   custom_save: false
   target: shared_lx_dtypes_contract
@@ -7686,9 +6402,3 @@ models:
   boundary_consumers:
   - service:endoreg_db/data/waste/data.yaml
   - service:endoreg_db/services/reference_data/catalog_models.py
-  dynamic_model_references: []
-  module_lx_dtypes_imports: []
-  module_endoreg_schema_imports: []
-  exception_owner: null
-  exception_review_by: null
-  exception_exit_criteria: null

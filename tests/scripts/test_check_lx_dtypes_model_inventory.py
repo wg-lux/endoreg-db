@@ -20,6 +20,7 @@ from scripts.check_lx_dtypes_model_inventory import (
     discover_catalog_contract_evidence,
     discover_boundary_references,
     load_inventory,
+    refresh_boundary_metadata,
     refresh_runtime_metadata,
     timebox_unclassified_models,
 )
@@ -120,6 +121,46 @@ def test_refresh_runtime_metadata_preserves_reviewed_classification(
     assert refreshed.owner == "review owner"
     assert refreshed.rationale == "Reviewed persistence-only model."
     assert refreshed.ownership_evidence == ["review:evidence"]
+
+
+def test_boundary_refresh_round_trips_defaults_and_retains_required_flags(
+    tmp_path: Path,
+) -> None:
+    entry = _entry("endoreg_db.Example")
+    entry.boundary_consumers = ["api:endoreg_db/views/example.py"]
+    path = tmp_path / "nested" / "inventory.yml"
+    inventory = _inventory(entry)
+    refresh_boundary_metadata(path=path, inventory=inventory, discovered=(entry,))
+
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert raw["schema_version"] == inventory.schema_version
+    record = raw["models"][0]
+    assert "exception_owner" not in record
+    assert "json_fields" not in record
+    assert record["abstract"] is False
+    assert load_inventory(path) == inventory
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "json_fields",
+        "base_classes",
+        "ownership_evidence",
+        "boundary_consumers",
+        "dynamic_model_references",
+        "module_lx_dtypes_imports",
+        "module_endoreg_schema_imports",
+    ],
+)
+@pytest.mark.parametrize("values", [["b", "a"], ["a", "a"]])
+def test_inventory_rejects_unsorted_or_duplicate_values(
+    field: str, values: list[str]
+) -> None:
+    data = _entry("endoreg_db.Example").model_dump()
+    data[field] = values
+    with pytest.raises(ValidationError, match=f"{field} must be sorted and unique"):
+        ModelInventoryEntry.model_validate(data)
 
 
 def test_classified_model_requires_ownership_evidence() -> None:

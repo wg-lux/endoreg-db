@@ -97,32 +97,17 @@ class ModelInventoryEntry(BaseModel):
 
     @model_validator(mode="after")
     def validate_lists(self) -> "ModelInventoryEntry":
-        if self.json_fields != sorted(set(self.json_fields)):
-            raise ValueError(f"{self.label} json_fields must be sorted and unique")
-        if self.base_classes != sorted(set(self.base_classes)):
-            raise ValueError(f"{self.label} base_classes must be sorted and unique")
-        if self.ownership_evidence != sorted(set(self.ownership_evidence)):
-            raise ValueError(
-                f"{self.label} ownership_evidence must be sorted and unique"
-            )
-        if self.boundary_consumers != sorted(set(self.boundary_consumers)):
-            raise ValueError(
-                f"{self.label} boundary_consumers must be sorted and unique"
-            )
-        if self.dynamic_model_references != sorted(set(self.dynamic_model_references)):
-            raise ValueError(
-                f"{self.label} dynamic_model_references must be sorted and unique"
-            )
-        if self.module_lx_dtypes_imports != sorted(set(self.module_lx_dtypes_imports)):
-            raise ValueError(
-                f"{self.label} module_lx_dtypes_imports must be sorted and unique"
-            )
-        if self.module_endoreg_schema_imports != sorted(
-            set(self.module_endoreg_schema_imports)
+        for name, values in (
+            ("json_fields", self.json_fields),
+            ("base_classes", self.base_classes),
+            ("ownership_evidence", self.ownership_evidence),
+            ("boundary_consumers", self.boundary_consumers),
+            ("dynamic_model_references", self.dynamic_model_references),
+            ("module_lx_dtypes_imports", self.module_lx_dtypes_imports),
+            ("module_endoreg_schema_imports", self.module_endoreg_schema_imports),
         ):
-            raise ValueError(
-                f"{self.label} module_endoreg_schema_imports must be sorted and unique"
-            )
+            if values != sorted(set(values)):
+                raise ValueError(f"{self.label} {name} must be sorted and unique")
         if self.kind is ModelKind.REGISTERED and self.abstract:
             raise ValueError(f"{self.label} registered model cannot be abstract")
         if self.kind is ModelKind.ABSTRACT and not self.abstract:
@@ -390,8 +375,8 @@ def discover_boundary_references(
     source_root: Path = PROJECT_ROOT / "endoreg_db",
 ) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
     """Find stable boundary consumers and exact dynamic model references."""
-    class_names = {entry.label.rsplit(".", 1)[-1] for entry in entries}
     labels_by_class = {entry.label.rsplit(".", 1)[-1]: entry.label for entry in entries}
+    class_names = labels_by_class.keys()
     consumers: dict[str, set[str]] = {entry.label: set() for entry in entries}
     dynamic: dict[str, set[str]] = {entry.label: set() for entry in entries}
 
@@ -404,17 +389,13 @@ def discover_boundary_references(
         string_values: set[str] = set()
         if path.suffix == ".py":
             tree = ast.parse(text, filename=str(path))
-            identifiers.update(
-                node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
-            )
-            identifiers.update(
-                node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
-            )
-            string_values.update(
-                node.value
-                for node in ast.walk(tree)
-                if isinstance(node, ast.Constant) and isinstance(node.value, str)
-            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name):
+                    identifiers.add(node.id)
+                elif isinstance(node, ast.Attribute):
+                    identifiers.add(node.attr)
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    string_values.add(node.value)
         else:
             identifiers.update(
                 name
@@ -426,8 +407,7 @@ def discover_boundary_references(
             label = labels_by_class[class_name]
             consumers[label].add(f"{kind}:{relative_path}")
         for class_name, label in labels_by_class.items():
-            accepted_references = {class_name, label}
-            if string_values & accepted_references:
+            if class_name in string_values or label in string_values:
                 dynamic[label].add(relative_path)
 
     return {
@@ -497,14 +477,21 @@ def _print_comparison(comparison: ModelInventoryComparison) -> None:
         )
 
 
-def _write_inventory(path: Path, inventory: ModelInventory) -> None:
+def _write_inventory(
+    path: Path, inventory: ModelInventory, *, create_parent: bool = True
+) -> None:
+    # Keep the schema explicit, but let each entry supply its own empty defaults.
     payload = yaml.safe_dump(
-        inventory.model_dump(mode="json"),
+        {
+            "schema_version": inventory.schema_version,
+            **inventory.model_dump(mode="json", exclude_defaults=True),
+        },
         allow_unicode=True,
         sort_keys=False,
         width=100,
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if create_parent:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         "w",
         encoding="utf-8",
@@ -615,22 +602,7 @@ def timebox_unclassified_models(
             ]
         }
     )
-    payload = yaml.safe_dump(
-        timeboxed.model_dump(mode="json"),
-        allow_unicode=True,
-        sort_keys=False,
-        width=100,
-    )
-    with tempfile.NamedTemporaryFile(
-        "w",
-        encoding="utf-8",
-        dir=path.parent,
-        prefix=f".{path.name}.",
-        delete=False,
-    ) as handle:
-        temporary_path = Path(handle.name)
-        handle.write(payload)
-    os.replace(temporary_path, path)
+    _write_inventory(path, timeboxed, create_parent=False)
 
 
 def classification_errors(
