@@ -19,7 +19,7 @@ endoreg-platform = { path = "../endoreg_platform" }
 aes = "0.8"
 aes-gcm = "0.10"
 base64 = "0.22"
-calamine = { version = "=0.39.0", features = ["chrono"] }
+calamine = { version = "=0.40.0", features = ["chrono"] }
 cfb = "=0.17.0"
 chrono = { version = "=0.4.46", default-features = false, features = ["alloc"] }
 encoding_rs = "=0.8.44"
