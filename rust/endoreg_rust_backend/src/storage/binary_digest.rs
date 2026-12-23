@@ -1,6 +1,6 @@
 use crate::errors::validation_error;
 use endoreg_crypto::{sha256_hex as core_sha256_hex, StreamingSha256 as CoreSha256};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use pyo3::exceptions::{PyBufferError, PyTypeError};
 use pyo3::ffi;
 use pyo3::prelude::*;
@@ -223,4 +223,48 @@ pub(crate) fn uuid8_int_from_digest(digest: &Bound<'_, PyBytes>) -> u128 {
     bytes[6] = (bytes[6] & 0x0f) | 0x80;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     u128::from_be_bytes(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hmac_sha256_bytes;
+    use pyo3::prelude::*;
+    use pyo3::types::PyBytes;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// Identity hashes depend on these bytes: RFC 4231 cases must stay exact.
+    #[test]
+    fn hmac_sha256_matches_rfc_4231() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let cases: [(&[u8], &[u8], &str); 2] = [
+                (
+                    &[0x0b; 20],
+                    b"Hi There",
+                    "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+                ),
+                (
+                    b"Jefe",
+                    b"what do ya want for nothing?",
+                    "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+                ),
+            ];
+            for (key, message, expected) in cases {
+                let key = PyBytes::new_bound(py, key);
+                let message = PyBytes::new_bound(py, message);
+                let digest = hmac_sha256_bytes(&key, message.as_any()).unwrap();
+                assert_eq!(hex(digest.as_bytes()), expected);
+            }
+            // A missing payload is the HMAC of the empty message.
+            let key = PyBytes::new_bound(py, b"key");
+            let digest = hmac_sha256_bytes(&key, &py.None().into_bound(py)).unwrap();
+            assert_eq!(
+                hex(digest.as_bytes()),
+                "5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0"
+            );
+        });
+    }
 }

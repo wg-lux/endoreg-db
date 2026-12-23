@@ -343,7 +343,7 @@ mod tests {
         let wrapped_dek = Aes256Gcm::new_from_slice(master_key)
             .expect("master key must be valid")
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: WRAP_AAD,
@@ -370,7 +370,7 @@ mod tests {
             nonce.extend_from_slice(&(counter as u32).to_be_bytes());
             let ciphertext = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &header_bytes,
@@ -400,7 +400,7 @@ mod tests {
         let wrapped_dek = Aes256Gcm::new_from_slice(master_key)
             .expect("master key must be valid")
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: &wrap_aad,
@@ -438,7 +438,7 @@ mod tests {
             aad.extend_from_slice(&header_bytes);
             let ciphertext = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &aad,
@@ -562,15 +562,24 @@ mod tests {
             let ciphertext = match key.len() {
                 16 => Aes128Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 24 => Aes192Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 32 => Aes256Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 _ => unreachable!(),
             };
