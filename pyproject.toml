@@ -92,7 +92,7 @@ processing = [
   "rapidocr==3.8.3",
   # RapidOCR requires this distribution too. Both expose cv2.
   "opencv-python==4.13.0.92",
-  "snakemake==9.23.1",
+  "snakemake==9.27.2",
   "torch==2.11.0",
   "torchvision==0.26.0",
   "transformers==4.45.0",
