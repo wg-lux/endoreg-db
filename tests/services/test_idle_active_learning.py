@@ -30,6 +30,7 @@ from endoreg_db.services.datasets.training_selection import (
     training_annotation_querysets,
 )
 from endoreg_db.services.jobs import idle_active_learning as idle
+from endoreg_db.services.jobs.model_training_jobs import _model_training_run_payload
 from endoreg_db.services.jobs.idle_active_learning import (
     DatasetObservation,
     IdleActiveLearningSettings,
@@ -246,6 +247,11 @@ class IdleTickIntegrationTests(TestCase):
         provenance = validate_ai_model_training_request_payload(run.request_payload)[
             "idle_active_learning"
         ]
+        assert _model_training_run_payload(run)["active_learning"] == {
+            "reviewed_segment_count": 2,
+            "planned_frame_count": 6,
+            "candidate_frame_count": provenance["candidate_frame_count"],
+        }
         plan_path = Path(provenance["plan_path"])
         assert stat.S_IMODE(plan_path.stat().st_mode) == 0o600
         plan = json.loads(plan_path.read_text())
