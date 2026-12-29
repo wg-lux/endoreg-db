@@ -82,7 +82,6 @@ class _TagRelation(Protocol):
         objs: object,
         *,
         clear: bool = False,
-        through_defaults: object | None = None,
     ) -> None: ...
 
 

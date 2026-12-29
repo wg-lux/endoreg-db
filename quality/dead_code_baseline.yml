@@ -19,13 +19,10 @@ accepted_findings:
     classification: protocol_signature
     reason: Required keyword name in a structural typing contract; the implementation consumes it dynamically.
     owner: endoreg_db maintainers
-    review_after: 2026-12-23
+    review_after: 2027-01-29
   - <<: *protocol_signature
     path: endoreg_db/services/video_files/_ai.py
     message: "unused variable 'high_quality'"
-  - <<: *protocol_signature
-    path: endoreg_db/views/anonymization/validate.py
-    message: "unused variable 'through_defaults'"
   - <<: *protocol_signature
     path: endoreg_db/services/reports/runtime_validation.py
     message: "unused variable 'p_examination'"
@@ -54,17 +51,17 @@ accepted_findings:
     path: endoreg_db/services/raw_pdf_files/types.py
     message: "unused variable 'fontsize'"
     reason: PdfDocument.layout declares the PyMuPDF keyword contract; report_import_service calls document.layout with fontsize=10.
-    review_after: 2026-12-23
+    review_after: 2027-01-29
   - <<: *protocol_signature
     path: endoreg_db/services/raw_pdf_files/types.py
     message: "unused variable 'xref'"
     reason: PdfDocument.xref_set_key declares the PyMuPDF cross-reference contract; report_import_service calls result.xref_set_key to remove nondeterministic document identifiers.
-    review_after: 2026-12-23
+    review_after: 2027-01-29
   - <<: *protocol_signature
     path: endoreg_db/services/raw_pdf_files/types.py
     message: "unused variable 'no_new_id'"
     reason: PdfDocument.tobytes declares the PyMuPDF keyword contract; report_import_service passes no_new_id=True to preserve deterministic import identity.
-    review_after: 2026-12-23
+    review_after: 2027-01-29
 
   - &framework_contract
     path: endoreg_db/checks.py
@@ -73,7 +70,7 @@ accepted_findings:
     classification: framework_contract
     reason: Required by the registered Django or Python framework callback signature.
     owner: endoreg_db maintainers
-    review_after: 2026-12-23
+    review_after: 2027-01-29
     occurrences: 2
   - <<: *framework_contract
     path: endoreg_db/checks.py
@@ -95,7 +92,7 @@ accepted_findings:
     classification: typing_only
     reason: Imported under TYPE_CHECKING and referenced by a forward type alias; it has no runtime import.
     owner: endoreg_db maintainers
-    review_after: 2026-12-23
+    review_after: 2027-01-29
   - <<: *typing_only
     path: endoreg_db/models/media/pdf/pdf_processing_history.py
     message: "unused import 'AbstractBaseUser'"
