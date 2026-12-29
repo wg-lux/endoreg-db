@@ -18,6 +18,8 @@ fn pointer_child(path: &[u8], component: &[u8]) -> Vec<u8> {
     child
 }
 
+type RevisionLeaf = (Py<PyBytes>, Py<PyAny>, &'static str);
+
 /// Flatten ordered JSON leaves without converting Python scalar values.
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -25,16 +27,16 @@ pub(crate) fn study_revision_leaves(
     py: Python<'_>,
     value: &Bound<'_, PyAny>,
     path: PyBackedBytes,
-) -> PyResult<Vec<(Py<PyBytes>, PyObject, &'static str)>> {
+) -> PyResult<Vec<RevisionLeaf>> {
     let mut pending = vec![(path.as_ref().to_owned(), value.clone())];
     let mut leaves = Vec::new();
     while let Some((path, value)) = pending.pop() {
-        let (cell, kind) = if let Ok(object) = value.downcast::<PyDict>() {
+        let (cell, kind) = if let Ok(object) = value.cast::<PyDict>() {
             if !object.is_empty() {
                 let mut children = Vec::with_capacity(object.len());
                 for (key, child) in object.iter() {
                     let encoded = key
-                        .downcast::<PyString>()?
+                        .cast::<PyString>()?
                         .call_method1("encode", ("utf-8", "surrogatepass"))?
                         .extract::<PyBackedBytes>()?;
                     children.push((encoded, child));
@@ -49,7 +51,7 @@ pub(crate) fn study_revision_leaves(
                 continue;
             }
             (py.None(), "empty_object")
-        } else if let Ok(list) = value.downcast::<PyList>() {
+        } else if let Ok(list) = value.cast::<PyList>() {
             if !list.is_empty() {
                 pending.extend(list.iter().enumerate().rev().map(|(index, child)| {
                     (pointer_child(&path, index.to_string().as_bytes()), child)
@@ -73,7 +75,7 @@ pub(crate) fn study_revision_leaves(
             };
             (value.unbind(), kind)
         };
-        leaves.push((PyBytes::new_bound(py, &path).unbind(), cell, kind));
+        leaves.push((PyBytes::new(py, &path).unbind(), cell, kind));
     }
     Ok(leaves)
 }
@@ -82,7 +84,7 @@ pub(crate) fn study_revision_leaves(
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn study_workbook_text_is_lossless(py: Python<'_>, utf16_le: PyBackedBytes) -> bool {
-    py.allow_threads(move || {
+    py.detach(move || {
         let (units, trailing) = utf16_le.as_chunks::<2>();
         trailing.is_empty()
             && units.len() <= 32767

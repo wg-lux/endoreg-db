@@ -1,15 +1,19 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "startup_reconciliation_allowed",
-        args: &[],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("executable_name", || annotation("str")),
+            parameter("command", || annotation("str | None")),
+            parameter("pytest_active", || annotation("bool")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Select only server entrypoints for startup reconciliation.",
-        signature: Some("executable_name: str, command: str | None, pytest_active: bool"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

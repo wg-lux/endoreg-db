@@ -1,29 +1,19 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "deployment_package_conflicts",
-        args: &[
-            ArgInfo {
-                name: "records",
-                r#type: || TypeInfo::with_module(
-                    "collections.abc.Iterable[tuple[tuple[str, str, int | None], object, tuple[str, str] | None]]",
-                    "collections.abc".into(),
-                ),
-            },
-            ArgInfo { name: "site_center_key", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "site_name", r#type: || TypeInfo::builtin("str") },
+        parameters: &[
+            parameter("records", || annotation("collections.abc.Iterable[tuple[tuple[str, str, int | None], object, tuple[str, str] | None]]")),
+            parameter("site_center_key", || annotation("str")),
+            parameter("site_name", || annotation("str")),
         ],
-        r#return: || TypeInfo::builtin("list[str]"),
+        r#return: || annotation("list[str]"),
         doc: "Report conflicting catalogue definitions and site identities in package order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -42,17 +32,17 @@ pub(crate) fn deployment_package_conflicts<'py>(
 ) -> PyResult<Vec<Bound<'py, PyString>>> {
     let py = records.py();
     // Shared contract values retain their Python equality and integer identity semantics.
-    let previous_records = PyDict::new_bound(py);
+    let previous_records = PyDict::new(py);
     let mut conflicts = Vec::new();
 
-    for item in records.iter()? {
+    for item in records.try_iter()? {
         let (identity, record, center) = item?.extract::<CatalogueRecord<'py>>()?;
         if let Some(previous) = previous_records.get_item(&identity)? {
             if previous.ne(&record)? {
                 conflicts.push(
-                    PyString::new_bound(py, "incompatible package definitions: {}/{}")
+                    PyString::new(py, "incompatible package definitions: {}/{}")
                         .call_method1("format", (identity.get_item(0)?, identity.get_item(1)?))?
-                        .downcast_into()?,
+                        .cast_into()?,
                 );
             }
         }
@@ -62,13 +52,13 @@ pub(crate) fn deployment_package_conflicts<'py>(
             let same_key = PyAnyMethods::eq(center_key.as_any(), site_center_key)?;
             let same_name = PyAnyMethods::eq(center_name.as_any(), site_name)?;
             if same_key && !same_name {
-                conflicts.push(PyString::new_bound(
+                conflicts.push(PyString::new(
                     py,
                     "site conflicts with a reference package center name",
                 ));
             }
             if same_name && !same_key {
-                conflicts.push(PyString::new_bound(
+                conflicts.push(PyString::new(
                     py,
                     "site name belongs to a different package center key",
                 ));
@@ -81,14 +71,18 @@ pub(crate) fn deployment_package_conflicts<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "finish_deployment_plan",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[typing.Literal['create', 'reuse', 'conflict'], typing.Literal['select', 'reuse'], list[str], bool, typing.Literal['select', 'unchanged']]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("conflicts", || annotation("list[str]")),
+            parameter("existing_center_name", || annotation("str | None")),
+            parameter("site_name", || annotation("str")),
+            parameter("conflicting_name_exists", || annotation("bool")),
+            parameter("default_center_matches", || annotation("bool")),
+            parameter("catalogue_importable", || annotation("list[bool]")),
+            parameter("template_activation_requested", || annotation("list[bool]")),
+        ],
+        r#return: || annotation("tuple[typing.Literal['create', 'reuse', 'conflict'], typing.Literal['select', 'reuse'], list[str], bool, typing.Literal['select', 'unchanged']]"),
         doc: "Combine existing site facts, catalogue conflicts and activation requests into deployment decisions.",
-        signature: Some("conflicts: list[str], existing_center_name: str | None, site_name: str, conflicting_name_exists: bool, default_center_matches: bool, catalogue_importable: list[bool], template_activation_requested: list[bool]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -114,7 +108,7 @@ pub(crate) fn finish_deployment_plan<'py>(
     let mut site_action = match existing_center_name {
         None => "create",
         Some(center_name) if center_name.as_any().ne(site_name)? => {
-            conflicts.push(PyString::new_bound(
+            conflicts.push(PyString::new(
                 py,
                 "existing center_key has a different name",
             ));
@@ -123,7 +117,7 @@ pub(crate) fn finish_deployment_plan<'py>(
         Some(_) => "reuse",
     };
     if conflicting_name_exists {
-        conflicts.push(PyString::new_bound(
+        conflicts.push(PyString::new(
             py,
             "site name has an ambiguous or different center identity",
         ));

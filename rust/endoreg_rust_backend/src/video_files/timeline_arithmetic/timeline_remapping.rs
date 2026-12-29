@@ -2,12 +2,13 @@
 
 use super::{PresentationTick, StreamClock, INVALID_TICK};
 use crate::errors::{timeline_error, NativeError};
+use crate::stubs::annotation;
 use crate::video_storage::timeline_validation::duration_drift;
 use num_bigint::{BigInt, Sign};
 use num_traits::Signed;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt, PySequence};
+use pyo3::{prelude::*, Borrowed, IntoPyObjectExt};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, impl_stub_type, PyStubType, TypeInfo};
 
 const COUNT_CHANGED: &str = "Processed remapping requires exact decoded frame counts";
@@ -18,8 +19,10 @@ pub(crate) struct ClockedTicks {
     clock: StreamClock,
 }
 
-impl<'py> FromPyObject<'py> for ClockedTicks {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for ClockedTicks {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (ticks, clock): (Vec<BigInt>, StreamClock) = value.extract()?;
         Ok(Self { ticks, clock })
     }
@@ -34,7 +37,7 @@ pub(crate) fn presentation_sequence_seconds(
     py: Python<'_>,
     sequence: ClockedTicks,
 ) -> PyResult<Vec<f64>> {
-    py.allow_threads(move || {
+    py.detach(move || {
         sequence
             .ticks
             .into_iter()
@@ -63,7 +66,7 @@ pub(crate) fn validate_canonical_tick_equivalence(
     before: ClockedTicks,
     after: ClockedTicks,
 ) -> PyResult<()> {
-    py.allow_threads(move || {
+    py.detach(move || {
         if before.ticks.len() != after.ticks.len() {
             return Err(timeline_error("Canonical decoded frame count changed"));
         }
@@ -85,22 +88,26 @@ pub(crate) fn validate_canonical_tick_equivalence(
 
 pub(crate) struct FrameBoundaries<'py>(Bound<'py, PySequence>);
 
-impl<'py> FromPyObject<'py> for FrameBoundaries<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.downcast::<PySequence>()?.clone()))
+impl<'py> FromPyObject<'_, 'py> for FrameBoundaries<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.cast::<PySequence>()?.to_owned()))
     }
 }
 
 impl PyStubType for FrameBoundaries<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("list[float]")
+        annotation("list[float]")
     }
 }
 
 pub(crate) struct BoundarySearch<'py>(FrameBoundaries<'py>, Bound<'py, PyAny>);
 
-impl<'py> FromPyObject<'py> for BoundarySearch<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for BoundarySearch<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (boundaries, target) = value.extract()?;
         Ok(Self(boundaries, target))
     }
@@ -198,7 +205,7 @@ pub(crate) fn validate_processed_relative_drift(
     duration_tolerance: f64,
     output_tick: f64,
 ) -> PyResult<()> {
-    py.allow_threads(move || {
+    py.detach(move || {
         if before.len() != after.len() {
             return Err(timeline_error(COUNT_CHANGED));
         }
@@ -231,11 +238,15 @@ pub(crate) enum SegmentRemappingOutcome {
     Rejected(String),
 }
 
-impl IntoPy<PyObject> for SegmentRemappingOutcome {
-    fn into_py(self, py: Python<'_>) -> PyObject {
+impl<'py> IntoPyObject<'py> for SegmentRemappingOutcome {
+    type Target = PyAny;
+    type Output = Bound<'py, PyAny>;
+    type Error = PyErr;
+
+    fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
         match self {
-            Self::Boundaries(start, end) => (start, end).into_py(py),
-            Self::Rejected(message) => message.into_py(py),
+            Self::Boundaries(start, end) => (start, end).into_bound_py_any(py),
+            Self::Rejected(message) => message.into_bound_py_any(py),
         }
     }
 }
@@ -267,13 +278,13 @@ pub(crate) fn remap_processed_segment(
         None => before.get_item(0)?.extract()?,
     };
     let after_origin = after.get_item(0)?.extract::<f64>()?;
-    let start_target = PyFloat::new_bound(py, start_seconds - origin + after_origin);
+    let start_target = PyFloat::new(py, start_seconds - origin + after_origin);
     let start = nearest_boundary(&after, start_target.as_any())?;
     let last_before_frame = BigInt::from(before_count) - 1u8;
     let end = if end_frame == last_before_frame {
         after.len()? - 1
     } else {
-        let end_target = PyFloat::new_bound(py, end_seconds - origin + after_origin);
+        let end_target = PyFloat::new(py, end_seconds - origin + after_origin);
         nearest_boundary(&after, end_target.as_any())?
     };
     if end <= start {

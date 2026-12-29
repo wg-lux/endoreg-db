@@ -103,7 +103,7 @@ pub(crate) fn plan_sap_ish_drop_rows(
     anchor_document_types: Vec<String>,
     text_document_types: Vec<String>,
 ) -> PyResult<SapIshDropPlan> {
-    py.allow_threads(move || plan_rows(&rows, &anchor_document_types, &text_document_types))
+    py.detach(move || plan_rows(&rows, &anchor_document_types, &text_document_types))
         .map_err(Into::into)
 }
 

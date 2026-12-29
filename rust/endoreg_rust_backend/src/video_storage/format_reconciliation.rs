@@ -37,11 +37,11 @@ fn optional_string<'py>(
 fn parse_rate_text(text: &Bound<'_, PyString>) -> PyResult<f64> {
     let py = text.py();
     let parse = |value: &Bound<'_, PyAny>| -> PyResult<f64> {
-        py.get_type_bound::<PyFloat>().call1((value,))?.extract()
+        py.get_type::<PyFloat>().call1((value,))?.extract()
     };
     let parts = text
         .call_method1("partition", ("/",))?
-        .downcast_into::<PyTuple>()?;
+        .cast_into::<PyTuple>()?;
     if !parts.get_item(1)?.is_truthy()? {
         return parse(&parts.get_item(0)?);
     }
@@ -65,7 +65,7 @@ fn stream_frame_rate(stream: &Bound<'_, PyDict>) -> PyResult<Option<f64>> {
     let text = value
         .str()?
         .call_method0("strip")?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     match parse_rate_text(&text) {
         Ok(rate) => Ok((rate.is_finite() && rate > 0.0).then_some(rate)),
         Err(error) if error.is_instance_of::<PyValueError>(value.py()) => Ok(None),
@@ -95,13 +95,13 @@ pub(crate) fn project_video_format(
         return Ok(projection_error("ffprobe returned no stream metadata"));
     }
     let streams = stream_info.call_method1("get", ("streams",))?;
-    let Ok(streams) = streams.downcast::<PyList>() else {
+    let Ok(streams) = streams.cast::<PyList>() else {
         return Ok(projection_error(
             "ffprobe returned malformed stream metadata",
         ));
     };
     for stream in streams.iter() {
-        let Ok(stream) = stream.downcast::<PyDict>() else {
+        let Ok(stream) = stream.cast::<PyDict>() else {
             continue;
         };
         if let Some(codec_type) = stream.get_item("codec_type")? {
@@ -116,7 +116,7 @@ pub(crate) fn project_video_format(
         let pixel_format = optional_string(stream, "pix_fmt")?;
         let color_range = match optional_string(stream, "color_range")? {
             Some(value) if value.as_any().is_truthy()? => value,
-            _ => PyString::new_bound(py, "tv"),
+            _ => PyString::new(py, "tv"),
         };
         let fps = stream_frame_rate(stream)?;
 
@@ -125,18 +125,16 @@ pub(crate) fn project_video_format(
             None => Ok(false),
         };
         let mismatch = |kind: &str, actual: Option<&Bound<'_, PyString>>, expected: &str| {
-            let actual = actual
-                .cloned()
-                .unwrap_or_else(|| PyString::new_bound(py, "None"));
-            PyString::intern_bound(py, "{}_mismatch:{}!={}")
+            let actual = actual.cloned().unwrap_or_else(|| PyString::new(py, "None"));
+            PyString::intern(py, "{}_mismatch:{}!={}")
                 .call_method1("format", (kind, actual, expected))?
-                .downcast_into::<PyString>()
+                .cast_into::<PyString>()
                 .map(Bound::unbind)
                 .map_err(PyErr::from)
         };
         let mut reasons = Vec::new();
         if !suffix.call_method0("lower")?.eq(".mp4")? {
-            reasons.push(PyString::new_bound(py, "container_suffix_not_mp4").unbind());
+            reasons.push(PyString::new(py, "container_suffix_not_mp4").unbind());
         }
         if !matches(codec_name.as_ref(), required_codec)? {
             reasons.push(mismatch("codec", codec_name.as_ref(), required_codec)?);
@@ -161,7 +159,7 @@ pub(crate) fn project_video_format(
             )?);
         }
         if fps.is_none() {
-            reasons.push(PyString::new_bound(py, "fps_missing").unbind());
+            reasons.push(PyString::new(py, "fps_missing").unbind());
         }
 
         return Ok(VideoFormatProjection {

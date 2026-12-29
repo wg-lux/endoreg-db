@@ -1,10 +1,11 @@
 //! Pure rotation decisions. The caller retains row locks and receipt queries.
 
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use num_bigint::{BigInt, Sign};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 use crate::errors::validation_error;
 use crate::state_token::{state_tokens, Vocabulary};
@@ -149,16 +150,15 @@ impl State {
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_storage_rotation_transition",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[typing.Literal['none', 'verification', 'cleanup', 'reject'], tuple[str, str] | None]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("current_state", || annotation("str")),
+            parameter("expected_state", || annotation("str")),
+            parameter("target_state", || annotation("str")),
+            parameter("has_failure_reason", || annotation("bool")),
+        ],
+        r#return: || annotation("tuple[typing.Literal['none', 'verification', 'cleanup', 'reject'], tuple[str, str] | None]"),
         doc: "Plan the receipt query for a proposed rotation transition under the caller's row locks.",
-        signature: Some(
-            "current_state: str, expected_state: str, target_state: str, has_failure_reason: bool",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -208,23 +208,24 @@ pub(crate) fn plan_storage_rotation_transition(
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn storage_rotation_allows_receipt(state: &str, is_cleanup: bool) -> bool {
-    match (State::parse(state), is_cleanup) {
-        (Some(State::Copied), false) => true,
-        (Some(State::Committed | State::CleanupDeferred), true) => true,
-        _ => false,
-    }
+    matches!(
+        (State::parse(state), is_cleanup),
+        (Some(State::Copied), false) | (Some(State::Committed | State::CleanupDeferred), true)
+    )
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_storage_rotation_receipt_request",
-        args: &[],
-        r#return: || TypeInfo::with_module("None", "typing".into()),
+        parameters: &[
+            parameter("expected_size_bytes", || annotation("int")),
+            parameter("sha256", || annotation("str")),
+            parameter("placement_generation", || annotation("int")),
+            parameter("required_values", || annotation("typing.Sequence[tuple[str, str]]")),
+        ],
+        r#return: || annotation("None"),
         doc: "Validate a rotation receipt's size, digest, generation and required text in input order.",
-        signature: Some(
-            "expected_size_bytes: int, sha256: str, placement_generation: int, required_values: typing.Sequence[tuple[str, str]]",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

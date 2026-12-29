@@ -6,12 +6,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, recording_starts: typing.Sequence[int])"
+          "signature": "(cls, recording_starts: typing.Sequence[builtins.int]) -> ActivationFrameIndex"
         },
         "coverage": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, start_floor: int, end_ceiling: int, is_point: bool) -> tuple[str, typing.Optional[tuple[int, int]]]"
+          "signature": "(self, start_floor: builtins.int, end_ceiling: builtins.int, is_point: builtins.bool) -> tuple[builtins.str, typing.Optional[tuple[builtins.int, builtins.int]]]"
         }
       }
     },
@@ -21,12 +21,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, expected_row: int, declared_row: str)"
+          "signature": "(cls, expected_row: builtins.int, declared_row: builtins.str) -> ActivationWorksheetRow"
         },
         "reserve_column": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, coordinate: str) -> int"
+          "signature": "(self, coordinate: builtins.str) -> builtins.int"
         }
       }
     },
@@ -36,22 +36,22 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls)"
+          "signature": "(cls) -> AnnotationIdentityIndex"
         },
         "annotation": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, line: int, id: int, video: int, hash: str, source: tuple[int, str], label: tuple[int, str], expected: tuple[str, int, int], actual: tuple[str, int, int]) -> None"
+          "signature": "(self, line: builtins.int, id: builtins.int, video: builtins.int, hash: builtins.str, source: tuple[builtins.int, builtins.str], label: tuple[builtins.int, builtins.str], expected: tuple[builtins.str, builtins.int, builtins.int], actual: tuple[builtins.str, builtins.int, builtins.int]) -> None"
         },
         "finish": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> tuple[dict[int, str], dict[int, str]]"
+          "signature": "(self) -> tuple[builtins.dict[builtins.int, builtins.str], builtins.dict[builtins.int, builtins.str]]"
         },
         "segment": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, id: int, label: tuple[int, str], expected: tuple[int, int], actual: tuple[int, int]) -> None"
+          "signature": "(self, id: builtins.int, label: tuple[builtins.int, builtins.str], expected: tuple[builtins.int, builtins.int], actual: tuple[builtins.int, builtins.int]) -> None"
         }
       }
     },
@@ -61,17 +61,19 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, worker_count: int)"
+          "signature": "(cls, worker_count: builtins.int) -> BatchProcessor"
         },
         "stable_file_identities": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, paths, chunk_size=..., master_keys=...) -> list[tuple[int, int, str]]"
+          "signature": "(self, paths: typing.Sequence[builtins.str | os.PathLike | pathlib.Path], chunk_size: builtins.int=..., master_keys: typing.Sequence[typing.Sequence[builtins.int]]=...) -> builtins.list[tuple[builtins.int, builtins.int, builtins.str]]"
         },
         "worker_count": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "int"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.int"
         }
       }
     },
@@ -81,7 +83,7 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, start: int, end: int)"
+          "signature": "(cls, start: int, end: int) -> ByteStreamReadCursor"
         },
         "next_read_size": {
           "decorators": [],
@@ -91,12 +93,12 @@
         "record_read": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, length: int) -> None"
+          "signature": "(self, length: builtins.int) -> None"
         },
         "select_chunk": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, length: int) -> typing.Optional[tuple[int, int, bool]]"
+          "signature": "(self, length: builtins.int) -> typing.Optional[tuple[builtins.int, builtins.int, builtins.bool]]"
         }
       }
     },
@@ -106,12 +108,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, chunk_size: int, authenticates_end: bool)"
+          "signature": "(cls, chunk_size: builtins.int, authenticates_end: builtins.bool) -> EncryptedChunkReadCursor"
         },
         "next_record": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, read_up_to: typing.Callable[[int], bytes]) -> typing.Optional[tuple[bytes, int, bool]]"
+          "signature": "(self, read_up_to: typing.Callable[[int], bytes]) -> typing.Optional[tuple[bytes, builtins.int, builtins.bool]]"
         }
       }
     },
@@ -121,12 +123,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, chunks: typing.Iterable[bytes], authenticates_end: bool)"
+          "signature": "(cls, chunks: typing.Iterable[bytes], authenticates_end: builtins.bool) -> EncryptedChunkWriteCursor"
         },
         "next_record": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> typing.Optional[tuple[bytes, int, bool]]"
+          "signature": "(self) -> typing.Optional[tuple[bytes, builtins.int, builtins.bool]]"
         }
       }
     },
@@ -136,22 +138,24 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls)"
+          "signature": "(cls) -> FrameProbeTimeline"
         },
         "frame_count": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "int"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.int"
         },
         "observe": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, tick: int, seconds: float) -> None"
+          "signature": "(self, tick: int, seconds: builtins.float) -> None"
         },
         "summary": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> typing.Optional[tuple[float, float, float, float]]"
+          "signature": "(self) -> typing.Optional[tuple[builtins.float, builtins.float, builtins.float, builtins.float]]"
         }
       }
     },
@@ -161,22 +165,22 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, eligible_ids: typing.Sequence[int])"
+          "signature": "(cls, eligible_ids: typing.Sequence[builtins.int]) -> FrameQueueCandidatePools"
         },
         "draw": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, key: int, index: int) -> tuple[int, int]"
+          "signature": "(self, key: builtins.int, index: builtins.int) -> tuple[builtins.int, builtins.int]"
         },
         "pool_size": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, key: int) -> typing.Optional[int]"
+          "signature": "(self, key: builtins.int) -> typing.Optional[builtins.int]"
         },
         "prepare_pool": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, request: tuple[typing.Optional[set[int]], int]) -> int"
+          "signature": "(self, request: tuple[typing.Optional[builtins.set[builtins.int]], builtins.int]) -> builtins.int"
         }
       }
     },
@@ -184,64 +188,76 @@
       "bases": [],
       "members": {
         "bit_rate": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[int]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[int]"
         },
         "duration": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[float]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[builtins.float]"
         },
         "frame_rate_den": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[int]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[int]"
         },
         "frame_rate_num": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[int]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[int]"
         },
         "height": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[int]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[int]"
         },
         "width": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[int]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[int]"
         }
       }
     },
     "NativeIntegrityError": {
       "bases": [
-        "ValueError"
+        "builtins.ValueError"
       ],
       "members": {}
     },
     "NativeInvariantError": {
       "bases": [
-        "RuntimeError"
+        "builtins.RuntimeError"
       ],
       "members": {}
     },
     "NativeStateTransitionError": {
       "bases": [
-        "ValueError"
+        "builtins.ValueError"
       ],
       "members": {}
     },
     "NativeTimelineError": {
       "bases": [
-        "ValueError"
+        "builtins.ValueError"
       ],
       "members": {}
     },
     "NativeValidationError": {
       "bases": [
-        "ValueError"
+        "builtins.ValueError"
       ],
       "members": {}
     },
@@ -251,17 +267,17 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, started_at: float, max_runtime_seconds: float, heartbeat_seconds: float, poll_interval_seconds: float)"
+          "signature": "(cls, started_at: builtins.float, max_runtime_seconds: builtins.float, heartbeat_seconds: builtins.float, poll_interval_seconds: builtins.float) -> OfflineBatchPollSchedule"
         },
         "heartbeat_elapsed": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, now: float) -> typing.Optional[float]"
+          "signature": "(self, now: builtins.float) -> typing.Optional[builtins.float]"
         },
         "wait_timeout": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, now: float) -> typing.Optional[float]"
+          "signature": "(self, now: builtins.float) -> typing.Optional[builtins.float]"
         }
       }
     },
@@ -269,24 +285,30 @@
       "bases": [],
       "members": {
         "header": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "list[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.list[builtins.str]"
         },
         "header_row": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "int"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.int"
         },
         "is_transposed": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "bool"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.bool"
         },
         "next_member": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> typing.Optional[tuple[bool, int, list[str]]]"
+          "signature": "(self) -> typing.Optional[tuple[builtins.bool, builtins.int, builtins.list[builtins.str]]]"
         }
       }
     },
@@ -296,27 +318,27 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls)"
+          "signature": "(cls) -> SegmentFrameBucketPlan"
         },
         "add_segments": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, segments: typing.Sequence[tuple[int, int, int, int]]) -> None"
+          "signature": "(self, segments: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int, builtins.int]]) -> None"
         },
         "add_video_frames": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, video_id: int, frames: typing.Sequence[tuple[int, int]]) -> None"
+          "signature": "(self, video_id: builtins.int, frames: typing.Sequence[tuple[builtins.int, builtins.int]]) -> None"
         },
         "query_bounds": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> list[tuple[int, int, int]]"
+          "signature": "(self) -> builtins.list[tuple[builtins.int, builtins.int, builtins.int]]"
         },
         "take_nonempty_buckets": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> list[tuple[int, set[int]]]"
+          "signature": "(self) -> builtins.list[tuple[builtins.int, builtins.set[builtins.int]]]"
         }
       }
     },
@@ -326,12 +348,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls)"
+          "signature": "(cls) -> StreamingSha256"
         },
         "hexdigest": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> str"
+          "signature": "(self) -> builtins.str"
         },
         "update": {
           "decorators": [],
@@ -346,22 +368,22 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, releases: typing.Sequence[tuple[str, str, str]])"
+          "signature": "(cls, releases: typing.Sequence[tuple[builtins.str, builtins.str, builtins.str]]) -> StudyReleaseProjection"
         },
         "ordered_releases": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> list[tuple[str, str, str]]"
+          "signature": "(self) -> builtins.list[tuple[builtins.str, builtins.str, builtins.str]]"
         },
         "project_requirements": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, requirements: typing.Sequence[tuple[str, str]]) -> list[tuple[int, typing.Optional[str]]]"
+          "signature": "(self, requirements: typing.Sequence[tuple[builtins.str, builtins.str]]) -> builtins.list[tuple[builtins.int, typing.Optional[builtins.str]]]"
         },
         "updated_version": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, module: str, version: str) -> typing.Optional[str]"
+          "signature": "(self, module: builtins.str, version: builtins.str) -> typing.Optional[builtins.str]"
         }
       }
     },
@@ -371,7 +393,7 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, header: typing.Sequence[str], columns: typing.Sequence[tuple[typing.Sequence[bytes], bytes, typing.Optional[bytes]]])"
+          "signature": "(cls, header: typing.Sequence[str], columns: typing.Sequence[tuple[typing.Sequence[bytes], bytes, typing.Optional[bytes]]]) -> StudyRowProjection"
         },
         "begin_row": {
           "decorators": [],
@@ -381,17 +403,17 @@
         "first_missing_field": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> typing.Optional[int]"
+          "signature": "(self) -> typing.Optional[builtins.int]"
         },
         "project_field": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, index: int) -> bytes"
+          "signature": "(self, index: builtins.int) -> bytes"
         },
         "record_source_identity": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, value: bytes) -> bool"
+          "signature": "(self, value: bytes) -> builtins.bool"
         }
       }
     },
@@ -401,27 +423,27 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, content: bytes, format: str, delimiter: str, encoding: str, max_bytes: int, max_expanded_bytes: int, max_rows: int, max_columns: int, max_cell_chars: int)"
+          "signature": "(cls, content: bytes, format: builtins.str, delimiter: builtins.str, encoding: builtins.str, max_bytes: builtins.int, max_expanded_bytes: builtins.int, max_rows: builtins.int, max_columns: builtins.int, max_cell_chars: builtins.int) -> TableDocument"
         },
         "delimited_rows": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> list[list[str]]"
+          "signature": "(self) -> builtins.list[builtins.list[builtins.str]]"
         },
         "layout": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, value_columns: typing.Sequence[tuple[str, str]], value_limits: tuple[int, int, int], sheet: typing.Optional[str], sample_limits: typing.Optional[tuple[int, int]], header_override: typing.Optional[tuple[str, int, str]]) -> tuple[str, list[tuple[str, list[tuple[str, list[str]]]]]]"
+          "signature": "(self, value_columns: typing.Sequence[tuple[builtins.str, builtins.str]], value_limits: tuple[builtins.int, builtins.int, builtins.int], sheet: typing.Optional[builtins.str]=None, sample_limits: typing.Optional[tuple[builtins.int, builtins.int]]=None, header_override: typing.Optional[tuple[builtins.str, builtins.int, builtins.str]]=None) -> tuple[builtins.str, builtins.list[tuple[builtins.str, builtins.list[tuple[builtins.str, builtins.list[builtins.str]]]]]]"
         },
         "rows": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, selection_json: str, required_keys: typing.Sequence[str], sheet: typing.Optional[str]) -> RowStream"
+          "signature": "(self, selection_json: builtins.str, required_keys: typing.Sequence[builtins.str], sheet: typing.Optional[builtins.str]=None) -> RowStream"
         },
         "sheet_names": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self) -> list[str]"
+          "signature": "(self) -> builtins.list[builtins.str]"
         }
       }
     },
@@ -431,37 +453,41 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, frame_numbers, timestamps, *, fps, frame_count, duration_seconds, requires_persisted_pts, first_timestamp_seconds, content_hash)"
+          "signature": "(cls, frame_numbers: typing.Sequence[builtins.int], timestamps: typing.Sequence[builtins.float], *, fps: typing.Optional[builtins.float], frame_count: typing.Optional[builtins.int], duration_seconds: typing.Optional[builtins.float], requires_persisted_pts: builtins.bool, first_timestamp_seconds: builtins.float, content_hash: typing.Optional[builtins.str]) -> TimelineIndex"
         },
         "content_hash": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[builtins.str]"
         },
         "frame_number_to_seconds": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, frame_number: int) -> float"
+          "signature": "(self, frame_number: builtins.int) -> builtins.float"
         },
         "frame_numbers_to_seconds": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, frame_numbers: typing.Sequence[int]) -> list[float]"
+          "signature": "(self, frame_numbers: typing.Sequence[builtins.int]) -> builtins.list[builtins.float]"
         },
         "persisted_count": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "int"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.int"
         },
         "seconds_to_frame_number": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, timestamp_seconds: float) -> int"
+          "signature": "(self, timestamp_seconds: builtins.float) -> builtins.int"
         },
         "seconds_to_frame_numbers": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, timestamps: typing.Sequence[float]) -> list[int]"
+          "signature": "(self, timestamps: typing.Sequence[builtins.float]) -> builtins.list[builtins.int]"
         }
       }
     },
@@ -469,34 +495,46 @@
       "bases": [],
       "members": {
         "codec_name": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[str]"
         },
         "color_range": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[str]"
         },
         "error": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "str"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.str"
         },
         "fps": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[float]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[builtins.float]"
         },
         "pixel_format": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "typing.Optional[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> typing.Optional[str]"
         },
         "reasons": {
-          "decorators": [],
-          "kind": "attribute",
-          "signature": "list[str]"
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "signature": "(self) -> builtins.list[str]"
         }
       }
     },
@@ -506,12 +544,12 @@
         "__new__": {
           "decorators": [],
           "kind": "function",
-          "signature": "(cls, stable_after: float, poll_interval: float, timeout: float, started_at: float)"
+          "signature": "(cls, stable_after: builtins.float, poll_interval: builtins.float, timeout: builtins.float, started_at: builtins.float) -> WatcherSettleState"
         },
         "observe": {
           "decorators": [],
           "kind": "function",
-          "signature": "(self, snapshot: tuple[int, int, int, int], now: float) -> tuple[typing.Optional[int], bool, typing.Optional[float]]"
+          "signature": "(self, snapshot: tuple[int, int, int, int], now: builtins.float) -> tuple[typing.Optional[int], builtins.bool, typing.Optional[builtins.float]]"
         }
       }
     }
@@ -520,57 +558,57 @@
     "activation_workbook_worksheet": {
       "decorators": [],
       "kind": "function",
-      "signature": "(members: typing.Sequence[tuple[str, int]]) -> str"
+      "signature": "(members: typing.Sequence[tuple[builtins.str, builtins.int]]) -> builtins.str"
     },
     "admit_hls_claim": {
       "decorators": [],
       "kind": "function",
-      "signature": "(owner: tuple[bool, bool, bool], source: tuple[bool, bool, bool]) -> bool"
+      "signature": "(owner: tuple[builtins.bool, builtins.bool, builtins.bool], source: tuple[builtins.bool, builtins.bool, builtins.bool]) -> builtins.bool"
     },
     "admit_import_checkpoint": {
       "decorators": [],
       "kind": "function",
-      "signature": "(foreign_stack: bool, stored: tuple[str, str, int, typing.Optional[str]], requested: tuple[typing.Optional[str], str, typing.Optional[int], typing.Optional[str]]) -> None"
+      "signature": "(foreign_stack: builtins.bool, stored: tuple[builtins.str, builtins.str, builtins.int, typing.Optional[builtins.str]], requested: tuple[typing.Optional[builtins.str], builtins.str, typing.Optional[builtins.int], typing.Optional[builtins.str]]) -> None"
     },
     "admit_matching_worker": {
       "decorators": [],
       "kind": "function",
-      "signature": "(enrollment: tuple[bool, bool, bool], source: bool, party: int, centre_matches: bool, dimensions_match: bool) -> None"
+      "signature": "(enrollment: tuple[builtins.bool, builtins.bool, builtins.bool], source: builtins.bool, party: builtins.int, centre_matches: builtins.bool, dimensions_match: builtins.bool) -> None"
     },
     "admit_processed_segments": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: typing.Sequence[tuple[int, int, int, bool]], mappings: typing.Sequence[tuple[int, int, int, int, int]]) -> list[tuple[int, int]]"
+      "signature": "(current: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int, builtins.bool]], mappings: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int, builtins.int, builtins.int]]) -> builtins.list[tuple[builtins.int, builtins.int]]"
     },
     "admit_transcode_generation": {
       "decorators": [],
       "kind": "function",
-      "signature": "(name: str, hash: str, expected: tuple[typing.Optional[str], typing.Optional[str]]) -> bool"
+      "signature": "(name: builtins.str, hash: builtins.str, expected: tuple[typing.Optional[builtins.str], typing.Optional[builtins.str]]) -> builtins.bool"
     },
     "admit_video_anonymization": {
       "decorators": [],
       "kind": "function",
-      "signature": "(identity: str, raw: bool, verified: bool) -> None"
+      "signature": "(identity: builtins.str, raw: builtins.bool, verified: builtins.bool) -> None"
     },
     "annotation_predictions": {
       "decorators": [],
       "kind": "function",
-      "signature": "(segments: typing.Sequence[tuple[typing.Optional[int], str, int, int]], excluded: set[tuple[int, str]]) -> list[tuple[typing.Optional[int], dict[tuple[int, str], bool]]]"
+      "signature": "(segments: typing.Sequence[tuple[typing.Optional[builtins.int], builtins.str, builtins.int, builtins.int]], excluded: builtins.set[tuple[builtins.int, builtins.str]]) -> builtins.list[tuple[typing.Optional[builtins.int], builtins.dict[tuple[builtins.int, builtins.str], builtins.bool]]]"
     },
     "annotation_tracks": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[str, int, str, bool, bool]]) -> tuple[dict[str, dict[tuple[int, str], bool]], dict[str, set[tuple[int, str]]], dict[str, set[tuple[str, str]]], int]"
+      "signature": "(rows: typing.Sequence[tuple[builtins.str, builtins.int, builtins.str, builtins.bool, builtins.bool]]) -> tuple[builtins.dict[builtins.str, builtins.dict[tuple[builtins.int, builtins.str], builtins.bool]], builtins.dict[builtins.str, builtins.set[tuple[builtins.int, builtins.str]]], builtins.dict[builtins.str, builtins.set[tuple[builtins.str, builtins.str]]], builtins.int]"
     },
     "anonymization_status_phase": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str) -> str"
+      "signature": "(status: builtins.str) -> builtins.str"
     },
     "anonymization_status_rules": {
       "decorators": [],
       "kind": "function",
-      "signature": "(report: bool) -> list[tuple[str, list[tuple[str, bool]]]]"
+      "signature": "(report: builtins.bool) -> builtins.list[tuple[builtins.str, builtins.list[tuple[builtins.str, builtins.bool]]]]"
     },
     "assemble_report_pdf_payload": {
       "decorators": [],
@@ -585,7 +623,7 @@
     "audit_privacy_release_projections": {
       "decorators": [],
       "kind": "function",
-      "signature": "(keys: typing.Sequence[typing.Sequence[int]], columns: typing.Sequence[typing.Sequence[int]], minimum_size: int) -> list[tuple[int, int, int]]"
+      "signature": "(keys: typing.Sequence[typing.Sequence[builtins.int]], columns: typing.Sequence[typing.Sequence[builtins.int]], minimum_size: builtins.int) -> builtins.list[tuple[builtins.int, builtins.int, builtins.int]]"
     },
     "authz_role_satisfies": {
       "decorators": [],
@@ -600,22 +638,22 @@
     "balance_node_order": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[int, str, str, int, str]], draining: bool, required_relief: int) -> list[int]"
+      "signature": "(rows: typing.Sequence[tuple[builtins.int, builtins.str, builtins.str, builtins.int, builtins.str]], draining: builtins.bool, required_relief: int) -> builtins.list[builtins.int]"
     },
     "balance_work_order": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[tuple[bool, str, int, str, str, int, str, typing.Optional[str]]], consumed: set[str], budget: int) -> list[int]"
+      "signature": "(candidates: typing.Sequence[tuple[builtins.bool, builtins.str, builtins.int, builtins.str, builtins.str, builtins.int, builtins.str, typing.Optional[builtins.str]]], consumed: builtins.set[builtins.str], budget: builtins.int) -> builtins.list[builtins.int]"
     },
     "blackening_retry_cap": {
       "decorators": [],
       "kind": "function",
-      "signature": "(attempt: int, previous: int, maximum: int, observed: int) -> typing.Optional[int]"
+      "signature": "(attempt: builtins.int, previous: builtins.int, maximum: builtins.int, observed: builtins.int) -> typing.Optional[builtins.int]"
     },
     "build_blackening_filter_expression": {
       "decorators": [],
       "kind": "function",
-      "signature": "(intervals: typing.Sequence[tuple[int, int]]) -> str"
+      "signature": "(intervals: typing.Sequence[tuple[builtins.int, builtins.int]]) -> builtins.str"
     },
     "build_expected_frame_records": {
       "decorators": [],
@@ -635,17 +673,17 @@
     "build_public_media_url": {
       "decorators": [],
       "kind": "function",
-      "signature": "(prefix: str, route: str, identifier: str, options: tuple[typing.Optional[str], typing.Optional[str], bool]) -> str"
+      "signature": "(prefix: str, route: builtins.str, identifier: str, options: tuple[typing.Optional[str], typing.Optional[str], builtins.bool]) -> str"
     },
     "build_region_mask_filters": {
       "decorators": [],
       "kind": "function",
-      "signature": "(x: int, y: int, width: int, height: int) -> list[str]"
+      "signature": "(x: int, y: int, width: int, height: int) -> builtins.list[builtins.str]"
     },
     "canonical_evidence_indices": {
       "decorators": [],
       "kind": "function",
-      "signature": "(purpose: str, kind: str, digest: str, sources: typing.Sequence[tuple[str, str, str, bool]]) -> list[int]"
+      "signature": "(purpose: builtins.str, kind: builtins.str, digest: builtins.str, sources: typing.Sequence[tuple[builtins.str, builtins.str, builtins.str, builtins.bool]]) -> builtins.list[builtins.int]"
     },
     "canonical_medical_ledger_request_json": {
       "decorators": [],
@@ -655,22 +693,22 @@
     "celery_broker_has_secure_scheme": {
       "decorators": [],
       "kind": "function",
-      "signature": "(broker_url: str) -> bool"
+      "signature": "(broker_url: str) -> builtins.bool"
     },
     "celery_strict_default": {
       "decorators": [],
       "kind": "function",
-      "signature": "(settings_module: str, deployment_role: str) -> bool"
+      "signature": "(settings_module: str, deployment_role: str) -> builtins.bool"
     },
     "check_annotation_correction": {
       "decorators": [],
       "kind": "function",
-      "signature": "(before: float, after: float) -> None"
+      "signature": "(before: builtins.float, after: builtins.float) -> None"
     },
     "classify_inventory_reference": {
       "decorators": [],
       "kind": "function",
-      "signature": "(path: bytes, runtime_root: bytes, allowed_roots: typing.Sequence[bytes], canonical_roots: typing.Sequence[bytes], role: str, observation: str, evidence: str, flags: tuple[bool, bool, bool, bool]) -> str"
+      "signature": "(path: bytes, runtime_root: bytes, allowed_roots: typing.Sequence[bytes], canonical_roots: typing.Sequence[bytes], role: builtins.str, observation: builtins.str, evidence: builtins.str, flags: tuple[builtins.bool, builtins.bool, builtins.bool, builtins.bool]) -> builtins.str"
     },
     "classify_presentation_timestamp_identity": {
       "decorators": [],
@@ -680,7 +718,7 @@
     "classify_storage_node_health": {
       "decorators": [],
       "kind": "function",
-      "signature": "(nodes: typing.Sequence[tuple[bool, bool, int, int, int, int]], stop_threshold: int, low_threshold: int, skew_threshold: int) -> tuple[list[tuple[typing.Optional[int], str, str, str]], tuple[int, int, int, int]]"
+      "signature": "(nodes: typing.Sequence[tuple[builtins.bool, builtins.bool, builtins.int, builtins.int, builtins.int, builtins.int]], stop_threshold: builtins.int, low_threshold: builtins.int, skew_threshold: builtins.int) -> tuple[builtins.list[tuple[typing.Optional[builtins.int], builtins.str, builtins.str, builtins.str]], tuple[builtins.int, builtins.int, builtins.int, builtins.int]]"
     },
     "classify_storage_observation": {
       "decorators": [],
@@ -690,7 +728,7 @@
     "classify_video_revalidation_identity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(erasure_recorded: bool, erasure_complete: bool, identity_verified: bool, identity_committed: bool, legacy_exemption: bool) -> str"
+      "signature": "(erasure_recorded: builtins.bool, erasure_complete: builtins.bool, identity_verified: builtins.bool, identity_committed: builtins.bool, legacy_exemption: builtins.bool) -> builtins.str"
     },
     "clinical_evidence_rejection": {
       "decorators": [],
@@ -700,22 +738,22 @@
     "clinical_workflow_allowed_events": {
       "decorators": [],
       "kind": "function",
-      "signature": "(privacy: str, annotation: str, release: str, facts: object, report: bool) -> list[str]"
+      "signature": "(privacy: builtins.str, annotation: builtins.str, release: builtins.str, facts: object, report: builtins.bool) -> builtins.list[builtins.str]"
     },
     "clinical_workflow_stage_totals": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Iterable[tuple[str, str, str, bool] | None]) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], int]"
+      "signature": "(rows: typing.Iterable[tuple[str, str, str, bool] | None]) -> tuple[tuple[builtins.int, builtins.int], tuple[builtins.int, builtins.int], tuple[builtins.int, builtins.int], builtins.int]"
     },
     "clinical_workflow_tables": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], list[tuple[str, str, str]]]"
+      "signature": "() -> tuple[builtins.list[tuple[builtins.str, builtins.str, builtins.str]], builtins.list[tuple[builtins.str, builtins.str, builtins.str]], builtins.list[tuple[builtins.str, builtins.str, builtins.str]]]"
     },
     "coerce_temporal_option_float": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: typing.Any, name: str, default: float, error_type: type) -> float"
+      "signature": "(value: typing.Any, name: builtins.str, default: builtins.float, error_type: type) -> builtins.float"
     },
     "compare_annotation_findings": {
       "decorators": [],
@@ -730,17 +768,17 @@
     "compare_recorded_media_digest": {
       "decorators": [],
       "kind": "function",
-      "signature": "(recorded: str, observed: str) -> typing.Optional[bool]"
+      "signature": "(recorded: builtins.str, observed: builtins.str) -> typing.Optional[builtins.bool]"
     },
     "compose_frame_ancestry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source_frame_counts: typing.Sequence[int], source_frame_indices: typing.Sequence[typing.Sequence[int]]) -> list[int]"
+      "signature": "(source_frame_counts: typing.Sequence[builtins.int], source_frame_indices: typing.Sequence[typing.Sequence[builtins.int]]) -> builtins.list[builtins.int]"
     },
     "contains_identity_markup": {
       "decorators": [],
       "kind": "function",
-      "signature": "(content: bytes) -> bool"
+      "signature": "(content: bytes) -> builtins.bool"
     },
     "copy_file_descriptor_to_path": {
       "decorators": [],
@@ -750,27 +788,27 @@
     "copy_snapshot_and_hash": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source_fd: int, destination_fd: int, chunk_size: int, master_keys: typing.Sequence[typing.Sequence[int]]) -> str"
+      "signature": "(source_fd: builtins.int, destination_fd: builtins.int, chunk_size: builtins.int, master_keys: typing.Sequence[typing.Sequence[builtins.int]]) -> builtins.str"
     },
     "count_phi_region_matches": {
       "decorators": [],
       "kind": "function",
-      "signature": "(proposals: typing.Sequence[tuple[int, tuple[float, float, float, float]]], human_annotations: typing.Sequence[tuple[int, int, tuple[float, float, float, float]]], threshold: float) -> int"
+      "signature": "(proposals: typing.Sequence[tuple[builtins.int, tuple[builtins.float, builtins.float, builtins.float, builtins.float]]], human_annotations: typing.Sequence[tuple[builtins.int, builtins.int, tuple[builtins.float, builtins.float, builtins.float, builtins.float]]], threshold: builtins.float) -> builtins.int"
     },
     "count_watched_queue_tasks": {
       "decorators": [],
       "kind": "function",
-      "signature": "(routing_keys: typing.Sequence[typing.Optional[str]], watched_queues: typing.Sequence[str]) -> int"
+      "signature": "(routing_keys: typing.Sequence[typing.Optional[builtins.str]], watched_queues: typing.Sequence[builtins.str]) -> builtins.int"
     },
     "database_retry_delay_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(retry_count: int) -> int"
+      "signature": "(retry_count: builtins.int) -> builtins.int"
     },
     "decide_hls_artifact_transition": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current_status: str, target_status: str) -> bool"
+      "signature": "(current_status: builtins.str, target_status: builtins.str) -> builtins.bool"
     },
     "decide_idle_retraining": {
       "decorators": [],
@@ -780,22 +818,22 @@
     "decide_lease": {
       "decorators": [],
       "kind": "function",
-      "signature": "(remaining_us: typing.Optional[int], current: typing.Optional[tuple[str, typing.Optional[int], str]], expected: typing.Optional[tuple[str, typing.Optional[int], str]], reservation: typing.Optional[str], snapshot: bool) -> str"
+      "signature": "(remaining_us: typing.Optional[builtins.int], current: typing.Optional[tuple[builtins.str, typing.Optional[builtins.int], builtins.str]], expected: typing.Optional[tuple[builtins.str, typing.Optional[builtins.int], builtins.str]], reservation: typing.Optional[builtins.str], snapshot: builtins.bool) -> builtins.str"
     },
     "decide_model_training_dispatch_retry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: str, retry_count: int, max_retries: int) -> typing.Optional[tuple[int, int]]"
+      "signature": "(current: builtins.str, retry_count: builtins.int, max_retries: builtins.int) -> typing.Optional[tuple[builtins.int, builtins.int]]"
     },
     "decide_status_transition": {
       "decorators": [],
       "kind": "function",
-      "signature": "(machine: str, current: str, target: str) -> bool"
+      "signature": "(machine: builtins.str, current: builtins.str, target: builtins.str) -> builtins.bool"
     },
     "decide_upload_job_retry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: str, retry_count: int, max_retries: int) -> typing.Optional[int]"
+      "signature": "(current: builtins.str, retry_count: builtins.int, max_retries: builtins.int) -> typing.Optional[builtins.int]"
     },
     "decode_keyring_master_key": {
       "decorators": [],
@@ -810,12 +848,12 @@
     "decode_report_txt": {
       "decorators": [],
       "kind": "function",
-      "signature": "(payload: bytes) -> str"
+      "signature": "(payload: bytes) -> builtins.str"
     },
     "decrypt_encrypted_chunk": {
       "decorators": [],
       "kind": "function",
-      "signature": "(header_bytes: bytes, data_key: bytes, ciphertext: bytes, counter: int, is_final: bool) -> typing.Optional[bytes]"
+      "signature": "(header_bytes: bytes, data_key: bytes, ciphertext: bytes, counter: builtins.int, is_final: builtins.bool) -> typing.Optional[bytes]"
     },
     "decrypt_encrypted_file_range": {
       "decorators": [],
@@ -830,47 +868,47 @@
     "derive_anonymization_status": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processing_error: bool, anonymization_validated: bool, sensitive_meta_processed: bool, frames_extracted: bool, anonymized: bool, was_created: bool, processing_started: bool) -> str"
+      "signature": "(processing_error: builtins.bool, anonymization_validated: builtins.bool, sensitive_meta_processed: builtins.bool, frames_extracted: builtins.bool, anonymized: builtins.bool, was_created: builtins.bool, processing_started: builtins.bool) -> builtins.str"
     },
     "derive_frame_annotation_status": {
       "decorators": [],
       "kind": "function",
-      "signature": "(has_state: bool, frames_extracted: bool, initial_prediction_completed: bool, lvs_created: bool, frame_annotations_generated: bool) -> str"
+      "signature": "(has_state: builtins.bool, frames_extracted: builtins.bool, initial_prediction_completed: builtins.bool, lvs_created: builtins.bool, frame_annotations_generated: builtins.bool) -> builtins.str"
     },
     "derive_hls_publication_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(attempt_status: str, owner_matches: bool, has_active_lease: bool, has_ready_generation: bool) -> str"
+      "signature": "(attempt_status: builtins.str, owner_matches: builtins.bool, has_active_lease: builtins.bool, has_ready_generation: builtins.bool) -> builtins.str"
     },
     "derive_hls_reconciliation_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str, is_stale: bool) -> str"
+      "signature": "(status: builtins.str, is_stale: builtins.bool) -> builtins.str"
     },
     "derive_hls_reservation_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(active_status: str, active_is_stale: bool, ready_matches_source: bool, force: bool) -> str"
+      "signature": "(active_status: builtins.str, active_is_stale: builtins.bool, ready_matches_source: builtins.bool, force: builtins.bool) -> builtins.str"
     },
     "derive_report_anonymization_status": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processing_error: bool, anonymization_validated: bool, sensitive_meta_processed: bool, anonymized: bool, processing_started: bool) -> str"
+      "signature": "(processing_error: builtins.bool, anonymization_validated: builtins.bool, sensitive_meta_processed: builtins.bool, anonymized: builtins.bool, processing_started: builtins.bool) -> builtins.str"
     },
     "derive_segment_annotation_status": {
       "decorators": [],
       "kind": "function",
-      "signature": "(segment_annotations_created: bool, segment_annotations_validated: bool, outside_segments_removed: bool) -> str"
+      "signature": "(segment_annotations_created: builtins.bool, segment_annotations_validated: builtins.bool, outside_segments_removed: builtins.bool) -> builtins.str"
     },
     "dicom_manifest_needs_backfill": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: tuple[int, str, dict[str, object], str], canonical: tuple[int, str, dict[str, object], str]) -> bool"
+      "signature": "(current: tuple[int, str, dict[str, object], str], canonical: tuple[int, str, dict[str, object], str]) -> builtins.bool"
     },
     "dicom_replay_conflict": {
       "decorators": [],
       "kind": "function",
-      "signature": "(same_examination: bool, stored_digest: str, requested_digest: str, stored_status: str, imported_status: str) -> typing.Optional[str]"
+      "signature": "(same_examination: builtins.bool, stored_digest: str, requested_digest: str, stored_status: str, imported_status: str) -> typing.Optional[str]"
     },
     "direct_identifier_clear_values": {
       "decorators": [],
@@ -880,17 +918,17 @@
     "direct_identifier_fields": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> list[str]"
+      "signature": "() -> builtins.list[builtins.str]"
     },
     "electrical_measurement_clock_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(series_identity: tuple[str, str], synchronized_identity: tuple[str, str], series_time_base: tuple[int, int], synchronized_time_base: tuple[int, int]) -> typing.Optional[str]"
+      "signature": "(series_identity: tuple[builtins.str, builtins.str], synchronized_identity: tuple[builtins.str, builtins.str], series_time_base: tuple[int, int], synchronized_time_base: tuple[int, int]) -> typing.Optional[builtins.str]"
     },
     "electrical_ticks_fit_storage": {
       "decorators": [],
       "kind": "function",
-      "signature": "(first_tick: int, last_tick: int) -> bool"
+      "signature": "(first_tick: int, last_tick: int) -> builtins.bool"
     },
     "encode_csv_row": {
       "decorators": [],
@@ -925,7 +963,7 @@
     "encrypt_encrypted_chunk": {
       "decorators": [],
       "kind": "function",
-      "signature": "(header_bytes: bytes, data_key: bytes, plaintext: bytes, counter: int, is_final: bool) -> bytes"
+      "signature": "(header_bytes: bytes, data_key: bytes, plaintext: bytes, counter: builtins.int, is_final: builtins.bool) -> bytes"
     },
     "encrypted_chunk_context": {
       "decorators": [],
@@ -935,7 +973,7 @@
     "encrypted_header_byte_length": {
       "decorators": [],
       "kind": "function",
-      "signature": "(length: bytes) -> int"
+      "signature": "(length: bytes) -> builtins.int"
     },
     "encrypted_master_key_id": {
       "decorators": [],
@@ -945,12 +983,12 @@
     "encrypted_payload_geometry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(header_bytes: bytes, data_offset: int, encrypted_size: int) -> tuple[int, int, typing.Optional[tuple[int, int]]]"
+      "signature": "(header_bytes: bytes, data_offset: builtins.int, encrypted_size: builtins.int) -> tuple[builtins.int, builtins.int, typing.Optional[tuple[builtins.int, builtins.int]]]"
     },
     "encrypted_record_geometry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(chunk_size: int, plaintext_size: int, data_offset: int, counter: int) -> tuple[int, int, int]"
+      "signature": "(chunk_size: builtins.int, plaintext_size: builtins.int, data_offset: builtins.int, counter: builtins.int) -> tuple[builtins.int, builtins.int, builtins.int]"
     },
     "encryption_status": {
       "decorators": [],
@@ -960,7 +998,7 @@
     "envelope_mismatches": {
       "decorators": [],
       "kind": "function",
-      "signature": "(fields: typing.Sequence[tuple[str, str, str]]) -> list[str]"
+      "signature": "(fields: typing.Sequence[tuple[builtins.str, builtins.str, builtins.str]]) -> builtins.list[builtins.str]"
     },
     "evaluate_processed_transcode_candidate": {
       "decorators": [],
@@ -970,17 +1008,17 @@
     "evaluation_manifest_nonnegative_float": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: object) -> typing.Optional[float]"
+      "signature": "(value: object) -> typing.Optional[builtins.float]"
     },
     "evaluation_manifest_nonnegative_integer": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: object) -> typing.Optional[int]"
+      "signature": "(value: object) -> typing.Optional[builtins.int]"
     },
     "evaluation_manifest_public_label": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> tuple[str, bool]"
+      "signature": "(value: str) -> tuple[str, builtins.bool]"
     },
     "evaluation_manifest_unsafe_path": {
       "decorators": [],
@@ -990,12 +1028,12 @@
     "exact_envelope_replay": {
       "decorators": [],
       "kind": "function",
-      "signature": "(metadata_matches: bool, receipt: tuple[str, int], received: tuple[str, int]) -> bool"
+      "signature": "(metadata_matches: builtins.bool, receipt: tuple[builtins.str, builtins.int], received: tuple[builtins.str, builtins.int]) -> builtins.bool"
     },
     "existing_hls_attempt": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str, error_code: str) -> str"
+      "signature": "(status: builtins.str, error_code: builtins.str) -> builtins.str"
     },
     "export_file_stem_contains_patient_name": {
       "decorators": [],
@@ -1005,77 +1043,77 @@
     "ffmpeg_encoder_arguments": {
       "decorators": [],
       "kind": "function",
-      "signature": "(encoder_type: str, quality_mode: str, fallback: bool, config: dict[str, str], custom_quality: int | None=None) -> tuple[list[str], str]"
+      "signature": "(encoder_type: str, quality_mode: str, fallback: bool, config: dict[str, str], custom_quality: int | None=None) -> tuple[builtins.list[str], builtins.str]"
     },
     "ffmpeg_encoder_config": {
       "decorators": [],
       "kind": "function",
-      "signature": "(encoder_type: str) -> list[tuple[str, str]]"
+      "signature": "(encoder_type: str) -> builtins.list[tuple[builtins.str, builtins.str]]"
     },
     "ffmpeg_extract_frame_range_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, output: str, start_frame: str, end_frame_inclusive: str, extension: str, quality: int) -> list[str]"
+      "signature": "(executable: str, input: str, output: str, start_frame: builtins.str, end_frame_inclusive: builtins.str, extension: str, quality: int) -> builtins.list[str]"
     },
     "ffmpeg_extract_frames_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, output: str, extension: str, quality: int, frame_rate: str | None=None) -> list[str]"
+      "signature": "(executable: str, input: str, output: str, extension: str, quality: int, frame_rate: str | None=None) -> builtins.list[str]"
     },
     "ffmpeg_extract_selected_frames_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, output: str, expression: str, selected_count: str, extension: str, quality: int) -> list[str]"
+      "signature": "(executable: str, input: str, output: str, expression: builtins.str, selected_count: builtins.str, extension: str, quality: int) -> builtins.list[str]"
     },
     "ffmpeg_filter_transcode_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, output: str, encoder_args: typing.Sequence[str], extra_args: typing.Sequence[str]) -> list[str]"
+      "signature": "(executable: str, input: str, output: str, encoder_args: typing.Sequence[str], extra_args: typing.Sequence[str]) -> builtins.list[str]"
     },
     "ffmpeg_frame_image_encoder_args": {
       "decorators": [],
       "kind": "function",
-      "signature": "(extension: str, quality: int) -> list[str]"
+      "signature": "(extension: str, quality: int) -> builtins.list[str]"
     },
     "ffmpeg_stderr_indicates_timestamp_fault": {
       "decorators": [],
       "kind": "function",
-      "signature": "(stderr: str) -> bool"
+      "signature": "(stderr: str) -> builtins.bool"
     },
     "ffmpeg_timestamp_repair_input_args": {
       "decorators": [],
       "kind": "function",
-      "signature": "(mode: str) -> list[str]"
+      "signature": "(mode: builtins.str) -> builtins.list[builtins.str]"
     },
     "ffmpeg_timestamp_repair_output_args": {
       "decorators": [],
       "kind": "function",
-      "signature": "(mode: str) -> list[str]"
+      "signature": "(mode: builtins.str) -> builtins.list[builtins.str]"
     },
     "ffmpeg_timestamp_repair_passes": {
       "decorators": [],
       "kind": "function",
-      "signature": "(encoder_type: str, force_cpu: bool) -> list[bool]"
+      "signature": "(encoder_type: str, force_cpu: builtins.bool) -> builtins.list[builtins.bool]"
     },
     "ffmpeg_transcode_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, output: str, encoder_args: typing.Sequence[str], extra_args: typing.Sequence[str], repair_mode: str) -> list[str]"
+      "signature": "(executable: str, input: str, output: str, encoder_args: typing.Sequence[str], extra_args: typing.Sequence[str], repair_mode: builtins.str) -> builtins.list[str]"
     },
     "ffmpeg_transcode_retry_plan": {
       "decorators": [],
       "kind": "function",
-      "signature": "(timestamp_fault: bool, extra_args: typing.Sequence[str], encoder_type: str, force_cpu: bool) -> tuple[bool, bool, bool]"
+      "signature": "(timestamp_fault: builtins.bool, extra_args: typing.Sequence[str], encoder_type: str, force_cpu: builtins.bool) -> tuple[builtins.bool, builtins.bool, builtins.bool]"
     },
     "ffprobe_stream_info_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, input_policy: str) -> list[str]"
+      "signature": "(executable: str, input: str, input_policy: builtins.str) -> builtins.list[str]"
     },
     "fhir_id_digest_suffix": {
       "decorators": [],
       "kind": "function",
-      "signature": "(digest: str, prefix_length: int) -> str"
+      "signature": "(digest: builtins.str, prefix_length: builtins.int) -> builtins.str"
     },
     "fhir_page_navigation": {
       "decorators": [],
@@ -1090,27 +1128,27 @@
     "fhir_query_page": {
       "decorators": [],
       "kind": "function",
-      "signature": "(count_values: typing.Sequence[str], offset_values: typing.Sequence[str], format_values: typing.Sequence[str], default_count: int, maximum_count: int) -> tuple[int, int]"
+      "signature": "(count_values: typing.Sequence[str], offset_values: typing.Sequence[str], format_values: typing.Sequence[str], default_count: builtins.int, maximum_count: builtins.int) -> tuple[builtins.int, int]"
     },
     "fhir_reject_unknown_query_parameters": {
       "decorators": [],
       "kind": "function",
-      "signature": "(names: typing.Sequence[str], allowed: typing.Sequence[str]) -> None"
+      "signature": "(names: typing.Sequence[builtins.str], allowed: typing.Sequence[builtins.str]) -> None"
     },
     "fhir_single_query_value": {
       "decorators": [],
       "kind": "function",
-      "signature": "(values: typing.Sequence[str], name: str) -> typing.Optional[str]"
+      "signature": "(values: typing.Sequence[str], name: builtins.str) -> typing.Optional[str]"
     },
     "find_environment_choice": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str, choices: typing.Sequence[str]) -> typing.Optional[int]"
+      "signature": "(value: str, choices: typing.Sequence[str]) -> typing.Optional[builtins.int]"
     },
     "finding_presence": {
       "decorators": [],
       "kind": "function",
-      "signature": "(statuses: set[str]) -> str"
+      "signature": "(statuses: builtins.set[builtins.str]) -> builtins.str"
     },
     "finish_deployment_plan": {
       "decorators": [],
@@ -1125,12 +1163,12 @@
     "group_active_learning_frames": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract], segment_gap_frames: int) -> list[int]"
+      "signature": "(candidates: typing.Sequence[lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract], segment_gap_frames: int) -> builtins.list[builtins.int]"
     },
     "group_privacy_release_rows": {
       "decorators": [],
       "kind": "function",
-      "signature": "(keys: typing.Sequence[typing.Sequence[int]]) -> list[list[int]]"
+      "signature": "(keys: typing.Sequence[typing.Sequence[builtins.int]]) -> builtins.list[builtins.list[builtins.int]]"
     },
     "group_report_history_findings": {
       "decorators": [],
@@ -1140,42 +1178,42 @@
     "has_sensitive_meta_verification_update": {
       "decorators": [],
       "kind": "function",
-      "signature": "(flags: tuple[typing.Optional[bool], typing.Optional[bool]]) -> bool"
+      "signature": "(flags: tuple[typing.Optional[builtins.bool], typing.Optional[builtins.bool]]) -> builtins.bool"
     },
     "hash_bytes_sha256": {
       "decorators": [],
       "kind": "function",
-      "signature": "(payload: collections.abc.Buffer) -> str"
+      "signature": "(payload: collections.abc.Buffer) -> builtins.str"
     },
     "hash_legacy_identity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(first_name: str, last_name: str, birthday: str, center: str, examination_date: str, salt: bytes, double_hash: bool) -> str"
+      "signature": "(first_name: str, last_name: str, birthday: str, center: str, examination_date: str, salt: bytes, double_hash: builtins.bool) -> builtins.str"
     },
     "heartbeat_failure": {
       "decorators": [],
       "kind": "function",
-      "signature": "(failed: bool, database_error: bool) -> typing.Optional[bool]"
+      "signature": "(failed: builtins.bool, database_error: builtins.bool) -> typing.Optional[builtins.bool]"
     },
     "heartbeat_interval": {
       "decorators": [],
       "kind": "function",
-      "signature": "(seconds: float, from_lifetime: bool) -> float"
+      "signature": "(seconds: builtins.float, from_lifetime: builtins.bool) -> builtins.float"
     },
     "hls_ffmpeg_command": {
       "decorators": [],
       "kind": "function",
-      "signature": "(executable: str, input: str, encoder_args: typing.Sequence[str], profile_and_rate: tuple[str, str, str], video_format: tuple[str, str, str], output_options: tuple[str, str, str, str]) -> list[str]"
+      "signature": "(executable: str, input: str, encoder_args: typing.Sequence[str], profile_and_rate: tuple[str, str, str], video_format: tuple[str, str, str], output_options: tuple[str, str, str, str]) -> builtins.list[str]"
     },
     "hls_playlist_segment_references": {
       "decorators": [],
       "kind": "function",
-      "signature": "(playlist: str) -> list[str]"
+      "signature": "(playlist: builtins.str) -> builtins.list[builtins.str]"
     },
     "hls_validation_playlist_plan": {
       "decorators": [],
       "kind": "function",
-      "signature": "(playlist: str) -> tuple[list[str], list[int], typing.Optional[str]]"
+      "signature": "(playlist: builtins.str) -> tuple[builtins.list[builtins.str], builtins.list[builtins.int], typing.Optional[builtins.str]]"
     },
     "hmac_sha256_bytes": {
       "decorators": [],
@@ -1190,17 +1228,17 @@
     "hub_export_integrity_blocker": {
       "decorators": [],
       "kind": "function",
-      "signature": "(integrity: str) -> str"
+      "signature": "(integrity: builtins.str) -> builtins.str"
     },
     "hub_failure_is_retryable": {
       "decorators": [],
       "kind": "function",
-      "signature": "(failure_class: str) -> bool"
+      "signature": "(failure_class: builtins.str) -> builtins.bool"
     },
     "identity_field_is_blocked": {
       "decorators": [],
       "kind": "function",
-      "signature": "(field: str) -> bool"
+      "signature": "(field: str) -> builtins.bool"
     },
     "identity_fields_are_blocked": {
       "decorators": [],
@@ -1210,27 +1248,27 @@
     "identity_payload_is_blocked": {
       "decorators": [],
       "kind": "function",
-      "signature": "(payload: object, mapping_type: type[object], max_depth: int) -> bool"
+      "signature": "(payload: object, mapping_type: type[object], max_depth: int) -> builtins.bool"
     },
     "identity_reader_candidates": {
       "decorators": [],
       "kind": "function",
-      "signature": "(readers: typing.Sequence[tuple[str, str]], legacy_inventory: bool) -> list[tuple[str, int, bool]]"
+      "signature": "(readers: typing.Sequence[tuple[builtins.str, builtins.str]], legacy_inventory: builtins.bool) -> builtins.list[tuple[builtins.str, builtins.int, builtins.bool]]"
     },
     "identity_rotation_rollback": {
       "decorators": [],
       "kind": "function",
-      "signature": "(apply: bool, partial: bool, blocked: int, failures: int, pending: int) -> bool"
+      "signature": "(apply: builtins.bool, partial: builtins.bool, blocked: builtins.int, failures: builtins.int, pending: builtins.int) -> builtins.bool"
     },
     "import_checkpoint_pending": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str) -> bool"
+      "signature": "(status: builtins.str) -> builtins.bool"
     },
     "inbound_processed_video": {
       "decorators": [],
       "kind": "function",
-      "signature": "(kind: str, mode: str, role: str, inconsistent: bool, rejected: bool) -> bool"
+      "signature": "(kind: builtins.str, mode: builtins.str, role: builtins.str, inconsistent: builtins.bool, rejected: builtins.bool) -> builtins.bool"
     },
     "index_annotation_export_members": {
       "decorators": [],
@@ -1250,12 +1288,12 @@
     "integrate_wasserstein_intervals": {
       "decorators": [],
       "kind": "function",
-      "signature": "(intervals: typing.Sequence[tuple[float, float, float]]) -> float"
+      "signature": "(intervals: typing.Sequence[tuple[builtins.float, builtins.float, builtins.float]]) -> builtins.float"
     },
     "is_hls_segment_name": {
       "decorators": [],
       "kind": "function",
-      "signature": "(name: str, allow_backslash: bool) -> bool"
+      "signature": "(name: str, allow_backslash: builtins.bool) -> builtins.bool"
     },
     "is_lx_encrypted_file": {
       "decorators": [],
@@ -1265,17 +1303,17 @@
     "is_positive_integrity_fps": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: typing.Any) -> bool"
+      "signature": "(value: typing.Any) -> builtins.bool"
     },
     "is_production_runtime": {
       "decorators": [],
       "kind": "function",
-      "signature": "(settings_module: str, environment: str) -> bool"
+      "signature": "(settings_module: str, environment: str) -> builtins.bool"
     },
     "is_report_source_suffix": {
       "decorators": [],
       "kind": "function",
-      "signature": "(suffix: str) -> bool"
+      "signature": "(suffix: str) -> builtins.bool"
     },
     "keyring_material_is_unique": {
       "decorators": [],
@@ -1285,22 +1323,22 @@
     "lease_owner_present": {
       "decorators": [],
       "kind": "function",
-      "signature": "(owner: str, execution_only: bool) -> bool"
+      "signature": "(owner: builtins.str, execution_only: builtins.bool) -> builtins.bool"
     },
     "legacy_annotation_boundary": {
       "decorators": [],
       "kind": "function",
-      "signature": "(search: tuple[list[float], float]) -> int"
+      "signature": "(search: tuple[list[float], builtins.float]) -> builtins.int"
     },
     "legacy_frame_coordinates": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], decoded: typing.Sequence[int], after: typing.Sequence[float], clock: tuple[typing.Optional[int], typing.Optional[int]]) -> tuple[list[float], bool]"
+      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], decoded: typing.Sequence[builtins.int], after: typing.Sequence[builtins.float], clock: tuple[typing.Optional[builtins.int], typing.Optional[builtins.int]]) -> tuple[builtins.list[builtins.float], builtins.bool]"
     },
     "matched_finding_labels": {
       "decorators": [],
       "kind": "function",
-      "signature": "(segments: set[str], frames: set[str], rules: typing.Sequence[tuple[str, typing.Sequence[str], str]]) -> list[tuple[str, str]]"
+      "signature": "(segments: builtins.set[builtins.str], frames: builtins.set[builtins.str], rules: typing.Sequence[tuple[builtins.str, typing.Sequence[builtins.str], builtins.str]]) -> builtins.list[tuple[builtins.str, builtins.str]]"
     },
     "matched_residual_identifier_fields": {
       "decorators": [],
@@ -1310,67 +1348,67 @@
     "matching_completion": {
       "decorators": [],
       "kind": "function",
-      "signature": "(party: int, outcome: str, count: int, index: typing.Optional[int]) -> tuple[str, typing.Optional[int]]"
+      "signature": "(party: builtins.int, outcome: builtins.str, count: builtins.int, index: typing.Optional[builtins.int]) -> tuple[builtins.str, typing.Optional[builtins.int]]"
     },
     "matching_worker_output_limit": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> int"
+      "signature": "() -> builtins.int"
     },
     "media_lease_policy": {
       "decorators": [],
       "kind": "function",
-      "signature": "(kind: str) -> tuple[list[str], list[str], bool]"
+      "signature": "(kind: builtins.str) -> tuple[builtins.list[builtins.str], builtins.list[builtins.str], builtins.bool]"
     },
     "media_recovery_apply_admission": {
       "decorators": [],
       "kind": "function",
-      "signature": "(expected_digest: str, facts_json: str) -> str"
+      "signature": "(expected_digest: builtins.str, facts_json: builtins.str) -> builtins.str"
     },
     "media_recovery_item_initial_state": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> str"
+      "signature": "() -> builtins.str"
     },
     "media_recovery_run_initial_state": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> str"
+      "signature": "() -> builtins.str"
     },
     "media_validation_available": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processing_error: bool, integrity_status: str) -> bool"
+      "signature": "(processing_error: builtins.bool, integrity_status: builtins.str) -> builtins.bool"
     },
     "medical_ledger_lock_error_is_retryable": {
       "decorators": [],
       "kind": "function",
-      "signature": "(message: str) -> bool"
+      "signature": "(message: str) -> builtins.bool"
     },
     "merge_frame_intervals": {
       "decorators": [],
       "kind": "function",
-      "signature": "(intervals: typing.Sequence[tuple[int, int]]) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]"
+      "signature": "(intervals: typing.Sequence[tuple[builtins.int, builtins.int]]) -> tuple[builtins.list[tuple[builtins.int, builtins.int]], builtins.list[tuple[builtins.int, builtins.int]]]"
     },
     "merge_temporal_score_segments": {
       "decorators": [],
       "kind": "function",
-      "signature": "(segments: typing.Any, coordinates: tuple[tuple[int, ...], typing.Sequence[float], tuple[typing.Any, float]], duration_limits: tuple[float, float], error_type: type) -> dict[str, list[tuple[int, int]]]"
+      "signature": "(segments: typing.Any, coordinates: tuple[tuple[int, ...], typing.Sequence[builtins.float], tuple[typing.Any, builtins.float]], duration_limits: tuple[builtins.float, builtins.float], error_type: type) -> dict[str, list[tuple[int, int]]]"
     },
     "native_capabilities": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> list[tuple[str, str, str]]"
+      "signature": "() -> builtins.list[tuple[builtins.str, builtins.str, builtins.str]]"
     },
     "native_state_vocabularies": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> list[tuple[str, list[str]]]"
+      "signature": "() -> builtins.list[tuple[builtins.str, builtins.list[builtins.str]]]"
     },
     "nearest_processed_boundary": {
       "decorators": [],
       "kind": "function",
-      "signature": "(search: tuple[list[float], float]) -> int"
+      "signature": "(search: tuple[list[float], builtins.float]) -> builtins.int"
     },
     "neutralize_csv_cells": {
       "decorators": [],
@@ -1380,32 +1418,32 @@
     "new_import_processing_stack": {
       "decorators": [],
       "kind": "function",
-      "signature": "(reference: str, media_type: str) -> str"
+      "signature": "(reference: builtins.str, media_type: builtins.str) -> builtins.str"
     },
     "nginx_accel_header_values": {
       "decorators": [],
       "kind": "function",
-      "signature": "(mount: str, relative_path: str, options: tuple[typing.Optional[str], typing.Optional[str], bool]) -> tuple[str, typing.Optional[str], typing.Optional[str]]"
+      "signature": "(mount: str, relative_path: str, options: tuple[typing.Optional[str], typing.Optional[str], builtins.bool]) -> tuple[str, typing.Optional[builtins.str], typing.Optional[str]]"
     },
     "normalize_api_url_prefix": {
       "decorators": [],
       "kind": "function",
-      "signature": "(prefix: str, django: bool) -> str"
+      "signature": "(prefix: str, django: builtins.bool) -> str"
     },
     "normalize_fhir_code": {
       "decorators": [],
       "kind": "function",
-      "signature": "(lowered: bytes) -> str"
+      "signature": "(lowered: bytes) -> builtins.str"
     },
     "normalize_frame_sampling_strategy_token": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> str"
+      "signature": "(value: builtins.str) -> builtins.str"
     },
     "normalize_frame_task_mode_token": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> str"
+      "signature": "(value: builtins.str) -> builtins.str"
     },
     "normalize_legacy_temporal_options": {
       "decorators": [],
@@ -1440,7 +1478,7 @@
     "normalize_transcode_quality_mode": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> str"
+      "signature": "(value: str) -> builtins.str"
     },
     "observe_idle_quiet": {
       "decorators": [],
@@ -1455,52 +1493,52 @@
     "offline_batch_resource_arguments": {
       "decorators": [],
       "kind": "function",
-      "signature": "(mem_mb: int, gpu: int, rust_workers: int) -> tuple[str, str, str]"
+      "signature": "(mem_mb: int, gpu: int, rust_workers: int) -> tuple[builtins.str, builtins.str, builtins.str]"
     },
     "offline_batch_runner_exceeds_core_budget": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rust_workers: int, cores: int) -> bool"
+      "signature": "(rust_workers: int, cores: int) -> builtins.bool"
     },
     "offline_batch_workflow_policy_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(budget: typing.Sequence[int], stages: typing.Sequence[tuple[bool, typing.Sequence[int]]], declared_capabilities: typing.Sequence[tuple[str, str]]) -> typing.Optional[str]"
+      "signature": "(budget: typing.Sequence[int], stages: typing.Sequence[tuple[builtins.bool, typing.Sequence[int]]], declared_capabilities: typing.Sequence[tuple[str, str]]) -> typing.Optional[builtins.str]"
     },
     "ordered_staging_names": {
       "decorators": [],
       "kind": "function",
-      "signature": "(directory: str | os.PathLike[str]) -> list[str]"
+      "signature": "(directory: str | os.PathLike[str]) -> builtins.list[builtins.str]"
     },
     "outbound_destination_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(kind: str, role: str, mode: str) -> typing.Optional[tuple[str, str]]"
+      "signature": "(kind: builtins.str, role: builtins.str, mode: builtins.str) -> typing.Optional[tuple[builtins.str, builtins.str]]"
     },
     "outbound_resource_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(kind: str, video: bool, report: bool) -> typing.Optional[tuple[str, str]]"
+      "signature": "(kind: builtins.str, video: builtins.bool, report: builtins.bool) -> typing.Optional[tuple[builtins.str, builtins.str]]"
     },
     "parse_encrypted_header": {
       "decorators": [],
       "kind": "function",
-      "signature": "(data: bytes) -> tuple[int, str, int, bytes, bytes, bytes]"
+      "signature": "(data: bytes) -> tuple[builtins.int, builtins.str, builtins.int, bytes, bytes, bytes]"
     },
     "parse_encrypted_header_metadata": {
       "decorators": [],
       "kind": "function",
-      "signature": "(data: bytes) -> tuple[int, str, int, bytes, bytes, bytes, typing.Optional[bytes], typing.Optional[bytes]]"
+      "signature": "(data: bytes) -> tuple[builtins.int, builtins.str, builtins.int, bytes, bytes, bytes, typing.Optional[bytes], typing.Optional[bytes]]"
     },
     "parse_environment_bool": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> typing.Optional[bool]"
+      "signature": "(value: str) -> typing.Optional[builtins.bool]"
     },
     "parse_environment_float": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> typing.Optional[float]"
+      "signature": "(value: str) -> typing.Optional[builtins.float]"
     },
     "parse_environment_int": {
       "decorators": [],
@@ -1510,12 +1548,12 @@
     "parse_environment_list": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str, separator: str) -> list[str]"
+      "signature": "(value: str, separator: str) -> builtins.list[str]"
     },
     "parse_extracted_frame_numbers": {
       "decorators": [],
       "kind": "function",
-      "signature": "(paths: typing.Sequence[str]) -> list[int]"
+      "signature": "(paths: typing.Sequence[builtins.str]) -> builtins.list[builtins.int]"
     },
     "parse_http_byte_range": {
       "decorators": [],
@@ -1525,12 +1563,12 @@
     "parse_matching_worker_output": {
       "decorators": [],
       "kind": "function",
-      "signature": "(output: bytes, party: int, candidate_count: int) -> tuple[str, typing.Optional[int]]"
+      "signature": "(output: bytes, party: builtins.int, candidate_count: builtins.int) -> tuple[builtins.str, typing.Optional[builtins.int]]"
     },
     "parse_secure_proxy_ssl_header": {
       "decorators": [],
       "kind": "function",
-      "signature": "(name: str, value: str, keys: tuple[str, str]) -> typing.Optional[tuple[str, str]]"
+      "signature": "(name: str, value: str, keys: tuple[builtins.str, builtins.str]) -> typing.Optional[tuple[builtins.str, builtins.str]]"
     },
     "plan_http_byte_response": {
       "decorators": [],
@@ -1540,7 +1578,7 @@
     "plan_media_recovery": {
       "decorators": [],
       "kind": "function",
-      "signature": "(facts_json: str) -> str"
+      "signature": "(facts_json: builtins.str) -> builtins.str"
     },
     "plan_offline_batch_command": {
       "decorators": [],
@@ -1550,7 +1588,7 @@
     "plan_report_import_attempt": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processed: bool, needs_processing: bool, retry_requested: bool, already_retrying: bool) -> tuple[bool, bool]"
+      "signature": "(processed: builtins.bool, needs_processing: builtins.bool, retry_requested: builtins.bool, already_retrying: builtins.bool) -> tuple[builtins.bool, builtins.bool]"
     },
     "plan_runtime_wheel_staging_inventory": {
       "decorators": [],
@@ -1560,7 +1598,7 @@
     "plan_sap_ish_drop_rows": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[typing.Optional[bytes], typing.Optional[bytes], typing.Optional[bytes], str, bool, str, bytes, int]], anchor_document_types: typing.Sequence[str], text_document_types: typing.Sequence[str]) -> list[tuple[list[int], list[int], int]]"
+      "signature": "(rows: typing.Sequence[tuple[typing.Optional[bytes], typing.Optional[bytes], typing.Optional[bytes], builtins.str, builtins.bool, builtins.str, bytes, builtins.int]], anchor_document_types: typing.Sequence[builtins.str], text_document_types: typing.Sequence[builtins.str]) -> builtins.list[tuple[builtins.list[builtins.int], builtins.list[builtins.int], builtins.int]]"
     },
     "plan_storage_rotation_transition": {
       "decorators": [],
@@ -1570,7 +1608,7 @@
     "plan_streamable_artifact_disposition": {
       "decorators": [],
       "kind": "function",
-      "signature": "(include: bool, streamable_storage: bool, named_source: bool, has_legacy_path: bool) -> str"
+      "signature": "(include: builtins.bool, streamable_storage: builtins.bool, named_source: builtins.bool, has_legacy_path: builtins.bool) -> builtins.str"
     },
     "plan_transient_staging_units": {
       "decorators": [],
@@ -1580,17 +1618,17 @@
     "plan_upload_staging_units": {
       "decorators": [],
       "kind": "function",
-      "signature": "(root: str | os.PathLike[str]) -> list[tuple[str, typing.Optional[str]]]"
+      "signature": "(root: str | os.PathLike[str]) -> builtins.list[tuple[builtins.str, typing.Optional[builtins.str]]]"
     },
     "plan_video_import_attempt": {
       "decorators": [],
       "kind": "function",
-      "signature": "(needs_processing: bool, force_reprocess: bool) -> tuple[bool, bool]"
+      "signature": "(needs_processing: builtins.bool, force_reprocess: builtins.bool) -> tuple[builtins.bool, builtins.bool]"
     },
     "plan_workflow_receipt_targets": {
       "decorators": [],
       "kind": "function",
-      "signature": "(video_imports: typing.Sequence[str], report_imports: typing.Sequence[str], transcodes: typing.Sequence[str], streaming: typing.Sequence[str]) -> list[tuple[str, list[str]]]"
+      "signature": "(video_imports: typing.Sequence[builtins.str], report_imports: typing.Sequence[builtins.str], transcodes: typing.Sequence[builtins.str], streaming: typing.Sequence[builtins.str]) -> builtins.list[tuple[builtins.str, builtins.list[builtins.str]]]"
     },
     "plan_workflow_stage_threads": {
       "decorators": [],
@@ -1610,12 +1648,12 @@
     "polling_cooldown_remaining": {
       "decorators": [],
       "kind": "function",
-      "signature": "(elapsed_days: int, elapsed_seconds: int, elapsed_microseconds: int, cooldown_seconds: int) -> typing.Optional[tuple[float, int]]"
+      "signature": "(elapsed_days: builtins.int, elapsed_seconds: builtins.int, elapsed_microseconds: builtins.int, cooldown_seconds: builtins.int) -> typing.Optional[tuple[builtins.float, builtins.int]]"
     },
     "preanonymized_report_events": {
       "decorators": [],
       "kind": "function",
-      "signature": "(approved: bool) -> list[str]"
+      "signature": "(approved: builtins.bool) -> builtins.list[builtins.str]"
     },
     "prepare_k_pseudonymity_rows": {
       "decorators": [],
@@ -1630,22 +1668,22 @@
     "prepare_report_render_html": {
       "decorators": [],
       "kind": "function",
-      "signature": "(text: str) -> bytes"
+      "signature": "(text: builtins.str) -> bytes"
     },
     "presentation_sequence_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(sequence: tuple[typing.Sequence[int], tuple[int, int]]) -> list[float]"
+      "signature": "(sequence: tuple[typing.Sequence[builtins.int], tuple[builtins.int, builtins.int]]) -> builtins.list[builtins.float]"
     },
     "presentation_tick_fraction_parts": {
       "decorators": [],
       "kind": "function",
-      "signature": "(tick: tuple[int, int, int]) -> tuple[int, int]"
+      "signature": "(tick: tuple[builtins.int, builtins.int, builtins.int]) -> tuple[int, int]"
     },
     "presentation_tick_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(tick: tuple[int, int, int]) -> float"
+      "signature": "(tick: tuple[builtins.int, builtins.int, builtins.int]) -> builtins.float"
     },
     "privacy_categorical_distribution": {
       "decorators": [],
@@ -1655,7 +1693,7 @@
     "privacy_constraint_satisfied": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: float, threshold: float) -> bool"
+      "signature": "(value: builtins.float, threshold: builtins.float) -> builtins.bool"
     },
     "privacy_jensen_shannon": {
       "decorators": [],
@@ -1690,7 +1728,7 @@
     "project_clinical_workflow": {
       "decorators": [],
       "kind": "function",
-      "signature": "(facts: object) -> tuple[tuple[str, str, str], list[str]]"
+      "signature": "(facts: object) -> tuple[tuple[builtins.str, builtins.str, builtins.str], builtins.list[builtins.str]]"
     },
     "project_integrity_probe_metadata": {
       "decorators": [],
@@ -1725,7 +1763,7 @@
     "project_study_cohort_cases": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[str, typing.Sequence[int], typing.Sequence[int], typing.Sequence[str], typing.Sequence[str]]], annotations_by_video: typing.Mapping[int, typing.Sequence[str]], include_without_media: bool) -> list[tuple[list[int], list[tuple[int, int]], list[tuple[int, int]], list[str], list[str], list[str]]]"
+      "signature": "(rows: typing.Sequence[tuple[builtins.str, typing.Sequence[builtins.int], typing.Sequence[builtins.int], typing.Sequence[builtins.str], typing.Sequence[builtins.str]]], annotations_by_video: typing.Mapping[builtins.int, typing.Sequence[builtins.str]], include_without_media: builtins.bool) -> builtins.list[tuple[builtins.list[builtins.int], builtins.list[tuple[builtins.int, builtins.int]], builtins.list[tuple[builtins.int, builtins.int]], builtins.list[builtins.str], builtins.list[builtins.str], builtins.list[builtins.str]]]"
     },
     "project_tabular_row": {
       "decorators": [],
@@ -1735,37 +1773,37 @@
     "project_training_frame_provenance": {
       "decorators": [],
       "kind": "function",
-      "signature": "(frames: typing.Sequence[tuple[typing.Optional[int], int, bytes, bool]]) -> tuple[list[int], list[int], list[tuple[bytes, list[int], str]], str]"
+      "signature": "(frames: typing.Sequence[tuple[typing.Optional[builtins.int], builtins.int, bytes, builtins.bool]]) -> tuple[builtins.list[builtins.int], builtins.list[builtins.int], builtins.list[tuple[bytes, builtins.list[builtins.int], builtins.str]], builtins.str]"
     },
     "project_video_format": {
       "decorators": [],
       "kind": "function",
-      "signature": "(stream_info: typing.Any, suffix: str, required_codec: str, required_pixel_format: str, required_color_range: str, accepted_pixel_formats: typing.Sequence[str]) -> VideoFormatProjection"
+      "signature": "(stream_info: typing.Any, suffix: str, required_codec: builtins.str, required_pixel_format: builtins.str, required_color_range: builtins.str, accepted_pixel_formats: typing.Sequence[builtins.str]) -> VideoFormatProjection"
     },
     "propose_lease_claim": {
       "decorators": [],
       "kind": "function",
-      "signature": "(remaining_us: typing.Optional[int], owner: str, token: int, reservation: typing.Optional[str]) -> tuple[str, typing.Optional[int]]"
+      "signature": "(remaining_us: typing.Optional[builtins.int], owner: builtins.str, token: builtins.int, reservation: typing.Optional[builtins.str]) -> tuple[builtins.str, typing.Optional[builtins.int]]"
     },
     "protected_media_readiness_issues": {
       "decorators": [],
       "kind": "function",
-      "signature": "(root: str, protected_media_url: str, media_url: str, root_matches_storage: bool, root_within_storage: bool) -> list[tuple[str, str, str]]"
+      "signature": "(root: str, protected_media_url: str, media_url: str, root_matches_storage: builtins.bool, root_within_storage: builtins.bool) -> builtins.list[tuple[builtins.str, builtins.str, str]]"
     },
     "rank_annotation_queue_labels": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[int, int, int]]) -> list[int]"
+      "signature": "(rows: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int]]) -> builtins.list[builtins.int]"
     },
     "rank_study_prefill_headers": {
       "decorators": [],
       "kind": "function",
-      "signature": "(headers: typing.Sequence[tuple[bytes, bytes, bytes]], field_synonyms: typing.Sequence[typing.Sequence[bytes]]) -> list[typing.Optional[int]]"
+      "signature": "(headers: typing.Sequence[tuple[bytes, bytes, bytes]], field_synonyms: typing.Sequence[typing.Sequence[bytes]]) -> builtins.list[typing.Optional[builtins.int]]"
     },
     "rank_tabular_templates": {
       "decorators": [],
       "kind": "function",
-      "signature": "(headers: typing.Sequence[bytes], templates: typing.Sequence[tuple[typing.Sequence[bytes], typing.Sequence[bytes]]]) -> tuple[list[int], list[bool]]"
+      "signature": "(headers: typing.Sequence[bytes], templates: typing.Sequence[tuple[typing.Sequence[bytes], typing.Sequence[bytes]]]) -> tuple[builtins.list[builtins.int], builtins.list[builtins.bool]]"
     },
     "raw_video_cleanup_blockers": {
       "decorators": [],
@@ -1810,17 +1848,17 @@
     "remap_processed_segment": {
       "decorators": [],
       "kind": "function",
-      "signature": "(before: list[float], after: list[float], frame: tuple[int, int], timing: tuple[float, float, typing.Optional[float]]) -> tuple[int, int] | str"
+      "signature": "(before: list[float], after: list[float], frame: tuple[int, int], timing: tuple[builtins.float, builtins.float, typing.Optional[builtins.float]]) -> tuple[builtins.int, builtins.int] | builtins.str"
     },
     "report_completion_is_verified": {
       "decorators": [],
       "kind": "function",
-      "signature": "(job_succeeded: bool, attempt: str, canonical_succeeded: bool, extraction: str) -> bool"
+      "signature": "(job_succeeded: builtins.bool, attempt: builtins.str, canonical_succeeded: builtins.bool, extraction: builtins.str) -> builtins.bool"
     },
     "report_dispatch_outcome": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str) -> str"
+      "signature": "(status: builtins.str) -> builtins.str"
     },
     "report_runtime_terminology_matches": {
       "decorators": [],
@@ -1840,17 +1878,17 @@
     "report_text_matches_extracted": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source: str, extracted: str) -> bool"
+      "signature": "(source: builtins.str, extracted: builtins.str) -> builtins.bool"
     },
     "require_external_identity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(patient: tuple[bool, bool, bool, bool], exam: tuple[bool, bool, bool]) -> None"
+      "signature": "(patient: tuple[builtins.bool, builtins.bool, builtins.bool, builtins.bool], exam: tuple[builtins.bool, builtins.bool, builtins.bool]) -> None"
     },
     "required_disk_capacity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(size: int, margin: float) -> int"
+      "signature": "(size: int, margin: builtins.float) -> int"
     },
     "resolve_activation_excel_timestamp": {
       "decorators": [],
@@ -1860,72 +1898,72 @@
     "resolve_encrypted_file_master_key": {
       "decorators": [],
       "kind": "function",
-      "signature": "(header_bytes: bytes, master_keys: typing.Sequence[bytes], stop_at_identifier_match: bool) -> tuple[typing.Optional[int], bool]"
+      "signature": "(header_bytes: bytes, master_keys: typing.Sequence[bytes], stop_at_identifier_match: builtins.bool) -> tuple[typing.Optional[builtins.int], builtins.bool]"
     },
     "resolve_lab_normal_range": {
       "decorators": [],
       "kind": "function",
-      "signature": "(lab_value_name: str, age: str, gender_name: str, flags: tuple[bool, bool, bool], bands: tuple[tuple[typing.Optional[float], typing.Optional[float]], typing.Optional[tuple[typing.Optional[float], typing.Optional[float]]], typing.Optional[tuple[typing.Optional[float], typing.Optional[float]]], typing.Optional[tuple[typing.Optional[float], typing.Optional[float]]]]) -> tuple[tuple[typing.Optional[float], typing.Optional[float]], list[str]]"
+      "signature": "(lab_value_name: builtins.str, age: builtins.str, gender_name: builtins.str, flags: tuple[builtins.bool, builtins.bool, builtins.bool], bands: tuple[tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]], typing.Optional[tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]], typing.Optional[tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]], typing.Optional[tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]]]) -> tuple[tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]], builtins.list[builtins.str]]"
     },
     "resolve_temporal_score_timestamps": {
       "decorators": [],
       "kind": "function",
-      "signature": "(frame_numbers: tuple[int, ...], boundaries: typing.Sequence[float], observations: tuple[typing.Optional[typing.Any], typing.Optional[typing.Any]], error_types: tuple[type, type]) -> tuple[list[float], tuple[int, float]]"
+      "signature": "(frame_numbers: tuple[int, ...], boundaries: typing.Sequence[builtins.float], observations: tuple[typing.Optional[typing.Any], typing.Optional[typing.Any]], error_types: tuple[type, type]) -> tuple[builtins.list[builtins.float], tuple[builtins.int, builtins.float]]"
     },
     "retirement_playback_matches": {
       "decorators": [],
       "kind": "function",
-      "signature": "(expected: tuple[typing.Optional[str], typing.Optional[str]], digest: str, playback: tuple[str, str]) -> bool"
+      "signature": "(expected: tuple[typing.Optional[builtins.str], typing.Optional[builtins.str]], digest: builtins.str, playback: tuple[builtins.str, builtins.str]) -> builtins.bool"
     },
     "retirement_sources": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: tuple[typing.Optional[str], typing.Optional[str], typing.Optional[str]], receipts: typing.Sequence[tuple[str, str, str, bool]], explicit: bool) -> typing.Optional[list[tuple[int, bool]]]"
+      "signature": "(current: tuple[typing.Optional[builtins.str], typing.Optional[builtins.str], typing.Optional[builtins.str]], receipts: typing.Sequence[tuple[builtins.str, builtins.str, builtins.str, builtins.bool]], explicit: builtins.bool) -> typing.Optional[builtins.list[tuple[builtins.int, builtins.bool]]]"
     },
     "review_candidate_weight": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidate: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract, spacing: int, labels: int, persisted: tuple[int, int, typing.Optional[float], typing.Optional[int], bool, bool]) -> float"
+      "signature": "(candidate: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract, spacing: builtins.int, labels: builtins.int, persisted: tuple[builtins.int, builtins.int, typing.Optional[builtins.float], typing.Optional[builtins.int], builtins.bool, builtins.bool]) -> builtins.float"
     },
     "rotation_ciphertext_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(encrypted: bool, owners: typing.Optional[int]) -> str"
+      "signature": "(encrypted: builtins.bool, owners: typing.Optional[builtins.int]) -> builtins.str"
     },
     "rotation_evidence_matches": {
       "decorators": [],
       "kind": "function",
-      "signature": "(submitted: tuple[int, str, str, str, int], committed: tuple[int, str, str, str, int], in_window: typing.Sequence[bool]) -> bool"
+      "signature": "(submitted: tuple[builtins.int, builtins.str, builtins.str, builtins.str, builtins.int], committed: tuple[builtins.int, builtins.str, builtins.str, builtins.str, builtins.int], in_window: typing.Sequence[builtins.bool]) -> builtins.bool"
     },
     "rotation_lease_subject_required": {
       "decorators": [],
       "kind": "function",
-      "signature": "(kind: str) -> bool"
+      "signature": "(kind: builtins.str) -> builtins.bool"
     },
     "rotation_path_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(name: str, lock: bool, symlink: bool, regular: bool) -> str"
+      "signature": "(name: builtins.str, lock: builtins.bool, symlink: builtins.bool, regular: builtins.bool) -> builtins.str"
     },
     "runtime_directory_access_issues": {
       "decorators": [],
       "kind": "function",
-      "signature": "(path: bytes) -> list[tuple[str, str]]"
+      "signature": "(path: bytes) -> builtins.list[tuple[builtins.str, builtins.str]]"
     },
     "runtime_staging_entries": {
       "decorators": [],
       "kind": "function",
-      "signature": "(root: str | os.PathLike[str]) -> list[str]"
+      "signature": "(root: str | os.PathLike[str]) -> builtins.list[builtins.str]"
     },
     "runtime_staging_file_identity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(path: str | os.PathLike[str]) -> typing.Optional[tuple[int, int, int, int]]"
+      "signature": "(path: str | os.PathLike[str]) -> typing.Optional[tuple[builtins.int, builtins.int, builtins.int, builtins.int]]"
     },
     "runtime_staging_is_too_recent": {
       "decorators": [],
       "kind": "function",
-      "signature": "(now: float, newest_mtime: float, grace_seconds: int) -> bool"
+      "signature": "(now: builtins.float, newest_mtime: builtins.float, grace_seconds: int) -> builtins.bool"
     },
     "sanitize_export_video_file_stem": {
       "decorators": [],
@@ -1935,12 +1973,12 @@
     "sanitize_runtime_manifest_token": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str) -> str"
+      "signature": "(value: str) -> builtins.str"
     },
     "sap_case_start_indices": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Sequence[tuple[int, str, int]]) -> list[int]"
+      "signature": "(rows: typing.Sequence[tuple[builtins.int, builtins.str, builtins.int]]) -> builtins.list[builtins.int]"
     },
     "scalar_frame_number_to_seconds": {
       "decorators": [],
@@ -1970,7 +2008,7 @@
     "segment_annotation_frame_rows": {
       "decorators": [],
       "kind": "function",
-      "signature": "(segments: typing.Sequence[tuple[int, int, int, int]], ordered_frames: typing.Sequence[tuple[int, int, int]]) -> list[tuple[int, list[tuple[int, int]]]]"
+      "signature": "(segments: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int, builtins.int]], ordered_frames: typing.Sequence[tuple[builtins.int, builtins.int, builtins.int]]) -> builtins.list[tuple[builtins.int, builtins.list[tuple[builtins.int, builtins.int]]]]"
     },
     "segment_status_with_history": {
       "decorators": [],
@@ -1980,27 +2018,27 @@
     "select_electrical_sample_indices": {
       "decorators": [],
       "kind": "function",
-      "signature": "(samples: typing.Sequence[int], targets: typing.Iterator[tuple[int, int]], clock_base: tuple[int, int], uncertainty: tuple[int, int], error_budget: tuple[int, int]) -> list[int]"
+      "signature": "(samples: typing.Sequence[builtins.int], targets: typing.Iterator[tuple[int, int]], clock_base: tuple[builtins.int, builtins.int], uncertainty: tuple[builtins.int, builtins.int], error_budget: tuple[builtins.int, builtins.int]) -> builtins.list[builtins.int]"
     },
     "select_integrity_probe_fps": {
       "decorators": [],
       "kind": "function",
-      "signature": "(average_rate: typing.Any, nominal_rate: typing.Any) -> typing.Optional[float]"
+      "signature": "(average_rate: typing.Any, nominal_rate: typing.Any) -> typing.Optional[builtins.float]"
     },
     "select_report_classification_mentions": {
       "decorators": [],
       "kind": "function",
-      "signature": "(sentences: typing.Sequence[tuple[int, int]], present_mentions: typing.Sequence[tuple[int, str]], candidates: typing.Sequence[tuple[int, int, str, str, str]]) -> list[int]"
+      "signature": "(sentences: typing.Sequence[tuple[builtins.int, builtins.int]], present_mentions: typing.Sequence[tuple[builtins.int, builtins.str]], candidates: typing.Sequence[tuple[builtins.int, builtins.int, builtins.str, builtins.str, builtins.str]]) -> builtins.list[builtins.int]"
     },
     "select_report_finding_mentions": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[tuple[int, int, str, str]]) -> list[int]"
+      "signature": "(candidates: typing.Sequence[tuple[builtins.int, builtins.int, builtins.str, builtins.str]]) -> builtins.list[builtins.int]"
     },
     "select_report_linked_finding": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidate_ids: typing.Sequence[typing.Any], requested: typing.Any) -> typing.Optional[int]"
+      "signature": "(candidate_ids: typing.Sequence[typing.Any], requested: typing.Any) -> typing.Optional[builtins.int]"
     },
     "select_report_materialization_text": {
       "decorators": [],
@@ -2015,32 +2053,32 @@
     "select_storage_placement_index": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[tuple[str, int, int, int, int, int, int]], expected_bytes: int, required_bytes: int) -> typing.Optional[int]"
+      "signature": "(candidates: typing.Sequence[tuple[builtins.str, builtins.int, builtins.int, builtins.int, builtins.int, builtins.int, builtins.int]], expected_bytes: builtins.int, required_bytes: builtins.int) -> typing.Optional[builtins.int]"
     },
     "selected_frame_runs": {
       "decorators": [],
       "kind": "function",
-      "signature": "(frame_numbers: typing.Sequence[int]) -> list[tuple[int, int]]"
+      "signature": "(frame_numbers: typing.Sequence[builtins.int]) -> builtins.list[tuple[builtins.int, builtins.int]]"
     },
     "selected_frame_select_expression": {
       "decorators": [],
       "kind": "function",
-      "signature": "(runs: typing.Sequence[tuple[int, int]]) -> str"
+      "signature": "(runs: typing.Sequence[tuple[builtins.int, builtins.int]]) -> builtins.str"
     },
     "serialize_encrypted_header": {
       "decorators": [],
       "kind": "function",
-      "signature": "(version: int, chunk_size: int, key_material: tuple[bytes, bytes, bytes], identifiers: tuple[typing.Optional[bytes], typing.Optional[bytes]]) -> bytes"
+      "signature": "(version: builtins.int, chunk_size: builtins.int, key_material: tuple[bytes, bytes, bytes], identifiers: tuple[typing.Optional[bytes], typing.Optional[bytes]]) -> bytes"
     },
     "snapshot_runtime_staging_tree": {
       "decorators": [],
       "kind": "function",
-      "signature": "(path: str | os.PathLike[str]) -> tuple[int, float, bool]"
+      "signature": "(path: str | os.PathLike[str]) -> tuple[builtins.int, builtins.float, builtins.bool]"
     },
     "source_coordinate_admission": {
       "decorators": [],
       "kind": "function",
-      "signature": "(unpublished_raw: bool, prior: tuple[bool, bool, bool], frozen: bool, decoded: int, rows: typing.Sequence[tuple[int, bool, bool]]) -> tuple[bool, bool]"
+      "signature": "(unpublished_raw: builtins.bool, prior: tuple[builtins.bool, builtins.bool, builtins.bool], frozen: builtins.bool, decoded: builtins.int, rows: typing.Sequence[tuple[builtins.int, builtins.bool, builtins.bool]]) -> tuple[builtins.bool, builtins.bool]"
     },
     "stable_file_identity": {
       "decorators": [],
@@ -2055,37 +2093,37 @@
     "storage_balance_capacity": {
       "decorators": [],
       "kind": "function",
-      "signature": "(capacity: tuple[int, int, int, int, int], policy: tuple[int, int, int]) -> tuple[bool, int]"
+      "signature": "(capacity: tuple[builtins.int, builtins.int, builtins.int, builtins.int, builtins.int], policy: tuple[builtins.int, builtins.int, int]) -> tuple[builtins.bool, int]"
     },
     "storage_balance_prefix_count": {
       "decorators": [],
       "kind": "function",
-      "signature": "(sorted_sizes: typing.Sequence[int], required_relief: int) -> int"
+      "signature": "(sorted_sizes: typing.Sequence[builtins.int], required_relief: int) -> builtins.int"
     },
     "storage_balance_work_allows_retry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(work_status: str) -> bool"
+      "signature": "(work_status: builtins.str) -> builtins.bool"
     },
     "storage_profile_policy_rows": {
       "decorators": [],
       "kind": "function",
-      "signature": "() -> list[tuple[str, str, str]]"
+      "signature": "() -> builtins.list[tuple[builtins.str, builtins.str, builtins.str]]"
     },
     "storage_rotation_allows_receipt": {
       "decorators": [],
       "kind": "function",
-      "signature": "(state: str, is_cleanup: bool) -> bool"
+      "signature": "(state: builtins.str, is_cleanup: builtins.bool) -> builtins.bool"
     },
     "storage_rotation_allows_retry": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rotation_state: str, was_committed: bool, matches_source: bool, matches_target: bool, source_role: str, source_state: str, target_state: str, reservation_status: str, matches_reservation: bool) -> bool"
+      "signature": "(rotation_state: builtins.str, was_committed: builtins.bool, matches_source: builtins.bool, matches_target: builtins.bool, source_role: builtins.str, source_state: builtins.str, target_state: builtins.str, reservation_status: builtins.str, matches_reservation: builtins.bool) -> builtins.bool"
     },
     "storage_telemetry_policy_usable": {
       "decorators": [],
       "kind": "function",
-      "signature": "(total: int, policy_available: int, counters: tuple[int, int, int]) -> typing.Optional[int]"
+      "signature": "(total: int, policy_available: int, counters: tuple[builtins.int, builtins.int, builtins.int]) -> typing.Optional[int]"
     },
     "structured_log_collection_items": {
       "decorators": [],
@@ -2105,62 +2143,62 @@
     "study_package_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(requested: str, module: str, installed: typing.Optional[str], active: typing.Optional[tuple[str, bool]]) -> str"
+      "signature": "(requested: builtins.str, module: builtins.str, installed: typing.Optional[builtins.str], active: typing.Optional[tuple[builtins.str, builtins.bool]]) -> builtins.str"
     },
     "study_preset_identity_collision": {
       "decorators": [],
       "kind": "function",
-      "signature": "(natural_names: typing.Sequence[typing.Sequence[bytes]], label_set_keys: typing.Sequence[tuple[bytes, bytes]]) -> typing.Optional[str]"
+      "signature": "(natural_names: typing.Sequence[typing.Sequence[bytes]], label_set_keys: typing.Sequence[tuple[bytes, bytes]]) -> typing.Optional[builtins.str]"
     },
     "study_revision_leaves": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: typing.Any, path: bytes) -> list[tuple[bytes, typing.Any, str]]"
+      "signature": "(value: typing.Any, path: bytes) -> builtins.list[tuple[bytes, typing.Any, builtins.str]]"
     },
     "study_vocabulary_term_order": {
       "decorators": [],
       "kind": "function",
-      "signature": "(terms: typing.Sequence[tuple[bytes, tuple[bytes, bytes]]], alias_names: typing.Sequence[bytes]) -> list[tuple[int, typing.Optional[int], typing.Optional[int]]]"
+      "signature": "(terms: typing.Sequence[tuple[bytes, tuple[bytes, bytes]]], alias_names: typing.Sequence[bytes]) -> builtins.list[tuple[builtins.int, typing.Optional[builtins.int], typing.Optional[builtins.int]]]"
     },
     "study_workbook_text_is_lossless": {
       "decorators": [],
       "kind": "function",
-      "signature": "(utf16_le: bytes) -> bool"
+      "signature": "(utf16_le: bytes) -> builtins.bool"
     },
     "summarize_dataset_frame_buckets": {
       "decorators": [],
       "kind": "function",
-      "signature": "(annotation_buckets: typing.Mapping[int, set[int]], segment_buckets: typing.Mapping[int, set[int]]) -> tuple[int, int, int, dict[int, int]]"
+      "signature": "(annotation_buckets: typing.Mapping[builtins.int, builtins.set[builtins.int]], segment_buckets: typing.Mapping[builtins.int, builtins.set[builtins.int]]) -> tuple[builtins.int, builtins.int, builtins.int, builtins.dict[builtins.int, builtins.int]]"
     },
     "summarize_processed_transcode_statuses": {
       "decorators": [],
       "kind": "function",
-      "signature": "(statuses: typing.Sequence[str]) -> tuple[int, int, int, int, int]"
+      "signature": "(statuses: typing.Sequence[str]) -> tuple[builtins.int, builtins.int, builtins.int, builtins.int, builtins.int]"
     },
     "temporal_rebuild_blocker": {
       "decorators": [],
       "kind": "function",
-      "signature": "(outside: typing.Sequence[bool], automatic: bool) -> tuple[typing.Optional[int], bool]"
+      "signature": "(outside: typing.Sequence[builtins.bool], automatic: builtins.bool) -> tuple[typing.Optional[builtins.int], builtins.bool]"
     },
     "temporal_reservation_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(status: str, same_intent: bool) -> typing.Optional[str]"
+      "signature": "(status: builtins.str, same_intent: builtins.bool) -> typing.Optional[builtins.str]"
     },
     "timestamp_recovery_plan": {
       "decorators": [],
       "kind": "function",
-      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], ticks: typing.Sequence[int], boundaries: typing.Sequence[float], remap: bool, confirmed: bool, receipt: bool) -> tuple[int, bool]"
+      "signature": "(rows: typing.Iterable[tuple[int, int | None, float | None]], ticks: typing.Sequence[builtins.int], boundaries: typing.Sequence[builtins.float], remap: builtins.bool, confirmed: builtins.bool, receipt: builtins.bool) -> tuple[builtins.int, builtins.bool]"
     },
     "training_label_frequencies": {
       "decorators": [],
       "kind": "function",
-      "signature": "(label_count: int, samples: typing.Sequence[tuple[typing.Sequence[float], typing.Sequence[int]]]) -> list[float]"
+      "signature": "(label_count: builtins.int, samples: typing.Sequence[tuple[typing.Sequence[builtins.float], typing.Sequence[builtins.int]]]) -> builtins.list[builtins.float]"
     },
     "transcode_stage": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current: str, next: str) -> str"
+      "signature": "(current: builtins.str, next: builtins.str) -> builtins.str"
     },
     "transfer_log_hashes_key": {
       "decorators": [],
@@ -2180,27 +2218,27 @@
     "transition_media_recovery_item": {
       "decorators": [],
       "kind": "function",
-      "signature": "(state: str, event: str) -> str"
+      "signature": "(state: builtins.str, event: builtins.str) -> builtins.str"
     },
     "transition_media_recovery_run": {
       "decorators": [],
       "kind": "function",
-      "signature": "(state: str, event: str) -> str"
+      "signature": "(state: builtins.str, event: builtins.str) -> builtins.str"
     },
     "transition_operation_lifecycle": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current_state: str, event: str) -> str"
+      "signature": "(current_state: builtins.str, event: builtins.str) -> builtins.str"
     },
     "transition_service_lifecycle": {
       "decorators": [],
       "kind": "function",
-      "signature": "(current_state: str, event: str) -> str"
+      "signature": "(current_state: builtins.str, event: builtins.str) -> builtins.str"
     },
     "unique_identity_reader": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[tuple[str, int, bool]], examiner: bool, stored: typing.Optional[str]) -> int"
+      "signature": "(candidates: typing.Sequence[tuple[builtins.str, builtins.int, builtins.bool]], examiner: builtins.bool, stored: typing.Optional[builtins.str]) -> builtins.int"
     },
     "unwrap_encrypted_file_data_key": {
       "decorators": [],
@@ -2210,37 +2248,37 @@
     "upload_disposition_action": {
       "decorators": [],
       "kind": "function",
-      "signature": "(disposition: str) -> str"
+      "signature": "(disposition: builtins.str) -> builtins.str"
     },
     "upload_job_retry_delay_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(retry_count: int) -> int"
+      "signature": "(retry_count: builtins.int) -> builtins.int"
     },
     "uuid8_int_from_digest": {
       "decorators": [],
       "kind": "function",
-      "signature": "(digest: bytes) -> int"
+      "signature": "(digest: bytes) -> builtins.int"
     },
     "validate_active_learning_selection": {
       "decorators": [],
       "kind": "function",
-      "signature": "(candidates: typing.Sequence[lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract], selection: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningSelectionContract, config: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract, matches_config: bool) -> None"
+      "signature": "(candidates: typing.Sequence[lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract], selection: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningSelectionContract, config: lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract, matches_config: builtins.bool) -> None"
     },
     "validate_canonical_tick_equivalence": {
       "decorators": [],
       "kind": "function",
-      "signature": "(before: tuple[typing.Sequence[int], tuple[int, int]], after: tuple[typing.Sequence[int], tuple[int, int]]) -> None"
+      "signature": "(before: tuple[typing.Sequence[builtins.int], tuple[builtins.int, builtins.int]], after: tuple[typing.Sequence[builtins.int], tuple[builtins.int, builtins.int]]) -> None"
     },
     "validate_encrypted_partial_record": {
       "decorators": [],
       "kind": "function",
-      "signature": "(header_bytes: bytes, counter: int, ciphertext_length: int, expected_length: int) -> None"
+      "signature": "(header_bytes: bytes, counter: builtins.int, ciphertext_length: builtins.int, expected_length: builtins.int) -> None"
     },
     "validate_frame_batch": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processing_error: bool, extracted: bool, requested: int, matched: int) -> None"
+      "signature": "(processing_error: builtins.bool, extracted: builtins.bool, requested: builtins.int, matched: builtins.int) -> None"
     },
     "validate_hub_transfer_resource_fields": {
       "decorators": [],
@@ -2255,12 +2293,12 @@
     "validate_identity_keyring_delivery": {
       "decorators": [],
       "kind": "function",
-      "signature": "(delivery: str, has_bundle: bool) -> None"
+      "signature": "(delivery: str, has_bundle: builtins.bool) -> None"
     },
     "validate_identity_rotation": {
       "decorators": [],
       "kind": "function",
-      "signature": "(apply: bool, partial: bool, compromised: bool, configured: bool, expected: tuple[bool, bool]) -> None"
+      "signature": "(apply: builtins.bool, partial: builtins.bool, compromised: builtins.bool, configured: builtins.bool, expected: tuple[builtins.bool, builtins.bool]) -> None"
     },
     "validate_identity_salt_strength": {
       "decorators": [],
@@ -2275,7 +2313,7 @@
     "validate_keyring_salt_material": {
       "decorators": [],
       "kind": "function",
-      "signature": "(value: str, allow_legacy: bool) -> None"
+      "signature": "(value: str, allow_legacy: builtins.bool) -> None"
     },
     "validate_keyring_secret_line": {
       "decorators": [],
@@ -2290,32 +2328,32 @@
     "validate_matching_session": {
       "decorators": [],
       "kind": "function",
-      "signature": "(event: str, started: bool, succeeded: bool, completed: bool, consumed: bool) -> None"
+      "signature": "(event: builtins.str, started: builtins.bool, succeeded: builtins.bool, completed: builtins.bool, consumed: builtins.bool) -> None"
     },
     "validate_media_advance": {
       "decorators": [],
       "kind": "function",
-      "signature": "(processing_error: bool) -> None"
+      "signature": "(processing_error: builtins.bool) -> None"
     },
     "validate_media_flags": {
       "decorators": [],
       "kind": "function",
-      "signature": "(video: bool, failed: bool, changes: typing.Sequence[tuple[str, bool]]) -> None"
+      "signature": "(video: builtins.bool, failed: builtins.bool, changes: typing.Sequence[tuple[builtins.str, builtins.bool]]) -> None"
     },
     "validate_processed_relative_drift": {
       "decorators": [],
       "kind": "function",
-      "signature": "(before: typing.Sequence[float], after: typing.Sequence[float], duration_tolerance: float, output_tick: float) -> None"
+      "signature": "(before: typing.Sequence[builtins.float], after: typing.Sequence[builtins.float], duration_tolerance: builtins.float, output_tick: builtins.float) -> None"
     },
     "validate_recovery_bounds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(count: int, first: float, terminal: float, segments: typing.Sequence[tuple[int, int]], annotations: typing.Sequence[tuple[float, float]]) -> None"
+      "signature": "(count: builtins.int, first: builtins.float, terminal: builtins.float, segments: typing.Sequence[tuple[builtins.int, builtins.int]], annotations: typing.Sequence[tuple[builtins.float, builtins.float]]) -> None"
     },
     "validate_recovery_operator": {
       "decorators": [],
       "kind": "function",
-      "signature": "(remap: bool, preview: bool, operator: typing.Optional[str]) -> None"
+      "signature": "(remap: builtins.bool, preview: builtins.bool, operator: typing.Optional[builtins.str]) -> None"
     },
     "validate_report_history_limit": {
       "decorators": [],
@@ -2365,37 +2403,37 @@
     "validate_study_cohort_filters": {
       "decorators": [],
       "kind": "function",
-      "signature": "(dates: tuple[typing.Optional[int], typing.Optional[int]], has_report: str, has_video: str, limit: str, default_limit: int, maximum_limit: int) -> tuple[typing.Optional[bool], typing.Optional[bool], int]"
+      "signature": "(dates: tuple[typing.Optional[builtins.int], typing.Optional[builtins.int]], has_report: str, has_video: str, limit: str, default_limit: builtins.int, maximum_limit: builtins.int) -> tuple[typing.Optional[builtins.bool], typing.Optional[builtins.bool], builtins.int]"
     },
     "validate_temporal_score_frame_numbers": {
       "decorators": [],
       "kind": "function",
-      "signature": "(frame_numbers: tuple[int, ...], row_count: int, error_type: type) -> None"
+      "signature": "(frame_numbers: tuple[int, ...], row_count: builtins.int, error_type: type) -> None"
     },
     "validate_timeline_clock_base": {
       "decorators": [],
       "kind": "function",
-      "signature": "(_clock: tuple[int, int]) -> None"
+      "signature": "(_clock: tuple[builtins.int, builtins.int]) -> None"
     },
     "validate_timeline_decoder_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(actual: float, tick: tuple[int, int, int]) -> float"
+      "signature": "(actual: builtins.float, tick: tuple[builtins.int, builtins.int, builtins.int]) -> builtins.float"
     },
     "validate_timeline_frame_bounds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(timestamp: float, origin: float, terminal_boundary: tuple[typing.Optional[float], bool]) -> float"
+      "signature": "(timestamp: builtins.float, origin: builtins.float, terminal_boundary: tuple[typing.Optional[builtins.float], builtins.bool]) -> builtins.float"
     },
     "validate_timeline_timestamp": {
       "decorators": [],
       "kind": "function",
-      "signature": "(timestamp: float, field_name: str) -> float"
+      "signature": "(timestamp: builtins.float, field_name: builtins.str) -> builtins.float"
     },
     "validate_video_export_evidence": {
       "decorators": [],
       "kind": "function",
-      "signature": "(failed: bool, validated: bool, cleaned: bool, segments_validated: bool, digest: str, actor: str) -> None"
+      "signature": "(failed: builtins.bool, validated: builtins.bool, cleaned: builtins.bool, segments_validated: builtins.bool, digest: builtins.str, actor: builtins.str) -> None"
     },
     "validate_workflow_batch_id": {
       "decorators": [],
@@ -2405,7 +2443,7 @@
     "validate_workflow_job_references": {
       "decorators": [],
       "kind": "function",
-      "signature": "(video_imports: typing.Sequence[str], report_imports: typing.Sequence[str], transcodes: typing.Mapping[str, tuple[typing.Optional[str], bool]], streaming: typing.Mapping[str, tuple[typing.Optional[str], typing.Optional[str]]]) -> None"
+      "signature": "(video_imports: typing.Sequence[str], report_imports: typing.Sequence[str], transcodes: typing.Mapping[str, tuple[typing.Optional[str], builtins.bool]], streaming: typing.Mapping[str, tuple[typing.Optional[str], typing.Optional[str]]]) -> None"
     },
     "validate_workflow_report_suffix": {
       "decorators": [],
@@ -2435,17 +2473,17 @@
     "validate_workflow_video_reference": {
       "decorators": [],
       "kind": "function",
-      "signature": "(has_video_id: bool, has_import_job: bool, has_transcode_job: bool) -> None"
+      "signature": "(has_video_id: builtins.bool, has_import_job: builtins.bool, has_transcode_job: builtins.bool) -> None"
     },
     "validate_workload_clock": {
       "decorators": [],
       "kind": "function",
-      "signature": "(started_at: float) -> typing.Optional[float]"
+      "signature": "(started_at: builtins.float) -> typing.Optional[builtins.float]"
     },
     "validated_processed_duration_tolerance": {
       "decorators": [],
       "kind": "function",
-      "signature": "(before: tuple[int, float], after: tuple[int, float], source_frame_rate: float, maximum_duration_drift: float) -> float"
+      "signature": "(before: tuple[builtins.int, builtins.float], after: tuple[builtins.int, builtins.float], source_frame_rate: builtins.float, maximum_duration_drift: builtins.float) -> builtins.float"
     },
     "verify_matching_schedule": {
       "decorators": [],
@@ -2455,32 +2493,32 @@
     "video_annotation_resample_violation": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source: tuple[tuple[tuple[int, int], typing.Optional[tuple[int, int]], typing.Optional[tuple[int, int]]], int, float, bool, bool], output: tuple[tuple[tuple[int, int], typing.Optional[tuple[int, int]], typing.Optional[tuple[int, int]]], int, float, bool, bool], dimensions: tuple[tuple[int, int], tuple[int, int]], max_fps: float, profile: tuple[float, float]) -> typing.Optional[str]"
+      "signature": "(source: tuple[tuple[tuple[builtins.int, builtins.int], typing.Optional[tuple[builtins.int, builtins.int]], typing.Optional[tuple[builtins.int, builtins.int]]], builtins.int, builtins.float, builtins.bool, builtins.bool], output: tuple[tuple[tuple[builtins.int, builtins.int], typing.Optional[tuple[builtins.int, builtins.int]], typing.Optional[tuple[builtins.int, builtins.int]]], builtins.int, builtins.float, builtins.bool, builtins.bool], dimensions: tuple[tuple[int, int], tuple[int, int]], max_fps: builtins.float, profile: tuple[builtins.float, builtins.float]) -> typing.Optional[builtins.str]"
     },
     "video_duration_violation": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source_rate: tuple[int, int], source_seconds: float, output_seconds: float, maximum_drift: float) -> typing.Optional[str]"
+      "signature": "(source_rate: tuple[builtins.int, builtins.int], source_seconds: builtins.float, output_seconds: builtins.float, maximum_drift: builtins.float) -> typing.Optional[builtins.str]"
     },
     "video_hub_export_blocker": {
       "decorators": [],
       "kind": "function",
-      "signature": "(state_present: bool, anonymization_ready: bool, segment: str, present: bool, approved: bool, integrity: str) -> str"
+      "signature": "(state_present: builtins.bool, anonymization_ready: builtins.bool, segment: builtins.str, present: builtins.bool, approved: builtins.bool, integrity: builtins.str) -> builtins.str"
     },
     "video_temporal_metadata_violation": {
       "decorators": [],
       "kind": "function",
-      "signature": "(source: tuple[tuple[tuple[int, int], typing.Optional[tuple[int, int]], typing.Optional[tuple[int, int]]], int, float, bool, bool], output: tuple[tuple[tuple[int, int], typing.Optional[tuple[int, int]], typing.Optional[tuple[int, int]]], int, float, bool, bool], relative_rate_tolerance: float, maximum_duration_drift: float) -> typing.Optional[tuple[bool, str]]"
+      "signature": "(source: tuple[tuple[tuple[builtins.int, builtins.int], typing.Optional[tuple[builtins.int, builtins.int]], typing.Optional[tuple[builtins.int, builtins.int]]], builtins.int, builtins.float, builtins.bool, builtins.bool], output: tuple[tuple[tuple[builtins.int, builtins.int], typing.Optional[tuple[builtins.int, builtins.int]], typing.Optional[tuple[builtins.int, builtins.int]]], builtins.int, builtins.float, builtins.bool, builtins.bool], relative_rate_tolerance: builtins.float, maximum_duration_drift: builtins.float) -> typing.Optional[tuple[builtins.bool, builtins.str]]"
     },
     "watcher_in_progress_name": {
       "decorators": [],
       "kind": "function",
-      "signature": "(lowercase_basename: bytes, suffixes: typing.Sequence[bytes], markers: typing.Sequence[bytes]) -> bool"
+      "signature": "(lowercase_basename: bytes, suffixes: typing.Sequence[bytes], markers: typing.Sequence[bytes]) -> builtins.bool"
     },
     "watcher_snapshots_match": {
       "decorators": [],
       "kind": "function",
-      "signature": "(expected: tuple[int, int, int, int], current: tuple[int, int, int, int]) -> bool"
+      "signature": "(expected: tuple[int, int, int, int], current: tuple[int, int, int, int]) -> builtins.bool"
     },
     "workflow_current_generation_error": {
       "decorators": [],
@@ -2490,17 +2528,17 @@
     "workflow_upstream_receipt_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(video_import: bool, receipt_token: str, receipt_job_id: str, expected_job_id: str, path: str) -> typing.Optional[str]"
+      "signature": "(video_import: builtins.bool, receipt_token: builtins.str, receipt_job_id: str, expected_job_id: str, path: str) -> typing.Optional[str]"
     },
     "workflow_video_reference_input_error": {
       "decorators": [],
       "kind": "function",
-      "signature": "(has_direct_id: bool, receipt_count: int) -> typing.Optional[str]"
+      "signature": "(has_direct_id: builtins.bool, receipt_count: builtins.int) -> typing.Optional[builtins.str]"
     },
     "workload_duration_seconds": {
       "decorators": [],
       "kind": "function",
-      "signature": "(started_at: float, finished_at: float) -> typing.Optional[float]"
+      "signature": "(started_at: builtins.float, finished_at: builtins.float) -> typing.Optional[builtins.float]"
     },
     "workload_retry_bucket": {
       "decorators": [],

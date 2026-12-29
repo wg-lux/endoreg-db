@@ -88,7 +88,7 @@ pub(crate) fn parse_matching_worker_output(
     candidate_count: i64,
 ) -> PyResult<(&'static str, Option<usize>)> {
     let output = output.as_bytes();
-    py.allow_threads(|| parse_output(output, party, candidate_count))
+    py.detach(|| parse_output(output, party, candidate_count))
         .map(AggregateResult::into_wire)
         .map_err(|message| NativeError::validation(message.into()).into())
 }

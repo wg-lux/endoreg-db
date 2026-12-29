@@ -1,56 +1,50 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::collections::BTreeMap;
 
 use crate::errors::NativeError;
-use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyFrozenSet, PyList, PyModule, PySet, PyString, PyTuple};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3::{prelude::*, IntoPyObjectExt};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "compare_frame_annotation_tracks",
-        args: &[
-            ArgInfo { name: "own", r#type: || TypeInfo::builtin("dict[tuple[int, str], bool]") },
-            ArgInfo { name: "other", r#type: || TypeInfo::builtin("dict[tuple[int, str], bool]") },
-            ArgInfo { name: "durations", r#type: || TypeInfo::builtin("dict[int, float]") },
+        parameters: &[
+            parameter("own", || annotation("dict[tuple[int, str], bool]")),
+            parameter("other", || annotation("dict[tuple[int, str], bool]")),
+            parameter("durations", || annotation("dict[int, float]")),
         ],
-        r#return: || TypeInfo::builtin("tuple[int, int, float | None, float | None, float | None, float | None, int]"),
+        r#return: || annotation("tuple[int, int, float | None, float | None, float | None, float | None, int]"),
         doc: "Compare positive frame-label time and jointly assessed labels in two tracks.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "compare_annotation_findings",
-        args: &[
-            ArgInfo { name: "own", r#type: || TypeInfo::builtin("set[str]") },
-            ArgInfo { name: "other", r#type: || TypeInfo::builtin("set[str]") },
+        parameters: &[
+            parameter("own", || annotation("set[str]")),
+            parameter("other", || annotation("set[str]")),
         ],
-        r#return: || TypeInfo::with_module("tuple[list[str], list[str], list[str], typing.Optional[float]]", "typing".into()),
+        r#return: || annotation("tuple[list[str], list[str], list[str], typing.Optional[float]]"),
         doc: "Return shared, own-only and other-only finding names in lexical order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "project_annotation_findings",
-        args: &[
-            ArgInfo { name: "tracks", r#type: || TypeInfo::builtin("dict[str, dict[tuple[int, str], bool]]") },
-            ArgInfo { name: "modalities", r#type: || TypeInfo::builtin("dict[str, set[tuple[str, str]]]") },
-            ArgInfo { name: "mappings", r#type: || TypeInfo::builtin("list[tuple[str, list[str], str]]") },
-            ArgInfo { name: "principal", r#type: || TypeInfo::builtin("str") },
+        parameters: &[
+            parameter("tracks", || annotation("dict[str, dict[tuple[int, str], bool]]")),
+            parameter("modalities", || annotation("dict[str, set[tuple[str, str]]]")),
+            parameter("mappings", || annotation("list[tuple[str, list[str], str]]")),
+            parameter("principal", || annotation("str")),
         ],
-        r#return: || TypeInfo::builtin("tuple[dict[str, set[str]], list[str]]"),
+        r#return: || annotation("tuple[dict[str, set[str]], list[str]]"),
         doc: "Map unambiguous positive labels and observed modalities to clinical finding names.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -65,19 +59,19 @@ pub(crate) fn project_annotation_findings<'py>(
     principal: &Bound<'py, PyString>,
 ) -> PyResult<(Bound<'py, PyDict>, Bound<'py, PyList>)> {
     let py = tracks.py();
-    let finding_sets = PyDict::new_bound(py);
-    let mut unmapped = PyList::empty_bound(py);
+    let finding_sets = PyDict::new(py);
+    let mut unmapped = PyList::empty(py);
     for (author, track) in tracks.iter() {
-        let positive_labels = PySet::empty_bound(py)?;
-        for (frame_label, value) in track.downcast::<PyDict>()?.iter() {
+        let positive_labels = PySet::empty(py)?;
+        for (frame_label, value) in track.cast::<PyDict>()?.iter() {
             if value.is_truthy()? {
-                positive_labels.add(frame_label.downcast::<PyTuple>()?.get_item(1)?)?;
+                positive_labels.add(frame_label.cast::<PyTuple>()?.get_item(1)?)?;
             }
         }
-        let findings = PySet::empty_bound(py)?;
-        let mapped_labels = PySet::empty_bound(py)?;
+        let findings = PySet::empty(py)?;
+        let mapped_labels = PySet::empty(py)?;
         if let Some(observed) = modalities.get_item(&author)? {
-            let observed = observed.downcast::<PySet>()?;
+            let observed = observed.cast::<PySet>()?;
             for (label, allowed_modalities, finding) in &mappings {
                 let label = label.bind(py);
                 if !positive_labels.contains(label)? {
@@ -94,10 +88,8 @@ pub(crate) fn project_annotation_findings<'py>(
         }
         finding_sets.set_item(&author, findings)?;
         if author.eq(principal)? {
-            let names = positive_labels
-                .sub(mapped_labels)?
-                .downcast_into::<PySet>()?;
-            unmapped = PyList::new_bound(py, names.iter());
+            let names = positive_labels.sub(mapped_labels)?.cast_into::<PySet>()?;
+            unmapped = PyList::new(py, names.iter())?;
             unmapped.sort()?;
         }
     }
@@ -105,7 +97,7 @@ pub(crate) fn project_annotation_findings<'py>(
 }
 
 fn positive_keys<'py>(track: &Bound<'py, PyDict>) -> PyResult<Bound<'py, PySet>> {
-    let positive = PySet::empty_bound(track.py())?;
+    let positive = PySet::empty(track.py())?;
     for (key, value) in track.iter() {
         if value.is_truthy()? {
             positive.add(key)?;
@@ -120,7 +112,7 @@ fn measured_durations<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let mut measured = Vec::with_capacity(keys.len());
     for key in keys {
-        if let Some(duration) = durations.get_item(key.downcast::<PyTuple>()?.get_item(0)?)? {
+        if let Some(duration) = durations.get_item(key.cast::<PyTuple>()?.get_item(0)?)? {
             measured.push(duration);
         }
     }
@@ -151,12 +143,8 @@ pub(crate) fn compare_frame_annotation_tracks<'py>(
     // Match CPython set traversal when accumulating the exact released numeric values.
     let positive_own = positive_keys(own)?;
     let positive_other = positive_keys(other)?;
-    let union = positive_own
-        .bitor(&positive_other)?
-        .downcast_into::<PySet>()?;
-    let intersection = positive_own
-        .bitand(&positive_other)?
-        .downcast_into::<PySet>()?;
+    let union = positive_own.bitor(&positive_other)?.cast_into::<PySet>()?;
+    let intersection = positive_own.bitand(&positive_other)?.cast_into::<PySet>()?;
     let measured = measured_durations(&union, durations)?;
     let missing = union.len() - measured.len();
     for (_, duration) in durations.iter() {
@@ -170,11 +158,11 @@ pub(crate) fn compare_frame_annotation_tracks<'py>(
 
     let (common, seconds, overlap) = if missing == 0 {
         // CPython sum preserves compensated addition and the int/float distinction of zero.
-        let sum = PyModule::import_bound(py, "builtins")?.getattr("sum")?;
+        let sum = PyModule::import(py, "builtins")?.getattr("sum")?;
         let seconds = sum.call1((measured,))?;
         let common = sum.call1((measured_durations(&intersection, durations)?,))?;
         let overlap = if seconds.is_truthy()? {
-            let hundred: PyObject = 100.into_py(py);
+            let hundred: Py<PyAny> = 100.into_py_any(py)?;
             Some(
                 hundred
                     .bind(py)
@@ -190,40 +178,47 @@ pub(crate) fn compare_frame_annotation_tracks<'py>(
         (None, None, None)
     };
 
-    Ok(PyTuple::new_bound(
+    PyTuple::new(
         py,
         [
-            shared.into_py(py),
-            agreeing.into_py(py),
-            percentage(agreeing, shared).into_py(py),
-            common.into_py(py),
-            seconds.into_py(py),
-            overlap.into_py(py),
-            missing.into_py(py),
+            shared.into_py_any(py)?,
+            agreeing.into_py_any(py)?,
+            percentage(agreeing, shared).into_py_any(py)?,
+            common.into_py_any(py)?,
+            seconds.into_py_any(py)?,
+            overlap.into_py_any(py)?,
+            missing.into_py_any(py)?,
         ],
-    ))
+    )
 }
 
 fn ordered_finding_names(value: &Bound<'_, PyAny>) -> PyResult<BTreeMap<Vec<u8>, Py<PyString>>> {
-    let findings: Box<dyn Iterator<Item = Bound<'_, PyAny>>> = match value.downcast::<PySet>() {
+    let findings: Box<dyn Iterator<Item = Bound<'_, PyAny>>> = match value.cast::<PySet>() {
         Ok(set) => Box::new(set.iter()),
-        Err(error) => match value.downcast::<PyFrozenSet>() {
+        Err(error) => match value.cast::<PyFrozenSet>() {
             Ok(set) => Box::new(set.iter()),
             Err(_) => return Err(error.into()),
         },
     };
-    let encode = value.py().get_type_bound::<PyString>().getattr("encode")?;
+    let encode = value.py().get_type::<PyString>().getattr("encode")?;
     findings
         .map(|finding| {
-            let name = finding.downcast_into::<PyString>()?;
+            let name = finding.cast_into::<PyString>()?;
             // Surrogate-pass UTF-8 preserves Python code point ordering and identity.
             let key = encode
                 .call1((&name, "utf-8", "surrogatepass"))?
-                .downcast_into::<PyBytes>()?;
+                .cast_into::<PyBytes>()?;
             Ok((key.as_bytes().to_vec(), name.unbind()))
         })
         .collect()
 }
+
+type FindingComparison = (
+    Vec<Py<PyString>>,
+    Vec<Py<PyString>>,
+    Vec<Py<PyString>>,
+    Option<f64>,
+);
 
 /// Return shared, own-only and other-only finding names in lexical order.
 #[pyfunction]
@@ -231,15 +226,10 @@ pub(crate) fn compare_annotation_findings(
     py: Python<'_>,
     own: &Bound<'_, PyAny>,
     other: &Bound<'_, PyAny>,
-) -> PyResult<(
-    Vec<Py<PyString>>,
-    Vec<Py<PyString>>,
-    Vec<Py<PyString>>,
-    Option<f64>,
-)> {
+) -> PyResult<FindingComparison> {
     let own = ordered_finding_names(own)?;
     let mut other = ordered_finding_names(other)?;
-    Ok(py.allow_threads(move || {
+    Ok(py.detach(move || {
         let mut matching = Vec::new();
         let mut own_only = Vec::new();
         for (key, name) in own {

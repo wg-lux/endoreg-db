@@ -1,7 +1,7 @@
 use crate::errors::NativeError;
-use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::PyInt;
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
 
 fn collapse_code_separators(lowered: &[u8]) -> Result<String, NativeError> {
@@ -29,7 +29,7 @@ fn collapse_code_separators(lowered: &[u8]) -> Result<String, NativeError> {
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn normalize_fhir_code(py: Python<'_>, lowered: PyBackedBytes) -> PyResult<String> {
-    py.allow_threads(move || collapse_code_separators(&lowered))
+    py.detach(move || collapse_code_separators(&lowered))
         .map_err(Into::into)
 }
 
@@ -49,6 +49,8 @@ pub(crate) fn fhir_id_digest_suffix(digest: &str, prefix_length: usize) -> Strin
     digest.chars().take(limit).collect()
 }
 
+type PageOffsets<'py> = (Option<Bound<'py, PyInt>>, Option<Bound<'py, PyInt>>);
+
 /// Return next and previous offsets using the caller's unbounded Python integers.
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -56,22 +58,22 @@ pub(crate) fn fhir_page_navigation<'py>(
     offset: &Bound<'py, PyInt>,
     count: &Bound<'py, PyInt>,
     total: &Bound<'py, PyInt>,
-) -> PyResult<(Option<Bound<'py, PyInt>>, Option<Bound<'py, PyInt>>)> {
+) -> PyResult<PageOffsets<'py>> {
     let end = offset.as_any().add(count.as_any())?;
     let next = if end.lt(total.as_any())? {
-        Some(end.downcast_into::<PyInt>()?)
+        Some(end.cast_into::<PyInt>()?)
     } else {
         None
     };
     let previous = if offset.gt(0)? {
         let start = offset.as_any().sub(count.as_any())?;
         let start = if start.lt(0)? {
-            let zero: PyObject = 0.into_py(offset.py());
+            let zero: Py<PyAny> = 0.into_py_any(offset.py())?;
             zero.into_bound(offset.py())
         } else {
             start
         };
-        Some(start.downcast_into::<PyInt>()?)
+        Some(start.cast_into::<PyInt>()?)
     } else {
         None
     };

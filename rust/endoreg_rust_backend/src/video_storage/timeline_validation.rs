@@ -5,14 +5,16 @@ use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
 use num_traits::{FromPrimitive, Signed, ToPrimitive};
 use pyo3::exceptions::{PyOverflowError, PyValueError, PyZeroDivisionError};
-use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt};
+use pyo3::{prelude::*, Borrowed, IntoPyObjectExt};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, impl_stub_type};
 
 pub(crate) struct FrameRate(BigInt, BigInt);
 
-impl<'py> FromPyObject<'py> for FrameRate {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for FrameRate {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (numerator, denominator) = value.extract()?;
         Ok(Self::from_parts(numerator, denominator))
     }
@@ -48,8 +50,10 @@ pub(crate) struct TimelineMetadata {
     has_time_base: bool,
 }
 
-impl<'py> FromPyObject<'py> for TimelineMetadata {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for TimelineMetadata {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (
             (frame_rate, nominal_rate, measured_rate),
             frame_count,
@@ -85,13 +89,13 @@ fn is_close(left: f64, right: f64, relative: f64, absolute: f64) -> bool {
 }
 
 fn formatted(py: Python<'_>, value: f64, format: &str) -> PyResult<String> {
-    PyFloat::new_bound(py, value)
+    PyFloat::new(py, value)
         .call_method1("__format__", (format,))?
         .extract()
 }
 
 fn formatted_integer(py: Python<'_>, value: &BigInt) -> PyResult<String> {
-    value.to_object(py).bind(py).str()?.extract()
+    value.into_bound_py_any(py)?.str()?.extract()
 }
 
 pub(crate) fn duration_drift(
@@ -223,6 +227,8 @@ pub(crate) fn video_temporal_metadata_violation(
     Ok(None)
 }
 
+type FrameSize<'py> = (Bound<'py, PyInt>, Bound<'py, PyInt>);
+
 /// Check resampling eligibility and the resulting timeline before storage publication.
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -230,10 +236,7 @@ pub(crate) fn video_annotation_resample_violation(
     py: Python<'_>,
     source: TimelineMetadata,
     output: TimelineMetadata,
-    dimensions: (
-        (Bound<'_, PyInt>, Bound<'_, PyInt>),
-        (Bound<'_, PyInt>, Bound<'_, PyInt>),
-    ),
+    dimensions: (FrameSize<'_>, FrameSize<'_>),
     max_fps: f64,
     profile: (f64, f64),
 ) -> PyResult<Option<String>> {

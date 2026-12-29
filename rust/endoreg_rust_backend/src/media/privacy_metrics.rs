@@ -1,3 +1,4 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -5,7 +6,7 @@ use std::hash::Hash;
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyFloat, PyIterator, PyList, PySet, PyString, PyTuple};
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 use crate::errors::NativeError;
 
@@ -15,7 +16,7 @@ fn categorical_atom_bytes<'a>(atom: &'a Bound<'_, PyString>) -> PyResult<Cow<'a,
         Err(error) if error.is_instance_of::<PyUnicodeEncodeError>(atom.py()) => {
             let encoded = atom
                 .call_method1("encode", ("utf-8", "surrogatepass"))?
-                .downcast_into::<PyBytes>()?;
+                .cast_into::<PyBytes>()?;
             Ok(Cow::Owned(encoded.as_bytes().to_vec()))
         }
         Err(error) => Err(error),
@@ -25,11 +26,12 @@ fn categorical_atom_bytes<'a>(atom: &'a Bound<'_, PyString>) -> PyResult<Cow<'a,
 inventory::submit! {
     PyFunctionInfo {
         name: "privacy_categorical_distribution",
-        args: &[],
-        r#return: || TypeInfo::with_module("dict[str, float]", "typing".into()),
+        parameters: &[
+            parameter("atoms", || annotation("typing.Iterable[str]")),
+        ],
+        r#return: || annotation("dict[str, float]"),
         doc: "Count canonical values and return relative frequencies in first occurrence order.",
-        signature: Some("atoms: typing.Iterable[str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -40,8 +42,8 @@ pub(crate) fn privacy_categorical_distribution<'py>(
     let mut indices = HashMap::<Vec<u8>, usize>::new();
     let mut counts: Vec<(Bound<'py, PyString>, usize)> = Vec::new();
     let mut total = 0_usize;
-    for atom in atoms.iter()? {
-        let atom = atom?.downcast_into::<PyString>()?;
+    for atom in atoms.try_iter()? {
+        let atom = atom?.cast_into::<PyString>()?;
         let bytes = categorical_atom_bytes(&atom)?;
         if let Some(&index) = indices.get(bytes.as_ref()) {
             counts[index].1 += 1;
@@ -51,7 +53,7 @@ pub(crate) fn privacy_categorical_distribution<'py>(
         }
         total += 1;
     }
-    let distribution = PyDict::new_bound(atoms.py());
+    let distribution = PyDict::new(atoms.py());
     for (atom, count) in counts {
         distribution.set_item(atom, count as f64 / total as f64)?;
     }
@@ -79,7 +81,7 @@ impl VariationTerms {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn __next__(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let Some(key) = self.support.bind(py).clone().next().transpose()? else {
             return Ok(None);
         };
@@ -91,11 +93,14 @@ impl VariationTerms {
 inventory::submit! {
     PyFunctionInfo {
         name: "privacy_total_variation",
-        args: &[],
-        r#return: || TypeInfo::with_module("float", "typing".into()),
+        parameters: &[
+            parameter("left", || annotation("typing.Mapping[str, float]")),
+            parameter("right", || annotation("typing.Mapping[str, float]")),
+            parameter("support", || annotation("set[str]")),
+        ],
+        r#return: || annotation("float"),
         doc: "Compute total variation in the supplied support traversal order.",
-        signature: Some("left: typing.Mapping[str, float], right: typing.Mapping[str, float], support: set[str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -109,16 +114,16 @@ pub(crate) fn privacy_total_variation<'py>(
     let differences = Py::new(
         py,
         VariationTerms {
-            support: support.as_any().iter()?.unbind(),
+            support: support.as_any().try_iter()?.unbind(),
             left: left.unbind(),
             right: right.unbind(),
         },
     )?;
     let sum = py
-        .import_bound("builtins")?
+        .import("builtins")?
         .getattr("sum")?
         .call1((differences,))?;
-    PyFloat::new_bound(py, 0.5).as_any().mul(sum)?.extract()
+    PyFloat::new(py, 0.5).as_any().mul(sum)?.extract()
 }
 
 fn kl_divergence<'py>(
@@ -128,7 +133,7 @@ fn kl_divergence<'py>(
     log2: &Bound<'py, PyAny>,
 ) -> PyResult<f64> {
     let mut result = 0.0;
-    for (key, midpoint_mass) in support.as_any().iter()?.zip(midpoint) {
+    for (key, midpoint_mass) in support.as_any().try_iter()?.zip(midpoint) {
         let key = key?;
         let probability = mass(source, &key)?;
         if probability.le(0.0)? {
@@ -144,11 +149,14 @@ fn kl_divergence<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "privacy_jensen_shannon",
-        args: &[],
-        r#return: || TypeInfo::with_module("float", "typing".into()),
+        parameters: &[
+            parameter("left", || annotation("typing.Mapping[str, float]")),
+            parameter("right", || annotation("typing.Mapping[str, float]")),
+            parameter("support", || annotation("set[str]")),
+        ],
+        r#return: || annotation("float"),
         doc: "Compute Jensen-Shannon divergence in the supplied support traversal order.",
-        signature: Some("left: typing.Mapping[str, float], right: typing.Mapping[str, float], support: set[str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -159,17 +167,17 @@ pub(crate) fn privacy_jensen_shannon<'py>(
     support: &Bound<'py, PySet>,
 ) -> PyResult<f64> {
     let py = support.py();
-    let half = PyFloat::new_bound(py, 0.5);
+    let half = PyFloat::new(py, 0.5);
     let midpoint = support
         .as_any()
-        .iter()?
+        .try_iter()?
         .map(|key| {
             let key = key?;
             half.as_any()
                 .mul(mass(left, &key)?.add(mass(right, &key)?)?)
         })
         .collect::<PyResult<Vec<_>>>()?;
-    let log2 = py.import_bound("math")?.getattr("log2")?;
+    let log2 = py.import("math")?.getattr("log2")?;
     Ok(0.5 * kl_divergence(left, support, &midpoint, &log2)?
         + 0.5 * kl_divergence(right, support, &midpoint, &log2)?)
 }
@@ -207,7 +215,7 @@ pub(crate) fn integrate_wasserstein_intervals(
     py: Python<'_>,
     intervals: Vec<(f64, f64, f64)>,
 ) -> f64 {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut accumulator = WassersteinAccumulator::default();
         for (left_mass, right_mass, width) in intervals {
             accumulator.add_interval(left_mass, right_mass, width);
@@ -229,9 +237,9 @@ fn finite_float_samples(
     let mut histogram = FloatHistogram::new();
     let mut lengths = [0; 2];
     for (side, sample) in samples.into_iter().enumerate() {
-        for value in sample.iter()? {
+        for value in sample.try_iter()? {
             let value = value?;
-            let Ok(value) = value.downcast_exact::<PyFloat>() else {
+            let Ok(value) = value.cast_exact::<PyFloat>() else {
                 return Ok(None);
             };
             let coordinate = value.value();
@@ -275,18 +283,18 @@ fn integrate_compatible_samples<'py>(
     right: &Bound<'py, PyAny>,
 ) -> PyResult<f64> {
     let py = left.py();
-    let counter = py.import_bound("collections")?.getattr("Counter")?;
+    let counter = py.import("collections")?.getattr("Counter")?;
     let left_counts = counter.call1((left,))?;
     let right_counts = counter.call1((right,))?;
-    let set = py.get_type_bound::<PySet>();
+    let set = py.get_type::<PySet>();
     let support = set
         .call1((&left_counts,))?
         .bitor(set.call1((&right_counts,))?)?;
     let coordinates = py
-        .import_bound("builtins")?
+        .import("builtins")?
         .getattr("sorted")?
         .call1((support,))?;
-    let mut coordinates = coordinates.iter()?;
+    let mut coordinates = coordinates.try_iter()?;
     let Some(mut coordinate) = coordinates.next().transpose()? else {
         return Ok(0.0);
     };
@@ -311,11 +319,13 @@ fn integrate_compatible_samples<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "privacy_wasserstein_samples",
-        args: &[],
-        r#return: || TypeInfo::with_module("float", "typing".into()),
+        parameters: &[
+            parameter("left", || annotation("typing.Sequence[float]")),
+            parameter("right", || annotation("typing.Sequence[float]")),
+        ],
+        r#return: || annotation("float"),
         doc: "Compare two ordered numeric distributions without materializing Python intervals.",
-        signature: Some("left: typing.Sequence[float], right: typing.Sequence[float]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -333,7 +343,7 @@ pub(crate) fn privacy_wasserstein_samples<'py>(
     if let Some((histogram, lengths)) = finite_float_samples([left, right])? {
         return Ok(left
             .py()
-            .allow_threads(move || integrate_float_histogram(histogram, lengths)));
+            .detach(move || integrate_float_histogram(histogram, lengths)));
     }
     integrate_compatible_samples(left, right)
 }
@@ -359,7 +369,7 @@ fn accumulate_privacy_groups<Key: Eq + Hash, Accumulator: Default>(
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn group_privacy_release_rows(py: Python<'_>, keys: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
-    py.allow_threads(move || accumulate_privacy_groups(keys.into_iter(), Vec::push))
+    py.detach(move || accumulate_privacy_groups(keys.into_iter(), Vec::push))
 }
 
 fn privacy_projections(
@@ -412,6 +422,6 @@ pub(crate) fn audit_privacy_release_projections(
     columns: Vec<Vec<usize>>,
     minimum_size: usize,
 ) -> PyResult<Vec<(usize, usize, usize)>> {
-    py.allow_threads(move || privacy_projections(&keys, &columns, minimum_size))
+    py.detach(move || privacy_projections(&keys, &columns, minimum_size))
         .map_err(Into::into)
 }

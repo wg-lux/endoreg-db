@@ -1,14 +1,10 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
-use pyo3::sync::GILOnceCell;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyInt, PyString};
-use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
-static TASK_FAMILIES: GILOnceCell<Py<PyDict>> = GILOnceCell::new();
+static TASK_FAMILIES: PyOnceLock<Py<PyDict>> = PyOnceLock::new();
 
 const TASK_FAMILY_NAMES: &[(&str, &str)] = &[
     ("endoreg_db.video_upload_import", "video_upload_import"),
@@ -59,22 +55,23 @@ const TASK_FAMILY_NAMES: &[(&str, &str)] = &[
 inventory::submit! {
     PyFunctionInfo {
         name: "workload_task_family",
-        args: &[ArgInfo { name: "task_name", r#type: || TypeInfo::builtin("object") }],
-        r#return: || TypeInfo::builtin("str"),
+        parameters: &[
+            parameter("task_name", || annotation("object")),
+        ],
+        r#return: || annotation("str"),
         doc: "Return the bounded family of a recognized workload task name.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 #[pyfunction]
 pub(crate) fn workload_task_family(task_name: &Bound<'_, PyAny>) -> PyResult<String> {
     let py = task_name.py();
-    if !task_name.is_instance(py.get_type_bound::<PyString>().as_any())? {
+    if !task_name.is_instance(py.get_type::<PyString>().as_any())? {
         return Ok("unknown".to_owned());
     }
     let families = TASK_FAMILIES.get_or_try_init(py, || {
-        let families = PyDict::new_bound(py);
+        let families = PyDict::new(py);
         for &(task, family) in TASK_FAMILY_NAMES {
             families.set_item(task, family)?;
         }
@@ -89,19 +86,20 @@ pub(crate) fn workload_task_family(task_name: &Bound<'_, PyAny>) -> PyResult<Str
 inventory::submit! {
     PyFunctionInfo {
         name: "workload_retry_bucket",
-        args: &[ArgInfo { name: "value", r#type: || TypeInfo::builtin("object") }],
-        r#return: || TypeInfo::builtin("str"),
+        parameters: &[
+            parameter("value", || annotation("object")),
+        ],
+        r#return: || annotation("str"),
         doc: "Classify a retry count into the existing bounded metric buckets.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 #[pyfunction]
 pub(crate) fn workload_retry_bucket(value: &Bound<'_, PyAny>) -> PyResult<&'static str> {
     let py = value.py();
-    if !value.is_instance(py.get_type_bound::<PyInt>().as_any())?
-        || value.is_instance(py.get_type_bound::<PyBool>().as_any())?
+    if !value.is_instance(py.get_type::<PyInt>().as_any())?
+        || value.is_instance(py.get_type::<PyBool>().as_any())?
         || value.lt(0)?
     {
         return Ok("unknown");

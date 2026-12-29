@@ -1,9 +1,10 @@
 use super::storage_placement::byte_accounting;
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use num_bigint::BigInt;
-use pyo3::prelude::*;
 use pyo3::types::PyString;
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3::{prelude::*, IntoPyObjectExt};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 const UNREACHABLE_NODE: &str = "storage_node_unreachable";
 
@@ -57,16 +58,15 @@ impl Outcome {
 inventory::submit! {
     PyFunctionInfo {
         name: "classify_storage_observation",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[str, str, str, bool] | typing.Literal['cleanup_receipt', 'verified_peer']",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("placement_requested", || annotation("bool")),
+            parameter("reachable", || annotation("bool")),
+            parameter("remote", || annotation("tuple[int | None, int | None, str, int] | None")),
+            parameter("placement", || annotation("tuple[bool, bool, bool, bool, int, int, str] | None")),
+        ],
+        r#return: || annotation("tuple[str, str, str, bool] | typing.Literal['cleanup_receipt', 'verified_peer']"),
         doc: "Classify a storage observation or request the necessary missing-copy lookup.",
-        signature: Some(
-            "placement_requested: bool, reachable: bool, remote: tuple[int | None, int | None, str, int] | None, placement: tuple[bool, bool, bool, bool, int, int, str] | None",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -78,7 +78,7 @@ pub(crate) fn classify_storage_observation<'py>(
     reachable: bool,
     remote: Option<RemoteFacts<'py>>,
     placement: Option<PlacementFacts<'py>>,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     if placement_requested && placement.is_none() {
         return Err(validation_error(
             "Referenced storage placement does not exist.",
@@ -90,18 +90,18 @@ pub(crate) fn classify_storage_observation<'py>(
         ));
     }
     if !reachable {
-        return Ok(Outcome::Unreachable.wire().into_py(py));
+        return Outcome::Unreachable.wire().into_py_any(py);
     }
     let Some((_, superseded, committed, primary, generation, size, hash)) = placement else {
-        return Ok(Outcome::StorageOnly.wire().into_py(py));
+        return Outcome::StorageOnly.wire().into_py_any(py);
     };
     let Some((remote_generation, remote_size, remote_hash, copies)) = remote else {
         return Ok(if superseded {
-            "cleanup_receipt".into_py(py)
+            "cleanup_receipt".into_py_any(py)?
         } else if committed && primary {
-            "verified_peer".into_py(py)
+            "verified_peer".into_py_any(py)?
         } else {
-            Outcome::DatabaseOnly.wire().into_py(py)
+            Outcome::DatabaseOnly.wire().into_py_any(py)?
         });
     };
     let outcome = if copies > BigInt::from(1) {
@@ -113,17 +113,19 @@ pub(crate) fn classify_storage_observation<'py>(
     } else {
         Outcome::Healthy
     };
-    Ok(outcome.wire().into_py(py))
+    outcome.wire().into_py_any(py)
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "finish_storage_absence",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[str, str, str, bool]"),
+        parameters: &[
+            parameter("has_cleanup_receipt", || annotation("bool")),
+            parameter("has_verified_peer", || annotation("bool | None")),
+        ],
+        r#return: || annotation("tuple[str, str, str, bool]"),
         doc: "Resolve missing-copy classification from the requested database evidence.",
-        signature: Some("has_cleanup_receipt: bool, has_verified_peer: bool | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -182,7 +184,7 @@ pub(crate) fn classify_storage_node_health(
     low_threshold: u64,
     skew_threshold: u64,
 ) -> (Vec<NodeHealthEvent>, NodeHealthCounts) {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut events = Vec::new();
         let mut unreachable_count = 0;
         let mut stale_count = 0;

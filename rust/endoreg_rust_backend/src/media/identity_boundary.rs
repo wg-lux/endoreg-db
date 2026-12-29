@@ -1,10 +1,11 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::collections::HashSet;
 
 use pyo3::exceptions::{PyRecursionError, PyUnicodeEncodeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyIterator, PyList, PySet, PyString, PyTuple, PyType};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType,
 };
 
 use crate::errors::validation_error;
@@ -39,11 +40,12 @@ fn blocked_normalized_field(field: &[u8]) -> bool {
 inventory::submit! {
     PyFunctionInfo {
         name: "identity_field_is_blocked",
-        args: &[],
+        parameters: &[
+            parameter("field", || annotation("str")),
+        ],
         r#return: bool::type_output,
         doc: "Classify a field name using the source-node identity disclosure policy.",
-        signature: Some("field: str"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -51,7 +53,7 @@ inventory::submit! {
 #[pyfunction]
 pub(crate) fn identity_field_is_blocked(field: &Bound<'_, PyAny>) -> PyResult<bool> {
     if field.is_exact_instance_of::<PyString>() {
-        match field.downcast::<PyString>()?.to_str() {
+        match field.cast::<PyString>()?.to_str() {
             Ok(value) if value.is_ascii() => {
                 let normalized: Vec<u8> = value
                     .bytes()
@@ -75,7 +77,7 @@ pub(crate) fn identity_field_is_blocked(field: &Bound<'_, PyAny>) -> PyResult<bo
     if normalized.is_exact_instance_of::<PyString>() {
         let encoded = normalized.call_method1("encode", ("utf-8", "surrogatepass"))?;
         return Ok(blocked_normalized_field(
-            encoded.downcast::<PyBytes>()?.as_bytes(),
+            encoded.cast::<PyBytes>()?.as_bytes(),
         ));
     }
 
@@ -97,24 +99,25 @@ pub(crate) fn identity_field_is_blocked(field: &Bound<'_, PyAny>) -> PyResult<bo
 }
 
 fn is_blocked_identity_string(value: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let string_type = value.py().get_type_bound::<PyString>();
+    let string_type = value.py().get_type::<PyString>();
     Ok(value.is_instance(string_type.as_any())? && identity_field_is_blocked(value)?)
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "identity_fields_are_blocked",
-        args: &[],
-        r#return: || TypeInfo::with_module("bool", "typing".into()),
+        parameters: &[
+            parameter("fields", || annotation("typing.Iterable[object]")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Check an iterable of field names in its original order.",
-        signature: Some("fields: typing.Iterable[object]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 #[pyfunction]
 pub(crate) fn identity_fields_are_blocked(fields: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for field in fields.iter()? {
+    for field in fields.try_iter()? {
         if is_blocked_identity_string(&field?)? {
             return Ok(true);
         }
@@ -137,21 +140,23 @@ fn inspect_payload_value<'py>(
             return Ok(PayloadStep::Blocked);
         }
         // Check every key before calling values(), including for custom mappings.
-        return Ok(PayloadStep::Children(value.call_method0("values")?.iter()?));
+        return Ok(PayloadStep::Children(
+            value.call_method0("values")?.try_iter()?,
+        ));
     }
 
     let py = value.py();
-    if value.is_instance(py.get_type_bound::<PyString>().as_any())? {
+    if value.is_instance(py.get_type::<PyString>().as_any())? {
         return Ok(if is_blocked_identity_string(value)? {
             PayloadStep::Blocked
         } else {
             PayloadStep::Leaf
         });
     }
-    if value.is_instance(py.get_type_bound::<PyList>().as_any())?
-        || value.is_instance(py.get_type_bound::<PyTuple>().as_any())?
+    if value.is_instance(py.get_type::<PyList>().as_any())?
+        || value.is_instance(py.get_type::<PyTuple>().as_any())?
     {
-        return Ok(PayloadStep::Children(value.iter()?));
+        return Ok(PayloadStep::Children(value.try_iter()?));
     }
     Ok(PayloadStep::Leaf)
 }
@@ -159,11 +164,14 @@ fn inspect_payload_value<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "identity_payload_is_blocked",
-        args: &[],
+        parameters: &[
+            parameter("payload", || annotation("object")),
+            parameter("mapping_type", || annotation("type[object]")),
+            parameter("max_depth", || annotation("int")),
+        ],
         r#return: bool::type_output,
         doc: "Check a payload with a bounded stack and preserve provider iteration order.",
-        signature: Some("payload: object, mapping_type: type[object], max_depth: int"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -217,22 +225,22 @@ fn validate_transfer_row_fields(
     let py = row.py();
     // Keep Python set, sort, and join semantics for dict and string subclasses
     // and keys containing unpaired Unicode surrogates.
-    let keys = py.get_type_bound::<PySet>().call1((row,))?;
+    let keys = py.get_type::<PySet>().call1((row,))?;
     let forbidden = match rule {
         TransferFieldRule::AllowOnly(fields) => {
-            keys.call_method1("difference", (PySet::new_bound(py, fields)?,))?
+            keys.call_method1("difference", (PySet::new(py, fields)?,))?
         }
         TransferFieldRule::Deny(fields) => {
-            keys.call_method1("intersection", (PySet::new_bound(py, fields)?,))?
+            keys.call_method1("intersection", (PySet::new(py, fields)?,))?
         }
     };
     if forbidden.is_truthy()? {
         let ordered = py
-            .import_bound("builtins")?
+            .import("builtins")?
             .getattr("sorted")?
             .call1((forbidden,))?;
-        let names = PyString::new_bound(py, ", ").call_method1("join", (ordered,))?;
-        let message = PyString::new_bound(py, prefix).call_method1("__add__", (names,))?;
+        let names = PyString::new(py, ", ").call_method1("join", (ordered,))?;
+        let message = PyString::new(py, prefix).call_method1("__add__", (names,))?;
         return Err(validation_error(message.unbind()));
     }
     Ok(())
@@ -241,11 +249,12 @@ fn validate_transfer_row_fields(
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_hub_transfer_resource_fields",
-        args: &[],
+        parameters: &[
+            parameter("resource_rows", || annotation("typing.Mapping[str, object]")),
+        ],
         r#return: <()>::type_output,
         doc: "Validate the privacy field rules for decoded hub transfer resource rows.",
-        signature: Some("resource_rows: typing.Mapping[str, object]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -254,7 +263,7 @@ pub(crate) fn validate_hub_transfer_resource_fields(
     resource_rows: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let py = resource_rows.py();
-    let dict_type = py.get_type_bound::<PyDict>();
+    let dict_type = py.get_type::<PyDict>();
     let sensitive_meta = resource_rows.call_method1("get", ("sensitive_meta",))?;
     if sensitive_meta.is_instance(dict_type.as_any())? {
         validate_transfer_row_fields(
@@ -281,13 +290,13 @@ pub(crate) fn validate_hub_transfer_resource_fields(
     if reports.is_none() {
         return Ok(());
     }
-    if !reports.is_instance(py.get_type_bound::<PyList>().as_any())? {
+    if !reports.is_instance(py.get_type::<PyList>().as_any())? {
         return Err(validation_error(
             "resource_rows.reports must be a JSON list",
         ));
     }
     let mut report_rows = Vec::new();
-    for (index, row) in reports.iter()?.enumerate() {
+    for (index, row) in reports.try_iter()?.enumerate() {
         let row = row?;
         if !row.is_instance(dict_type.as_any())? {
             return Err(validation_error(format!(
@@ -357,14 +366,14 @@ fn contains_blocked_markup(content: &[u8]) -> bool {
 #[pyfunction]
 pub(crate) fn contains_identity_markup(py: Python<'_>, content: &Bound<'_, PyBytes>) -> bool {
     let content = content.as_bytes();
-    py.allow_threads(|| contains_blocked_markup(content))
+    py.detach(|| contains_blocked_markup(content))
 }
 
 fn normalized_words<'py>(value: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyString>> {
     let words = value.call_method0("casefold")?.call_method0("split")?;
-    Ok(PyString::new_bound(value.py(), " ")
+    Ok(PyString::new(value.py(), " ")
         .call_method1("join", (words,))?
-        .downcast_into::<PyString>()?)
+        .cast_into::<PyString>()?)
 }
 
 fn is_word_character(text: &Bound<'_, PyString>, index: usize) -> PyResult<bool> {
@@ -412,11 +421,13 @@ fn contains_normalized_identifier(
 inventory::submit! {
     PyFunctionInfo {
         name: "matched_residual_identifier_fields",
-        args: &[],
-        r#return: || TypeInfo::builtin("set[str]"),
+        parameters: &[
+            parameter("corpus", || annotation("str")),
+            parameter("identifier_fields", || annotation("list[tuple[str, list[str]]]")),
+        ],
+        r#return: || annotation("set[str]"),
         doc: "Return field names with a residual identifier in reviewed media text.",
-        signature: Some("corpus: str, identifier_fields: list[tuple[str, list[str]]]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -425,7 +436,7 @@ pub(crate) fn matched_residual_identifier_fields<'py>(
     corpus: &Bound<'py, PyString>,
     identifier_fields: Vec<(Bound<'py, PyString>, Vec<Bound<'py, PyString>>)>,
 ) -> PyResult<Bound<'py, PySet>> {
-    let matched = PySet::empty_bound(corpus.py())?;
+    let matched = PySet::empty(corpus.py())?;
     if !corpus.is_truthy()? {
         return Ok(matched);
     }
@@ -448,9 +459,9 @@ mod tests {
 
     #[test]
     fn residual_identifiers_preserve_unicode_word_boundaries_and_overlaps() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let corpus = PyString::new_bound(
+        Python::initialize();
+        Python::attach(|py| {
+            let corpus = PyString::new(
                 py,
                 "xalpha alpha alpha X\t Straße 007 ¹42 _Bob Bob_ éEva Evaé X#4Y 😀Ada😀",
             );
@@ -466,18 +477,13 @@ mod tests {
                 ("blank", "  \t "),
             ]
             .into_iter()
-            .map(|(field, value)| {
-                (
-                    PyString::new_bound(py, field),
-                    vec![PyString::new_bound(py, value)],
-                )
-            })
+            .map(|(field, value)| (PyString::new(py, field), vec![PyString::new(py, value)]))
             .collect();
             let matched = matched_residual_identifier_fields(&corpus, fields).unwrap();
             assert!(matched
-                .eq(PySet::new_bound(
+                .eq(PySet::new(
                     py,
-                    &[
+                    [
                         "overlap",
                         "casefold",
                         "leading_zeros",

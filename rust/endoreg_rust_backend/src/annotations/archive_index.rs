@@ -1,13 +1,10 @@
 //! Index validated Full Export ZIP members in central-directory order.
 
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyIterator, PySet, PyString};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
 
 // ZIP external attributes store the Unix mode in the high 16 bits.
 const UNIX_FILE_TYPE: u32 = 0o170000;
@@ -23,8 +20,8 @@ pub(crate) fn index_annotation_export_members<'py>(
     entries: &Bound<'py, PyIterator>,
     manifest_name: &str,
 ) -> PyResult<(Bound<'py, PyDict>, String)> {
-    let names = PySet::empty_bound(py)?;
-    let members = PyDict::new_bound(py);
+    let names = PySet::empty(py)?;
+    let members = PyDict::new(py);
     let mut manifest_prefix = None;
     let mut invalid_manifest = false;
     for item in entries.clone() {
@@ -71,33 +68,29 @@ pub(crate) fn index_annotation_export_members<'py>(
 }
 
 fn stub_entries() -> TypeInfo {
-    let mut annotation = TypeInfo::with_module(
-        "typing.Iterator[tuple[str, zipfile.ZipInfo]]",
-        "typing".into(),
-    );
+    let mut annotation = annotation("typing.Iterator[tuple[str, zipfile.ZipInfo]]");
     annotation.import.insert("zipfile".into());
     annotation
 }
 
 fn stub_manifest_name() -> TypeInfo {
-    TypeInfo::builtin("str")
+    annotation("str")
 }
 
 fn stub_result() -> TypeInfo {
-    TypeInfo::with_module("tuple[dict[str, zipfile.ZipInfo], str]", "zipfile".into())
+    annotation("tuple[dict[str, zipfile.ZipInfo], str]")
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "index_annotation_export_members",
-        args: &[
-            ArgInfo { name: "entries", r#type: stub_entries },
-            ArgInfo { name: "manifest_name", r#type: stub_manifest_name },
+        parameters: &[
+            parameter("entries", stub_entries),
+            parameter("manifest_name", stub_manifest_name),
         ],
         r#return: stub_result,
         doc: "Index validated Full Export ZIP members in archive order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -128,6 +121,7 @@ impl AnnotationIdentityIndex {
         Self::default()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn annotation(
         &mut self,
         line: usize,

@@ -58,7 +58,7 @@ pub(crate) fn runtime_directory_access_issues(
     path: &Bound<'_, PyBytes>,
 ) -> Vec<(&'static str, &'static str)> {
     let path = path.as_bytes();
-    py.allow_threads(|| directory_issue_details(path, path_access))
+    py.detach(|| directory_issue_details(path, path_access))
 }
 
 /// Report protected-media mount and storage-confinement issues in operator order.

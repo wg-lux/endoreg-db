@@ -6,13 +6,13 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 fn encode<'py>(value: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyBytes>> {
     Ok(value
         .call_method1("encode", ("utf-8", "surrogatepass"))?
-        .downcast_into()?)
+        .cast_into()?)
 }
 
 fn decode<'py>(py: Python<'py>, value: &[u8]) -> PyResult<Bound<'py, PyString>> {
-    Ok(PyBytes::new_bound(py, value)
+    Ok(PyBytes::new(py, value)
         .call_method1("decode", ("utf-8", "surrogatepass"))?
-        .downcast_into()?)
+        .cast_into()?)
 }
 
 fn trim_left(bytes: &[u8]) -> &[u8] {
@@ -52,7 +52,7 @@ pub(crate) fn select_response_origin<'py>(
     };
     let origin = request_origin
         .call_method0("strip")?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     if origin.is_truthy()? {
         for candidate in &allowed {
             if candidate.as_any().eq(&origin)? {
@@ -210,6 +210,12 @@ pub(crate) fn build_public_media_url<'py>(
     decode(prefix.py(), &path)
 }
 
+type AccelHeaders<'py> = (
+    Bound<'py, PyString>,
+    Option<&'static str>,
+    Option<Bound<'py, PyString>>,
+);
+
 /// Format offload values once the protected relative path has been validated.
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -221,11 +227,7 @@ pub(crate) fn nginx_accel_header_values<'py>(
         Option<Bound<'py, PyString>>,
         bool,
     ),
-) -> PyResult<(
-    Bound<'py, PyString>,
-    Option<&'static str>,
-    Option<Bound<'py, PyString>>,
-)> {
+) -> PyResult<AccelHeaders<'py>> {
     let (filename, disposition, accept_ranges) = options;
     let mount_bytes = encode(mount)?;
     let base = trim_right(mount_bytes.as_bytes());

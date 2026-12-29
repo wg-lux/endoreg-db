@@ -1,24 +1,24 @@
 //! Project half-open segment ranges onto exact generation and recording ticks.
 
 use crate::errors::NativeError;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use num_bigint::{BigInt, Sign};
 use num_traits::ToPrimitive;
-use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyList};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3::{prelude::*, Borrowed};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "project_segment_coordinates",
-        args: &[],
-        r#return: || TypeInfo::builtin(
-            "list[tuple[tuple[int, int, int, int], tuple[int, int, int, int] | None]]",
-        ),
+        parameters: &[
+            parameter("segments", || annotation("typing.Sequence[tuple[int, int, int]]")),
+            parameter("recording", || annotation("tuple[list[int], list[int]] | None")),
+            parameter("output_ticks", || annotation("list[int]")),
+        ],
+        r#return: || annotation("list[tuple[tuple[int, int, int, int], tuple[int, int, int, int] | None]]"),
         doc: "Project the included frame endpoints on both timelines.",
-        signature: Some(
-            "segments: typing.Sequence[tuple[int, int, int]], recording: tuple[list[int], list[int]] | None, output_ticks: list[int]",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -28,8 +28,10 @@ pub(crate) struct SegmentRange {
     end: BigInt,
 }
 
-impl<'py> FromPyObject<'py> for SegmentRange {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for SegmentRange {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (id, start, end) = value.extract()?;
         Ok(Self { id, start, end })
     }

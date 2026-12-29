@@ -14,6 +14,10 @@ pub(crate) mod privacy_metrics;
 pub(crate) mod privacy_search;
 
 /// Add this domain's functions and classes to the extension module.
+#[expect(
+    clippy::unsafe_removed_from_name,
+    reason = "PyO3 renames the binding whose public name contains `unsafe`"
+)]
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(evidence::media_lease_policy, module)?)?;
     module.add_function(wrap_pyfunction!(evidence::validate_media_flags, module)?)?;

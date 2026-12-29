@@ -50,23 +50,20 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
     module.add(
         "NativeValidationError",
-        py.get_type_bound::<NativeValidationError>(),
+        py.get_type::<NativeValidationError>(),
     )?;
     module.add(
         "NativeIntegrityError",
-        py.get_type_bound::<NativeIntegrityError>(),
+        py.get_type::<NativeIntegrityError>(),
     )?;
     module.add(
         "NativeStateTransitionError",
-        py.get_type_bound::<NativeStateTransitionError>(),
+        py.get_type::<NativeStateTransitionError>(),
     )?;
-    module.add(
-        "NativeTimelineError",
-        py.get_type_bound::<NativeTimelineError>(),
-    )?;
+    module.add("NativeTimelineError", py.get_type::<NativeTimelineError>())?;
     module.add(
         "NativeInvariantError",
-        py.get_type_bound::<NativeInvariantError>(),
+        py.get_type::<NativeInvariantError>(),
     )?;
     Ok(())
 }
@@ -178,9 +175,9 @@ pub(crate) fn map_path_io_error(py: Python<'_>, error: io::Error, path: &Path) -
         return map_io_error(error);
     };
     let details = || -> PyResult<_> {
-        let os = py.import_bound("os")?;
+        let os = py.import("os")?;
         let message = os.call_method1("strerror", (number,))?;
-        let bytes = PyBytes::new_bound(py, path.as_os_str().as_bytes());
+        let bytes = PyBytes::new(py, path.as_os_str().as_bytes());
         let filename = os.call_method1("fsdecode", (bytes,))?;
         Ok((number, message.unbind(), filename.unbind()))
     };
@@ -194,37 +191,28 @@ mod tests {
 
     #[test]
     fn every_kind_raises_its_class_and_keeps_the_builtin_base() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        Python::initialize();
+        Python::attach(|py| {
             let cases = [
                 (
                     ErrorKind::Validation,
-                    py.get_type_bound::<NativeValidationError>(),
+                    py.get_type::<NativeValidationError>(),
                 ),
-                (
-                    ErrorKind::Integrity,
-                    py.get_type_bound::<NativeIntegrityError>(),
-                ),
+                (ErrorKind::Integrity, py.get_type::<NativeIntegrityError>()),
                 (
                     ErrorKind::StateTransition,
-                    py.get_type_bound::<NativeStateTransitionError>(),
+                    py.get_type::<NativeStateTransitionError>(),
                 ),
-                (
-                    ErrorKind::Timeline,
-                    py.get_type_bound::<NativeTimelineError>(),
-                ),
-                (
-                    ErrorKind::Invariant,
-                    py.get_type_bound::<NativeInvariantError>(),
-                ),
+                (ErrorKind::Timeline, py.get_type::<NativeTimelineError>()),
+                (ErrorKind::Invariant, py.get_type::<NativeInvariantError>()),
             ];
             for (kind, class) in cases {
                 let error = PyErr::from(NativeError {
                     kind,
                     message: "boom".to_owned(),
                 });
-                assert!(error.get_type_bound(py).is(&class), "{kind:?}");
-                assert_eq!(error.value_bound(py).to_string(), "boom");
+                assert!(error.get_type(py).is(&class), "{kind:?}");
+                assert_eq!(error.value(py).to_string(), "boom");
                 let builtin = if kind == ErrorKind::Invariant {
                     error.is_instance_of::<PyRuntimeError>(py)
                 } else {
@@ -237,10 +225,10 @@ mod tests {
 
     #[test]
     fn tuple_arguments_keep_their_shape() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        Python::initialize();
+        Python::attach(|py| {
             let error = integrity_error(("code", "diagnostics"));
-            let args = error.value_bound(py).getattr("args").unwrap();
+            let args = error.value(py).getattr("args").unwrap();
             assert_eq!(args.len().unwrap(), 2);
         });
     }

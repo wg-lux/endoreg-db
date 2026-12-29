@@ -1,25 +1,21 @@
 use crate::errors::validation_error;
 use crate::runtime::python_text::python_splitlines;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyString};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "verify_matching_schedule",
-        args: &[
-            ArgInfo { name: "schedule", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "pins", r#type: || TypeInfo::builtin("dict[str, str]") },
-            ArgInfo { name: "arguments", r#type: || TypeInfo::builtin("str") },
+        parameters: &[
+            parameter("schedule", || annotation("str")),
+            parameter("pins", || annotation("dict[str, str]")),
+            parameter("arguments", || annotation("str")),
         ],
-        r#return: || TypeInfo::builtin("None"),
+        r#return: || annotation("None"),
         doc: "Verify the enrolled worker tape inventory and exact compiler arguments.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -36,11 +32,11 @@ pub(crate) fn verify_matching_schedule(
     };
     // Preserve Python's Unicode decimal and integer conversion rules.
     let py = pins.py();
-    let count = PyString::new_bound(py, count);
+    let count = PyString::new(py, count);
     if !count.call_method0("isdigit")?.is_truthy()? {
         return Err(validation_error("Invalid backend schedule"));
     }
-    let declared = py.get_type_bound::<PyInt>().call1((count,))?;
+    let declared = py.get_type::<PyInt>().call1((count,))?;
     let tapes = inventory
         .split(|c: char| c.is_whitespace() || c == '\u{1f}')
         .filter(|tape| !tape.is_empty());

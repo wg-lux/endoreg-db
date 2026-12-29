@@ -14,7 +14,7 @@ pub(crate) fn training_label_frequencies(
     label_count: usize,
     samples: Vec<(Vec<f64>, Vec<i8>)>,
 ) -> PyResult<Vec<f64>> {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut totals = vec![(0.0, 0.0); label_count];
         for (values, masks) in samples {
             for (index, (value, mask)) in values.into_iter().zip(masks).enumerate() {
@@ -39,19 +39,21 @@ struct VideoFrameProjection {
     processed: bool,
 }
 
+type FrameProvenanceProjection = (
+    Vec<i128>,
+    Vec<i128>,
+    Vec<(Py<PyBytes>, Vec<i128>, &'static str)>,
+    &'static str,
+);
+
 /// Project frame identities and source kinds without reordering manifest rows.
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn project_training_frame_provenance(
     py: Python<'_>,
     frames: Vec<(Option<i128>, i128, PyBackedBytes, bool)>,
-) -> (
-    Vec<i128>,
-    Vec<i128>,
-    Vec<(Py<PyBytes>, Vec<i128>, &'static str)>,
-    &'static str,
-) {
-    let (frame_ids, frame_numbers, videos) = py.allow_threads(move || {
+) -> FrameProvenanceProjection {
+    let (frame_ids, frame_numbers, videos) = py.detach(move || {
         let mut frame_ids = Vec::with_capacity(frames.len());
         let mut frame_numbers = Vec::with_capacity(frames.len());
         let mut videos = Vec::<VideoFrameProjection>::new();
@@ -89,7 +91,7 @@ pub(crate) fn project_training_frame_provenance(
                 "extracted_frame_cache"
             };
             (
-                PyBytes::new_bound(py, &video.uuid).unbind(),
+                PyBytes::new(py, &video.uuid).unbind(),
                 video.frame_numbers,
                 source,
             )

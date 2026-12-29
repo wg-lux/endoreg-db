@@ -33,7 +33,7 @@ pub(crate) fn prepare_report_render_html<'py>(
     const SUFFIX: &[u8] = b"</pre></body></html>";
     let text = text.as_bytes();
     let length = py
-        .allow_threads(|| {
+        .detach(|| {
             text.iter()
                 .filter_map(|&byte| escaped_html_byte(byte))
                 .try_fold(
@@ -42,8 +42,8 @@ pub(crate) fn prepare_report_render_html<'py>(
                 )
         })
         .ok_or_else(|| PyOverflowError::new_err("Report HTML is too large to represent"))?;
-    PyBytes::new_bound_with(py, length, |buffer| {
-        py.allow_threads(|| {
+    PyBytes::new_with(py, length, |buffer| {
+        py.detach(|| {
             let mut writer = Cursor::new(buffer);
             writer.write_all(PREFIX)?;
             let mut start = 0;
@@ -122,7 +122,7 @@ fn decode_txt(payload: &[u8]) -> String {
 #[pyfunction]
 pub(crate) fn decode_report_txt(py: Python<'_>, payload: &Bound<'_, PyBytes>) -> String {
     let bytes = payload.as_bytes();
-    py.allow_threads(|| decode_txt(bytes))
+    py.detach(|| decode_txt(bytes))
 }
 
 fn report_words(text: &str) -> impl Iterator<Item = &str> {
@@ -135,5 +135,5 @@ fn report_words(text: &str) -> impl Iterator<Item = &str> {
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn report_text_matches_extracted(py: Python<'_>, source: &str, extracted: &str) -> bool {
-    py.allow_threads(|| report_words(source).eq(report_words(extracted)))
+    py.detach(|| report_words(source).eq(report_words(extracted)))
 }

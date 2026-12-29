@@ -1,13 +1,11 @@
 //! Canonical medical-ledger receipt inputs and write admission rules.
 
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList, PyString};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType,
 };
 
 fn field<'py>(row: &Bound<'py, PyDict>, name: &'static str) -> PyResult<Bound<'py, PyAny>> {
@@ -17,17 +15,12 @@ fn field<'py>(row: &Bound<'py, PyDict>, name: &'static str) -> PyResult<Bound<'p
 inventory::submit! {
     PyFunctionInfo {
         name: "canonical_medical_ledger_request_json",
-        args: &[ArgInfo {
-            name: "candidate",
-            r#type: || TypeInfo::with_module(
-                "dict[str, lx_dtypes.models.contracts.json_types.JsonValue]",
-                "lx_dtypes.models.contracts.json_types".into(),
-            ),
-        }],
+        parameters: &[
+            parameter("candidate", || annotation("dict[str, lx_dtypes.models.contracts.json_types.JsonValue]")),
+        ],
         r#return: PyBytes::type_output,
         doc: "Omit historical defaults from a private ledger dump and encode its canonical receipt bytes.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -39,9 +32,9 @@ pub(crate) fn canonical_medical_ledger_request_json<'py>(
     if field(candidate, "case_id")?.is_none() {
         candidate.del_item("case_id")?;
     }
-    let medications = field(candidate, "medications")?.downcast_into::<PyList>()?;
+    let medications = field(candidate, "medications")?.cast_into::<PyList>()?;
     for medication in medications.iter() {
-        let medication = medication.downcast_into::<PyDict>()?;
+        let medication = medication.cast_into::<PyDict>()?;
         for name in ["start_at", "end_at"] {
             if field(&medication, name)?.is_none() {
                 medication.del_item(name)?;
@@ -57,19 +50,19 @@ pub(crate) fn canonical_medical_ledger_request_json<'py>(
             "bound_note",
         ] {
             let value = field(&medication, name)?;
-            if value.is_none() || value.downcast::<PyList>().is_ok_and(|list| list.is_empty()) {
+            if value.is_none() || value.cast::<PyList>().is_ok_and(|list| list.is_empty()) {
                 medication.del_item(name)?;
             }
         }
-        let dosing = field(&medication, "dosing")?.downcast_into::<PyDict>()?;
+        let dosing = field(&medication, "dosing")?.cast_into::<PyDict>()?;
         if dosing.values().iter().all(|value| value.is_none()) {
             medication.del_item("dosing")?;
         }
     }
 
-    let schedules = field(candidate, "medication_schedules")?.downcast_into::<PyList>()?;
+    let schedules = field(candidate, "medication_schedules")?.cast_into::<PyList>()?;
     for schedule in schedules.iter() {
-        let schedule = schedule.downcast_into::<PyDict>()?;
+        let schedule = schedule.cast_into::<PyDict>()?;
         if !field(&schedule, "blocks")?.is_truthy()? {
             schedule.del_item("blocks")?;
         }
@@ -77,16 +70,16 @@ pub(crate) fn canonical_medical_ledger_request_json<'py>(
 
     // Persisted receipt hashes include the exact Python float and Unicode encoding.
     let py = candidate.py();
-    let options = PyDict::new_bound(py);
+    let options = PyDict::new(py);
     options.set_item("sort_keys", true)?;
     options.set_item("separators", (",", ":"))?;
     options.set_item("ensure_ascii", false)?;
     options.set_item("allow_nan", false)?;
     Ok(py
-        .import_bound("json")?
+        .import("json")?
         .call_method("dumps", (candidate,), Some(&options))?
         .call_method1("encode", ("utf-8",))?
-        .downcast_into()?)
+        .cast_into()?)
 }
 
 /// Trim an idempotency key and require one to 255 Unicode characters.
@@ -95,7 +88,7 @@ pub(crate) fn canonical_medical_ledger_request_json<'py>(
 pub(crate) fn normalize_medical_ledger_idempotency_key<'py>(
     key: &Bound<'py, PyString>,
 ) -> PyResult<Option<Bound<'py, PyString>>> {
-    let normalized = key.call_method0("strip")?.downcast_into::<PyString>()?;
+    let normalized = key.call_method0("strip")?.cast_into::<PyString>()?;
     Ok((1..=255)
         .contains(&normalized.as_any().len()?)
         .then_some(normalized))

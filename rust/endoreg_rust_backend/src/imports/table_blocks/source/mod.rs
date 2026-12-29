@@ -89,7 +89,7 @@ pub(crate) enum SourceError {
     Cell(super::cell::CellError),
 }
 
-pub(crate) trait GridSource: Send {
+pub(crate) trait GridSource: Send + Sync {
     /// Workbook order; delimited sources have none (matches table_sheet_names).
     fn sheets(&self) -> Vec<SheetInfo>;
 

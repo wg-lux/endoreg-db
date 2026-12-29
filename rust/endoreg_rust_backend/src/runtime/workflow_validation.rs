@@ -1,13 +1,11 @@
 //! Configuration and receipt validation for the Snakemake import workflow.
 
 use crate::errors::validation_error;
-use pyo3::prelude::*;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::types::{PyBytes, PyDateTime, PyDelta, PyInt, PyString};
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -55,21 +53,23 @@ pub(crate) fn plan_workflow_stage_threads<'py>(
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct WorkflowIdentifier(Vec<u8>);
 
-impl<'py> FromPyObject<'py> for WorkflowIdentifier {
-    fn extract_bound(source: &Bound<'py, PyAny>) -> PyResult<Self> {
-        let text = source.downcast::<PyString>()?;
+impl<'py> FromPyObject<'_, 'py> for WorkflowIdentifier {
+    type Error = PyErr;
+
+    fn extract(source: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let text = source.cast::<PyString>()?;
         let encoded = source
             .py()
-            .get_type_bound::<PyString>()
+            .get_type::<PyString>()
             .call_method1("encode", (text, "utf-8", "surrogatepass"))?
-            .downcast_into::<PyBytes>()?;
+            .cast_into::<PyBytes>()?;
         Ok(Self(encoded.as_bytes().to_vec()))
     }
 }
 
 impl PyStubType for WorkflowIdentifier {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("str")
+        annotation("str")
     }
 }
 
@@ -87,11 +87,12 @@ impl WorkflowIdentifier {
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_workflow_batch_id",
-        args: &[],
+        parameters: &[
+            parameter("value", || annotation("str | None")),
+        ],
         r#return: TypeInfo::none,
         doc: "Validate the optional filesystem-safe batch identifier.",
-        signature: Some("value: str | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -126,7 +127,7 @@ fn invalid_identifiers_error<'a>(
             message.extend_from_slice(b", ");
         }
     }
-    let message = PyBytes::new_bound(py, &message)
+    let message = PyBytes::new(py, &message)
         .call_method1("decode", ("utf-8", "surrogatepass"))?
         .unbind();
     Err(validation_error((message,)))
@@ -294,11 +295,13 @@ pub(crate) fn plan_workflow_receipt_targets(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_workflow_upstream_receipt_target",
-        args: &[],
-        r#return: || TypeInfo::with_module("typing.Optional[str]", "typing".into()),
+        parameters: &[
+            parameter("import_job", || annotation("str | None")),
+            parameter("transcode_job", || annotation("str | None")),
+        ],
+        r#return: || annotation("typing.Optional[str]"),
         doc: "Return the receipt target for a validated upstream job, if present.",
-        signature: Some("import_job: str | None, transcode_job: str | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -315,11 +318,13 @@ pub(crate) fn plan_workflow_upstream_receipt_target(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_workflow_upstream_receipt",
-        args: &[],
-        r#return: || TypeInfo::with_module("tuple[typing.Literal['import', 'transcode'], str] | None", "typing".into()),
+        parameters: &[
+            parameter("import_job", || annotation("str | None")),
+            parameter("transcode_job", || annotation("str | None")),
+        ],
+        r#return: || annotation("tuple[typing.Literal['import', 'transcode'], str] | None"),
         doc: "Select the receipt schema and configured job identifier.",
-        signature: Some("import_job: str | None, transcode_job: str | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -351,7 +356,7 @@ pub(crate) fn workflow_upstream_receipt_error<'py>(
     } else if receipt_job_id.as_any().ne(expected_job_id)? {
         "Video transcode receipt job identity does not match the configured dependency: "
     } else if receipt_token == "dry_run" {
-        return Ok(Some(PyString::new_bound(
+        return Ok(Some(PyString::new(
             py,
             "A dry-run transcode receipt cannot authorize downstream HLS work.",
         )));
@@ -359,21 +364,25 @@ pub(crate) fn workflow_upstream_receipt_error<'py>(
         return Ok(None);
     };
     Ok(Some(
-        PyString::new_bound(py, path_diagnostic)
+        PyString::new(py, path_diagnostic)
             .as_any()
             .add(path)?
-            .downcast_into::<PyString>()?,
+            .cast_into::<PyString>()?,
     ))
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "workflow_current_generation_error",
-        args: &[],
-        r#return: || TypeInfo::with_module("typing.Optional[str]", "typing".into()),
+        parameters: &[
+            parameter("source_hash", || annotation("str | None")),
+            parameter("processed_hash", || annotation("str | None")),
+            parameter("current_source", || annotation("typing.Callable[[], str]")),
+            parameter("current_processed", || annotation("typing.Callable[[], str]")),
+        ],
+        r#return: || annotation("typing.Optional[str]"),
         doc: "Check referenced generations in order, reading only the required video fields.",
-        signature: Some("source_hash: str | None, processed_hash: str | None, current_source: typing.Callable[[], str], current_processed: typing.Callable[[], str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -420,14 +429,12 @@ pub(crate) fn validate_workflow_report_suffix(suffix: &Bound<'_, PyString>) -> P
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_workflow_utc_timestamp",
-        args: &[ArgInfo {
-            name: "value",
-            r#type: || TypeInfo::with_module("datetime.datetime", "datetime".into()),
-        }],
+        parameters: &[
+            parameter("value", || annotation("datetime.datetime")),
+        ],
         r#return: TypeInfo::none,
         doc: "Require a receipt timestamp with an explicit UTC offset.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -438,7 +445,7 @@ pub(crate) fn validate_workflow_utc_timestamp(value: &Bound<'_, PyDateTime>) -> 
             "receipt timestamps must include a UTC offset",
         ));
     }
-    let utc_offset = PyDelta::new_bound(value.py(), 0, 0, 0, false)?;
+    let utc_offset = PyDelta::new(value.py(), 0, 0, 0, false)?;
     if value.call_method0("utcoffset")?.ne(utc_offset)? {
         return Err(validation_error("receipt timestamps must use UTC"));
     }
@@ -448,14 +455,13 @@ pub(crate) fn validate_workflow_utc_timestamp(value: &Bound<'_, PyDateTime>) -> 
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_workflow_timestamp_order",
-        args: &[
-            ArgInfo { name: "started_at", r#type: || TypeInfo::with_module("datetime.datetime", "datetime".into()) },
-            ArgInfo { name: "completed_at", r#type: || TypeInfo::with_module("datetime.datetime", "datetime".into()) },
+        parameters: &[
+            parameter("started_at", || annotation("datetime.datetime")),
+            parameter("completed_at", || annotation("datetime.datetime")),
         ],
         r#return: TypeInfo::none,
         doc: "Reject a receipt that completes before it starts.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -474,11 +480,15 @@ pub(crate) fn validate_workflow_timestamp_order<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_workflow_transcode_transition",
-        args: &[],
+        parameters: &[
+            parameter("status", || annotation("str")),
+            parameter("previous_hash", || annotation("str")),
+            parameter("published_hash", || annotation("str")),
+            parameter("candidate_hash", || annotation("str | None")),
+        ],
         r#return: TypeInfo::none,
         doc: "Validate generation hashes in a processed-video transcode receipt.",
-        signature: Some("status: str, previous_hash: str, published_hash: str, candidate_hash: str | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
