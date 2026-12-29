@@ -71,15 +71,16 @@ fn decode_encoded_material(value: &[u8]) -> PyResult<Option<Vec<u8>>> {
                 byte.to_ascii_lowercase() - b'a' + 10
             }
         };
-        let pairs = value.chunks_exact(2);
-        if !pairs.remainder().is_empty() {
+        let (pairs, remainder) = value.as_chunks::<2>();
+        if !remainder.is_empty() {
             return Err(validation_error(
                 "Identity salt contains malformed hex material.",
             ));
         }
         return Ok(Some(
             pairs
-                .map(|pair| hex_digit(pair[0]) << 4 | hex_digit(pair[1]))
+                .iter()
+                .map(|[high, low]| hex_digit(*high) << 4 | hex_digit(*low))
                 .collect(),
         ));
     }
@@ -117,7 +118,7 @@ fn validate_entropy(py: Python<'_>, data: &[u8]) -> PyResult<()> {
     }
     // Preserve the original CPython set iteration order and float summation
     // at the acceptance threshold. The histogram requires one pass over data.
-    let order = PySet::new_bound(py, &first_seen)?;
+    let order = PySet::new(py, &first_seen)?;
     let terms: Vec<f64> = order
         .iter()
         .map(|byte| {
@@ -127,9 +128,9 @@ fn validate_entropy(py: Python<'_>, data: &[u8]) -> PyResult<()> {
         })
         .collect::<PyResult<_>>()?;
     let entropy = -py
-        .import_bound("builtins")?
+        .import("builtins")?
         .getattr("sum")?
-        .call1((PyList::new_bound(py, terms),))?
+        .call1((PyList::new(py, terms)?,))?
         .extract::<f64>()?;
     if entropy < MIN_ENTROPY {
         return Err(validation_error(format!(
@@ -165,7 +166,7 @@ pub(crate) fn validate_identity_salt_strength(value: &Bound<'_, PyString>) -> Py
         Err(error) if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) => (),
         Err(error) => return Err(error),
     }
-    let utf8 = value.call_method0("encode")?.downcast_into::<PyBytes>()?;
+    let utf8 = value.call_method0("encode")?.cast_into::<PyBytes>()?;
     validate_entropy(value.py(), utf8.as_bytes())
 }
 

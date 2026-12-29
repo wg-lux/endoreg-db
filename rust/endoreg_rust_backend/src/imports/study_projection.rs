@@ -86,7 +86,7 @@ impl StudyRowProjection {
             .get(index)
             .ok_or_else(|| validation_error("Field is outside the table projection"))?;
         match source {
-            FieldSource::Constant(value) => Ok(PyBytes::new_bound(py, value).unbind()),
+            FieldSource::Constant(value) => Ok(PyBytes::new(py, value).unbind()),
             FieldSource::Columns {
                 positions,
                 separator,
@@ -94,7 +94,7 @@ impl StudyRowProjection {
                 if self.row.len() != self.width {
                     return Err(validation_error("A table row is required for projection"));
                 }
-                let value = py.allow_threads(|| {
+                let value = py.detach(|| {
                     let mut value = Vec::new();
                     for (component, &position) in positions.iter().enumerate() {
                         if component > 0 {
@@ -104,7 +104,7 @@ impl StudyRowProjection {
                     }
                     value
                 });
-                Ok(PyBytes::new_bound(py, &value).unbind())
+                Ok(PyBytes::new(py, &value).unbind())
             }
         }
     }

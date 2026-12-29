@@ -2,14 +2,12 @@ use super::transient_staging_name::{
     canonical_upload_staging_uuid, classify_transient_staging_name, StagingOwner,
 };
 use crate::errors::{map_path_io_error, validation_error};
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::{PyFileNotFoundError, PyOSError};
-use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyFloat, PyInt, PyList, PyModule, PySet, PyString};
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo,
 };
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{self, File};
@@ -20,35 +18,36 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 // Stub generator 0.6 emits an unparameterized os.PathLike for PathBuf.
-const STAGING_PATH_STUB: fn() -> TypeInfo =
-    || TypeInfo::with_module("str | os.PathLike[str]", "os".into());
+const STAGING_PATH_STUB: fn() -> TypeInfo = || annotation("str | os.PathLike[str]");
 
 inventory::submit! {
     PyFunctionInfo {
         name: "runtime_staging_entries",
-        args: &[ArgInfo { name: "root", r#type: STAGING_PATH_STUB }],
+        parameters: &[
+            parameter("root", STAGING_PATH_STUB),
+        ],
         r#return: <Vec<OsString> as PyStubType>::type_output,
         doc: "Read basenames in filesystem order, preserving undecodable filename bytes.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "runtime_staging_file_identity",
-        args: &[ArgInfo { name: "path", r#type: STAGING_PATH_STUB }],
+        parameters: &[
+            parameter("path", STAGING_PATH_STUB),
+        ],
         r#return: <Option<(u64, u64, u64, i128)> as PyStubType>::type_output,
         doc: "Read the device, inode, byte size and nanosecond mtime of a regular file without following links.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 /// Read basenames in filesystem order, preserving undecodable filename bytes.
 #[pyfunction]
 pub(crate) fn runtime_staging_entries(py: Python<'_>, root: PathBuf) -> PyResult<Vec<OsString>> {
-    py.allow_threads(|| {
+    py.detach(|| {
         fs::read_dir(&root)?
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<io::Result<_>>()
@@ -63,7 +62,7 @@ pub(crate) fn runtime_staging_file_identity(
     path: PathBuf,
 ) -> PyResult<Option<(u64, u64, u64, i128)>> {
     let metadata = py
-        .allow_threads(|| fs::symlink_metadata(&path))
+        .detach(|| fs::symlink_metadata(&path))
         .map_err(|error| map_path_io_error(py, error, &path))?;
     Ok(metadata.is_file().then(|| {
         let mtime_ns =
@@ -85,7 +84,7 @@ fn entry_c_name(py: Python<'_>, name: &OsStr, path: &Path) -> PyResult<CString> 
 fn encode_staging_path(os: &Bound<'_, PyModule>, path: &Bound<'_, PyAny>) -> PyResult<PathBuf> {
     let bytes = os
         .call_method1("fsencode", (path,))?
-        .downcast_into::<PyBytes>()?;
+        .cast_into::<PyBytes>()?;
     Ok(PathBuf::from(OsStr::from_bytes(bytes.as_bytes())))
 }
 
@@ -98,8 +97,8 @@ fn decode_staging_units<'py, Owner>(
         .into_iter()
         .map(|(path, owner)| {
             // The raw bytes may be valid UTF-8 under a different filesystem encoding.
-            let bytes = PyBytes::new_bound(os.py(), path.as_bytes());
-            let name = fsdecode.call1((bytes,))?.downcast_into::<PyString>()?;
+            let bytes = PyBytes::new(os.py(), path.as_bytes());
+            let name = fsdecode.call1((bytes,))?.cast_into::<PyString>()?;
             Ok((name, owner))
         })
         .collect()
@@ -109,7 +108,7 @@ impl StagingDirectory {
     fn open_root(py: Python<'_>, path: PathBuf) -> PyResult<Option<Self>> {
         // The configured root may be a symlink. Pin its target before looking
         // at child names, and retain the configured path for ownership lookup.
-        match py.allow_threads(|| endoreg_platform::open_directory(&path)) {
+        match py.detach(|| endoreg_platform::open_directory(&path)) {
             Ok(file) => Ok(Some(Self { path, file })),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(map_path_io_error(py, error, &path)),
@@ -117,8 +116,7 @@ impl StagingDirectory {
     }
 
     fn is_directory_entry(&self, py: Python<'_>, name: &CStr, path: &Path) -> PyResult<bool> {
-        let result =
-            py.allow_threads(|| endoreg_platform::dir_entry_is_directory(&self.file, name));
+        let result = py.detach(|| endoreg_platform::dir_entry_is_directory(&self.file, name));
         match result {
             Ok(is_directory) => Ok(is_directory),
             Err(error) if endoreg_platform::missing_descriptor_entry(&error) => Ok(false),
@@ -127,7 +125,7 @@ impl StagingDirectory {
     }
 
     fn open_child(&self, py: Python<'_>, name: &CStr, path: PathBuf) -> PyResult<Option<Self>> {
-        let result = py.allow_threads(|| endoreg_platform::open_child_directory(&self.file, name));
+        let result = py.detach(|| endoreg_platform::open_child_directory(&self.file, name));
         match result {
             Ok(file) => Ok(Some(Self { path, file })),
             Err(error) if endoreg_platform::missing_descriptor_entry(&error) => Ok(None),
@@ -138,13 +136,13 @@ impl StagingDirectory {
     fn sorted_names<'py>(&self, listdir: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
         let py = listdir.py();
         let names = match listdir.call1((self.file.as_raw_fd(),)) {
-            Ok(names) => names.downcast_into::<PyList>()?,
+            Ok(names) => names.cast_into::<PyList>()?,
             Err(error) if error.is_instance_of::<PyFileNotFoundError>(py) => {
-                return Ok(PyList::empty_bound(py));
+                return Ok(PyList::empty(py));
             }
             Err(error) => {
                 if error.is_instance_of::<PyOSError>(py) {
-                    if let Some(errno) = error.value_bound(py).getattr("errno")?.extract()? {
+                    if let Some(errno) = error.value(py).getattr("errno")?.extract()? {
                         return Err(map_path_io_error(
                             py,
                             io::Error::from_raw_os_error(errno),
@@ -165,11 +163,12 @@ impl StagingDirectory {
 inventory::submit! {
     PyFunctionInfo {
         name: "ordered_staging_names",
-        args: &[ArgInfo { name: "directory", r#type: STAGING_PATH_STUB }],
+        parameters: &[
+            parameter("directory", STAGING_PATH_STUB),
+        ],
         r#return: <Vec<String> as PyStubType>::type_output,
         doc: "Return directory basenames in pathlib order, or no names for a removed directory.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -178,10 +177,10 @@ pub(crate) fn ordered_staging_names<'py>(
     py: Python<'py>,
     directory: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let os = py.import_bound("os")?;
+    let os = py.import("os")?;
     let Some(directory) = StagingDirectory::open_root(py, encode_staging_path(&os, directory)?)?
     else {
-        return Ok(PyList::empty_bound(py));
+        return Ok(PyList::empty(py));
     };
     directory.sorted_names(&os.getattr("listdir")?)
 }
@@ -189,14 +188,14 @@ pub(crate) fn ordered_staging_names<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_transient_staging_units",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "list[tuple[str, typing.Literal['hls_build', 'processed_transcode', 'video_raw_hash', 'process_scoped', 'unknown']]]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("root", || annotation("str | os.PathLike[str]")),
+            parameter("hls_roles", || annotation("tuple[str, ...]")),
+            parameter("processed_role", || annotation("str")),
+        ],
+        r#return: || annotation("list[tuple[str, typing.Literal['hls_build', 'processed_transcode', 'video_raw_hash', 'process_scoped', 'unknown']]]"),
         doc: "List typed transient staging units in pathlib order without following child links.",
-        signature: Some("root: str | os.PathLike[str], hls_roles: tuple[str, ...], processed_role: str"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -239,7 +238,7 @@ pub(crate) fn plan_transient_staging_units<'py>(
     hls_roles: Vec<OsString>,
     processed_role: OsString,
 ) -> PyResult<Vec<(Bound<'py, PyString>, &'static str)>> {
-    let os = py.import_bound("os")?;
+    let os = py.import("os")?;
     let Some(root) = StagingDirectory::open_root(py, encode_staging_path(&os, root)?)? else {
         return Ok(Vec::new());
     };
@@ -268,7 +267,7 @@ pub(crate) fn plan_transient_staging_units<'py>(
         }
         let encoded = basename
             .call_method1("encode", ("utf-8", "surrogatepass"))?
-            .downcast_into::<PyBytes>()?;
+            .cast_into::<PyBytes>()?;
         let (owner, _) = classify_transient_staging_name(encoded.as_bytes());
         units.push((path.into_os_string(), owner.token()));
     }
@@ -278,11 +277,12 @@ pub(crate) fn plan_transient_staging_units<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_upload_staging_units",
-        args: &[ArgInfo { name: "root", r#type: STAGING_PATH_STUB }],
+        parameters: &[
+            parameter("root", STAGING_PATH_STUB),
+        ],
         r#return: <Vec<(String, Option<String>)> as PyStubType>::type_output,
         doc: "List upload staging units and canonical job identifiers in pathlib order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -291,7 +291,7 @@ pub(crate) fn plan_upload_staging_units<'py>(
     py: Python<'py>,
     root: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<(Bound<'py, PyString>, Option<String>)>> {
-    let os = py.import_bound("os")?;
+    let os = py.import("os")?;
     let Some(root) = StagingDirectory::open_root(py, encode_staging_path(&os, root)?)? else {
         return Ok(Vec::new());
     };
@@ -324,11 +324,15 @@ pub(crate) fn plan_upload_staging_units<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_runtime_wheel_staging_inventory",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[int, list[tuple[str, int, int, int, int]]]"),
+        parameters: &[
+            parameter("root", || annotation("str | os.PathLike[str]")),
+            parameter("keep_names", || annotation("list[str]")),
+            parameter("max_entries", || annotation("int")),
+            parameter("validate_name", || annotation("typing.Callable[[str], None]")),
+        ],
+        r#return: || annotation("tuple[int, list[tuple[str, int, int, int, int]]]"),
         doc: "Validate and order runtime wheel candidates, using the packaging parser at the Python boundary.",
-        signature: Some("root: str | os.PathLike[str], keep_names: list[str], max_entries: int, validate_name: typing.Callable[[str], None]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -345,7 +349,7 @@ pub(crate) fn plan_runtime_wheel_staging_inventory<'py>(
     if max_entries.le(0)? {
         return Err(validation_error("max_entries must be positive"));
     }
-    let keep_names = PySet::new_bound(py, keep_names.iter())?;
+    let keep_names = PySet::new(py, keep_names.iter())?;
     let entries = runtime_staging_entries(py, root.clone())?;
     let scanned_entries = entries.len();
     let mut candidates = Vec::new();
@@ -365,7 +369,7 @@ pub(crate) fn plan_runtime_wheel_staging_inventory<'py>(
             continue;
         }
 
-        let python_name = name.to_object(py);
+        let python_name = name.as_os_str().into_py_any(py)?;
         if keep_names.contains(python_name.bind(py))? {
             continue;
         }
@@ -373,7 +377,7 @@ pub(crate) fn plan_runtime_wheel_staging_inventory<'py>(
         let Some((device, inode, size_bytes, mtime_ns)) =
             runtime_staging_file_identity(py, root.join(&name))?
         else {
-            let message = PyString::new_bound(
+            let message = PyString::new(
                 py,
                 "LX-Annotate wheel staging candidate is not a regular file: ",
             )
@@ -386,7 +390,7 @@ pub(crate) fn plan_runtime_wheel_staging_inventory<'py>(
         let sort_key = python_name
             .bind(py)
             .call_method1("encode", ("utf-8", "surrogatepass"))?
-            .downcast_into::<PyBytes>()?
+            .cast_into::<PyBytes>()?
             .as_bytes()
             .to_vec();
         candidates.push((sort_key, (name, device, inode, size_bytes, mtime_ns)));
@@ -405,11 +409,12 @@ pub(crate) fn plan_runtime_wheel_staging_inventory<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "snapshot_runtime_staging_tree",
-        args: &[ArgInfo { name: "path", r#type: STAGING_PATH_STUB }],
+        parameters: &[
+            parameter("path", STAGING_PATH_STUB),
+        ],
         r#return: <(i128, f64, bool) as PyStubType>::type_output,
         doc: "Measure staging bytes, newest mtime and link presence with the existing no-follow walk.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -425,7 +430,7 @@ fn lstat_if_present<'py>(
 }
 
 fn wall_time(py: Python<'_>) -> PyResult<f64> {
-    py.import_bound("time")?.call_method0("time")?.extract()
+    py.import("time")?.call_method0("time")?.extract()
 }
 
 #[pyfunction]
@@ -433,13 +438,13 @@ pub(crate) fn snapshot_runtime_staging_tree(
     py: Python<'_>,
     path: &Bound<'_, PyAny>,
 ) -> PyResult<(i128, f64, bool)> {
-    let os = py.import_bound("os")?;
+    let os = py.import("os")?;
     let lstat = os.getattr("lstat")?;
     let Some(root) = lstat_if_present(&lstat, path)? else {
         return Ok((0, wall_time(py)?, false));
     };
 
-    let path_type = py.import_bound("pathlib")?.getattr("Path")?;
+    let path_type = py.import("pathlib")?.getattr("Path")?;
     let root_path = path_type.call1((path,))?;
     let mut newest_mtime: f64 = root.getattr("st_mtime")?.extract()?;
     if root_path.call_method0("is_symlink")?.is_truthy()? {
@@ -452,11 +457,11 @@ pub(crate) fn snapshot_runtime_staging_tree(
     // Preserve Python's filesystem iteration, error handling and directory-first
     // order. The native pass owns accumulation and the early link rejection.
     let mut size_bytes = 0;
-    let walk_options = PyDict::new_bound(py);
+    let walk_options = PyDict::new(py);
     walk_options.set_item("followlinks", false)?;
     for row in os
         .call_method("walk", (path,), Some(&walk_options))?
-        .iter()?
+        .try_iter()?
     {
         let (directory, subdirectories, files): (Bound<PyString>, Bound<PyList>, Bound<PyList>) =
             row?.extract()?;
@@ -488,7 +493,7 @@ pub(crate) fn runtime_staging_is_too_recent(
     newest_mtime: f64,
     grace_seconds: &Bound<'_, PyInt>,
 ) -> PyResult<bool> {
-    PyFloat::new_bound(grace_seconds.py(), now - newest_mtime)
+    PyFloat::new(grace_seconds.py(), now - newest_mtime)
         .as_any()
         .lt(grace_seconds)
 }

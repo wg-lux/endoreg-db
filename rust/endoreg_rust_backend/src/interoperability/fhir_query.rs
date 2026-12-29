@@ -1,7 +1,7 @@
 use crate::errors::validation_error;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyString};
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
 
 const PAGING_PARAMETERS: [&str; 3] = ["_count", "_offset", "_format"];
@@ -31,7 +31,7 @@ pub(crate) fn fhir_single_query_value<'py>(
         [] => Ok(None),
         [value] => {
             // Use Python str semantics for Unicode whitespace at the boundary.
-            let stripped = value.call_method0("strip")?.downcast_into::<PyString>()?;
+            let stripped = value.call_method0("strip")?.cast_into::<PyString>()?;
             if !stripped.is_truthy()? {
                 return Err(
                     QueryIssue::Invalid.error(format!("Parameter {name} must not be empty."))
@@ -50,20 +50,17 @@ fn query_integer<'py>(
     default: usize,
 ) -> PyResult<Bound<'py, PyInt>> {
     let value = match fhir_single_query_value(values, name)? {
-        Some(value) => py
-            .get_type_bound::<PyInt>()
-            .call1((value,))
-            .map_err(|error| {
-                if error.is_instance_of::<PyValueError>(py) {
-                    QueryIssue::Invalid.error(format!("{name} must be an integer."))
-                } else {
-                    error
-                }
-            })?,
-        None => default.into_py(py).into_bound(py),
+        Some(value) => py.get_type::<PyInt>().call1((value,)).map_err(|error| {
+            if error.is_instance_of::<PyValueError>(py) {
+                QueryIssue::Invalid.error(format!("{name} must be an integer."))
+            } else {
+                error
+            }
+        })?,
+        None => default.into_bound_py_any(py)?,
     };
     // Python's decimal grammar, digit limit and arbitrary precision are part of this API.
-    Ok(value.downcast_into::<PyInt>()?)
+    Ok(value.cast_into::<PyInt>()?)
 }
 
 #[gen_stub_pyfunction]
@@ -134,7 +131,7 @@ pub(crate) fn fhir_patient_filter<'py>(
     };
     let resource_id = value
         .call_method1("removeprefix", ("Patient/",))?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     if resource_id.contains("/")? {
         return Err(QueryIssue::Invalid.error("patient must reference a Patient."));
     }

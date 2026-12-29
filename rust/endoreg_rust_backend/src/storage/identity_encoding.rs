@@ -37,29 +37,29 @@ fn encode_tuple<'py>(
 ) -> PyResult<Bound<'py, PyBytes>> {
     let mut payload = vec![b'['];
     append_json_string(&mut payload, domain);
-    let str_type = py.get_type_bound::<PyString>();
+    let str_type = py.get_type::<PyString>();
     for &field in fields {
         // Encode surrogates losslessly until the complete tuple is assembled,
         // so UTF-8 validation can report the original position within the tuple.
         let utf8 = str_type
             .call_method1("encode", (field, "utf-8", "surrogatepass"))?
-            .downcast_into::<PyBytes>()?;
+            .cast_into::<PyBytes>()?;
         payload.push(b',');
         append_json_string(&mut payload, utf8.as_bytes());
     }
     payload.push(b']');
-    let value = PyBytes::new_bound(py, &payload);
+    let value = PyBytes::new(py, &payload);
     if std::str::from_utf8(&payload).is_ok() {
         return Ok(value);
     }
     Ok(value
         .call_method1("decode", ("utf-8", "surrogatepass"))?
         .call_method1("encode", ("utf-8",))?
-        .downcast_into::<PyBytes>()?)
+        .cast_into::<PyBytes>()?)
 }
 
 fn trim<'py>(text: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyString>> {
-    Ok(text.call_method0("strip")?.downcast_into::<PyString>()?)
+    Ok(text.call_method0("strip")?.cast_into::<PyString>()?)
 }
 
 /// Encode the existing patient tuple with clinical calendar date and exact Unicode.
@@ -172,7 +172,7 @@ pub(crate) fn hash_legacy_identity<'py>(
     double_hash: bool,
 ) -> PyResult<String> {
     let py = first_name.py();
-    let identity = PyString::new_bound(py, "")
+    let identity = PyString::new(py, "")
         .call_method1(
             "join",
             ((
@@ -185,11 +185,11 @@ pub(crate) fn hash_legacy_identity<'py>(
             ),),
         )?
         .call_method1("encode", ("utf-8",))?
-        .downcast_into::<PyBytes>()?;
+        .cast_into::<PyBytes>()?;
     let payload = [identity.as_bytes(), salt.as_bytes()].concat();
-    let digest = hash_bytes_sha256(PyBytes::new_bound(py, &payload).as_any())?;
+    let digest = hash_bytes_sha256(PyBytes::new(py, &payload).as_any())?;
     if double_hash {
-        hash_bytes_sha256(PyBytes::new_bound(py, digest.as_bytes()).as_any())
+        hash_bytes_sha256(PyBytes::new(py, digest.as_bytes()).as_any())
     } else {
         Ok(digest)
     }

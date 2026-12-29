@@ -51,14 +51,14 @@ fn encryption_status_impl(path: PathBuf) -> Result<EncryptionStatus, std::io::Er
 
 #[pyfunction]
 pub(crate) fn encryption_status(py: Python<'_>, path: PathBuf) -> PyResult<&'static str> {
-    py.allow_threads(move || encryption_status_impl(path))
+    py.detach(move || encryption_status_impl(path))
         .map(|status| status.as_str())
         .map_err(map_io_error)
 }
 
 #[pyfunction]
 pub(crate) fn is_lx_encrypted_file(py: Python<'_>, path: PathBuf) -> PyResult<bool> {
-    py.allow_threads(move || encryption_status_impl(path))
+    py.detach(move || encryption_status_impl(path))
         .map(|status| status == EncryptionStatus::Encrypted)
         .map_err(map_io_error)
 }

@@ -13,7 +13,7 @@ pub(crate) fn rank_study_prefill_headers(
     headers: Vec<(PyBackedBytes, PyBackedBytes, PyBackedBytes)>,
     field_synonyms: Vec<Vec<PyBackedBytes>>,
 ) -> Vec<Option<usize>> {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut by_synonym = HashMap::<&[u8], Vec<usize>>::new();
         for (position, (_, whole, suffix)) in headers.iter().enumerate() {
             by_synonym.entry(whole.as_ref()).or_default().push(position);

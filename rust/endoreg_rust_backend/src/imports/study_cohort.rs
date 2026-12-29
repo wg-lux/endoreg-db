@@ -43,16 +43,13 @@ pub(crate) fn validate_study_cohort_filters(
 
     let py = limit.py();
     // Python's integer syntax, digit limit, and arbitrary precision are part of this API.
-    let count = py
-        .get_type_bound::<PyInt>()
-        .call1((limit,))
-        .map_err(|error| {
-            if error.is_instance_of::<PyValueError>(py) {
-                validation_error("limit must be an integer.")
-            } else {
-                error
-            }
-        })?;
+    let count = py.get_type::<PyInt>().call1((limit,)).map_err(|error| {
+        if error.is_instance_of::<PyValueError>(py) {
+            validation_error("limit must be an integer.")
+        } else {
+            error
+        }
+    })?;
     if count.lt(1)? || count.gt(maximum_limit)? {
         return Err(validation_error(format!(
             "limit must be between 1 and {maximum_limit}."
@@ -155,11 +152,7 @@ pub(crate) fn project_study_cohort_cases(
             "Study cohort examination must have a patient hash.",
         ));
     }
-    Ok(
-        py.allow_threads(move || {
-            project_cases(&rows, &annotations_by_video, include_without_media)
-        }),
-    )
+    Ok(py.detach(move || project_cases(&rows, &annotations_by_video, include_without_media)))
 }
 
 #[cfg(test)]

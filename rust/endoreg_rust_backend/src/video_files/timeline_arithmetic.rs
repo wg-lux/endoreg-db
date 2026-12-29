@@ -3,11 +3,12 @@
 pub(crate) mod timeline_remapping;
 
 use crate::errors::timeline_error;
+use crate::stubs::annotation;
 use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
 use num_traits::ToPrimitive;
-use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFloat, PyInt};
+use pyo3::{prelude::*, Borrowed, IntoPyObjectExt};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, impl_stub_type, PyStubType, TypeInfo};
 
 const INVALID_CLOCK: &str = "Stream time base must contain positive integers.";
@@ -41,8 +42,10 @@ impl StreamClock {
     }
 }
 
-impl<'py> FromPyObject<'py> for StreamClock {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for StreamClock {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (numerator, denominator) = value.extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>)>()?;
         Self::parse(&numerator, &denominator)
     }
@@ -69,8 +72,10 @@ impl PresentationTick {
     }
 }
 
-impl<'py> FromPyObject<'py> for PresentationTick {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for PresentationTick {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (tick, numerator, denominator) =
             value.extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>)>()?;
         let clock = StreamClock::parse(&numerator, &denominator)?;
@@ -96,10 +101,10 @@ pub(crate) fn presentation_tick_fraction_parts(
     py: Python<'_>,
     tick: PresentationTick,
 ) -> PyResult<(Bound<'_, PyInt>, Bound<'_, PyInt>)> {
-    let (numerator, denominator) = py.allow_threads(move || tick.fraction_parts());
+    let (numerator, denominator) = py.detach(move || tick.fraction_parts());
     Ok((
-        numerator.into_py(py).into_bound(py).downcast_into()?,
-        denominator.into_py(py).into_bound(py).downcast_into()?,
+        numerator.into_bound_py_any(py)?.cast_into()?,
+        denominator.into_bound_py_any(py)?.cast_into()?,
     ))
 }
 
@@ -107,7 +112,7 @@ pub(crate) fn presentation_tick_fraction_parts(
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn presentation_tick_seconds(py: Python<'_>, tick: PresentationTick) -> PyResult<f64> {
-    py.allow_threads(move || tick.seconds())
+    py.detach(move || tick.seconds())
 }
 
 /// Check normalized decoder seconds against the stream clock.
@@ -118,7 +123,7 @@ pub(crate) fn validate_timeline_decoder_seconds(
     actual: f64,
     tick: PresentationTick,
 ) -> PyResult<f64> {
-    let expected = py.allow_threads(move || tick.seconds())?;
+    let expected = py.detach(move || tick.seconds())?;
     check_decoder_seconds(actual, expected)
 }
 
@@ -135,21 +140,27 @@ pub(super) fn check_decoder_seconds(actual: f64, expected: f64) -> PyResult<f64>
 /// Python mapping payload preserving exact integer keys and numeric value types.
 pub(crate) struct FrameTimeRows(Py<PyDict>);
 
-impl<'py> FromPyObject<'py> for FrameTimeRows {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.downcast::<PyDict>()?.clone().unbind()))
+impl<'py> FromPyObject<'_, 'py> for FrameTimeRows {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.cast::<PyDict>()?.to_owned().unbind()))
     }
 }
 
-impl IntoPy<PyObject> for FrameTimeRows {
-    fn into_py(self, _py: Python<'_>) -> PyObject {
-        self.0.into_any()
+impl<'py> IntoPyObject<'py> for FrameTimeRows {
+    type Target = PyDict;
+    type Output = Bound<'py, PyDict>;
+    type Error = std::convert::Infallible;
+
+    fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
+        Ok(self.0.into_bound(py))
     }
 }
 
 impl PyStubType for FrameTimeRows {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("dict[int, float]")
+        annotation("dict[int, float]")
     }
 }
 
@@ -163,7 +174,7 @@ pub(crate) fn observed_adjacent_frame_durations(
 ) -> PyResult<FrameTimeRows> {
     let timestamps = timestamps.0.bind(py);
     let terminal = terminal.0.bind(py);
-    let durations = PyDict::new_bound(py);
+    let durations = PyDict::new(py);
     for (number, timestamp) in timestamps {
         if !number.ge(0)? {
             continue;

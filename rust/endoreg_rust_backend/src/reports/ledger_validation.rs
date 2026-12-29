@@ -1,27 +1,19 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "prepare_report_ledger_payload",
-        args: &[ArgInfo {
-            name: "candidate",
-            r#type: || TypeInfo::with_module(
-                "dict[str, lx_dtypes.models.contracts.json_types.JsonValue]",
-                "lx_dtypes.models.contracts.json_types".into(),
-            ),
-        }],
-        r#return: || TypeInfo::builtin("None"),
+        parameters: &[
+            parameter("candidate", || annotation("dict[str, lx_dtypes.models.contracts.json_types.JsonValue]")),
+        ],
+        r#return: || annotation("None"),
         doc: "Normalize terminology identity on the private report ledger candidate.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -52,9 +44,9 @@ fn require_identity(
 ) -> PyResult<()> {
     if actual.ne(expected)? {
         let py = actual.py();
-        let detail = PyString::new_bound(py, message).call_method1("format", (actual, expected))?;
-        let error = py.get_type_bound::<PyValueError>().call1((detail,))?;
-        return Err(PyErr::from_value_bound(error));
+        let detail = PyString::new(py, message).call_method1("format", (actual, expected))?;
+        let error = py.get_type::<PyValueError>().call1((detail,))?;
+        return Err(PyErr::from_value(error));
     }
     Ok(())
 }
@@ -62,14 +54,13 @@ fn require_identity(
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_report_ledger_examination",
-        args: &[
-            ArgInfo { name: "actual", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "expected", r#type: || TypeInfo::builtin("str") },
+        parameters: &[
+            parameter("actual", || annotation("str")),
+            parameter("expected", || annotation("str")),
         ],
-        r#return: || TypeInfo::builtin("None"),
+        r#return: || annotation("None"),
         doc: "Require the report ledger's examination to match the host examination.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -89,17 +80,16 @@ pub(crate) fn validate_report_ledger_examination(
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_report_ledger_members",
-        args: &[
-            ArgInfo { name: "patient", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "host_patient", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "host_examination", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "finding_examinations", r#type: || TypeInfo::with_module("collections.abc.Iterable[str]", "collections.abc".into()) },
-            ArgInfo { name: "indication_examinations", r#type: || TypeInfo::with_module("collections.abc.Iterable[str]", "collections.abc".into()) },
+        parameters: &[
+            parameter("patient", || annotation("str")),
+            parameter("host_patient", || annotation("str")),
+            parameter("host_examination", || annotation("str")),
+            parameter("finding_examinations", || annotation("collections.abc.Iterable[str]")),
+            parameter("indication_examinations", || annotation("collections.abc.Iterable[str]")),
         ],
-        r#return: || TypeInfo::builtin("None"),
+        r#return: || annotation("None"),
         doc: "Require the report patient and ordered findings and indications to match the host.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -127,7 +117,7 @@ pub(crate) fn validate_report_ledger_members(
             "dtypes_record patient indication belongs to another PatientExamination: '{}' != '{}'",
         ),
     ] {
-        for examination in examinations.iter()? {
+        for examination in examinations.try_iter()? {
             require_identity(&examination?, host_examination, message)?;
         }
     }

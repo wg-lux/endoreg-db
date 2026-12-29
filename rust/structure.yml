@@ -27,6 +27,8 @@ files:
   role: Workspace for the Python extension, platform, encryption, state, atomic staging and gateway crates.
 - file: Cargo.lock
   role: Shared locked Rust dependency graph used by packaging and verification.
+- file: deny.toml
+  role: Dependency advisory, license and source policy enforced by the state-nightly CI job.
 - file: endoreg_atomic_stage/src/lib.rs
   role: Bounded streaming checksum, private atomic publication and attempt cleanup.
 - file: endoreg_hub_gateway/src/intake.rs
@@ -94,7 +96,7 @@ files:
 - file: endoreg_rust_backend/pyproject.toml
   role: Stage the unqualified pyo3-stub-gen module inside the crate for comparison with the packaged stub.
 - file: endoreg_rust_backend/src/stubs.rs
-  role: Stub gatherer and manual declarations where pyo3-stub-gen 0.6 would publish weaker or invalid signatures. Other bindings use gen_stub_pyfunction.
+  role: Stub gatherer and manual declarations where pyo3-stub-gen would publish weaker or invalid signatures. Other bindings use gen_stub_pyfunction.
 - file: endoreg_rust_backend/src/annotations/annotation_status.rs
   role: Segment rebuild history and flag precedence, frame annotation status derivation; frame task-mode and sampling tokens reject unknown input.
 - file: endoreg_rust_backend/src/annotations/active_learning.rs

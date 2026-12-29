@@ -18,7 +18,7 @@ pub(crate) fn summarize_dataset_frame_buckets(
     mut annotation_buckets: HashMap<i128, HashSet<i128>>,
     segment_buckets: HashMap<i128, HashSet<i128>>,
 ) -> (usize, usize, usize, HashMap<i128, usize>) {
-    py.allow_threads(move || {
+    py.detach(move || {
         let annotated_frames = distinct_frames(&annotation_buckets);
         let segment_frames = distinct_frames(&segment_buckets);
         let merged_frame_count = annotated_frames.union(&segment_frames).count();
@@ -69,7 +69,7 @@ impl SegmentFrameBucketPlan {
 
     /// Add rows ordered by video and segment start, as returned by the database.
     fn add_segments(&mut self, py: Python<'_>, segments: Vec<(i128, i128, i128, i128)>) {
-        py.allow_threads(move || {
+        py.detach(move || {
             for (video_id, label_id, start, end) in segments {
                 if start >= end {
                     continue;
@@ -119,7 +119,7 @@ impl SegmentFrameBucketPlan {
         let (Some(&(first, _)), Some(&(last, _))) = (frames.first(), frames.last()) else {
             return Ok(());
         };
-        py.allow_threads(|| {
+        py.detach(|| {
             for (&bucket, ranges) in &video.by_bucket {
                 let first_range = ranges.partition_point(|&(_, end)| end <= first);
                 for &(start, end) in &ranges[first_range..] {

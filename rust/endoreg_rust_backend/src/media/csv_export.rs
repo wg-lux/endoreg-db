@@ -1,33 +1,29 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
-use pyo3::sync::GILOnceCell;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBytes, PyString, PyTuple};
-use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 const FORMULA_PREFIXES: [char; 7] = ['=', '+', '-', '@', '\t', '\r', '\n'];
-static PY_FORMULA_PREFIXES: GILOnceCell<Py<PyTuple>> = GILOnceCell::new();
+static PY_FORMULA_PREFIXES: PyOnceLock<Py<PyTuple>> = PyOnceLock::new();
 
 fn needs_formula_escape(value: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py = value.py();
-    if let Ok(string) = value.downcast_exact::<PyString>() {
+    if let Ok(string) = value.cast_exact::<PyString>() {
         match string.to_str() {
             Ok(text) => return Ok(text.starts_with(FORMULA_PREFIXES.as_slice())),
             Err(error) if error.is_instance_of::<PyUnicodeEncodeError>(py) => (),
             Err(error) => return Err(error),
         }
-    } else if !value.is_instance(py.get_type_bound::<PyString>().as_any())? {
+    } else if !value.is_instance(py.get_type::<PyString>().as_any())? {
         return Ok(false);
     }
 
     // Preserve str subclass dispatch and Python strings containing surrogates.
     let prefixes = PY_FORMULA_PREFIXES
-        .get_or_init(py, || PyTuple::new_bound(py, FORMULA_PREFIXES).unbind())
+        .get_or_try_init(py, || PyTuple::new(py, FORMULA_PREFIXES).map(Bound::unbind))?
         .bind(py);
     value.call_method1("startswith", (prefixes,))?.is_truthy()
 }
@@ -35,14 +31,12 @@ fn needs_formula_escape(value: &Bound<'_, PyAny>) -> PyResult<bool> {
 inventory::submit! {
     PyFunctionInfo {
         name: "neutralize_csv_cells",
-        args: &[ArgInfo {
-            name: "row",
-            r#type: || TypeInfo::with_module("collections.abc.Iterable[object]", "collections.abc".into()),
-        }],
-        r#return: || TypeInfo::builtin("list[object]"),
+        parameters: &[
+            parameter("row", || annotation("collections.abc.Iterable[object]")),
+        ],
+        r#return: || annotation("list[object]"),
         doc: "Neutralize spreadsheet formula prefixes while consuming a row in order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -53,10 +47,10 @@ pub(crate) fn neutralize_csv_cells<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let mut escaped = Vec::new();
     // A manual loop avoids requesting a Python iterator's length hint.
-    for value in row.iter()? {
+    for value in row.try_iter()? {
         let value = value?;
         let cell = if needs_formula_escape(&value)? {
-            PyString::new_bound(value.py(), "'").as_any().add(value)?
+            PyString::new(value.py(), "'").as_any().add(value)?
         } else {
             value
         };
@@ -69,7 +63,7 @@ pub(crate) fn neutralize_csv_cells<'py>(
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn encode_csv_row(py: Python<'_>, fields: Vec<PyBackedBytes>) -> Py<PyBytes> {
-    let encoded = py.allow_threads(move || {
+    let encoded = py.detach(move || {
         let mut row = Vec::new();
         for (index, field) in fields.iter().enumerate() {
             if index > 0 {
@@ -95,5 +89,5 @@ pub(crate) fn encode_csv_row(py: Python<'_>, fields: Vec<PyBackedBytes>) -> Py<P
         row.extend_from_slice(b"\r\n");
         row
     });
-    PyBytes::new_bound(py, &encoded).unbind()
+    PyBytes::new(py, &encoded).unbind()
 }

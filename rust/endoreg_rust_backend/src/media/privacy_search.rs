@@ -1,8 +1,9 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::{cell::OnceCell, collections::HashSet};
 
-use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyIterator, PySet, PyString, PyTuple};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3::{prelude::*, IntoPyObjectExt};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 use super::privacy_metrics::{privacy_categorical_distribution, privacy_total_variation};
 use crate::errors::validation_error;
@@ -21,9 +22,9 @@ type SensitiveSupport<'py> = (
 fn release_field_error<'py>(
     py: Python<'py>,
     template: &str,
-    args: impl IntoPy<Py<PyTuple>>,
+    args: impl pyo3::call::PyCallArgs<'py>,
 ) -> PyResult<PyErr> {
-    let message = PyString::new_bound(py, template).call_method1("format", args)?;
+    let message = PyString::new(py, template).call_method1("format", args)?;
     Ok(validation_error((message.unbind(),)))
 }
 
@@ -35,7 +36,7 @@ fn admit_release_row<'py>(
     scalar_types: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = row.py();
-    let separator = PyString::new_bound(py, ", ");
+    let separator = PyString::new(py, ", ");
     let mut missing = Vec::new();
     for column in columns {
         if !row.contains(column)? {
@@ -51,8 +52,8 @@ fn admit_release_row<'py>(
         )?);
     }
 
-    let normalized = PyDict::new_bound(py);
-    let float_type = py.get_type_bound::<PyFloat>();
+    let normalized = PyDict::new(py);
+    let float_type = py.get_type::<PyFloat>();
     for column in columns {
         let value = row.get_item(column)?;
         let admitted = if value.is_none() || value.eq("")? {
@@ -86,16 +87,16 @@ fn validate_sensitive_domains<'py>(
     domains: &[SensitiveDomain<'py>],
     max_candidate_combinations: usize,
 ) -> PyResult<()> {
-    let str_type = py.get_type_bound::<PyString>();
-    let set_type = py.get_type_bound::<PySet>();
-    let separator = PyString::new_bound(py, ", ");
+    let str_type = py.get_type::<PyString>();
+    let set_type = py.get_type::<PySet>();
+    let separator = PyString::new(py, ", ");
     let mut combinations = Some(1_usize);
     for (field, allowed) in domains {
-        let observed = PySet::empty_bound(py)?;
+        let observed = PySet::empty(py)?;
         for row in rows {
             observed.add(row.as_any().get_item(field)?)?;
         }
-        for value in observed.as_any().iter()? {
+        for value in observed.as_any().try_iter()? {
             if !value?.is_instance(str_type.as_any())? {
                 return Err(release_field_error(
                     py,
@@ -108,13 +109,10 @@ fn validate_sensitive_domains<'py>(
         let unexpected = observed.as_any().sub(allowed_set)?;
         if unexpected.is_truthy()? {
             let labels = unexpected
-                .iter()?
+                .try_iter()?
                 .map(|value| value?.str())
                 .collect::<PyResult<Vec<_>>>()?;
-            let labels = py
-                .import_bound("builtins")?
-                .getattr("sorted")?
-                .call1((labels,))?;
+            let labels = py.import("builtins")?.getattr("sorted")?.call1((labels,))?;
             let labels = separator.call_method1("join", (labels,))?;
             return Err(release_field_error(
                 py,
@@ -135,18 +133,17 @@ fn validate_sensitive_domains<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "prepare_k_pseudonymity_rows",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[dict[str, str | int | float | bool | None], ...]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("rows", || annotation("typing.Sequence[typing.Mapping[str, object]]")),
+            parameter("release_columns", || annotation("tuple[str, ...]")),
+            parameter("missing_value_token", || annotation("str")),
+            parameter("max_input_rows", || annotation("int")),
+            parameter("sensitive_supports", || annotation("list[tuple[str, tuple[str, ...]]]")),
+            parameter("max_candidate_combinations", || annotation("int")),
+        ],
+        r#return: || annotation("tuple[dict[str, str | int | float | bool | None], ...]"),
         doc: "Normalize release rows and admit them against the configured sensitive domains.",
-        signature: Some(concat!(
-            "rows: typing.Sequence[typing.Mapping[str, object]], ",
-            "release_columns: tuple[str, ...], missing_value_token: str, max_input_rows: int, ",
-            "sensitive_supports: list[tuple[str, tuple[str, ...]]], max_candidate_combinations: int",
-        )),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -173,12 +170,12 @@ pub(crate) fn prepare_k_pseudonymity_rows<'py>(
     }
     let py = rows.py();
     let scalar_types = py
-        .get_type_bound::<PyBool>()
+        .get_type::<PyBool>()
         .as_any()
-        .bitor(py.get_type_bound::<PyInt>())?
-        .bitor(py.get_type_bound::<PyString>())?;
+        .bitor(py.get_type::<PyInt>())?
+        .bitor(py.get_type::<PyString>())?;
     let mut normalized = Vec::with_capacity(row_count);
-    for (row_index, row) in rows.iter()?.enumerate() {
+    for (row_index, row) in rows.try_iter()?.enumerate() {
         let row = row?;
         if row_index == max_input_rows {
             return Err(row_limit_error());
@@ -197,16 +194,16 @@ pub(crate) fn prepare_k_pseudonymity_rows<'py>(
         &sensitive_supports,
         max_candidate_combinations,
     )?;
-    Ok(PyTuple::new_bound(py, normalized))
+    PyTuple::new(py, normalized)
 }
 
 fn with_candidate<'py>(
     py: Python<'py>,
     rows: &[Bound<'py, PyDict>],
     candidate: &Bound<'py, PyDict>,
-) -> Bound<'py, PyTuple> {
+) -> PyResult<Bound<'py, PyTuple>> {
     let items = (0..rows.len() + 1).map(|index| rows.get(index).unwrap_or(candidate));
-    PyTuple::new_bound(py, items)
+    PyTuple::new(py, items)
 }
 
 struct SensitiveAttribute<'py> {
@@ -230,7 +227,7 @@ impl CanonicalSensitiveAtoms {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn __next__(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let Some(row) = self.rows.bind(py).clone().next().transpose()? else {
             return Ok(None);
         };
@@ -259,7 +256,7 @@ fn deficit_ratio(threshold: &Bound<'_, PyInt>, current: usize) -> PyResult<f64> 
     // correctly rounded integer division even when k cannot fit in a float.
     let deficit = threshold.as_any().sub(current)?;
     let numerator = if deficit.lt(0)? {
-        let zero: PyObject = 0.into_py(threshold.py());
+        let zero: Py<PyAny> = 0.into_py_any(threshold.py())?;
         zero.into_bound(threshold.py())
     } else {
         deficit
@@ -268,11 +265,11 @@ fn deficit_ratio(threshold: &Bound<'_, PyInt>, current: usize) -> PyResult<f64> 
 }
 
 fn distribution_loss<'py>(left: &Bound<'py, PyDict>, right: &Bound<'py, PyDict>) -> PyResult<f64> {
-    let set = left.py().get_type_bound::<PySet>();
+    let set = left.py().get_type::<PySet>();
     let support = set
         .call1((left,))?
         .bitor(set.call1((right,))?)?
-        .downcast_into::<PySet>()?;
+        .cast_into::<PySet>()?;
     privacy_total_variation(left.clone().into_any(), right.clone().into_any(), &support)
 }
 
@@ -285,7 +282,7 @@ impl<'py> RepairMetrics<'py> {
         let atoms = Py::new(
             rows.py(),
             CanonicalSensitiveAtoms {
-                rows: rows.as_any().iter()?.unbind(),
+                rows: rows.as_any().try_iter()?.unbind(),
                 field: field.clone().unbind(),
                 canonical_value: self.canonical_value.clone().unbind(),
             },
@@ -378,7 +375,7 @@ struct Candidate<'py> {
     score: f64,
     key: Bound<'py, PyBytes>,
     feasible: bool,
-    audit: PyObject,
+    audit: Py<PyAny>,
 }
 
 impl Candidate<'_> {
@@ -410,7 +407,7 @@ impl<'py> SearchPolicy<'py> {
         let mut target = None;
         let mut highest_severity = 0.0;
         for (index, rows) in classes.iter().enumerate() {
-            let rows = PyTuple::new_bound(self.assess.py(), rows.iter());
+            let rows = PyTuple::new(self.assess.py(), rows.iter())?;
             let (severity, _) = self.metrics.measure_class(&rows, &self.attributes)?;
             // Classes arrive in canonical-key order. An equal score keeps the
             // first class, matching the prior (negative severity, key) ordering.
@@ -455,14 +452,11 @@ impl<'py> SearchPolicy<'py> {
             for (attribute, index) in self.attributes.iter().zip(&positions) {
                 row.set_item(&attribute.name, &attribute.allowed_values[*index])?;
             }
-            let class_rows = with_candidate(py, target_class, &row);
+            let class_rows = with_candidate(py, target_class, &row)?;
             let (severity, measurements) =
                 self.metrics.measure_class(&class_rows, &self.attributes)?;
             if severity < target_severity - IMPROVEMENT_TOLERANCE {
-                let key = self
-                    .canonical_key
-                    .call1((&row,))?
-                    .downcast_into::<PyBytes>()?;
+                let key = self.canonical_key.call1((&row,))?.cast_into::<PyBytes>()?;
                 if visited.insert(key.as_bytes().to_vec()) {
                     if *evaluations == self.max_evaluations {
                         // A partial scan may favor an earlier candidate, even
@@ -470,7 +464,7 @@ impl<'py> SearchPolicy<'py> {
                         return Ok(Successor::BudgetExhausted);
                     }
                     *evaluations += 1;
-                    let candidate_rows = with_candidate(py, rows, &row);
+                    let candidate_rows = with_candidate(py, rows, &row)?;
                     let (feasible, utility_distance, audit) =
                         self.assess.call1((&candidate_rows,))?.extract()?;
                     let score = self.metrics.score(
@@ -526,7 +520,7 @@ impl StopReason {
 struct SearchState<'py> {
     rows: Rows<'py>,
     classes: Vec<Rows<'py>>,
-    audit: Option<PyObject>,
+    audit: Option<Py<PyAny>>,
     evaluations: usize,
 }
 
@@ -566,27 +560,25 @@ impl<'py> SearchState<'py> {
 inventory::submit! {
     PyFunctionInfo {
         name: "search_k_pseudonymous_release",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[tuple[dict[str, str | int | float | bool | None], ...], object | None, int, str]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("rows", || annotation("tuple[dict[str, str | int | float | bool | None], ...]")),
+            parameter("classes", || annotation("list[list[dict[str, str | int | float | bool | None]]]")),
+            parameter("supports", || annotation("list[tuple[str, tuple[str, ...], int | None, float | None]]")),
+            parameter("max_synthetic_rows", || annotation("int")),
+            parameter("max_state_evaluations", || annotation("int")),
+            parameter("k", || annotation("int")),
+            parameter("weights", || annotation("tuple[float, float, float]")),
+            parameter("assess_candidate", || annotation("typing.Callable[[tuple[dict[str, str | int | float | bool | None], ...]], tuple[bool, float, object]]")),
+            parameter("canonical_value", || annotation("typing.Callable[[str | int | float | bool | None], str]")),
+            parameter("canonical_row_key", || annotation("typing.Callable[[dict[str, str | int | float | bool | None]], bytes]")),
+        ],
+        r#return: || annotation("tuple[tuple[dict[str, str | int | float | bool | None], ...], object | None, int, str]"),
         doc: "Run the bounded release repair search and score candidates against the host predicate.",
-        signature: Some(concat!(
-            "rows: tuple[dict[str, str | int | float | bool | None], ...], ",
-            "classes: list[list[dict[str, str | int | float | bool | None]]], ",
-            "supports: list[tuple[str, tuple[str, ...], int | None, float | None]], ",
-            "max_synthetic_rows: int, max_state_evaluations: int, ",
-            "k: int, weights: tuple[float, float, float], ",
-            "assess_candidate: typing.Callable[[tuple[dict[str, str | int | float | bool | None], ...]], tuple[bool, float, object]], ",
-            "canonical_value: typing.Callable[[str | int | float | bool | None], str], ",
-            "canonical_row_key: typing.Callable[[dict[str, str | int | float | bool | None]], bytes]",
-        )),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
-type SearchResult<'py> = (Bound<'py, PyTuple>, Option<PyObject>, usize, &'static str);
+type SearchResult<'py> = (Bound<'py, PyTuple>, Option<Py<PyAny>>, usize, &'static str);
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -627,7 +619,7 @@ pub(crate) fn search_k_pseudonymous_release<'py>(
             weights,
             reference_rows: rows,
             canonical_value,
-            sum: py.import_bound("builtins")?.getattr("sum")?,
+            sum: py.import("builtins")?.getattr("sum")?,
         },
         assess: assess_candidate,
         canonical_key: canonical_row_key,
@@ -639,6 +631,6 @@ pub(crate) fn search_k_pseudonymous_release<'py>(
         evaluations: 1,
     };
     let reason = state.run(&policy, max_synthetic_rows)?;
-    let rows = PyTuple::new_bound(py, state.rows);
+    let rows = PyTuple::new(py, state.rows)?;
     Ok((rows, state.audit, state.evaluations, reason.token()))
 }

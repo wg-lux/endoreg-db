@@ -1,19 +1,22 @@
 //! Exact electrical sample selection for a synchronized recording.
 
 use crate::errors::timeline_error;
+use crate::stubs::annotation;
 use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
 use num_traits::Signed;
 use pyo3::exceptions::PyIndexError;
-use pyo3::prelude::*;
 use pyo3::types::{PyIterator, PySequence};
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, impl_stub_type, PyStubType, TypeInfo};
 use std::cmp::Ordering;
 
 pub(crate) struct ClockRatio(BigRational);
 
-impl<'py> FromPyObject<'py> for ClockRatio {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for ClockRatio {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (numerator, denominator): (BigInt, BigInt) = value.extract()?;
         if denominator.sign() == Sign::NoSign {
             return Err(timeline_error(
@@ -28,9 +31,11 @@ impl_stub_type!(ClockRatio = (i64, i64));
 
 pub(crate) struct ElectricalSampleTicks<'py>(Bound<'py, PySequence>);
 
-impl<'py> FromPyObject<'py> for ElectricalSampleTicks<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.downcast::<PySequence>()?.clone()))
+impl<'py> FromPyObject<'_, 'py> for ElectricalSampleTicks<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.cast::<PySequence>()?.to_owned()))
     }
 }
 
@@ -115,15 +120,17 @@ impl ElectricalSampleTicks<'_> {
 
 pub(crate) struct SynchronizedTargets<'py>(Bound<'py, PyIterator>);
 
-impl<'py> FromPyObject<'py> for SynchronizedTargets<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.downcast::<PyIterator>()?.clone()))
+impl<'py> FromPyObject<'_, 'py> for SynchronizedTargets<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.cast::<PyIterator>()?.to_owned()))
     }
 }
 
 impl PyStubType for SynchronizedTargets<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module("typing.Iterator[tuple[int, int]]", "typing".into())
+        annotation("typing.Iterator[tuple[int, int]]")
     }
 }
 

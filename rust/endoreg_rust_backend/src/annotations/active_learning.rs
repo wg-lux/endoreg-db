@@ -1,21 +1,17 @@
 //! Validate the dataset service's active-learning results against the request.
 
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Bound::{Included, Unbounded};
 
 use num_bigint::BigInt;
-use pyo3::prelude::*;
 use pyo3::types::PyList;
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo,
 };
 
 use crate::errors::validation_error;
-
-const CONTRACT_MODULE: &str = "lx_dtypes.models.contracts.ai_dataset";
 
 #[derive(FromPyObject, PartialEq, Eq)]
 pub(crate) struct FrameCoordinates {
@@ -26,10 +22,7 @@ pub(crate) struct FrameCoordinates {
 
 impl PyStubType for FrameCoordinates {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module(
-            "lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract",
-            CONTRACT_MODULE.into(),
-        )
+        annotation("lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningCandidateContract")
     }
 }
 
@@ -41,8 +34,10 @@ pub(crate) struct CandidateFacts {
     quality_score: f64,
 }
 
-impl<'py> FromPyObject<'py> for CandidateFacts {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for CandidateFacts {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         Ok(Self {
             coordinates: value.extract()?,
             frame_id: value.getattr("frame_id")?.extract()?,
@@ -77,8 +72,10 @@ struct SelectedFacts {
     scores: [f64; 4],
 }
 
-impl<'py> FromPyObject<'py> for SelectedFacts {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for SelectedFacts {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         Ok(Self {
             candidate: value.extract()?,
             segment_id: value.getattr("segment_id")?.extract()?,
@@ -104,10 +101,7 @@ pub(crate) struct SelectionFacts {
 
 impl PyStubType for SelectionFacts {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module(
-            "lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningSelectionContract",
-            CONTRACT_MODULE.into(),
-        )
+        annotation("lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningSelectionContract")
     }
 }
 
@@ -122,10 +116,7 @@ pub(crate) struct SelectionLimits {
 
 impl PyStubType for SelectionLimits {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module(
-            "lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract",
-            CONTRACT_MODULE.into(),
-        )
+        annotation("lx_dtypes.models.contracts.ai_dataset.AIDataSetActiveLearningConfigContract")
     }
 }
 
@@ -168,14 +159,13 @@ fn group_frames<'a>(
 inventory::submit! {
     PyFunctionInfo {
         name: "group_active_learning_frames",
-        args: &[
-            ArgInfo { name: "candidates", r#type: <Vec<FrameCoordinates> as PyStubType>::type_input },
-            ArgInfo { name: "segment_gap_frames", r#type: || TypeInfo::builtin("int") },
+        parameters: &[
+            parameter("candidates", <Vec<FrameCoordinates> as PyStubType>::type_input),
+            parameter("segment_gap_frames", || annotation("int")),
         ],
         r#return: <Vec<usize> as PyStubType>::type_output,
         doc: "Group candidates by video and frame gaps, returning segment identifiers in input order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -185,7 +175,7 @@ pub(crate) fn group_active_learning_frames(
     candidates: Vec<FrameCoordinates>,
     segment_gap_frames: BigInt,
 ) -> Vec<usize> {
-    py.allow_threads(|| group_frames(candidates.iter(), &segment_gap_frames).0)
+    py.detach(|| group_frames(candidates.iter(), &segment_gap_frames).0)
 }
 
 enum Rejection {
@@ -244,7 +234,7 @@ pub(crate) fn validate_active_learning_selection(
     config: SelectionLimits,
     matches_config: bool,
 ) -> PyResult<()> {
-    let (segment_ids, segment_count) = py.allow_threads(|| {
+    let (segment_ids, segment_count) = py.detach(|| {
         group_frames(
             candidates.iter().map(|candidate| &candidate.coordinates),
             &config.segment_gap_frames,

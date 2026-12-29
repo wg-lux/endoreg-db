@@ -1,20 +1,16 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList, PyString};
-use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 const MINIMUM_NAME_PART_LENGTH: usize = 2;
 
 fn comparable_text(unicode: &Bound<'_, PyModule>, value: &Bound<'_, PyAny>) -> PyResult<String> {
     let normalized = unicode
         .call_method1("normalize", ("NFKD", value))?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     // Surrogates have no alphanumeric value. Drop them after normalization so
     // they still delimit combining sequences just as they do in CPython.
     let surrogate_free;
@@ -23,7 +19,7 @@ fn comparable_text(unicode: &Bound<'_, PyModule>, value: &Bound<'_, PyAny>) -> P
         Err(error) if error.is_instance_of::<PyUnicodeEncodeError>(unicode.py()) => {
             surrogate_free = normalized
                 .call_method1("encode", ("utf-8", "ignore"))?
-                .downcast_into::<PyBytes>()?;
+                .cast_into::<PyBytes>()?;
             std::str::from_utf8(surrogate_free.as_bytes())
                 .map_err(|_| validation_error("Invalid normalized filename text"))?
         }
@@ -34,8 +30,7 @@ fn comparable_text(unicode: &Bound<'_, PyModule>, value: &Bound<'_, PyAny>) -> P
         if character.is_ascii_alphanumeric() {
             comparable.push(character);
         } else if !character.is_ascii() {
-            let character_text =
-                PyString::new_bound(unicode.py(), character.encode_utf8(&mut [0; 4]));
+            let character_text = PyString::new(unicode.py(), character.encode_utf8(&mut [0; 4]));
             if character_text.call_method0("isalnum")?.is_truthy()?
                 && unicode
                     .call_method1("combining", (character_text,))?
@@ -65,15 +60,14 @@ fn comparable_variants(
 inventory::submit! {
     PyFunctionInfo {
         name: "export_file_stem_contains_patient_name",
-        args: &[
-            ArgInfo { name: "stem", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "first_name", r#type: || TypeInfo::builtin("str | None") },
-            ArgInfo { name: "last_name", r#type: || TypeInfo::builtin("str | None") },
+        parameters: &[
+            parameter("stem", || annotation("str")),
+            parameter("first_name", || annotation("str | None")),
+            parameter("last_name", || annotation("str | None")),
         ],
-        r#return: || TypeInfo::builtin("bool"),
+        r#return: || annotation("bool"),
         doc: "Match name parts against the caller's lexical filename stem.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -85,13 +79,13 @@ pub(crate) fn export_file_stem_contains_patient_name<'py>(
     first_name: Option<&Bound<'py, PyString>>,
     last_name: Option<&Bound<'py, PyString>>,
 ) -> PyResult<bool> {
-    let unicode = py.import_bound("unicodedata")?;
-    let german = PyDict::new_bound(py);
+    let unicode = py.import("unicodedata")?;
+    let german = PyDict::new(py);
     for (letter, replacement) in [('ä', "ae"), ('ö', "oe"), ('ü', "ue"), ('ß', "ss")] {
         german.set_item(letter as u32, replacement)?;
     }
     let file_variants = comparable_variants(&unicode, &german, stem.as_any())?;
-    let separators = PyDict::new_bound(py);
+    let separators = PyDict::new(py);
     for separator in b"-_.,'" {
         separators.set_item(*separator, " ")?;
     }
@@ -99,7 +93,7 @@ pub(crate) fn export_file_stem_contains_patient_name<'py>(
         let parts = name
             .call_method1("translate", (&separators,))?
             .call_method0("split")?
-            .downcast_into::<PyList>()?;
+            .cast_into::<PyList>()?;
         for part in parts.iter() {
             for variant in comparable_variants(&unicode, &german, &part)? {
                 if variant.chars().take(MINIMUM_NAME_PART_LENGTH).count()
@@ -122,7 +116,7 @@ pub(crate) fn sanitize_export_video_file_stem<'py>(
 ) -> PyResult<Bound<'py, PyString>> {
     let encoded = base_name
         .call_method1("encode", ("utf-8", "surrogatepass"))?
-        .downcast_into::<PyBytes>()?;
+        .cast_into::<PyBytes>()?;
     let bytes = encoded.as_bytes();
     let stem_len = bytes
         .iter()
@@ -135,11 +129,11 @@ pub(crate) fn sanitize_export_video_file_stem<'py>(
             _ => byte,
         })
         .collect();
-    let stem = PyBytes::new_bound(base_name.py(), &safe)
+    let stem = PyBytes::new(base_name.py(), &safe)
         .call_method1("decode", ("utf-8", "surrogatepass"))?
         .call_method0("strip")?
         .call_method1("lstrip", (".",))?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     if stem.is_empty()? {
         return Err(validation_error("Original file name has no usable stem"));
     }

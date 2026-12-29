@@ -1,14 +1,11 @@
 //! Pure decisions for the privacy, annotation and release tracks of a clinical record.
 use crate::errors::validation_error;
 use crate::state_token::{state_tokens, StateToken, Vocabulary};
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
 
 state_tokens! {
     enum Privacy {
@@ -357,7 +354,7 @@ pub(crate) struct Facts {
 // Facts are read by attribute from any Python object, so the stub accepts `object`.
 impl pyo3_stub_gen::PyStubType for Facts {
     fn type_output() -> pyo3_stub_gen::TypeInfo {
-        pyo3_stub_gen::TypeInfo::builtin("object")
+        annotation("object")
     }
 }
 
@@ -501,7 +498,7 @@ pub(crate) fn clinical_workflow_stage_totals(rows: &Bound<'_, PyAny>) -> PyResul
     let mut annotate = (0, 0);
     let mut approve_export = (0, 0);
     let mut unmappable = 0;
-    for row in rows.iter()? {
+    for row in rows.try_iter()? {
         let row = row?;
         if row.is_none() {
             unmappable += 1;
@@ -542,10 +539,7 @@ pub(crate) fn clinical_workflow_stage_totals(rows: &Bound<'_, PyAny>) -> PyResul
 }
 
 fn stub_worklist_rows() -> TypeInfo {
-    TypeInfo::with_module(
-        "typing.Iterable[tuple[str, str, str, bool] | None]",
-        "typing".into(),
-    )
+    annotation("typing.Iterable[tuple[str, str, str, bool] | None]")
 }
 
 fn stub_worklist_totals() -> TypeInfo {
@@ -555,11 +549,12 @@ fn stub_worklist_totals() -> TypeInfo {
 inventory::submit! {
     PyFunctionInfo {
         name: "clinical_workflow_stage_totals",
-        args: &[ArgInfo { name: "rows", r#type: stub_worklist_rows }],
+        parameters: &[
+            parameter("rows", stub_worklist_rows),
+        ],
         r#return: stub_worklist_totals,
         doc: "Count clinical worklist stages and unmappable records from ordered state rows.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

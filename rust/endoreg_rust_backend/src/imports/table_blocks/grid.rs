@@ -32,7 +32,7 @@ impl Rect {
         (self.top..=self.bottom()).contains(&row) && (self.left..=self.right()).contains(&column)
     }
 
-    pub(crate) fn to_a1(&self) -> String {
+    pub(crate) fn to_a1(self) -> String {
         let first = cell_a1(self.top, self.left);
         if self.height == 1 && self.width == 1 {
             first

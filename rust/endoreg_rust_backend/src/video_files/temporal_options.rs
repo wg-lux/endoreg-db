@@ -1,24 +1,29 @@
+use crate::stubs::annotation;
 use pyo3::exceptions::{PyTypeError, PyValueError};
-use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyByteArray, PyBytes, PyDict, PyList, PySet, PyString, PyTuple, PyType};
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, PyStubType, TypeInfo};
 
 pub(crate) struct LegacyTemporalOptions(Py<PyDict>);
 
-impl IntoPy<PyObject> for LegacyTemporalOptions {
-    fn into_py(self, _py: Python<'_>) -> PyObject {
-        self.0.into_any()
+impl<'py> IntoPyObject<'py> for LegacyTemporalOptions {
+    type Target = PyDict;
+    type Output = Bound<'py, PyDict>;
+    type Error = std::convert::Infallible;
+
+    fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
+        Ok(self.0.into_bound(py))
     }
 }
 
 impl PyStubType for LegacyTemporalOptions {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("dict[str, str | float | bool | dict[str, object]]")
+        annotation("dict[str, str | float | bool | dict[str, object]]")
     }
 }
 
 fn config_error(error_type: &Bound<'_, PyType>, message: impl Into<String>) -> PyErr {
-    PyErr::from_type_bound(error_type.clone(), (message.into(),))
+    PyErr::from_type(error_type.clone(), (message.into(),))
 }
 
 fn omitted(value: &Bound<'_, PyAny>) -> PyResult<bool> {
@@ -39,8 +44,8 @@ fn strict_bool(
     }
     if value.is_instance_of::<PyString>() {
         let normalized = normalized_string(value)?;
-        let truthy = PySet::new_bound(value.py(), &["1", "true", "yes", "y", "on"])?;
-        let falsy = PySet::new_bound(value.py(), &["0", "false", "no", "n", "off"])?;
+        let truthy = PySet::new(value.py(), ["1", "true", "yes", "y", "on"])?;
+        let falsy = PySet::new(value.py(), ["0", "false", "no", "n", "off"])?;
         if truthy.contains(&normalized)? {
             return Ok(true);
         }
@@ -57,7 +62,7 @@ fn strict_bool(
 fn numeric_error(error_type: &Bound<'_, PyType>, name: &Bound<'_, PyAny>, suffix: &str) -> PyErr {
     let result = name.call_method1("__add__", (suffix,));
     match result {
-        Ok(message) => PyErr::from_type_bound(error_type.clone(), (message.unbind(),)),
+        Ok(message) => PyErr::from_type(error_type.clone(), (message.unbind(),)),
         Err(error) => error,
     }
 }
@@ -72,7 +77,7 @@ fn parse_float(
         return default.ok_or_else(|| numeric_error(error_type, name, " is required."));
     }
     let py = value.py();
-    let conversion = py.get_type_bound::<pyo3::types::PyFloat>().call1((value,));
+    let conversion = py.get_type::<pyo3::types::PyFloat>().call1((value,));
     let numeric: f64 = match conversion {
         Ok(numeric) => numeric.extract()?,
         Err(cause)
@@ -101,7 +106,7 @@ pub(crate) fn coerce_temporal_option_float(
 ) -> PyResult<f64> {
     parse_float(
         value,
-        PyString::new_bound(value.py(), name).as_any(),
+        PyString::new(value.py(), name).as_any(),
         Some(default),
         error_type,
     )
@@ -136,12 +141,12 @@ fn probability(
 }
 
 fn probability_entry(entry: Bound<'_, PyAny>) -> PyResult<(Bound<'_, PyAny>, Bound<'_, PyAny>)> {
-    if let Ok(pair) = entry.downcast::<PyTuple>() {
+    if let Ok(pair) = entry.cast::<PyTuple>() {
         if pair.len() == 2 {
             return Ok((pair.get_item(0)?, pair.get_item(1)?));
         }
     }
-    let mut items = entry.iter()?;
+    let mut items = entry.try_iter()?;
     let key = items
         .next()
         .transpose()?
@@ -170,8 +175,8 @@ fn probability_option<'py>(
         return Ok(py.None().into_bound(py));
     }
     if value.is_instance(mapping_type)? {
-        let result = PyDict::new_bound(py);
-        for entry in value.call_method0("items")?.iter()? {
+        let result = PyDict::new(py);
+        for entry in value.call_method0("items")?.try_iter()? {
             let (key, item) = probability_entry(entry?)?;
             if !key.is_instance_of::<PyString>() {
                 return Err(config_error(
@@ -180,7 +185,7 @@ fn probability_option<'py>(
                 ));
             }
             let field =
-                PyString::new_bound(py, &format!("{name}.{{}}")).call_method1("format", (&key,))?;
+                PyString::new(py, &format!("{name}.{{}}")).call_method1("format", (&key,))?;
             result.set_item(key, probability(&item, &field, error_type)?)?;
         }
         return Ok(result.into_any());
@@ -190,18 +195,14 @@ fn probability_option<'py>(
         && !value.is_instance_of::<PyBytes>()
         && !value.is_instance_of::<PyByteArray>()
     {
-        let result = PyList::empty_bound(py);
-        for (index, item) in value.iter()?.enumerate() {
-            let field = PyString::new_bound(py, &format!("{name}[{index}]"));
+        let result = PyList::empty(py);
+        for (index, item) in value.try_iter()?.enumerate() {
+            let field = PyString::new(py, &format!("{name}[{index}]"));
             result.append(probability(&item?, field.as_any(), error_type)?)?;
         }
         return Ok(result.into_any());
     }
-    Ok(
-        probability(value, PyString::new_bound(py, name).as_any(), error_type)?
-            .into_py(py)
-            .into_bound(py),
-    )
+    probability(value, PyString::new(py, name).as_any(), error_type)?.into_bound_py_any(py)
 }
 
 #[gen_stub_pyfunction]
@@ -213,8 +214,8 @@ pub(crate) fn normalize_legacy_temporal_options<'py>(
     error_type: &Bound<'py, PyType>,
 ) -> PyResult<LegacyTemporalOptions> {
     let py = raw.py();
-    let builtins = py.import_bound("builtins")?;
-    for key in raw.iter()? {
+    let builtins = py.import("builtins")?;
+    for key in raw.try_iter()? {
         if !key?.is_instance_of::<PyString>() {
             return Err(config_error(
                 error_type,
@@ -222,27 +223,23 @@ pub(crate) fn normalize_legacy_temporal_options<'py>(
             ));
         }
     }
-    let keys = py.get_type_bound::<PySet>().call1((raw,))?;
+    let keys = py.get_type::<PySet>().call1((raw,))?;
     let unknown = keys.call_method1("difference", (option_keys,))?;
     let sorted = builtins.getattr("sorted")?;
     if unknown.is_truthy()? {
-        let joined =
-            PyString::new_bound(py, ", ").call_method1("join", (sorted.call1((unknown,))?,))?;
-        let message = PyString::new_bound(py, "unknown temporal options: ")
-            .call_method1("__add__", (joined,))?;
-        return Err(PyErr::from_type_bound(
-            error_type.clone(),
-            (message.unbind(),),
-        ));
+        let joined = PyString::new(py, ", ").call_method1("join", (sorted.call1((unknown,))?,))?;
+        let message =
+            PyString::new(py, "unknown temporal options: ").call_method1("__add__", (joined,))?;
+        return Err(PyErr::from_type(error_type.clone(), (message.unbind(),)));
     }
 
     let model = if raw.contains("temporal_model")? {
         normalized_string(raw.get_item("temporal_model")?.str()?.as_any())?
     } else {
-        PyString::new_bound(py, "hysteresis").into_any()
+        PyString::new(py, "hysteresis").into_any()
     };
     if !supported_models.contains(&model)? {
-        let supported = PyString::new_bound(py, ", ")
+        let supported = PyString::new(py, ", ")
             .call_method1("join", (sorted.call1((supported_models,))?,))?
             .extract::<String>()?;
         return Err(config_error(
@@ -257,7 +254,7 @@ pub(crate) fn normalize_legacy_temporal_options<'py>(
     } else {
         true
     };
-    let canonical = PyDict::new_bound(py);
+    let canonical = PyDict::new(py);
     canonical.set_item("coordinate_basis", "presentation_timestamps")?;
     for (name, default) in [
         ("min_length_seconds", 1.0),
@@ -281,13 +278,13 @@ pub(crate) fn normalize_legacy_temporal_options<'py>(
     }
     canonical.set_item(smoothing_key, smoothing)?;
 
-    let lx_options = PyDict::new_bound(py);
+    let lx_options = PyDict::new(py);
     lx_options.set_item("temporal_model", model)?;
     lx_options.set_item("include_score_vectors", false)?;
     lx_options.set_item("min_length", 1)?;
     lx_options.set_item("max_gap", 0)?;
     lx_options.set_item("smoothing_window", 1)?;
-    let abc = py.import_bound("collections.abc")?;
+    let abc = py.import("collections.abc")?;
     let mapping = abc.getattr("Mapping")?;
     let sequence = abc.getattr("Sequence")?;
     let parse_probability = |value: &Bound<'py, PyAny>, name: &str| {

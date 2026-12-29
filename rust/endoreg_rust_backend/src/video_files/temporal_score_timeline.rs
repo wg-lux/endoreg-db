@@ -1,7 +1,8 @@
 //! Validate model score coordinates and materialize segments on the canonical timeline.
 
-use pyo3::prelude::*;
+use crate::stubs::annotation;
 use pyo3::types::{PyDict, PyFloat, PyInt, PyList, PyString, PyTuple, PyType};
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::{derive::gen_stub_pyfunction, PyStubType, TypeInfo};
 
 use super::timeline_index::validate_timeline_timestamp;
@@ -20,20 +21,22 @@ const SCORE_TIMESTAMP_TOLERANCE_SECONDS: f64 = 1e-6;
 const SEGMENT_DURATION_TOLERANCE_SECONDS: f64 = 1e-9;
 
 fn config_error(error_type: &Bound<'_, PyType>, message: &str) -> PyErr {
-    PyErr::from_type_bound(error_type.clone(), (message.to_owned(),))
+    PyErr::from_type(error_type.clone(), (message.to_owned(),))
 }
 
 pub(crate) struct ScoreFrameNumbers<'py>(Bound<'py, PyTuple>);
 
-impl<'py> FromPyObject<'py> for ScoreFrameNumbers<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.downcast::<PyTuple>()?.clone()))
+impl<'py> FromPyObject<'_, 'py> for ScoreFrameNumbers<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.cast::<PyTuple>()?.to_owned()))
     }
 }
 
 impl PyStubType for ScoreFrameNumbers<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("tuple[int, ...]")
+        annotation("tuple[int, ...]")
     }
 }
 
@@ -104,9 +107,9 @@ pub(crate) fn resolve_temporal_score_timestamps<'py>(
         .collect::<PyResult<Vec<_>>>()?;
     let observed = observed_timestamps
         .map(|values| {
-            let float = py.get_type_bound::<PyFloat>();
+            let float = py.get_type::<PyFloat>();
             values
-                .iter()?
+                .try_iter()?
                 .map(|item| {
                     let value = item?;
                     if value.is_exact_instance_of::<PyFloat>() {
@@ -124,9 +127,9 @@ pub(crate) fn resolve_temporal_score_timestamps<'py>(
     }
     for &timestamp in timestamps {
         if let Err(cause) = validate_timeline_timestamp(timestamp, "Timestamp") {
-            let timeline_error = PyErr::from_type_bound(
+            let timeline_error = PyErr::from_type(
                 timeline_error_type.clone(),
-                (cause.value_bound(py).str()?.unbind(),),
+                (cause.value(py).str()?.unbind(),),
             );
             timeline_error.set_cause(py, Some(cause));
             let failure = config_error(&error_type, TIMESTAMP_ERROR);
@@ -157,15 +160,19 @@ pub(crate) fn resolve_temporal_score_timestamps<'py>(
 
 pub(crate) struct TemporalSegmentSequences(Py<PyDict>);
 
-impl IntoPy<PyObject> for TemporalSegmentSequences {
-    fn into_py(self, _py: Python<'_>) -> PyObject {
-        self.0.into_any()
+impl<'py> IntoPyObject<'py> for TemporalSegmentSequences {
+    type Target = PyDict;
+    type Output = Bound<'py, PyDict>;
+    type Error = std::convert::Infallible;
+
+    fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
+        Ok(self.0.into_bound(py))
     }
 }
 
 impl PyStubType for TemporalSegmentSequences {
     fn type_output() -> TypeInfo {
-        TypeInfo::builtin("dict[str, list[tuple[int, int]]]")
+        annotation("dict[str, list[tuple[int, int]]]")
     }
 }
 
@@ -183,10 +190,10 @@ pub(crate) fn merge_temporal_score_segments<'py>(
     let py = segments.py();
     let (frame_numbers, timestamps, (terminal_frame, terminal_timestamp)) = coordinates;
     let (minimum_duration, maximum_gap) = duration_limits;
-    let label_indices = PyDict::new_bound(py);
+    let label_indices = PyDict::new(py);
     let mut grouped: Vec<IndexedLabelSegments<'_>> = Vec::new();
-    let integer = py.get_type_bound::<PyInt>();
-    for segment in segments.iter()? {
+    let integer = py.get_type::<PyInt>();
+    for segment in segments.try_iter()? {
         let segment = segment?;
         let label = segment.getattr("label")?.str()?;
         let start = integer.call1((segment.getattr("start_frame")?,))?;
@@ -196,15 +203,12 @@ pub(crate) fn merge_temporal_score_segments<'py>(
         let (start_index, end_index) = match (start_index, end_index) {
             (Some(start), Some(end)) if start <= end && end < timestamps.len() => (start, end),
             _ => {
-                let message = PyString::new_bound(
+                let message = PyString::new(
                     py,
                     "lx-ai-core returned a temporal segment outside the scored presentation timeline: {} [{}, {}].",
                 )
                 .call_method1("format", (&label, &start, &end))?;
-                return Err(PyErr::from_type_bound(
-                    error_type.clone(),
-                    (message.unbind(),),
-                ));
+                return Err(PyErr::from_type(error_type.clone(), (message.unbind(),)));
             }
         };
         let index = if let Some(index) = label_indices.get_item(&label)? {
@@ -218,7 +222,7 @@ pub(crate) fn merge_temporal_score_segments<'py>(
         grouped[index].1.push((start_index, end_index));
     }
 
-    let sequences = PyDict::new_bound(py);
+    let sequences = PyDict::new(py);
     for (label, mut ranges) in grouped {
         ranges.sort_unstable();
         let mut merged: Vec<(usize, usize)> = Vec::new();
@@ -236,7 +240,7 @@ pub(crate) fn merge_temporal_score_segments<'py>(
             }
             merged.push((start, end));
         }
-        let materialized = PyList::empty_bound(py);
+        let materialized = PyList::empty(py);
         for (start, end) in merged {
             let exclusive_end = end + 1;
             let end_timestamp = timestamps

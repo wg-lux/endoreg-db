@@ -1,7 +1,7 @@
 use crate::errors::NativeError;
 use num_bigint::{BigInt, BigUint};
-use pyo3::prelude::*;
 use pyo3::types::PyInt;
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::derive::gen_stub_pyfunction;
 use std::cmp::Ordering;
 
@@ -41,7 +41,7 @@ pub(crate) fn select_storage_placement_index(
     expected_bytes: u64,
     required_bytes: u64,
 ) -> PyResult<Option<usize>> {
-    py.allow_threads(move || {
+    py.detach(move || {
         if expected_bytes == 0 || required_bytes < expected_bytes {
             return Err(NativeError::validation(
                 "Invalid storage placement byte requirement.".into(),
@@ -106,7 +106,7 @@ pub(crate) fn storage_balance_prefix_count(
     required_relief: &Bound<'_, PyInt>,
 ) -> PyResult<usize> {
     let required_relief = required_relief.extract::<BigUint>()?;
-    Ok(py.allow_threads(move || {
+    Ok(py.detach(move || {
         let mut planned = BigUint::default();
         for (index, size) in sorted_sizes.iter().enumerate() {
             planned += *size;
@@ -140,7 +140,7 @@ pub(crate) fn storage_telemetry_policy_usable<'py>(
 }
 
 fn python_integer(py: Python<'_>, value: BigInt) -> PyResult<Bound<'_, PyInt>> {
-    Ok(value.into_py(py).into_bound(py).downcast_into()?)
+    Ok(value.into_bound_py_any(py)?.cast_into()?)
 }
 
 /// Order only row indices. The loaded placement objects stay in the transaction.
@@ -172,19 +172,21 @@ pub(crate) fn balance_node_order(
     Ok(order)
 }
 
+type WorkCandidate = (
+    bool,
+    String,
+    u64,
+    String,
+    String,
+    u64,
+    String,
+    Option<String>,
+);
+
 #[pyo3_stub_gen::derive::gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn balance_work_order(
-    candidates: Vec<(
-        bool,
-        String,
-        u64,
-        String,
-        String,
-        u64,
-        String,
-        Option<String>,
-    )>,
+    candidates: Vec<WorkCandidate>,
     consumed: std::collections::HashSet<String>,
     budget: usize,
 ) -> Vec<usize> {
