@@ -1,1 +1,4 @@
+# Ruff 0.17 widened its default rule set (about 4,300 new findings here).
+# Keep the pre-0.17 defaults until the new rules are adopted in reviewed batches.
+lint.select = ["E4", "E7", "E9", "F"]
 lint.ignore = ["E402"]
