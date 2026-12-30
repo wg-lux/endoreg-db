@@ -6,7 +6,7 @@ from importlib import import_module
 from pathlib import Path
 
 import pytest
-from pytest_django.fixtures import SettingsWrapper
+from pytest_django import Settings
 
 from endoreg_db.utils.file_operations import ensure_directory, set_path_mode
 
@@ -15,7 +15,7 @@ readiness = import_module("endoreg_db.services.runtime.environment_readiness")
 
 def test_native_report_snapshot_is_required_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
-    settings: SettingsWrapper,
+    settings: Settings,
 ) -> None:
     monkeypatch.setattr(
         settings,
@@ -36,7 +36,7 @@ def test_native_report_snapshot_is_required_when_enabled(
 
 def test_native_report_snapshot_requirement_accepts_matching_capability(
     monkeypatch: pytest.MonkeyPatch,
-    settings: SettingsWrapper,
+    settings: Settings,
 ) -> None:
     monkeypatch.setattr(
         settings,

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Unpack, cast
 
 import pytest
-from pytest_django.fixtures import SettingsWrapper
+from pytest_django import Settings
 
 from endoreg_db.models import AiModel, LabelSet, ModelMeta
 from endoreg_db.models.metadata import model_meta_logic
@@ -238,7 +238,7 @@ def test_setup_default_from_huggingface_delegates_to_logic(
 @pytest.mark.django_db
 def test_setup_default_from_huggingface_repairs_existing_missing_weights(
     monkeypatch: pytest.MonkeyPatch,
-    settings: SettingsWrapper,
+    settings: Settings,
     tmp_path: Path,
     unique_ai_model: AiModel,
     base_labelset: LabelSet,
