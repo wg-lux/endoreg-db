@@ -22,8 +22,6 @@ from endoreg_db.models.metadata.sensitive_meta_logic import (
     parse_any_date,
 )
 
-# Django stubs type Gender.objects as Manager[Gender]; narrow to the real
-# manager class here instead of suppressing the model attribute override.
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.utils.names import guess_name_gender
 
