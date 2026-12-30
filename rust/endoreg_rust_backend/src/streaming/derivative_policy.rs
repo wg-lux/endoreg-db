@@ -83,7 +83,7 @@ pub(crate) fn hls_ffmpeg_command<'py>(
     ),
 ) -> Vec<Bound<'py, PyString>> {
     let py = executable.py();
-    let arg = |value: &str| PyString::new_bound(py, value);
+    let arg = |value: &str| PyString::new(py, value);
     let (profile, max_rate, buffer_size) = profile_and_rate;
     let (pixel_format, video_filter, color_range) = video_format;
     let (key_info, segment_base_url, segment_pattern, playlist) = output_options;

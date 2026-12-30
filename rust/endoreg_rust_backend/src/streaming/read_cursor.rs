@@ -1,7 +1,7 @@
 use crate::errors::NativeError;
 use num_bigint::{BigInt, Sign};
-use pyo3::prelude::*;
 use pyo3::types::PyInt;
+use pyo3::{prelude::*, IntoPyObjectExt};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
 
 /// Incremental inclusive byte-range accounting without owning the storage reader.
@@ -39,8 +39,8 @@ impl ByteStreamReadCursor {
             return Ok(Some(chunk_size));
         }
         let py = chunk_size.py();
-        let size = self.remaining.to_object(py).into_bound(py);
-        Ok(Some(size.downcast_into()?))
+        let size = (&self.remaining).into_bound_py_any(py)?;
+        Ok(Some(size.cast_into()?))
     }
 
     /// Count the bytes actually read after a seekable reader returns data.

@@ -70,10 +70,8 @@ pub(crate) fn compose_frame_ancestry(
     source_frame_counts: Vec<usize>,
     source_frame_indices: Vec<Vec<usize>>,
 ) -> PyResult<Vec<usize>> {
-    py.allow_threads(move || {
-        compose_frame_ancestry_impl(&source_frame_counts, &source_frame_indices)
-    })
-    .map_err(Into::into)
+    py.detach(move || compose_frame_ancestry_impl(&source_frame_counts, &source_frame_indices))
+        .map_err(Into::into)
 }
 
 #[cfg(test)]

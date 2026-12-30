@@ -32,7 +32,7 @@ pub(crate) fn parse_extracted_frame_numbers(
     py: Python<'_>,
     paths: Vec<String>,
 ) -> PyResult<Vec<usize>> {
-    py.allow_threads(move || parse_extracted_frame_numbers_impl(paths))
+    py.detach(move || parse_extracted_frame_numbers_impl(paths))
         .map_err(Into::into)
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn build_expected_frame_records(
     ext: &str,
 ) -> PyResult<Vec<(usize, String)>> {
     let owned_ext = ext.to_owned();
-    py.allow_threads(move || build_expected_frame_records_impl(frame_count, owned_ext))
+    py.detach(move || build_expected_frame_records_impl(frame_count, owned_ext))
         .map_err(Into::into)
 }
 
@@ -127,6 +127,6 @@ pub(crate) fn build_frame_records(
     zero_based: bool,
 ) -> PyResult<Vec<(usize, String)>> {
     let relative_base = relative_to.map(PathBuf::from);
-    py.allow_threads(move || build_frame_records_impl(paths, relative_base, zero_based))
+    py.detach(move || build_frame_records_impl(paths, relative_base, zero_based))
         .map_err(Into::into)
 }

@@ -6,6 +6,8 @@ use endoreg_atomic_stage::StageDirectory;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig};
 use serde_json::json;
@@ -72,26 +74,32 @@ fn pem(name: &str) -> Result<BufReader<File>> {
 }
 
 fn tls() -> Result<TlsAcceptor> {
-    let server_chain = rustls_pemfile::certs(&mut pem(SERVER_CERT)?)
-        .collect::<Result<Vec<_>>>()
+    let server_chain = CertificateDer::pem_reader_iter(pem(SERVER_CERT)?)
+        .collect::<std::result::Result<Vec<_>, _>>()
         .map_err(|_| Error::other(format!("{SERVER_CERT}: invalid PEM certificate")))?;
     if server_chain.is_empty() {
         return Err(Error::other(format!("{SERVER_CERT}: no certificates")));
     }
-    let server_key = rustls_pemfile::private_key(&mut pem(SERVER_KEY)?)
-        .ok()
-        .flatten()
-        .ok_or_else(|| Error::other(format!("{SERVER_KEY}: invalid PEM private key")))?;
+    let server_key = PrivateKeyDer::from_pem_reader(pem(SERVER_KEY)?)
+        .map_err(|_| Error::other(format!("{SERVER_KEY}: invalid PEM private key")))?;
     let mut roots = RootCertStore::empty();
-    for cert in rustls_pemfile::certs(&mut pem(CLIENT_CA)?) {
+    for cert in CertificateDer::pem_reader_iter(pem(CLIENT_CA)?) {
         roots
             .add(cert.map_err(|_| Error::other(format!("{CLIENT_CA}: invalid PEM certificate")))?)
             .map_err(|_| Error::other(format!("{CLIENT_CA}: invalid certificate")))?;
     }
-    let verifier = WebPkiClientVerifier::builder(Arc::new(roots))
-        .build()
-        .map_err(|_| Error::other(format!("{CLIENT_CA}: no valid trust anchors")))?;
-    let mut settings = ServerConfig::builder()
+    #[expect(
+        deprecated,
+        reason = "ring stays the reviewed provider until the gateway moves to a post-quantum capable one"
+    )]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier =
+        WebPkiClientVerifier::builder_with_provider(Arc::new(roots), Arc::clone(&provider))
+            .build()
+            .map_err(|_| Error::other(format!("{CLIENT_CA}: no valid trust anchors")))?;
+    let mut settings = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(Error::other)?
         .with_client_cert_verifier(verifier)
         .with_single_cert(server_chain, server_key)
         .map_err(|_| {

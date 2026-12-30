@@ -16,9 +16,9 @@ pub(crate) fn required_disk_capacity<'py>(
 ) -> PyResult<Bound<'py, PyInt>> {
     let required = size.mul(margin)?;
     size.py()
-        .get_type_bound::<PyInt>()
+        .get_type::<PyInt>()
         .call1((required,))?
-        .downcast_into::<PyInt>()
+        .cast_into::<PyInt>()
         .map_err(Into::into)
 }
 
@@ -54,6 +54,6 @@ pub(crate) fn copy_file_descriptor_to_path(
 
     // Pin the open file before other Python threads can close or reuse its number.
     let source = duplicate_descriptor(source_fd).map_err(map_io_error)?;
-    py.allow_threads(move || copy_file_descriptor_to_path_impl(source, target_path, chunk_size))
+    py.detach(move || copy_file_descriptor_to_path_impl(source, target_path, chunk_size))
         .map_err(map_io_error)
 }

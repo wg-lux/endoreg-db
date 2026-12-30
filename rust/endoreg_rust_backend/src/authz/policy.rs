@@ -1,15 +1,19 @@
+use crate::stubs::{annotation, keyword_only, parameter, with_default, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "authz_role_satisfies",
-        args: &[],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("user_roles", || annotation("set[str]")),
+            parameter("needed", || annotation("str")),
+            with_default(keyword_only(parameter("allow_generic", || annotation("bool"))), || "True".into()),
+        ],
+        r#return: || annotation("bool"),
         doc: "Apply the configured role entitlement and compatibility rules.",
-        signature: Some("user_roles: set[str], needed: str, *, allow_generic: bool = True"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -34,8 +38,7 @@ pub(crate) fn authz_role_satisfies(
             return Ok(true);
         }
         let base = needed.call_method1("rsplit", (":", 1))?.get_item(0)?;
-        let write_role =
-            PyString::new_bound(needed.py(), "{}:write").call_method1("format", (base,))?;
+        let write_role = PyString::new(needed.py(), "{}:write").call_method1("format", (base,))?;
         return user_roles.contains(write_role);
     }
     Ok(allow_generic
@@ -46,11 +49,17 @@ pub(crate) fn authz_role_satisfies(
 inventory::submit! {
     PyFunctionInfo {
         name: "authz_select_needed_role",
-        args: &[],
-        r#return: || TypeInfo::builtin("str"),
+        parameters: &[
+            parameter("route_name", || annotation("str")),
+            parameter("method", || annotation("str")),
+            parameter("required_roles", || annotation("dict[str, dict[str, str]]")),
+            parameter("route_resource", || annotation("dict[str, str]")),
+            parameter("resource_roles", || annotation("dict[str, dict[str, str]]")),
+            parameter("default_roles", || annotation("dict[str, str]")),
+        ],
+        r#return: || annotation("str"),
         doc: "Resolve the per-route, resource, and global role policy in precedence order.",
-        signature: Some("route_name: str, method: str, required_roles: dict[str, dict[str, str]], route_resource: dict[str, str], resource_roles: dict[str, dict[str, str]], default_roles: dict[str, str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -65,7 +74,7 @@ pub(crate) fn authz_select_needed_role<'py>(
     default_roles: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = route_name.py();
-    let per_route = required_roles.call_method1("get", (route_name, PyDict::new_bound(py)))?;
+    let per_route = required_roles.call_method1("get", (route_name, PyDict::new(py)))?;
     let explicit_role = per_route.call_method1("get", (method, ""))?;
     if explicit_role.is_truthy()? {
         return Ok(explicit_role);

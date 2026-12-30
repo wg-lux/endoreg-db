@@ -102,7 +102,13 @@ jobs:
           cargo audit || failed=1
           cargo deny check || failed=1
           for manifest in endoreg_*/Cargo.toml; do
-            CARGO_TARGET_DIR="$RUNNER_TEMP/geiger" cargo geiger --locked --all-features --manifest-path "$PWD/$manifest" || failed=1
+            report="$RUNNER_TEMP/geiger-$(dirname "$manifest").log"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/geiger" cargo geiger --locked --all-features --manifest-path "$PWD/$manifest" >"$report" 2>&1
+            status=$?
+            cat "$report"
+            # Geiger also exits nonzero when it could not map READMEs, schemas or build
+            # outputs to a crate. Those notices stay in the log; any other error fails.
+            [ "$status" -eq 0 ] || grep -Eq '^error: Found [0-9]+ warnings?$' "$report" || failed=1
           done
           cargo miri setup && cargo miri test --locked -p endoreg-state || failed=1
           for sanitizer in address thread; do

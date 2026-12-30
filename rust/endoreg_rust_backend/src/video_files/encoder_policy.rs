@@ -1,4 +1,5 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, with_default, FUNCTION_STUB};
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyString};
@@ -65,7 +66,7 @@ fn config_value<'py>(
     Ok(config
         .get_item(key)?
         .ok_or_else(|| PyKeyError::new_err(key))?
-        .downcast_into()?)
+        .cast_into()?)
 }
 
 fn quality_override<'py>(
@@ -103,11 +104,16 @@ pub(crate) fn ffmpeg_encoder_config(
 inventory::submit! {
     PyFunctionInfo {
         name: "ffmpeg_encoder_arguments",
-        args: &[],
+        parameters: &[
+            parameter("encoder_type", || annotation("str")),
+            parameter("quality_mode", || annotation("str")),
+            parameter("fallback", || annotation("bool")),
+            parameter("config", || annotation("dict[str, str]")),
+            with_default(parameter("custom_quality", || annotation("int | None")), || "None".into()),
+        ],
         r#return: <(Vec<Bound<'_, PyString>>, &'static str) as PyStubType>::type_output,
         doc: "Plan encoder arguments using the detected or explicitly selected video encoder.",
-        signature: Some("encoder_type: str, quality_mode: str, fallback: bool, config: dict[str, str], custom_quality: int | None = None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -120,7 +126,7 @@ pub(crate) fn ffmpeg_encoder_arguments<'py>(
     custom_quality: Option<&Bound<'py, PyInt>>,
 ) -> PyResult<(Vec<Bound<'py, PyString>>, &'static str)> {
     let py = encoder_type.py();
-    let arg = |value: &str| PyString::new_bound(py, value);
+    let arg = |value: &str| PyString::new(py, value);
     let mode = quality_mode.to_str().ok();
 
     if uses_nvidia(encoder_type) {

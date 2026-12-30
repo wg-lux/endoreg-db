@@ -1,9 +1,10 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::collections::HashSet;
 
 use pyo3::exceptions::PyRecursionError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyIterator, PyList};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 enum Inspection {
     NotObject,
@@ -28,12 +29,12 @@ impl Inspection {
 fn inspect_values(root: &Bound<'_, PyAny>) -> PyResult<Option<Inspection>> {
     let depth_limit: usize = root
         .py()
-        .import_bound("sys")?
+        .import("sys")?
         .call_method0("getrecursionlimit")?
         .extract()?;
     let mut ancestors = HashSet::from([root.as_ptr()]);
     let mut stack: Vec<(Bound<'_, PyAny>, Bound<'_, PyIterator>)> =
-        vec![(root.clone(), root.iter()?)];
+        vec![(root.clone(), root.try_iter()?)];
     while let Some((container, iterator)) = stack.last_mut() {
         let Some(item) = iterator.next().transpose()? else {
             ancestors.remove(&container.as_ptr());
@@ -49,7 +50,7 @@ fn inspect_values(root: &Bound<'_, PyAny>) -> PyResult<Option<Inspection>> {
         } else {
             item
         };
-        if let Ok(number) = value.downcast::<PyFloat>() {
+        if let Ok(number) = value.cast::<PyFloat>() {
             if !number.value().is_finite() {
                 return Ok(Some(Inspection::NonFinite));
             }
@@ -61,7 +62,7 @@ fn inspect_values(root: &Bound<'_, PyAny>) -> PyResult<Option<Inspection>> {
                     "maximum recursion depth exceeded",
                 ));
             }
-            let iterator = value.iter()?;
+            let iterator = value.try_iter()?;
             stack.push((value, iterator));
         }
     }
@@ -71,14 +72,12 @@ fn inspect_values(root: &Bound<'_, PyAny>) -> PyResult<Option<Inspection>> {
 inventory::submit! {
     PyFunctionInfo {
         name: "inspect_classification_choice",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "typing.Literal['not_object', 'non_finite', 'required_not_boolean', 'definition', 'runtime']",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("value", || annotation("object")),
+        ],
+        r#return: || annotation("typing.Literal['not_object', 'non_finite', 'required_not_boolean', 'definition', 'runtime']"),
         doc: "Classify definition and runtime contracts or identify the first invalid classification choice.",
-        signature: Some("value: object"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -91,7 +90,7 @@ pub(crate) fn inspect_classification_choice(value: &Bound<'_, PyAny>) -> PyResul
     if let Some(rejection) = inspect_values(value)? {
         return Ok(rejection.token());
     }
-    for item in value.call_method0("values")?.iter()? {
+    for item in value.call_method0("values")?.try_iter()? {
         let item = item?;
         if item.is_instance_of::<PyDict>() && item.contains("value")? {
             return Ok(Inspection::Runtime.token());
@@ -103,11 +102,13 @@ pub(crate) fn inspect_classification_choice(value: &Bound<'_, PyAny>) -> PyResul
 inventory::submit! {
     PyFunctionInfo {
         name: "project_classification_choice",
-        args: &[],
-        r#return: || TypeInfo::builtin("dict[str, dict[str, object]]"),
+        parameters: &[
+            parameter("definitions", || annotation("dict[str, dict[str, object]]")),
+            parameter("numerical", || annotation("bool")),
+        ],
+        r#return: || annotation("dict[str, dict[str, object]]"),
         doc: "Project canonical classification definitions into their patient finding payload shape.",
-        signature: Some("definitions: dict[str, dict[str, object]], numerical: bool"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -118,9 +119,9 @@ pub(crate) fn project_classification_choice<'py>(
     numerical: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = definitions.py();
-    let payload = PyDict::new_bound(py);
+    let payload = PyDict::new(py);
     for (name, definition) in definitions.iter() {
-        let projected = PyDict::new_bound(py);
+        let projected = PyDict::new(py);
         if numerical {
             for key in ["min", "max", "distribution", "mean", "std"] {
                 let value = definition.call_method1("get", (key,))?;

@@ -1,3 +1,11 @@
+# 2.0.3 — Token verification without python-jose
+
+- Verify tokens with PyJWT 2.15.1 or later with cryptography support. The
+  python-jose and ecdsa packages are no longer installed, which removes their
+  open advisories (algorithm confusion in python-jose, timing attack in ecdsa).
+- Include the dependency updates merged since 2.0.2, among them gunicorn 27
+  and cfb 0.17 in the Rust extension.
+
 # 2.0.2 — Anonymization and media recovery
 
 - Defer busy videos during startup reconciliation without dropping write barriers.

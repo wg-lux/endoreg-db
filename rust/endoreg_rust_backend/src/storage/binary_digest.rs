@@ -1,16 +1,13 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use endoreg_crypto::{sha256_hex as core_sha256_hex, StreamingSha256 as CoreSha256};
 use hmac::{Hmac, KeyInit, Mac};
 use pyo3::exceptions::{PyBufferError, PyTypeError};
 use pyo3::ffi;
-use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo};
 use sha2::Sha256;
 
 const LARGE_DIGEST_PAYLOAD_BYTES: usize = 2048;
@@ -37,7 +34,7 @@ impl StreamingSha256 {
         let py = payload.0.py();
         with_contiguous_payload(&payload.0, |data| {
             if data.len() >= LARGE_DIGEST_PAYLOAD_BYTES {
-                py.allow_threads(|| self.digest.update(data));
+                py.detach(|| self.digest.update(data));
             } else {
                 self.digest.update(data);
             }
@@ -52,9 +49,11 @@ impl StreamingSha256 {
 
 struct DigestBuffer<'py>(Bound<'py, PyAny>);
 
-impl<'py> FromPyObject<'py> for DigestBuffer<'py> {
-    fn extract_bound(payload: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(payload.clone()))
+impl<'py> FromPyObject<'_, 'py> for DigestBuffer<'py> {
+    type Error = PyErr;
+
+    fn extract(payload: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(payload.to_owned()))
     }
 }
 
@@ -96,7 +95,7 @@ impl<'py> SimpleBuffer<'py> {
     fn copy_bytes(&self) -> PyResult<Bound<'py, PyBytes>> {
         let size = usize::try_from(self.view.len)
             .map_err(|_| PyBufferError::new_err("invalid buffer length"))?;
-        PyBytes::new_bound_with(self.py, size, |data| {
+        PyBytes::new_with(self.py, size, |data| {
             // The destination owns len bytes. The live view and GIL protect the export
             // while CPython copies it, without Rust references into exporter memory.
             if size != 0
@@ -125,17 +124,18 @@ impl Drop for SimpleBuffer<'_> {
 }
 
 fn stub_buffer_input() -> TypeInfo {
-    TypeInfo::with_module("collections.abc.Buffer", "collections.abc".into())
+    annotation("collections.abc.Buffer")
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "hash_bytes_sha256",
-        args: &[ArgInfo { name: "payload", r#type: stub_buffer_input }],
+        parameters: &[
+            parameter("payload", stub_buffer_input),
+        ],
         r#return: String::type_output,
         doc: "Return the lowercase SHA-256 digest of a C-contiguous Python buffer.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -149,7 +149,7 @@ fn with_contiguous_payload<T>(
     payload: &Bound<'_, PyAny>,
     operation: impl FnOnce(&[u8]) -> T,
 ) -> PyResult<T> {
-    if let Ok(data) = payload.downcast::<PyBytes>() {
+    if let Ok(data) = payload.cast::<PyBytes>() {
         return Ok(operation(data.as_bytes()));
     }
     if payload.is_instance_of::<PyString>() {
@@ -165,7 +165,7 @@ fn sha256_hex(py: Python<'_>, data: &[u8]) -> String {
     // Match hashlib's large-input GIL release threshold.
     let digest = || core_sha256_hex(data);
     if data.len() >= LARGE_DIGEST_PAYLOAD_BYTES {
-        py.allow_threads(digest)
+        py.detach(digest)
     } else {
         digest()
     }
@@ -174,14 +174,13 @@ fn sha256_hex(py: Python<'_>, data: &[u8]) -> String {
 inventory::submit! {
     PyFunctionInfo {
         name: "hmac_sha256_bytes",
-        args: &[
-            ArgInfo { name: "key", r#type: PyBytes::type_input },
-            ArgInfo { name: "payload", r#type: || stub_buffer_input() | TypeInfo::none() },
+        parameters: &[
+            parameter("key", PyBytes::type_input),
+            parameter("payload", || stub_buffer_input() | TypeInfo::none()),
         ],
         r#return: PyBytes::type_output,
         doc: "Compute HMAC-SHA-256 over the supplied key and serialized payload bytes.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -202,13 +201,13 @@ pub(crate) fn hmac_sha256_bytes<'py>(
                 mac.finalize().into_bytes()
             };
             if data.len() >= LARGE_DIGEST_PAYLOAD_BYTES {
-                py.allow_threads(digest)
+                py.detach(digest)
             } else {
                 digest()
             }
         })?
     };
-    Ok(PyBytes::new_bound(py, &digest))
+    Ok(PyBytes::new(py, &digest))
 }
 
 /// Project the first sixteen digest bytes into the Python UUIDv8 integer.
@@ -238,8 +237,8 @@ mod tests {
     /// Identity hashes depend on these bytes: RFC 4231 cases must stay exact.
     #[test]
     fn hmac_sha256_matches_rfc_4231() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        Python::initialize();
+        Python::attach(|py| {
             let cases: [(&[u8], &[u8], &str); 2] = [
                 (
                     &[0x0b; 20],
@@ -253,13 +252,13 @@ mod tests {
                 ),
             ];
             for (key, message, expected) in cases {
-                let key = PyBytes::new_bound(py, key);
-                let message = PyBytes::new_bound(py, message);
+                let key = PyBytes::new(py, key);
+                let message = PyBytes::new(py, message);
                 let digest = hmac_sha256_bytes(&key, message.as_any()).unwrap();
                 assert_eq!(hex(digest.as_bytes()), expected);
             }
             // A missing payload is the HMAC of the empty message.
-            let key = PyBytes::new_bound(py, b"key");
+            let key = PyBytes::new(py, b"key");
             let digest = hmac_sha256_bytes(&key, &py.None().into_bound(py)).unwrap();
             assert_eq!(
                 hex(digest.as_bytes()),

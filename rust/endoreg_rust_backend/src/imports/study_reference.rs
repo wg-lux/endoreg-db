@@ -13,7 +13,7 @@ pub(crate) fn study_vocabulary_term_order(
     terms: Vec<(PyBackedBytes, (PyBackedBytes, PyBackedBytes))>,
     alias_names: Vec<PyBackedBytes>,
 ) -> Vec<(usize, Option<usize>, Option<usize>)> {
-    py.allow_threads(move || {
+    py.detach(move || {
         let alias_positions: HashMap<_, _> = alias_names
             .iter()
             .enumerate()
@@ -50,7 +50,7 @@ pub(crate) fn study_preset_identity_collision(
     natural_names: Vec<Vec<PyBackedBytes>>,
     label_set_keys: Vec<(PyBackedBytes, PyBackedBytes)>,
 ) -> Option<&'static str> {
-    py.allow_threads(move || {
+    py.detach(move || {
         if natural_names.iter().any(|items| has_duplicates(items)) {
             Some("natural")
         } else if has_duplicates(&label_set_keys) {

@@ -1,9 +1,10 @@
 use crate::errors::{timeline_error, NativeError};
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use num_bigint::{BigInt, Sign};
 use num_traits::FromPrimitive;
 use pyo3::exceptions::{PyOverflowError, PyValueError};
-use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyFloat, PyInt};
+use pyo3::{prelude::*, Borrowed, IntoPyObjectExt};
 use pyo3_stub_gen::{
     derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods},
     inventory,
@@ -116,8 +117,10 @@ pub(crate) struct ScalarTimeline<'py> {
     origin: Bound<'py, PyAny>,
 }
 
-impl<'py> FromPyObject<'py> for ScalarTimeline<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for ScalarTimeline<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (rate, frame_count, duration, requires_persisted_pts, origin) = value.extract()?;
         Ok(Self {
             rate,
@@ -130,11 +133,7 @@ impl<'py> FromPyObject<'py> for ScalarTimeline<'py> {
 }
 
 fn python_float(value: &Bound<'_, PyAny>) -> PyResult<f64> {
-    value
-        .py()
-        .get_type_bound::<PyFloat>()
-        .call1((value,))?
-        .extract()
+    value.py().get_type::<PyFloat>().call1((value,))?.extract()
 }
 
 fn scalar_timestamp(value: &Bound<'_, PyAny>, field: &str) -> PyResult<f64> {
@@ -241,7 +240,7 @@ impl<'py> ScalarTimeline<'py> {
 
     fn candidate_frames(&self, neighbors: &Bound<'_, PyAny>) -> PyResult<BTreeMap<BigInt, f64>> {
         let mut candidates = BTreeMap::new();
-        for item in neighbors.call_method0("items")?.iter()? {
+        for item in neighbors.call_method0("items")?.try_iter()? {
             let (frame, timestamp) = item?.extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>)>()?;
             if frame.lt(0)? {
                 return Err(timeline_error(
@@ -274,21 +273,20 @@ impl<'py> ScalarTimeline<'py> {
 }
 
 macro_rules! scalar_timeline_stub {
-    ($name:literal, $signature:literal, $output:literal) => {
+    ($name:literal, [$($parameter:literal: $annotation:literal),+], $output:literal) => {
         inventory::submit! {
-            PyFunctionInfo {
-                name: $name,
-                args: &[],
-                r#return: || TypeInfo::with_module($output, "typing".into()),
-                doc: "",
-                signature: Some($signature),
-                module: None,
-            }
+                PyFunctionInfo {
+            name: $name,
+            parameters: &[$(parameter($parameter, || annotation($annotation))),+],
+            r#return: || annotation($output),
+            doc: "",
+            ..FUNCTION_STUB
         }
+            }
     };
 }
 
-scalar_timeline_stub!("validate_scalar_timestamp", "seconds: float", "float");
+scalar_timeline_stub!("validate_scalar_timestamp", ["seconds": "float"], "float");
 #[pyfunction]
 pub(crate) fn validate_scalar_timestamp(seconds: &Bound<'_, PyAny>) -> PyResult<f64> {
     Ok(validated_timestamp(
@@ -299,7 +297,7 @@ pub(crate) fn validate_scalar_timestamp(seconds: &Bound<'_, PyAny>) -> PyResult<
 
 scalar_timeline_stub!(
     "validate_scalar_timeline_mapping",
-    "mapping: tuple[float | None, int | None, float | None, bool, float]",
+    ["mapping": "tuple[float | None, int | None, float | None, bool, float]"],
     "None"
 );
 #[pyfunction]
@@ -328,7 +326,7 @@ pub(crate) fn validate_scalar_timeline_mapping(mapping: ScalarTimeline<'_>) -> P
 
 scalar_timeline_stub!(
     "scalar_timeline_end_timestamp",
-    "mapping: tuple[float | None, int | None, float | None, bool, float]",
+    ["mapping": "tuple[float | None, int | None, float | None, bool, float]"],
     "float | None"
 );
 #[pyfunction]
@@ -340,7 +338,7 @@ pub(crate) fn scalar_timeline_end_timestamp(
 
 scalar_timeline_stub!(
     "validate_scalar_timeline_frame_number",
-    "mapping: tuple[float | None, int | None, float | None, bool, float], frame_number: int",
+    ["mapping": "tuple[float | None, int | None, float | None, bool, float]", "frame_number": "int"],
     "None"
 );
 #[pyfunction]
@@ -353,7 +351,7 @@ pub(crate) fn validate_scalar_timeline_frame_number(
 
 scalar_timeline_stub!(
     "validate_scalar_display_frame_number",
-    "frame_number: int, frame_count: int",
+    ["frame_number": "int", "frame_count": "int"],
     "None"
 );
 #[pyfunction]
@@ -377,7 +375,7 @@ pub(crate) fn validate_scalar_display_frame_number(
     Ok(())
 }
 
-scalar_timeline_stub!("validate_scalar_persisted_timestamp", "mapping: tuple[float | None, int | None, float | None, bool, float], frame_number: int, seconds: float", "float");
+scalar_timeline_stub!("validate_scalar_persisted_timestamp", ["mapping": "tuple[float | None, int | None, float | None, bool, float]", "frame_number": "int", "seconds": "float"], "float");
 #[pyfunction]
 pub(crate) fn validate_scalar_persisted_timestamp(
     mapping: ScalarTimeline<'_>,
@@ -387,7 +385,7 @@ pub(crate) fn validate_scalar_persisted_timestamp(
     mapping.validate_persisted(frame_number, seconds)
 }
 
-scalar_timeline_stub!("scalar_frame_number_to_seconds", "mapping: tuple[float | None, int | None, float | None, bool, float], frame_number: int, persisted_timestamp: float | None", "float");
+scalar_timeline_stub!("scalar_frame_number_to_seconds", ["mapping": "tuple[float | None, int | None, float | None, bool, float]", "frame_number": "int", "persisted_timestamp": "float | None"], "float");
 #[pyfunction]
 #[pyo3(signature=(mapping, frame_number, persisted_timestamp))]
 pub(crate) fn scalar_frame_number_to_seconds<'py>(
@@ -397,7 +395,7 @@ pub(crate) fn scalar_frame_number_to_seconds<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     if let Some(timestamp) = persisted_timestamp {
         let timestamp = mapping.validate_persisted(frame_number, timestamp)?;
-        return Ok(PyFloat::new_bound(frame_number.py(), timestamp).into_any());
+        return Ok(PyFloat::new(frame_number.py(), timestamp).into_any());
     }
     validate_frame_number_value(frame_number, mapping.frame_count.as_ref())?;
     if mapping.persists_terminal(frame_number)? {
@@ -414,7 +412,7 @@ pub(crate) fn scalar_frame_number_to_seconds<'py>(
     mapping.origin.add(frame_number.div(rate)?)
 }
 
-scalar_timeline_stub!("scalar_seconds_to_frame_number", "mapping: tuple[float | None, int | None, float | None, bool, float], seconds: float, neighbors: typing.Mapping[int, float]", "int");
+scalar_timeline_stub!("scalar_seconds_to_frame_number", ["mapping": "tuple[float | None, int | None, float | None, bool, float]", "seconds": "float", "neighbors": "typing.Mapping[int, float]"], "int");
 #[pyfunction]
 pub(crate) fn scalar_seconds_to_frame_number<'py>(
     mapping: ScalarTimeline<'py>,
@@ -427,7 +425,7 @@ pub(crate) fn scalar_seconds_to_frame_number<'py>(
         if end.lt(timestamp)? && !is_terminal(timestamp, python_float(end)?) {
             return Err(timeline_error(format!(
                 "Timestamp {}s exceeds video duration {}s.",
-                numeric_label(PyFloat::new_bound(seconds.py(), timestamp).as_any())?,
+                numeric_label(PyFloat::new(seconds.py(), timestamp).as_any())?,
                 numeric_label(end)?
             )));
         }
@@ -442,7 +440,7 @@ pub(crate) fn scalar_seconds_to_frame_number<'py>(
         if let Some((frame, _)) = candidates.iter().min_by(|left, right| {
             compare_nearby_frames((left.0, *left.1), (right.0, *right.1), timestamp)
         }) {
-            return Ok(frame.clone().into_py(seconds.py()).into_bound(seconds.py()));
+            return frame.clone().into_bound_py_any(seconds.py());
         }
     }
 
@@ -455,7 +453,7 @@ pub(crate) fn scalar_seconds_to_frame_number<'py>(
         return Err(timeline_error(UNPERSISTED_TIME));
     }
     let rate = mapping.rate.ok_or_else(|| timeline_error(MISSING_RATE))?;
-    let relative = PyFloat::new_bound(seconds.py(), timestamp)
+    let relative = PyFloat::new(seconds.py(), timestamp)
         .as_any()
         .sub(mapping.origin)?
         .extract()?;
@@ -472,7 +470,7 @@ pub(crate) fn scalar_seconds_to_frame_number<'py>(
     } else {
         frame
     };
-    let frame = frame.into_py(seconds.py()).into_bound(seconds.py());
+    let frame = frame.into_bound_py_any(seconds.py())?;
     match count {
         Some(count) if count.lt(&frame)? => Ok(count.clone()),
         _ => Ok(frame),
@@ -968,17 +966,16 @@ pub(crate) fn validate_recovery_operator(
 /// Stream locked frame facts without materializing another table of Python tuples.
 pub(crate) struct RecoveryRows<'py>(pub(super) Bound<'py, pyo3::types::PyIterator>);
 
-impl<'py> FromPyObject<'py> for RecoveryRows<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.iter()?))
+impl<'py> FromPyObject<'_, 'py> for RecoveryRows<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.try_iter()?))
     }
 }
 impl pyo3_stub_gen::PyStubType for RecoveryRows<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module(
-            "typing.Iterable[tuple[int, int | None, float | None]]",
-            "typing".into(),
-        )
+        annotation("typing.Iterable[tuple[int, int | None, float | None]]")
     }
 }
 

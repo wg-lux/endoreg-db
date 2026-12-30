@@ -1,10 +1,10 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyString, PyTuple};
 use pyo3_stub_gen::{
     derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods},
     inventory,
     type_info::PyFunctionInfo,
-    TypeInfo,
 };
 
 /// Keep the deadline and heartbeat cadence for one supervised child process.
@@ -77,11 +77,18 @@ pub(crate) fn offline_batch_resource_arguments(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_offline_batch_command",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[str, ...]"),
+        parameters: &[
+            parameter("executable", || annotation("str")),
+            parameter("snakefile", || annotation("str")),
+            parameter("profile", || annotation("str")),
+            parameter("workflow_config", || annotation("str")),
+            parameter("cores", || annotation("str")),
+            parameter("resource_arguments", || annotation("tuple[str, ...]")),
+            parameter("batch_id", || annotation("str")),
+        ],
+        r#return: || annotation("tuple[str, ...]"),
         doc: "Construct the ordered Snakemake command without recoding filesystem paths.",
-        signature: Some("executable: str, snakefile: str, profile: str, workflow_config: str, cores: str, resource_arguments: tuple[str, ...], batch_id: str"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -99,29 +106,25 @@ pub(crate) fn plan_offline_batch_command<'py>(
     let py = executable.py();
     let mut arguments: Vec<_> = [
         executable,
-        PyString::new_bound(py, "-m"),
-        PyString::new_bound(py, "snakemake"),
-        PyString::new_bound(py, "--snakefile"),
+        PyString::new(py, "-m"),
+        PyString::new(py, "snakemake"),
+        PyString::new(py, "--snakefile"),
         snakefile,
-        PyString::new_bound(py, "--profile"),
+        PyString::new(py, "--profile"),
         profile,
-        PyString::new_bound(py, "--configfile"),
+        PyString::new(py, "--configfile"),
         workflow_config,
-        PyString::new_bound(py, "--cores"),
+        PyString::new(py, "--cores"),
         cores,
-        PyString::new_bound(py, "--resources"),
+        PyString::new(py, "--resources"),
     ]
     .into_iter()
     .map(Bound::into_any)
     .collect();
     arguments.extend(resource_arguments.iter());
-    arguments.push(PyString::new_bound(py, "--config").into_any());
-    arguments.push(
-        PyString::new_bound(py, "batch_id=")
-            .as_any()
-            .add(batch_id)?,
-    );
-    Ok(PyTuple::new_bound(py, arguments))
+    arguments.push(PyString::new(py, "--config").into_any());
+    arguments.push(PyString::new(py, "batch_id=").as_any().add(batch_id)?);
+    PyTuple::new(py, arguments)
 }
 
 /// Check the supervisor's worker limit without narrowing configuration integers.

@@ -1,27 +1,22 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::cmp::Ordering;
 
 use pyo3::prelude::*;
 use pyo3::types::PyInt;
-use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "project_report_completion_attempt",
-        args: &[
-            ArgInfo { name: "reference_token", r#type: || TypeInfo::builtin("int") },
-            ArgInfo { name: "canonical_token", r#type: || TypeInfo::builtin("int") },
-            ArgInfo { name: "canonical_succeeded", r#type: || TypeInfo::builtin("bool") },
-            ArgInfo { name: "job_succeeded", r#type: || TypeInfo::builtin("bool") },
+        parameters: &[
+            parameter("reference_token", || annotation("int")),
+            parameter("canonical_token", || annotation("int")),
+            parameter("canonical_succeeded", || annotation("bool")),
+            parameter("job_succeeded", || annotation("bool")),
         ],
-        r#return: || TypeInfo::with_module("typing.Literal['current', 'published', 'superseded']", "typing".into()),
+        r#return: || annotation("typing.Literal['current', 'published', 'superseded']"),
         doc: "Classify a report job reference against an existing canonical attempt.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -44,17 +39,16 @@ pub(crate) fn project_report_completion_attempt(
 inventory::submit! {
     PyFunctionInfo {
         name: "project_report_completion_extraction",
-        args: &[
-            ArgInfo { name: "attempt", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "reused", r#type: || TypeInfo::builtin("bool") },
-            ArgInfo { name: "processed_digest", r#type: || TypeInfo::builtin("str | None") },
-            ArgInfo { name: "expected", r#type: || TypeInfo::builtin("tuple[str, str | None, str | None]") },
-            ArgInfo { name: "receipt", r#type: || TypeInfo::builtin("tuple[str, str, str] | None") },
+        parameters: &[
+            parameter("attempt", || annotation("str")),
+            parameter("reused", || annotation("bool")),
+            parameter("processed_digest", || annotation("str | None")),
+            parameter("expected", || annotation("tuple[str, str | None, str | None]")),
+            parameter("receipt", || annotation("tuple[str, str, str] | None")),
         ],
-        r#return: || TypeInfo::with_module("typing.Literal['validated', 'legacy_unverified', 'invalid']", "typing".into()),
+        r#return: || annotation("typing.Literal['validated', 'legacy_unverified', 'invalid']"),
         doc: "Check a validated receipt against the exact referenced source, owner and artifact.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

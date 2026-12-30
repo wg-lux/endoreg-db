@@ -12,7 +12,7 @@ pub(crate) fn select_report_finding_mentions(
     py: Python<'_>,
     candidates: Vec<(usize, usize, String, String)>,
 ) -> Vec<usize> {
-    py.allow_threads(move || select_findings(&candidates))
+    py.detach(move || select_findings(&candidates))
 }
 
 fn select_findings(candidates: &[(usize, usize, String, String)]) -> Vec<usize> {
@@ -83,7 +83,7 @@ pub(crate) fn select_report_classification_mentions(
     present_mentions: Vec<(usize, String)>,
     candidates: Vec<(usize, usize, String, String, String)>,
 ) -> PyResult<Vec<usize>> {
-    py.allow_threads(move || select_classifications(&sentences, &present_mentions, &candidates))
+    py.detach(move || select_classifications(&sentences, &present_mentions, &candidates))
         .map_err(Into::into)
 }
 

@@ -12,7 +12,7 @@ pub(crate) fn segment_annotation_frame_rows(
     segments: Vec<(i128, i128, i128, i128)>,
     ordered_frames: Vec<(i128, i128, i128)>,
 ) -> Vec<(i128, Vec<(i128, i128)>)> {
-    py.allow_threads(move || {
+    py.detach(move || {
         let by_video: HashMap<_, _> = ordered_frames
             .chunk_by(|left, right| left.0 == right.0)
             .map(|frames| (frames[0].0, frames))

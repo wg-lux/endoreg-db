@@ -1,4 +1,5 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt, PyList, PyString};
@@ -10,7 +11,7 @@ fn normalized_token<'py>(value: &Bound<'py, PyString>) -> PyResult<Bound<'py, Py
     Ok(value
         .call_method0("strip")?
         .call_method0("lower")?
-        .downcast_into()?)
+        .cast_into()?)
 }
 
 /// Recognize production from the explicit environment or the selected settings module.
@@ -36,10 +37,10 @@ pub(crate) fn parse_environment_list<'py>(
 ) -> PyResult<Vec<Bound<'py, PyString>>> {
     let entries = value
         .call_method1("split", (separator,))?
-        .downcast_into::<PyList>()?;
+        .cast_into::<PyList>()?;
     let mut parsed = Vec::with_capacity(entries.len());
     for entry in entries.iter() {
-        let token = entry.call_method0("strip")?.downcast_into::<PyString>()?;
+        let token = entry.call_method0("strip")?.cast_into::<PyString>()?;
         if token.is_truthy()? {
             parsed.push(token);
         }
@@ -114,11 +115,14 @@ pub(crate) fn find_environment_choice<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "parse_environment_int",
-        args: &[],
+        parameters: &[
+            parameter("value", || annotation("str | None")),
+            parameter("default", || annotation("int")),
+            parameter("minimum", || annotation("int | None")),
+        ],
         r#return: <Option<Bound<'_, PyInt>> as PyStubType>::type_output,
         doc: "Parse a Python integer and reject values below the configured minimum.",
-        signature: Some("value: str | None, default: int, minimum: int | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -132,9 +136,9 @@ pub(crate) fn parse_environment_int<'py>(
 ) -> PyResult<Option<Bound<'py, PyInt>>> {
     let parsed = match value {
         Some(value) => py
-            .get_type_bound::<PyInt>()
+            .get_type::<PyInt>()
             .call1((value.call_method0("strip")?,))?
-            .downcast_into()?,
+            .cast_into()?,
         None => default,
     };
     if let Some(minimum) = minimum {
@@ -151,9 +155,9 @@ pub(crate) fn parse_environment_int<'py>(
 pub(crate) fn parse_environment_float(value: &Bound<'_, PyString>) -> PyResult<Option<f64>> {
     let parsed = value
         .py()
-        .get_type_bound::<PyFloat>()
+        .get_type::<PyFloat>()
         .call1((value.call_method0("strip")?,))?
-        .downcast_into::<PyFloat>()?
+        .cast_into::<PyFloat>()?
         .value();
     Ok(parsed.is_finite().then_some(parsed))
 }
@@ -182,7 +186,7 @@ pub(crate) fn celery_broker_has_secure_scheme(broker_url: &Bound<'_, PyString>) 
     let scheme = broker_url
         .call_method1("split", (":", 1))?
         .get_item(0)?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     let normalized_scheme = normalized_token(&scheme)?;
     Ok(PyAnyMethods::eq(normalized_scheme.as_any(), "amqps")?
         || PyAnyMethods::eq(normalized_scheme.as_any(), "rediss")?)
@@ -212,9 +216,7 @@ fn decide_celery_broker_transport<'py>(
     require_secure_transport: bool,
     raw_confirmation: Option<&Bound<'py, PyString>>,
 ) -> PyResult<CeleryBrokerDecision> {
-    let broker_url = broker_url
-        .call_method0("strip")?
-        .downcast_into::<PyString>()?;
+    let broker_url = broker_url.call_method0("strip")?.cast_into::<PyString>()?;
     if broker_url.is_empty()? {
         return Ok(if require_broker {
             CeleryBrokerDecision::MissingBroker
@@ -242,14 +244,15 @@ fn decide_celery_broker_transport<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "assess_celery_broker_transport",
-        args: &[],
-        r#return: || pyo3_stub_gen::TypeInfo::with_module(
-            "typing.Literal['allow', 'missing_broker', 'invalid_confirmation', 'secure_transport_required']",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("broker_url", || annotation("str")),
+            parameter("require_broker", || annotation("bool")),
+            parameter("require_secure_transport", || annotation("bool")),
+            parameter("raw_confirmation", || annotation("str | None")),
+        ],
+        r#return: || annotation("typing.Literal['allow', 'missing_broker', 'invalid_confirmation', 'secure_transport_required']"),
         doc: "Apply required broker and secure transport policy in operator error order.",
-        signature: Some("broker_url: str, require_broker: bool, require_secure_transport: bool, raw_confirmation: str | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

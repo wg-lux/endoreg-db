@@ -1,10 +1,8 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyString};
 use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    PyStubType, TypeInfo,
+    derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, PyStubType, TypeInfo,
 };
 
 /// Return the first import replay conflict in the established validation order.
@@ -19,39 +17,38 @@ pub(crate) fn dicom_replay_conflict<'py>(
     imported_status: &Bound<'py, PyString>,
 ) -> PyResult<Option<Bound<'py, PyString>>> {
     if !same_examination {
-        return Ok(Some(PyString::new_bound(
+        return Ok(Some(PyString::new(
             py,
             "export_id belongs to another patient examination",
         )));
     }
     if stored_digest.as_any().ne(requested_digest.as_any())? {
-        return Ok(Some(PyString::new_bound(
+        return Ok(Some(PyString::new(
             py,
             "export_id was reused with different manifest content",
         )));
     }
     if stored_status.as_any().ne(imported_status.as_any())? {
         let status = stored_status.call_method1("__format__", ("",))?;
-        let message = PyString::new_bound(py, "existing export is in non-imported status ");
-        return Ok(Some(message.as_any().add(status)?.downcast_into()?));
+        let message = PyString::new(py, "existing export is in non-imported status ");
+        return Ok(Some(message.as_any().add(status)?.cast_into()?));
     }
     Ok(None)
 }
 
 const MANIFEST_RECORD_STUB: fn() -> TypeInfo =
-    || TypeInfo::builtin("tuple[int, str, dict[str, object], str]");
+    || annotation("tuple[int, str, dict[str, object], str]");
 
 inventory::submit! {
     PyFunctionInfo {
         name: "dicom_manifest_needs_backfill",
-        args: &[
-            ArgInfo { name: "current", r#type: MANIFEST_RECORD_STUB },
-            ArgInfo { name: "canonical", r#type: MANIFEST_RECORD_STUB },
+        parameters: &[
+            parameter("current", MANIFEST_RECORD_STUB),
+            parameter("canonical", MANIFEST_RECORD_STUB),
         ],
         r#return: <bool as PyStubType>::type_output,
         doc: "Compare version, source, validated JSON and digest in order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

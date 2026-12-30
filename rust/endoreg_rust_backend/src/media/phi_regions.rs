@@ -59,16 +59,18 @@ impl RegionBox {
     }
 }
 
+type HumanRegion = (i128, i128, (f64, f64, f64, f64));
+
 /// Count one-to-one region matches in proposal order, keeping the earliest tied human annotation.
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn count_phi_region_matches(
     py: Python<'_>,
     proposals: Vec<(i128, (f64, f64, f64, f64))>,
-    human_annotations: Vec<(i128, i128, (f64, f64, f64, f64))>,
+    human_annotations: Vec<HumanRegion>,
     threshold: f64,
 ) -> usize {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut humans_by_frame: HashMap<i128, Vec<(i128, RegionBox)>> = HashMap::new();
         for (frame_id, annotation_id, geometry) in human_annotations {
             humans_by_frame

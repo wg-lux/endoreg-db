@@ -1,5 +1,6 @@
 //! Read encoder progress from one HTTP Live Streaming attempt directory.
 
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -8,18 +9,20 @@ use std::path::{Path, PathBuf};
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 use crate::errors::map_path_io_error;
 
 inventory::submit! {
     PyFunctionInfo {
         name: "scan_hls_output_progress",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[int, int, int]"),
+        parameters: &[
+            parameter("segment_dir", || annotation("str | os.PathLike[str]")),
+            parameter("playlist_path", || annotation("str | os.PathLike[str]")),
+        ],
+        r#return: || annotation("tuple[int, int, int]"),
         doc: "Count regular segment and playlist files and return their total bytes and newest modification time in nanoseconds.",
-        signature: Some("segment_dir: str | os.PathLike[str], playlist_path: str | os.PathLike[str]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -97,12 +100,12 @@ pub(crate) fn scan_hls_output_progress(
     playlist_path: PathBuf,
 ) -> PyResult<(u128, u128, i128)> {
     let mut progress = py
-        .allow_threads(|| scan_segments(&segment_dir))
+        .detach(|| scan_segments(&segment_dir))
         .map_err(|(error, path)| map_path_io_error(py, error, &path))?;
     if playlist_path.as_os_str().as_bytes().contains(&0) {
         return Err(PyValueError::new_err("embedded null byte"));
     }
-    py.allow_threads(|| progress.observe_file(&playlist_path))
+    py.detach(|| progress.observe_file(&playlist_path))
         .map_err(|error| map_path_io_error(py, error, &playlist_path))?;
     Ok((
         progress.file_count,

@@ -1,10 +1,7 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::PyInt;
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 const MICROSECONDS_PER_SECOND: i64 = 1_000_000;
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -15,14 +12,13 @@ const UNIX_DAY_IN_1904_CALENDAR: i64 = 24_107;
 inventory::submit! {
     PyFunctionInfo {
         name: "resolve_activation_excel_timestamp",
-        args: &[
-            ArgInfo { name: "days", r#type: || TypeInfo::with_module("decimal.Decimal", "decimal".into()) },
-            ArgInfo { name: "date_1904", r#type: || TypeInfo::builtin("bool") },
+        parameters: &[
+            parameter("days", || annotation("decimal.Decimal")),
+            parameter("date_1904", || annotation("bool")),
         ],
-        r#return: || TypeInfo::with_module("tuple[int, decimal.Decimal] | None", "decimal".into()),
+        r#return: || annotation("tuple[int, decimal.Decimal] | None"),
         doc: "Convert Decimal serial days to Unix microseconds and retain exact rounding error in seconds.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -41,7 +37,7 @@ pub(crate) fn resolve_activation_excel_timestamp<'py>(
     let rounded = exact.call_method1("to_integral_value", ("ROUND_HALF_EVEN",))?;
     let ticks = days
         .py()
-        .get_type_bound::<PyInt>()
+        .get_type::<PyInt>()
         .call1((&rounded,))?
         .extract::<i64>()?;
     let rounding_error = exact.sub(&rounded)?.abs()?.div(MICROSECONDS_PER_SECOND)?;

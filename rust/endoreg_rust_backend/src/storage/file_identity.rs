@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{File, Metadata};
 use std::io::{self, BufRead, BufReader, Read, Take, Write};
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const DEFAULT_CHUNK_SIZE: usize = 1024 * 1024;
 #[gen_stub_pyclass]
@@ -65,7 +65,7 @@ impl BatchProcessor {
             return Err(validation_error("chunk_size must be greater than zero"));
         }
 
-        py.allow_threads(|| {
+        py.detach(|| {
             self.pool.install(|| {
                 paths
                     .into_par_iter()
@@ -100,7 +100,7 @@ impl FileMetadataIdentity {
     }
 }
 
-fn changed_during_read_error(path: &PathBuf) -> std::io::Error {
+fn changed_during_read_error(path: &Path) -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::InvalidData,
         format!(
@@ -219,12 +219,9 @@ fn map_encrypted_identity_error(py: Python<'_>, error: io::Error) -> PyErr {
         let message = failure.to_string();
         return (|| {
             let exception = py
-                .import_bound("cryptography.exceptions")?
+                .import("cryptography.exceptions")?
                 .getattr("InvalidTag")?;
-            Ok(PyErr::from_type_bound(
-                exception.downcast_into::<PyType>()?,
-                message,
-            ))
+            Ok(PyErr::from_type(exception.cast_into::<PyType>()?, message))
         })()
         .unwrap_or_else(|error| error);
     }
@@ -292,7 +289,7 @@ pub(crate) fn copy_snapshot_and_hash(
     let chunk_size = chunk_size.min(DEFAULT_CHUNK_SIZE);
     let source = duplicate_descriptor(source_fd).map_err(map_io_error)?;
     let destination = duplicate_descriptor(destination_fd).map_err(map_io_error)?;
-    py.allow_threads(move || copy_snapshot(source, destination, chunk_size, &master_keys))
+    py.detach(move || copy_snapshot(source, destination, chunk_size, &master_keys))
         .map_err(map_io_error)
 }
 
@@ -353,14 +350,12 @@ pub(crate) fn stable_file_identity(
         return Err(validation_error("chunk_size must be greater than zero"));
     }
 
-    py.allow_threads(move || {
-        stable_file_identity_impl(path, chunk_size, &master_keys, require_encrypted)
-    })
-    .map_err(|error| {
-        if require_encrypted {
-            map_encrypted_identity_error(py, error)
-        } else {
-            map_io_error(error)
-        }
-    })
+    py.detach(move || stable_file_identity_impl(path, chunk_size, &master_keys, require_encrypted))
+        .map_err(|error| {
+            if require_encrypted {
+                map_encrypted_identity_error(py, error)
+            } else {
+                map_io_error(error)
+            }
+        })
 }

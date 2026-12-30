@@ -1,6 +1,7 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 const PROCESS_SCOPED_PREFIXES: &[&[u8]] = &[
     b"endoreg-fieldfile-",
@@ -133,14 +134,12 @@ pub(super) fn canonical_upload_staging_uuid<'a>(name: &'a [u8], prefix: &[u8]) -
 inventory::submit! {
     PyFunctionInfo {
         name: "inspect_transient_staging_name",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[typing.Literal['video_raw_hash', 'process_scoped', 'unknown'], str | None]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("name", || annotation("bytes")),
+        ],
+        r#return: || annotation("tuple[typing.Literal['video_raw_hash', 'process_scoped', 'unknown'], str | None]"),
         doc: "Classify a transient staging basename and return its raw video hash when present.",
-        signature: Some("name: bytes"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -151,7 +150,7 @@ pub(crate) fn inspect_transient_staging_name<'py>(
     let (owner, hash) = classify_transient_staging_name(name.as_bytes());
     (
         owner.token(),
-        hash.map(|hash| PyString::new_bound(name.py(), hash)),
+        hash.map(|hash| PyString::new(name.py(), hash)),
     )
 }
 

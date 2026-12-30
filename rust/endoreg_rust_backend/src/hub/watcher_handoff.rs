@@ -74,7 +74,7 @@ impl WatcherSettleState {
             self.stable_since = nonempty.then_some(now);
             self.previous_snapshot
                 .replace(snapshot)
-                .map(|previous| previous.size.into_py(py).into_bound(py).downcast_into())
+                .map(|previous| previous.size.into_pyobject(py))
                 .transpose()?
         } else {
             None

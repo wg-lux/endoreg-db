@@ -1,20 +1,23 @@
 //! Validate exact decoder and encoder clocks against decoded frame ancestry.
 
 use crate::errors::timeline_error;
+use crate::stubs::{annotation, keyword_only, parameter, with_default, FUNCTION_STUB};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
-use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyIterator, PyList, PySequence, PyString};
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3::{prelude::*, Borrowed, IntoPyObjectExt};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 pub(crate) struct FrameTimeline<'py> {
     ticks: Bound<'py, PySequence>,
     time_base: (BigInt, BigInt),
 }
 
-impl<'py> FromPyObject<'py> for FrameTimeline<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+impl<'py> FromPyObject<'_, 'py> for FrameTimeline<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let (ticks, time_base) = value.extract()?;
         Ok(Self { ticks, time_base })
     }
@@ -35,14 +38,14 @@ impl FrameTimeline<'_> {
 inventory::submit! {
     PyFunctionInfo {
         name: "classify_presentation_timestamp_identity",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "typing.Literal['identical_ticks', 'identical_instants', 'changed']",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("source", || annotation("tuple[typing.Sequence[int], tuple[int, int]]")),
+            parameter("output", || annotation("tuple[typing.Sequence[int], tuple[int, int]]")),
+            parameter("source_frame_indices", || annotation("typing.Sequence[int]")),
+        ],
+        r#return: || annotation("typing.Literal['identical_ticks', 'identical_instants', 'changed']"),
         doc: "Compare output timestamps with the exact ticks of their original frames.",
-        signature: Some("source: tuple[typing.Sequence[int], tuple[int, int]], output: tuple[typing.Sequence[int], tuple[int, int]], source_frame_indices: typing.Sequence[int]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -66,7 +69,7 @@ pub(crate) fn classify_presentation_timestamp_identity(
         &source.time_base.0 * &output.time_base.1,
     );
     let mut same_instants = true;
-    for (index, origin) in source_frame_indices.iter()?.enumerate() {
+    for (index, origin) in source_frame_indices.try_iter()?.enumerate() {
         let output_tick = output.ticks.get_item(index)?;
         let source_tick = source.ticks.as_any().get_item(origin?)?;
         // Check every index even after finding a mismatch, without allocating
@@ -77,7 +80,7 @@ pub(crate) fn classify_presentation_timestamp_identity(
             } else {
                 let output_tick: BigInt = output_tick.extract()?;
                 let source_tick: BigInt = source_tick.extract()?;
-                py.allow_threads(|| output_tick * &output_scale == source_tick * &source_scale)
+                py.detach(|| output_tick * &output_scale == source_tick * &source_scale)
             };
         }
     }
@@ -99,7 +102,7 @@ fn read_time_base<'a>(
     cache: &'a mut TimeBaseCache,
 ) -> PyResult<&'a BigRational> {
     let token = field
-        .downcast_exact::<PyString>()
+        .cast_exact::<PyString>()
         .ok()
         .and_then(|value| value.to_str().ok());
     let (cached_token, value) = cache;
@@ -118,14 +121,12 @@ fn offset_parts(py: Python<'_>, offset: BigRational) -> PyResult<OffsetParts> {
     let (numerator, denominator) = offset.into_raw();
     Ok((
         numerator
-            .into_py(py)
-            .into_bound(py)
-            .downcast_into::<PyInt>()?
+            .into_bound_py_any(py)?
+            .cast_into::<PyInt>()?
             .unbind(),
         denominator
-            .into_py(py)
-            .into_bound(py)
-            .downcast_into::<PyInt>()?
+            .into_bound_py_any(py)?
+            .cast_into::<PyInt>()?
             .unbind(),
     ))
 }
@@ -133,14 +134,16 @@ fn offset_parts(py: Python<'_>, offset: BigRational) -> PyResult<OffsetParts> {
 inventory::submit! {
     PyFunctionInfo {
         name: "read_encoder_frame_provenance",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "tuple[list[int], tuple[int, int], tuple[int, int]]",
-            "typing".into(),
-        ),
+        parameters: &[
+            parameter("lines", || annotation("typing.Iterator[str]")),
+            parameter("source", || annotation("tuple[typing.Sequence[int], tuple[int, int]]")),
+            parameter("output", || annotation("tuple[typing.Sequence[int], tuple[int, int]]")),
+            with_default(keyword_only(parameter("allow_container_offset", || annotation("bool"))), || "False".into()),
+            with_default(keyword_only(parameter("allow_decoder_offset", || annotation("bool"))), || "False".into()),
+        ],
+        r#return: || annotation("tuple[list[int], tuple[int, int], tuple[int, int]]"),
         doc: "Validate streamed encoder statistics and return decoder indices and exact clock offsets.",
-        signature: Some("lines: typing.Iterator[str], source: tuple[typing.Sequence[int], tuple[int, int]], output: tuple[typing.Sequence[int], tuple[int, int]], *, allow_container_offset: bool = False, allow_decoder_offset: bool = False"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -164,14 +167,14 @@ pub(crate) fn read_encoder_frame_provenance(
     let mut encoder_offset = BigRational::zero();
     // Only lexical conversion uses CPython, retaining its Unicode integer and
     // fraction syntax and exact malformed-token exceptions.
-    let integer = py.get_type_bound::<PyInt>();
-    let fraction = py.import_bound("fractions")?.getattr("Fraction")?;
+    let integer = py.get_type::<PyInt>();
+    let fraction = py.import("fractions")?.getattr("Fraction")?;
     // FFmpeg normally repeats the same clock tokens for every frame.
     let mut encoded_time_base = (None, BigRational::zero());
     let mut input_time_base = (None, BigRational::zero());
 
     for (index, line) in lines.clone().enumerate() {
-        let fields = line?.call_method0("split")?.downcast_into::<PyList>()?;
+        let fields = line?.call_method0("split")?.cast_into::<PyList>()?;
         if fields.len() != 6 || index >= output_count {
             return Err(timeline_error("Invalid encoder frame provenance length"));
         }
@@ -196,7 +199,7 @@ pub(crate) fn read_encoder_frame_provenance(
 
         let source_tick = source.ticks.get_item(source_index)?.extract::<BigInt>()?;
         let output_tick = output.ticks.get_item(index)?.extract::<BigInt>()?;
-        py.allow_threads(|| {
+        py.detach(|| {
             let source_time = &source_base * source_tick;
             let input_time = input_base * input_tick;
             if index == 0 && allow_decoder_offset {

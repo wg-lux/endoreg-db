@@ -1,11 +1,8 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::{PyBaseException, PyUnicodeEncodeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PySlice, PyString, PyType};
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 const TRANSFER_SENSITIVE_KEYS: &[&str] = &["meta", "raw_text", "text"];
 const TRANSFER_SENSITIVE_KEY_PARTS: &[&str] = &[
@@ -54,11 +51,13 @@ const HASHED_TRANSFER_IDENTIFIERS: &[&str] = &[
 inventory::submit! {
     PyFunctionInfo {
         name: "structured_log_sensitive_key",
-        args: &[],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("key", || annotation("str")),
+            parameter("key_parts", || annotation("tuple[str, ...]")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Check the configured structured log sensitive key parts.",
-        signature: Some("key: str, key_parts: tuple[str, ...]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -68,7 +67,7 @@ pub(crate) fn structured_log_sensitive_key(
     key_parts: &Bound<'_, PyAny>,
 ) -> PyResult<bool> {
     let normalized = key.call_method0("lower")?;
-    for part in key_parts.iter()? {
+    for part in key_parts.try_iter()? {
         if normalized.contains(part?)? {
             return Ok(true);
         }
@@ -79,23 +78,16 @@ pub(crate) fn structured_log_sensitive_key(
 inventory::submit! {
     PyFunctionInfo {
         name: "redact_structured_log_string",
-        args: &[
-            ArgInfo { name: "value", r#type: || TypeInfo::builtin("str") },
-            ArgInfo { name: "sensitive", r#type: || TypeInfo::builtin("bool") },
-            ArgInfo {
-                name: "media_filename_pattern",
-                r#type: || TypeInfo::with_module("re.Pattern[str]", "re".into()),
-            },
-            ArgInfo { name: "max_length", r#type: || TypeInfo::builtin("int") },
-            ArgInfo {
-                name: "hash_identifier",
-                r#type: || TypeInfo::with_module("collections.abc.Callable[[object], str]", "collections.abc".into()),
-            },
+        parameters: &[
+            parameter("value", || annotation("str")),
+            parameter("sensitive", || annotation("bool")),
+            parameter("media_filename_pattern", || annotation("re.Pattern[str]")),
+            parameter("max_length", || annotation("int")),
+            parameter("hash_identifier", || annotation("collections.abc.Callable[[object], str]")),
         ],
-        r#return: || TypeInfo::builtin("str"),
+        r#return: || annotation("str"),
         doc: "Sanitize a structured log string in policy order, preserving Python Unicode behavior.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -109,9 +101,9 @@ pub(crate) fn redact_structured_log_string<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = value.py();
     if sensitive {
-        return Ok(PyString::new_bound(py, "<redacted:sensitive>").into_any());
+        return Ok(PyString::new(py, "<redacted:sensitive>").into_any());
     }
-    let has_path_separator = match value.downcast_exact::<PyString>().ok().map(|s| s.to_str()) {
+    let has_path_separator = match value.cast_exact::<PyString>().ok().map(|s| s.to_str()) {
         Some(Ok(text)) => text.contains(['/', '\\']),
         Some(Err(error)) if !error.is_instance_of::<PyUnicodeEncodeError>(py) => return Err(error),
         _ => value.contains("/")? || value.contains("\\")?,
@@ -128,17 +120,17 @@ pub(crate) fn redact_structured_log_string<'py>(
     };
     if let Some(reason) = reason {
         let digest = hash_identifier.call1((value,))?;
-        return PyString::new_bound(py, "<redacted:{}:sha256={}>")
+        return PyString::new(py, "<redacted:{}:sha256={}>")
             .call_method1("format", (reason, digest));
     }
     let length = value.len()?;
     if max_length < 0 || length > max_length as usize {
         let slice = py
-            .get_type_bound::<PySlice>()
+            .get_type::<PySlice>()
             .call1((py.None(), max_length, py.None()))?;
         let prefix = value.get_item(slice)?;
         let digest = hash_identifier.call1((value,))?;
-        return PyString::new_bound(py, "{}...<truncated:sha256={}>")
+        return PyString::new(py, "{}...<truncated:sha256={}>")
             .call_method1("format", (prefix, digest));
     }
     Ok(value.clone())
@@ -147,16 +139,16 @@ pub(crate) fn redact_structured_log_string<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "redact_structured_log_leaf",
-        args: &[],
-        r#return: || TypeInfo::with_module(
-            "lx_dtypes.models.contracts.json_types.JsonValue",
-            "lx_dtypes.models.contracts.json_types".into(),
-        ),
+        parameters: &[
+            parameter("value", || annotation("object")),
+            parameter("key", || annotation("str | None")),
+            parameter("path_class", || annotation("type[pathlib.Path]")),
+            parameter("path_reference", || annotation("collections.abc.Callable[[pathlib.Path], lx_dtypes.models.contracts.json_types.JsonObject]")),
+            parameter("sanitize_log_string", || annotation("collections.abc.Callable[..., str]")),
+        ],
+        r#return: || annotation("lx_dtypes.models.contracts.json_types.JsonValue"),
         doc: "Project an already admitted non-container value to a safe log value.",
-        signature: Some(
-            "value: object, key: str | None, path_class: type[pathlib.Path], path_reference: collections.abc.Callable[[pathlib.Path], lx_dtypes.models.contracts.json_types.JsonObject], sanitize_log_string: collections.abc.Callable[..., str]",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -173,29 +165,29 @@ pub(crate) fn redact_structured_log_leaf<'py>(
     if value.is_instance(path_class.as_any())? {
         return path_reference.call1((value,));
     }
-    if value.is_instance(py.get_type_bound::<PyBytes>().as_any())? {
-        let output = PyDict::new_bound(py);
+    if value.is_instance(py.get_type::<PyBytes>().as_any())? {
+        let output = PyDict::new(py);
         output.set_item("bytes_redacted", true)?;
         output.set_item("length", value.len()?)?;
         return Ok(output.into_any());
     }
     let sanitize = |text: &Bound<'py, PyAny>| {
-        let keywords = PyDict::new_bound(py);
+        let keywords = PyDict::new(py);
         keywords.set_item("key", key)?;
         sanitize_log_string.call((text,), Some(&keywords))
     };
-    if value.is_instance(py.get_type_bound::<PyString>().as_any())? {
+    if value.is_instance(py.get_type::<PyString>().as_any())? {
         return sanitize(value);
     }
-    if value.is_instance(py.get_type_bound::<PyBaseException>().as_any())? {
-        let output = PyDict::new_bound(py);
+    if value.is_instance(py.get_type::<PyBaseException>().as_any())? {
+        let output = PyDict::new(py);
         output.set_item("type", value.getattr("__class__")?.getattr("__name__")?)?;
         output.set_item("message", sanitize(value.str()?.as_any())?)?;
         return Ok(output.into_any());
     }
-    if value.is_instance(py.get_type_bound::<PyInt>().as_any())?
-        || value.is_instance(py.get_type_bound::<PyFloat>().as_any())?
-        || value.is_instance(py.get_type_bound::<PyBool>().as_any())?
+    if value.is_instance(py.get_type::<PyInt>().as_any())?
+        || value.is_instance(py.get_type::<PyFloat>().as_any())?
+        || value.is_instance(py.get_type::<PyBool>().as_any())?
         || value.is_none()
     {
         return Ok(value.clone());
@@ -206,11 +198,12 @@ pub(crate) fn redact_structured_log_leaf<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "structured_log_collection_items",
-        args: &[],
-        r#return: || TypeInfo::with_module("collections.abc.Iterable[object]", "collections.abc".into()),
+        parameters: &[
+            parameter("value", || annotation("list[object] | tuple[object, ...] | set[object] | frozenset[object]")),
+        ],
+        r#return: || annotation("collections.abc.Iterable[object]"),
         doc: "Prepare the original bounded collection slice before recursive rendering.",
-        signature: Some("value: list[object] | tuple[object, ...] | set[object] | frozenset[object]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -219,7 +212,7 @@ pub(crate) fn structured_log_collection_items<'py>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = value.py();
-    let list_type = py.get_type_bound::<PyList>();
+    let list_type = py.get_type::<PyList>();
     let items = if value.is_instance(list_type.as_any())? {
         value.clone()
     } else {
@@ -227,7 +220,7 @@ pub(crate) fn structured_log_collection_items<'py>(
     };
     // Slicing retains Python list-subclass overrides and defers iteration to the caller.
     let slice = py
-        .get_type_bound::<PySlice>()
+        .get_type::<PySlice>()
         .call1((py.None(), 100, py.None()))?;
     items.get_item(slice)
 }
@@ -235,13 +228,13 @@ pub(crate) fn structured_log_collection_items<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "structured_log_default_message",
-        args: &[],
-        r#return: || TypeInfo::builtin("str"),
+        parameters: &[
+            parameter("event", || annotation("str")),
+            parameter("payload", || annotation("collections.abc.Mapping[str, lx_dtypes.models.contracts.json_types.JsonValue]")),
+        ],
+        r#return: || annotation("str"),
         doc: "Select the default event message, preferring a reason to a status.",
-        signature: Some(
-            "event: str, payload: collections.abc.Mapping[str, lx_dtypes.models.contracts.json_types.JsonValue]",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -252,11 +245,8 @@ pub(crate) fn structured_log_default_message<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     for (field, template) in [("reason", "{} reason={}"), ("status", "{} status={}")] {
         let detail = payload.call_method1("get", (field,))?;
-        if detail.is_instance(event.py().get_type_bound::<PyString>().as_any())?
-            && detail.is_truthy()?
-        {
-            return PyString::new_bound(event.py(), template)
-                .call_method1("format", (event, detail));
+        if detail.is_instance(event.py().get_type::<PyString>().as_any())? && detail.is_truthy()? {
+            return PyString::new(event.py(), template).call_method1("format", (event, detail));
         }
     }
     Ok(event.clone())
@@ -284,13 +274,13 @@ fn normalized_transfer_key(key: &Bound<'_, PyAny>) -> PyResult<String> {
         .str()?
         .call_method0("strip")?
         .call_method0("lower")?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     match lowered.to_str() {
         Ok(text) => Ok(normalize_transfer_key_bytes(text.as_bytes())),
         Err(error) if error.is_instance_of::<PyUnicodeEncodeError>(key.py()) => {
             let bytes = lowered
                 .call_method1("encode", ("utf-8", "surrogatepass"))?
-                .downcast_into::<PyBytes>()?;
+                .cast_into::<PyBytes>()?;
             Ok(normalize_transfer_key_bytes(bytes.as_bytes()))
         }
         Err(error) => Err(error),
@@ -300,11 +290,12 @@ fn normalized_transfer_key(key: &Bound<'_, PyAny>) -> PyResult<String> {
 inventory::submit! {
     PyFunctionInfo {
         name: "transfer_log_sensitive_key",
-        args: &[ArgInfo { name: "key", r#type: || TypeInfo::builtin("object") }],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("key", || annotation("object")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Detect keys whose transfer values must be suppressed before conversion.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -320,11 +311,12 @@ pub(crate) fn transfer_log_sensitive_key(key: &Bound<'_, PyAny>) -> PyResult<boo
 inventory::submit! {
     PyFunctionInfo {
         name: "transfer_log_hashes_key",
-        args: &[ArgInfo { name: "key", r#type: || TypeInfo::builtin("object") }],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("key", || annotation("object")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Detect transfer identifier keys whose scalar representation must be hashed.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

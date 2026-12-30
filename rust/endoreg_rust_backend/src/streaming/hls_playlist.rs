@@ -66,7 +66,7 @@ fn validation_playlist_plan(playlist: &str) -> (Vec<String>, Vec<usize>, Option<
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn hls_playlist_segment_references(py: Python<'_>, playlist: &str) -> Vec<String> {
-    py.allow_threads(|| segment_references(playlist))
+    py.detach(|| segment_references(playlist))
 }
 
 /// Plan local HTTP Live Streaming validation: ordered lines, segment line indices,
@@ -77,7 +77,7 @@ pub(crate) fn hls_validation_playlist_plan(
     py: Python<'_>,
     playlist: &str,
 ) -> (Vec<String>, Vec<usize>, Option<&'static str>) {
-    py.allow_threads(|| validation_playlist_plan(playlist))
+    py.detach(|| validation_playlist_plan(playlist))
 }
 
 #[cfg(test)]

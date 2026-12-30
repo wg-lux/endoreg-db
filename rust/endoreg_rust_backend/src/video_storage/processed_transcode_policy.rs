@@ -1,15 +1,11 @@
 //! Outcome aggregation and rejection policy for processed video transcoding.
 
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use num_bigint::BigInt;
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
-use pyo3_stub_gen::{
-    derive::gen_stub_pyfunction,
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -36,27 +32,17 @@ pub(crate) fn summarize_processed_transcode_statuses(
 inventory::submit! {
     PyFunctionInfo {
         name: "evaluate_processed_transcode_candidate",
-        args: &[
-            ArgInfo { name: "old_size", r#type: || TypeInfo::builtin("int") },
-            ArgInfo { name: "new_size", r#type: || TypeInfo::builtin("int") },
-            ArgInfo { name: "allow_larger", r#type: || TypeInfo::builtin("bool") },
-            ArgInfo { name: "original_hash", r#type: || TypeInfo::builtin("str") },
-            ArgInfo {
-                name: "read_hash",
-                r#type: || TypeInfo::with_module("collections.abc.Callable[[], str]", "collections.abc".into()),
-            },
-            ArgInfo {
-                name: "hash_conflicts",
-                r#type: || TypeInfo::with_module("collections.abc.Callable[[str], bool]", "collections.abc".into()),
-            },
+        parameters: &[
+            parameter("old_size", || annotation("int")),
+            parameter("new_size", || annotation("int")),
+            parameter("allow_larger", || annotation("bool")),
+            parameter("original_hash", || annotation("str")),
+            parameter("read_hash", || annotation("collections.abc.Callable[[], str]")),
+            parameter("hash_conflicts", || annotation("collections.abc.Callable[[str], bool]")),
         ],
-        r#return: || TypeInfo::with_module(
-            "tuple[typing.Literal['skipped_not_smaller', 'skipped_same_hash', 'failed'] | None, str, str]",
-            "typing".into(),
-        ),
+        r#return: || annotation("tuple[typing.Literal['skipped_not_smaller', 'skipped_same_hash', 'failed'] | None, str, str]"),
         doc: "Check size, calculate the digest and check for collisions in that order.",
-        signature: None,
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -72,11 +58,11 @@ pub(crate) fn evaluate_processed_transcode_candidate<'py>(
     if !allow_larger && new_size >= old_size {
         return Ok((
             Some("skipped_not_smaller"),
-            PyString::new_bound(original_hash.py(), ""),
+            PyString::new(original_hash.py(), ""),
             "transcoded output is not smaller",
         ));
     }
-    let new_hash = read_hash.call0()?.downcast_into::<PyString>()?;
+    let new_hash = read_hash.call0()?.cast_into::<PyString>()?;
     if new_hash.as_any().eq(original_hash)? {
         return Ok((
             Some("skipped_same_hash"),

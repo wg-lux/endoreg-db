@@ -81,7 +81,7 @@ pub(crate) fn serialize_encrypted_header<'py>(
         file_id,
     })
     .map_err(|error| integrity_error(error.to_string()))?;
-    Ok(PyBytes::new_bound(py, &encoded).unbind())
+    Ok(PyBytes::new(py, &encoded).unbind())
 }
 
 type ParsedHeaderTuple = (
@@ -113,17 +113,17 @@ pub(crate) fn parse_encrypted_header_metadata(
         header.version,
         algorithm.into(),
         header.chunk_size,
-        PyBytes::new_bound(py, &header.wrapped_dek).unbind(),
-        PyBytes::new_bound(py, &header.wrap_nonce).unbind(),
-        PyBytes::new_bound(py, &header.nonce_prefix).unbind(),
-        header
-            .key_id
-            .map(|value| PyBytes::new_bound(py, &value).unbind()),
+        PyBytes::new(py, &header.wrapped_dek).unbind(),
+        PyBytes::new(py, &header.wrap_nonce).unbind(),
+        PyBytes::new(py, &header.nonce_prefix).unbind(),
+        header.key_id.map(|value| PyBytes::new(py, &value).unbind()),
         header
             .file_id
-            .map(|value| PyBytes::new_bound(py, &value).unbind()),
+            .map(|value| PyBytes::new(py, &value).unbind()),
     ))
 }
+
+type EncryptedHeaderFields = (u64, String, u64, Py<PyBytes>, Py<PyBytes>, Py<PyBytes>);
 
 /// Validate the shared encrypted header contract.
 // Preserve the original six-field API while sharing the same parser.
@@ -132,7 +132,7 @@ pub(crate) fn parse_encrypted_header_metadata(
 pub(crate) fn parse_encrypted_header(
     py: Python<'_>,
     data: &Bound<'_, PyBytes>,
-) -> PyResult<(u64, String, u64, Py<PyBytes>, Py<PyBytes>, Py<PyBytes>)> {
+) -> PyResult<EncryptedHeaderFields> {
     let (version, algorithm, size, dek, wrap_nonce, nonce_prefix, _, _) =
         parse_encrypted_header_metadata(py, data)?;
     Ok((version, algorithm, size, dek, wrap_nonce, nonce_prefix))
@@ -151,8 +151,8 @@ pub(crate) fn encrypted_chunk_context(
         validated_chunk_context(data.as_bytes(), counter, ciphertext_length, r#final)
             .map_err(|error| integrity_error(error.to_string()))?;
     Ok((
-        PyBytes::new_bound(py, &nonce).unbind(),
-        PyBytes::new_bound(py, &aad).unbind(),
+        PyBytes::new(py, &nonce).unbind(),
+        PyBytes::new(py, &aad).unbind(),
     ))
 }
 
@@ -171,7 +171,7 @@ pub(crate) fn encrypt_encrypted_chunk(
     let data_key = data_key.as_bytes();
     let plaintext = plaintext.as_bytes();
     let ciphertext = py
-        .allow_threads(|| {
+        .detach(|| {
             let length = plaintext.len() as u64 + AUTHENTICATION_TAG_BYTES;
             let (nonce, aad) = validated_chunk_context(header_bytes, counter, length, is_final)?;
             transform_aes_gcm(data_key, &nonce, plaintext, &aad, AesGcmMode::Encrypt)?
@@ -181,7 +181,7 @@ pub(crate) fn encrypt_encrypted_chunk(
     let size = u32::try_from(ciphertext.len())
         .map_err(|_| integrity_error("encrypted chunk length overflowed"))?;
     let length_prefix = size.to_be_bytes();
-    PyBytes::new_bound_with(py, length_prefix.len() + ciphertext.len(), |record| {
+    PyBytes::new_with(py, length_prefix.len() + ciphertext.len(), |record| {
         let (prefix, body) = record.split_at_mut(length_prefix.len());
         prefix.copy_from_slice(&length_prefix);
         body.copy_from_slice(&ciphertext);
@@ -205,15 +205,13 @@ pub(crate) fn decrypt_encrypted_chunk(
     let data_key = data_key.as_bytes();
     let ciphertext = ciphertext.as_bytes();
     let plaintext = py
-        .allow_threads(|| {
+        .detach(|| {
             let (nonce, aad) =
                 validated_chunk_context(header_bytes, counter, ciphertext.len() as u64, is_final)?;
             transform_aes_gcm(data_key, &nonce, ciphertext, &aad, AesGcmMode::Decrypt)
         })
         .map_err(|error| integrity_error(error.to_string()))?;
-    Ok(plaintext
-        .ok()
-        .map(|data| PyBytes::new_bound(py, &data).unbind()))
+    Ok(plaintext.ok().map(|data| PyBytes::new(py, &data).unbind()))
 }
 
 fn validate_media_master_key(key: &[u8]) -> PyResult<()> {
@@ -235,7 +233,7 @@ pub(crate) fn encrypted_master_key_id(
 ) -> PyResult<Py<PyBytes>> {
     let master_key = master_key.as_bytes();
     validate_media_master_key(master_key)?;
-    Ok(PyBytes::new_bound(py, &master_key_id(master_key)).unbind())
+    Ok(PyBytes::new(py, &master_key_id(master_key)).unbind())
 }
 
 /// Wrap one data key for a new version-two file.
@@ -268,7 +266,7 @@ pub(crate) fn wrap_encrypted_file_data_key(
     )
     .map_err(|error| integrity_error(error.to_string()))?
     .map_err(|_| integrity_error("AES-GCM encryption failed"))?;
-    Ok(PyBytes::new_bound(py, &wrapped).unbind())
+    Ok(PyBytes::new(py, &wrapped).unbind())
 }
 
 /// Authenticate a version-one or version-two wrapped data key. Failure to authenticate returns None.
@@ -284,7 +282,7 @@ pub(crate) fn unwrap_encrypted_file_data_key(
     let master_key = master_key.as_bytes();
     validate_file_wrapping_key(&header, master_key)?;
     match authenticate_wrapped_data_key(&header, master_key).map_err(value_error)? {
-        KeyAuthentication::Authenticated(dek) => Ok(Some(PyBytes::new_bound(py, &dek).unbind())),
+        KeyAuthentication::Authenticated(dek) => Ok(Some(PyBytes::new(py, &dek).unbind())),
         KeyAuthentication::WrongGeneration | KeyAuthentication::InvalidTag => Ok(None),
     }
 }
