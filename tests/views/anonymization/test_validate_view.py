@@ -254,13 +254,10 @@ class TestAnonymizationValidateView:
         self, factory: APIRequestFactory, path: str, data: Mapping[str, object]
     ) -> WSGIRequest:
         request_data: dict[str, object] = {key: value for key, value in data.items()}
-        return cast(
-            WSGIRequest,
-            factory.post(
-                path,
-                data=json.dumps(request_data),
-                content_type="application/json",
-            ),
+        return factory.post(
+            path,
+            data=json.dumps(request_data),
+            content_type="application/json",
         )
 
     def _call_view(

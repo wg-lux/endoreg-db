@@ -63,8 +63,8 @@ def _request_data(request: Request) -> Mapping[str, Any]:
     return {}
 
 
-def _uploaded_file(request: Request, field_name: str) -> UploadedFile | None:
-    files = cast(Mapping[str, UploadedFile], request.FILES)
+def _uploaded_file(request: Request, field_name: str) -> UploadedFile[bytes] | None:
+    files = cast(Mapping[str, UploadedFile[bytes]], request.FILES)
     return files.get(field_name)
 
 
@@ -110,7 +110,7 @@ def _serializer_data(serializer: PdfProcessingHistorySerializer) -> object:
     return cast(object, cast(Any, serializer).data)
 
 
-def _is_pdf_file(uploaded_file: UploadedFile) -> bool:
+def _is_pdf_file(uploaded_file: UploadedFile[bytes]) -> bool:
     try:
         uploaded_file.seek(0)
         header = uploaded_file.read(len(PDF_MAGIC_HEADER))
@@ -121,7 +121,7 @@ def _is_pdf_file(uploaded_file: UploadedFile) -> bool:
 
 @dataclass(frozen=True)
 class _PreparedRedaction:
-    uploaded_pdf: UploadedFile
+    uploaded_pdf: UploadedFile[bytes]
     payload: PdfRedactionRequest
     manifest: dict[str, object]
     source_sha256: str
@@ -134,7 +134,7 @@ class _PersistedRedaction:
     history_entry: PdfProcessingHistory
 
 
-def _validate_uploaded_pdf(request: Request) -> UploadedFile | Response:
+def _validate_uploaded_pdf(request: Request) -> UploadedFile[bytes] | Response:
     uploaded_pdf = _uploaded_file(request, "file")
     if uploaded_pdf is None:
         return Response(
@@ -189,7 +189,7 @@ def _validate_redaction_payload(request: Request) -> PdfRedactionRequest | Respo
 
 def _prepare_redaction(
     pdf: RawPdfFile,
-    uploaded_pdf: UploadedFile,
+    uploaded_pdf: UploadedFile[bytes],
     payload: PdfRedactionRequest,
 ) -> _PreparedRedaction | Response:
     source_field = (

@@ -22,9 +22,7 @@ from endoreg_db.models.metadata.sensitive_meta_logic import (
     parse_any_date,
 )
 
-# Django stubs type Gender.objects as Manager[Gender]; narrow to the real
-# manager class here instead of suppressing the model attribute override.
-from endoreg_db.models.other.gender import Gender, GenderManager
+from endoreg_db.models.other.gender import Gender
 from endoreg_db.utils.names import guess_name_gender
 
 if TYPE_CHECKING:
@@ -236,10 +234,10 @@ def _resolve_create_center(data: Mapping[str, object]) -> Center:
 
 
 def _get_or_create_gender(name: str) -> Gender:
-    gender_obj = cast(GenderManager, Gender.objects).resolve_by_name(name)
+    gender_obj = Gender.objects.resolve_by_name(name)
     if gender_obj is not None:
         return gender_obj
-    gender_obj, _ = cast(GenderManager, Gender.objects).get_or_create_by_name(
+    gender_obj, _ = Gender.objects.get_or_create_by_name(
         name=name,
         defaults={
             "abbreviation": name[:1].upper() or None,
@@ -269,7 +267,7 @@ def _resolve_supplied_gender(value: object) -> Gender | None:
         return value
     if not isinstance(value, str):
         return None
-    gender_obj = cast(GenderManager, Gender.objects).resolve_by_name(value)
+    gender_obj = Gender.objects.resolve_by_name(value)
     if gender_obj is not None:
         return gender_obj
     # Avoid loading the study service graph during model initialization.

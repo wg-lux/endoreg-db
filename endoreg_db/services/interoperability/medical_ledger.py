@@ -198,9 +198,7 @@ def _resolve_disease_choices(
     )
     by_name = {choice.name: choice for choice in choices}
     if len(by_name) != len(names) or any(
-        choice.disease_classification is None
-        or choice.disease_classification.disease != disease
-        for choice in choices
+        choice.disease_classification.disease != disease for choice in choices
     ):
         raise MedicalLedgerReferenceConflict("classification_choices")
     return [by_name[name] for name in names]

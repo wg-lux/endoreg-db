@@ -274,7 +274,7 @@ def strict_center_upload_mode_enabled() -> bool:
     return hub_mode_enabled() or local_study_server_mode_enabled()
 
 
-def _compute_uploaded_file_content_hash(uploaded_file: UploadedFile) -> str:
+def _compute_uploaded_file_content_hash(uploaded_file: UploadedFile[bytes]) -> str:
     digest = hashlib.sha256()
     uploaded_file.seek(0)
     for chunk in cast(Iterable[bytes], uploaded_file.chunks()):
@@ -772,7 +772,7 @@ def _media_integrity_provenance(
 
 @dataclass(frozen=True)
 class _UploadJobCreateContext:
-    uploaded_file: UploadedFile | _NamedUploadFile | None
+    uploaded_file: UploadedFile[bytes] | _NamedUploadFile | None
     content_type: str
     created_by: object | None
     source_center: Center | None
@@ -798,7 +798,7 @@ class InvalidUploadJobReuse:
 
 def _normalized_upload_content_hash(
     *,
-    uploaded_file: UploadedFile | _NamedUploadFile | None,
+    uploaded_file: UploadedFile[bytes] | _NamedUploadFile | None,
     content_hash: str,
 ) -> str:
     normalized_content_hash = (content_hash or "").strip()
@@ -1191,7 +1191,7 @@ def _invalidate_upload_job_for_reingest(
 
 def create_or_reuse_upload_job(
     *,
-    uploaded_file: UploadedFile | _NamedUploadFile | None,
+    uploaded_file: UploadedFile[bytes] | _NamedUploadFile | None,
     content_type: str,
     created_by: object | None = None,
     source_center: Center | None = None,

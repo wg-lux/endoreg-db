@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -106,7 +107,7 @@ def test_catalog_rejects_foreign_cohort_and_invalid_id(cohort: StudyCohort) -> N
 def test_unscoped_guard_never_queries() -> None:
     request = APIRequestFactory().get("/labels/catalog/")
     with CaptureQueriesContext(connection) as captured:
-        require_study_labels(request, None, label_ids=[123])
+        require_study_labels(Request(request), None, label_ids=[123])
     assert len(captured) == 0
 
 

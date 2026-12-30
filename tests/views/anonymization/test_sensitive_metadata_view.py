@@ -8,12 +8,11 @@ from uuid import uuid4
 import json
 import pymupdf
 import pytest
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client as DjangoClient
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.request import Request
 from rest_framework.response import Response as DRFResponse
 from rest_framework.test import APIRequestFactory, force_authenticate
 from django.contrib.auth.models import User
@@ -119,7 +118,7 @@ class TestSensitiveMetadataEndpoints:
     def _call_view(
         self,
         view: Callable[..., HttpResponse],
-        request: Request,
+        request: HttpRequest,
         **kwargs: object,
     ) -> DRFResponse:
         response = view(request, **kwargs)

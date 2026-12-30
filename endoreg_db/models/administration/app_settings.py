@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Unpack, cast, Any
+from typing import TYPE_CHECKING, Unpack, Any
 
 from django.db import models
 
@@ -87,7 +87,7 @@ class ApplicationSettings(models.Model):
 
     @classmethod
     def get_solo(cls) -> "ApplicationSettings":
-        return cast(ApplicationSettingsManager, cls.objects).get_solo()
+        return cls.objects.get_solo()
 
     def __str__(self) -> str:
         return "Application Settings"

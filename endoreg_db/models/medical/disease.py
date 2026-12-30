@@ -128,7 +128,7 @@ class DiseaseClassificationChoice(models.Model):
         max_length=255, blank=True, null=True
     )
 
-    disease_classification: models.ForeignKey["DiseaseClassification | None"] = (
+    disease_classification: models.ForeignKey["DiseaseClassification"] = (
         models.ForeignKey(
             DiseaseClassification,
             on_delete=models.CASCADE,

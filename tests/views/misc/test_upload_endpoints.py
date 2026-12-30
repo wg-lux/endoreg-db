@@ -731,7 +731,7 @@ class UploadEndpointTests(TestCase):
 
 
 class _MimeTestView(upload_views.UploadFileView):
-    def detect_mime_type(self, uploaded_file: UploadedFile) -> str:
+    def detect_mime_type(self, uploaded_file: UploadedFile[bytes]) -> str:
         return self._detect_mime_type(uploaded_file)
 
 

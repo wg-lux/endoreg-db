@@ -89,7 +89,7 @@ class ModelMeta(models.Model):
         default="sigmoid",
         help_text="Output activation function (e.g., 'sigmoid', 'softmax', 'none').",
     )
-    weights: models.FileField = models.FileField(
+    weights: models.FileField[Any, str | None] = models.FileField(
         upload_to=get_runtime_paths().weights.name,
         storage=LazyEncryptedStorage(),
         validators=[

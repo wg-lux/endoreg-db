@@ -511,7 +511,7 @@ class Patient(Person):
         if isinstance(center, str):
             center_obj = Center.objects.get(name=center)
         else:
-            center_obj = center.objects.get(name=center.name)
+            center_obj = Center.objects.get(name=center.name)
 
         patient = Patient.objects.create(
             first_name=first_name,

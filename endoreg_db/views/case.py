@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Protocol, TypeVar, cast
 
 from django.db import models, transaction
@@ -104,7 +105,13 @@ class CaseViewSet(viewsets.ModelViewSet["Case"]):
     def close(self, request: Request, case_id: str | None = None) -> Response:
         """Close a case with an optional explicit leave date."""
         del case_id
-        leave_date_value = request.data.get("leave_date")
+        if not isinstance(request.data, Mapping):
+            return Response(
+                {"detail": "Request body must be a JSON object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        payload = cast(Mapping[str, object], request.data)
+        leave_date_value = payload.get("leave_date")
         leave_date = (
             serializers.DateTimeField().run_validation(leave_date_value)
             if leave_date_value is not None

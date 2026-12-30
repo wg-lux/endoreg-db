@@ -1080,16 +1080,13 @@ def _authenticated_get(
     accept: str | None = None,
 ) -> WSGIRequest:
     if origin is not None and accept is not None:
-        request = cast(
-            WSGIRequest,
-            factory.get(path, HTTP_ORIGIN=origin, HTTP_ACCEPT=accept),
-        )
+        request = factory.get(path, HTTP_ORIGIN=origin, HTTP_ACCEPT=accept)
     elif origin is not None:
-        request = cast(WSGIRequest, factory.get(path, HTTP_ORIGIN=origin))
+        request = factory.get(path, HTTP_ORIGIN=origin)
     elif accept is not None:
-        request = cast(WSGIRequest, factory.get(path, HTTP_ACCEPT=accept))
+        request = factory.get(path, HTTP_ACCEPT=accept)
     else:
-        request = cast(WSGIRequest, factory.get(path))
+        request = factory.get(path)
     force_authenticate(cast(Any, request), user=user)
     return request
 
