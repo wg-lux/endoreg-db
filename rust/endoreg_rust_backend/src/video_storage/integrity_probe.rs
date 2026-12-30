@@ -1,6 +1,7 @@
 //! FFmpeg probe metadata projection for media integrity reconciliation.
 
 use super::timeline_validation::FrameRate;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFloat, PyInt, PyList, PyString};
@@ -23,8 +24,8 @@ fn optional_number<'py, T: PyTypeInfo>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, T>>> {
     let py = value.py();
-    match py.get_type_bound::<T>().call1((value,)) {
-        Ok(number) => Ok(Some(number.downcast_into::<T>()?)),
+    match py.get_type::<T>().call1((value,)) {
+        Ok(number) => Ok(Some(number.cast_into::<T>()?)),
         Err(error)
             if error.is_instance_of::<PyTypeError>(py)
                 || error.is_instance_of::<PyValueError>(py) =>
@@ -38,7 +39,7 @@ fn optional_number<'py, T: PyTypeInfo>(
 fn parse_ratio<'py>(
     value: &Bound<'py, PyAny>,
 ) -> PyResult<Option<(Bound<'py, PyInt>, Bound<'py, PyInt>)>> {
-    let Ok(text) = value.downcast::<PyString>() else {
+    let Ok(text) = value.cast::<PyString>() else {
         return Ok(None);
     };
     if !text.contains("/")? {
@@ -48,14 +49,14 @@ fn parse_ratio<'py>(
     // and the interpreter's integer string length limit.
     let parts = text
         .call_method1("split", ("/", 1))?
-        .downcast_into::<PyList>()?;
+        .cast_into::<PyList>()?;
     let Some(numerator) = optional_number::<PyInt>(&parts.get_item(0)?)? else {
         return Ok(None);
     };
     let Some(denominator) = optional_number::<PyInt>(&parts.get_item(1)?)? else {
         return Ok(None);
     };
-    if denominator.eq(0)? {
+    if denominator.as_any().eq(0)? {
         return Ok(None);
     }
     Ok(Some((numerator, denominator)))
@@ -129,11 +130,13 @@ fn stream_or_format<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "project_integrity_probe_metadata",
-        args: &[],
+        parameters: &[
+            parameter("video_stream", || annotation("dict[str, object]")),
+            parameter("format_data", || annotation("object")),
+        ],
         r#return: IntegrityProbeMetadata::type_output,
         doc: "Project typed probe metadata from the first video stream and its container.",
-        signature: Some("video_stream: dict[str, object], format_data: object"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -142,7 +145,7 @@ pub(crate) fn project_integrity_probe_metadata(
     video_stream: &Bound<'_, PyDict>,
     format_data: &Bound<'_, PyAny>,
 ) -> PyResult<IntegrityProbeMetadata> {
-    let format = format_data.downcast::<PyDict>().ok();
+    let format = format_data.cast::<PyDict>().ok();
     let duration = stream_or_format(video_stream, format, "duration")?;
     let mut nominal_rate = metadata_value(video_stream, "r_frame_rate")?;
     if !nominal_rate.is_truthy()? || nominal_rate.eq("0/0")? {

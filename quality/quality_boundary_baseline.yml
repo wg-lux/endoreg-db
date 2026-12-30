@@ -131,7 +131,10 @@ broad_exception:
     recovery dispatch per video, and video_hls_materialization sanitizes
     unexpected worker failures before Celery records them. Reversing these
     changes reproduces the 324-handler fingerprint.
-  review_after: 2026-12-24
+    Review 2026-12-29 against 58020a94: count and fingerprint
+    match the recorded snapshot exactly, so no handler was added, moved or
+    removed since the previous review. Individual entries were not re-read.
+  review_after: 2027-01-29
 type_suppression:
   count: 77
   fingerprint: 2681447b8ca4e7915cab8494ddf98f7cb0a97f3584c6c5da2106ef0df0aa3deb
@@ -186,4 +189,7 @@ type_suppression:
     in model_backbones._build_resnet50_backbone reproduces the previous
     fingerprint. The loader validates the result as named tensors. Remove
     the suppression when PyTorch provides a fully typed load signature.
-  review_after: 2026-12-24
+    Review 2026-12-29 against 58020a94: count and fingerprint
+    match the recorded snapshot exactly, so no suppression was added, moved or
+    removed since the previous review. Individual entries were not re-read.
+  review_after: 2027-01-29

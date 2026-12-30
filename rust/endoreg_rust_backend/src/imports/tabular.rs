@@ -1,3 +1,4 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -6,42 +7,49 @@ use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::{PyBool, PyDate, PyDateTime, PyDict, PyFloat, PyInt, PyString, PyTime, PyTuple};
 use pyo3::PyTypeInfo;
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 use crate::errors::validation_error;
 
 inventory::submit! {
     PyFunctionInfo {
         name: "project_tabular_row",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[dict[str, object], dict[str, object], dict[str, object]]"),
+        parameters: &[
+            parameter("row", || annotation("dict[str, object]")),
+            parameter("keys", || annotation("list[str]")),
+            parameter("headers", || annotation("list[bytes]")),
+            parameter("columns", || annotation("list[tuple[bytes, str, str]]")),
+        ],
+        r#return: || annotation("tuple[dict[str, object], dict[str, object], dict[str, object]]"),
         doc: "Project canonical, recognized raw and unknown columns in their contract order.",
-        signature: Some("row: dict[str, object], keys: list[str], headers: list[bytes], columns: list[tuple[bytes, str, str]]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "normalize_tabular_patient_gender",
-        args: &[],
-        r#return: || TypeInfo::builtin("str | None"),
+        parameters: &[
+            parameter("value", || annotation("object")),
+        ],
+        r#return: || annotation("str | None"),
         doc: "Normalize recognized tabular gender codes and preserve other text.",
-        signature: Some("value: object"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "project_preanonymized_tabular_payload",
-        args: &[],
-        r#return: || TypeInfo::builtin("dict[str, object]"),
+        parameters: &[
+            parameter("normalized_document", || annotation("dict[str, object]")),
+            parameter("source_system", || annotation("str")),
+            parameter("center_name", || annotation("str | None")),
+            parameter("center_key", || annotation("str | None")),
+        ],
+        r#return: || annotation("dict[str, object]"),
         doc: "Project the ordered fields of a preanonymized tabular payload.",
-        signature: Some(
-            "normalized_document: dict[str, object], source_system: str, center_name: str | None, center_key: str | None",
-        ),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -54,7 +62,7 @@ pub(crate) fn rank_tabular_templates(
     headers: Vec<PyBackedBytes>,
     templates: Vec<(Vec<PyBackedBytes>, Vec<PyBackedBytes>)>,
 ) -> (Vec<usize>, Vec<bool>) {
-    py.allow_threads(move || {
+    py.detach(move || {
         let header_keys: HashSet<&[u8]> = headers.iter().map(AsRef::as_ref).collect();
         let mut best_score = 0;
         let mut best_indices = Vec::new();
@@ -176,7 +184,7 @@ impl ColumnType {
 }
 
 fn is_instance<T: PyTypeInfo>(value: &Bound<'_, PyAny>) -> PyResult<bool> {
-    value.is_instance(value.py().get_type_bound::<T>().as_any())
+    value.is_instance(value.py().get_type::<T>().as_any())
 }
 
 fn normalize_scalar(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
@@ -191,7 +199,7 @@ fn normalize_scalar(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 fn lookup_alias<T: Copy>(key: &Bound<'_, PyAny>, aliases: &[(&str, T)]) -> PyResult<Option<T>> {
-    if let Ok(text) = key.downcast_exact::<PyString>() {
+    if let Ok(text) = key.cast_exact::<PyString>() {
         return match text.to_str() {
             Ok(token) => Ok(aliases
                 .iter()
@@ -203,7 +211,7 @@ fn lookup_alias<T: Copy>(key: &Bound<'_, PyAny>, aliases: &[(&str, T)]) -> PyRes
     }
     // String subclasses may supply their own case-folding result. Preserve the
     // existing lookup's Python hash, equality and unhashable-input semantics.
-    let lookup = PyDict::new_bound(key.py());
+    let lookup = PyDict::new(key.py());
     for (index, (alias, _)) in aliases.iter().enumerate() {
         lookup.set_item(alias, index)?;
     }
@@ -217,15 +225,12 @@ fn lookup_alias<T: Copy>(key: &Bound<'_, PyAny>, aliases: &[(&str, T)]) -> PyRes
 
 fn parse_datetime(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
     let py = value.py();
-    let datetime = py.get_type_bound::<PyDateTime>();
+    let datetime = py.get_type::<PyDateTime>();
     if value.is_instance(datetime.as_any())? {
         return Ok(value);
     }
     if is_instance::<PyDate>(&value)? {
-        return datetime.call_method1(
-            "combine",
-            (value, py.get_type_bound::<PyTime>().getattr("min")?),
-        );
+        return datetime.call_method1("combine", (value, py.get_type::<PyTime>().getattr("min")?));
     }
     if is_instance::<PyString>(&value)? {
         let candidate = value.call_method1("replace", ("T", " "))?;
@@ -241,7 +246,7 @@ fn parse_datetime(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
 
 fn parse_integer(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
     let py = value.py();
-    let integer = py.get_type_bound::<PyInt>();
+    let integer = py.get_type::<PyInt>();
     if is_instance::<PyBool>(&value)? {
         return integer.call1((value,));
     }
@@ -266,9 +271,7 @@ fn parse_boolean(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
         return Ok(value);
     }
     if is_instance::<PyInt>(&value)? || is_instance::<PyFloat>(&value)? {
-        return Ok(PyBool::new_bound(py, value.is_truthy()?)
-            .to_owned()
-            .into_any());
+        return Ok(PyBool::new(py, value.is_truthy()?).to_owned().into_any());
     }
     if is_instance::<PyString>(&value)? {
         let token = value.call_method0("casefold")?;
@@ -277,7 +280,7 @@ fn parse_boolean(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyAny>> {
             None => lookup_alias(&token, FALSE_TOKENS)?,
         };
         if let Some(flag) = flag {
-            return Ok(PyBool::new_bound(py, flag).to_owned().into_any());
+            return Ok(PyBool::new(py, flag).to_owned().into_any());
         }
     }
     Ok(py.None().into_bound(py))
@@ -325,10 +328,9 @@ pub(crate) fn project_tabular_row<'py>(
         .iter()
         .map(|(source, _, _)| source.as_ref())
         .collect();
-    let (matches, unknown_indices) =
-        py.allow_threads(|| plan_tabular_row_columns(&headers, &sources));
-    let canonical = PyDict::new_bound(py);
-    let raw = PyDict::new_bound(py);
+    let (matches, unknown_indices) = py.detach(|| plan_tabular_row_columns(&headers, &sources));
+    let canonical = PyDict::new(py);
+    let raw = PyDict::new(py);
     for ((_, target, declared_type), index) in columns.into_iter().zip(matches) {
         if let Some(index) = index {
             let key = &keys[index];
@@ -337,7 +339,7 @@ pub(crate) fn project_tabular_row<'py>(
             canonical.set_item(target, coerce_value(value, &declared_type)?)?;
         }
     }
-    let unknown = PyDict::new_bound(py);
+    let unknown = PyDict::new(py);
     for index in unknown_indices {
         let key = &keys[index];
         unknown.set_item(key, row.get_item(key)?)?;
@@ -357,7 +359,7 @@ pub(crate) fn normalize_tabular_patient_gender(
     let text = value.str()?;
     let token = text.call_method0("casefold")?;
     Ok(Some(match lookup_alias(&token, GENDER_ALIASES)? {
-        Some(gender) => PyString::new_bound(value.py(), gender),
+        Some(gender) => PyString::new(value.py(), gender),
         None => text,
     }))
 }
@@ -410,11 +412,11 @@ pub(crate) fn project_preanonymized_tabular_payload<'py>(
     let none = py.None().into_bound(py);
     let canonical = normalized_document.call_method1("get", ("canonical_row",))?;
     let row = if canonical.is_truthy()? {
-        py.get_type_bound::<PyDict>()
+        py.get_type::<PyDict>()
             .call1((canonical,))?
-            .downcast_into::<PyDict>()?
+            .cast_into::<PyDict>()?
     } else {
-        PyDict::new_bound(py)
+        PyDict::new(py)
     };
     let row_value = |key| {
         row.get_item(key)
@@ -462,7 +464,7 @@ pub(crate) fn project_preanonymized_tabular_payload<'py>(
     let raw = if raw.is_truthy()? {
         raw
     } else {
-        PyDict::new_bound(py).into_any()
+        PyDict::new(py).into_any()
     };
     fields.push(("raw_columns", raw));
     if external_id.is_truthy()? {
@@ -477,7 +479,7 @@ pub(crate) fn project_preanonymized_tabular_payload<'py>(
     if let Some(timestamp) = timestamp {
         if is_instance::<PyDateTime>(&timestamp)? {
             let date = timestamp.call_method0("date")?.call_method0("isoformat")?;
-            let replacement = PyDict::new_bound(py);
+            let replacement = PyDict::new(py);
             replacement.set_item("microsecond", 0)?;
             let time = timestamp
                 .call_method0("time")?
@@ -487,15 +489,15 @@ pub(crate) fn project_preanonymized_tabular_payload<'py>(
         }
     }
 
-    let omitted = PyTuple::new_bound(
+    let omitted = PyTuple::new(
         py,
         [
             none,
-            PyString::new_bound(py, "").into_any(),
-            PyDict::new_bound(py).into_any(),
+            PyString::new(py, "").into_any(),
+            PyDict::new(py).into_any(),
         ],
-    );
-    let payload = PyDict::new_bound(py);
+    )?;
+    let payload = PyDict::new(py);
     for (field, value) in fields {
         if !omitted.contains(&value)? {
             payload.set_item(field, value)?;

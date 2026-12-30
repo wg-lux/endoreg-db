@@ -293,7 +293,7 @@ fn build_plan(facts: &RecoveryFacts) -> Result<Plan, NativeError> {
     digest.update(snapshot);
     Ok(Plan {
         findings,
-        plan_digest: format!("{:x}", digest.finalize()),
+        plan_digest: endoreg_crypto::lower_hex(&digest.finalize()),
     })
 }
 

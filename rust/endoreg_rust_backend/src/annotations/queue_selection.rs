@@ -17,7 +17,7 @@ pub(crate) struct FrameQueueCandidatePools {
 impl FrameQueueCandidatePools {
     #[new]
     fn new(py: Python<'_>, mut eligible_ids: Vec<i128>) -> Self {
-        py.allow_threads(move || {
+        py.detach(move || {
             eligible_ids.sort_unstable();
             eligible_ids.dedup();
             Self {
@@ -33,7 +33,7 @@ impl FrameQueueCandidatePools {
 
     fn prepare_pool(&mut self, py: Python<'_>, request: (Option<HashSet<i128>>, usize)) -> usize {
         let (candidate_ids, key) = request;
-        py.allow_threads(move || {
+        py.detach(move || {
             self.pools
                 .entry(key)
                 .or_insert_with(|| match candidate_ids {
@@ -81,7 +81,7 @@ pub(crate) fn rank_annotation_queue_labels(
     py: Python<'_>,
     mut rows: Vec<(i128, i128, i128)>,
 ) -> Vec<i128> {
-    py.allow_threads(move || {
+    py.detach(move || {
         rows.sort_unstable_by_key(|&(label_id, selected, total)| (selected, total, label_id));
         rows.into_iter().map(|(label_id, _, _)| label_id).collect()
     })

@@ -1,16 +1,18 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyString};
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 inventory::submit! {
     PyFunctionInfo {
         name: "normalize_sensitive_meta_verification_flag",
-        args: &[],
-        r#return: || TypeInfo::builtin("bool | None"),
+        parameters: &[
+            parameter("value", || annotation("object")),
+        ],
+        r#return: || annotation("bool | None"),
         doc: "Recognize Boolean values and the established verification flag strings.",
-        signature: Some("value: object"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -19,16 +21,16 @@ inventory::submit! {
 pub(crate) fn normalize_sensitive_meta_verification_flag(
     value: &Bound<'_, PyAny>,
 ) -> PyResult<Option<bool>> {
-    if let Ok(flag) = value.downcast::<PyBool>() {
+    if let Ok(flag) = value.cast::<PyBool>() {
         return Ok(Some(flag.is_true()));
     }
-    let Ok(text) = value.downcast::<PyString>() else {
+    let Ok(text) = value.cast::<PyString>() else {
         return Ok(None);
     };
     let token = text
         .call_method0("strip")?
         .call_method0("lower")?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     match token.to_str() {
         Ok("true" | "1" | "yes") => Ok(Some(true)),
         Ok("false" | "0" | "no") => Ok(Some(false)),

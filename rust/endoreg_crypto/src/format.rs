@@ -279,15 +279,13 @@ pub fn transform_aes_gcm(
             AesGcmMode::Decrypt => cipher.decrypt(nonce, payload),
         })
     }
-    if nonce.len() != 12 {
-        return Err(invalid_data("AES-GCM nonce must contain 12 bytes"));
-    }
-    let nonce = Nonce::from_slice(nonce);
+    let nonce = Nonce::<U12>::try_from(nonce)
+        .map_err(|_| invalid_data("AES-GCM nonce must contain 12 bytes"))?;
     let payload = Payload { msg: message, aad };
     match key.len() {
-        16 => transform::<AesGcm<Aes128, U12>>(key, nonce, payload, mode),
-        24 => transform::<AesGcm<Aes192, U12>>(key, nonce, payload, mode),
-        32 => transform::<AesGcm<Aes256, U12>>(key, nonce, payload, mode),
+        16 => transform::<AesGcm<Aes128, U12>>(key, &nonce, payload, mode),
+        24 => transform::<AesGcm<Aes192, U12>>(key, &nonce, payload, mode),
+        32 => transform::<AesGcm<Aes256, U12>>(key, &nonce, payload, mode),
         _ => Err(invalid_data("AES-GCM key must contain 16, 24, or 32 bytes")),
     }
 }

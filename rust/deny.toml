@@ -1,0 +1,35 @@
+# cargo-deny policy for the native workspace, checked by the state-nightly CI job.
+
+[advisories]
+# Vulnerabilities, yanked crates and unsound crates fail for every dependency.
+# Unmaintained notices fail only for crates this workspace depends on directly.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "No maintained chrono release exists. Workbook dates from calamine and pyo3-stub-gen both need it. Remove when calamine supports another date crate." },
+]
+
+[licenses]
+# Permissive or GPL-3.0 compatible licenses in use. Review the terms before adding one.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "GPL-3.0-only",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

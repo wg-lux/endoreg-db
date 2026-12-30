@@ -64,5 +64,9 @@ For state ownership, read [state management](endoreg_db_state_management.md) and
    tests, verifies the committed stub, builds a wheel and smoke-tests it in a
    temporary environment.
 
+The nightly CI job also checks dependencies against [deny.toml](../rust/deny.toml).
+When a new dependency brings another license or an unmaintained crate, review it
+and record the reason there.
+
 Release wheels are built with `scripts/release_wheel.sh`; see
 [PyPI distributions](../README.md#pypi-distributions).

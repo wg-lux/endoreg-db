@@ -25,7 +25,7 @@ dependencies:
   external:
   - django
   - rest_framework
-  - jwt
+  - PyJWT
   - requests
   - lx_dtypes
 tests:

@@ -2,13 +2,14 @@
 
 ## Installation footprint
 
-The locked Linux x86-64 CPython 3.12 hub export contains 171 distributions
+The locked Linux x86-64 CPython 3.12 hub export contains 157 distributions
 excluding EndoReg. The prior full installation selected 245. The hub includes
 PostgreSQL support. Select worker extras as described in the
 [upgrade notes](../README.md#pypi-distributions).
 
 | Dependency group | Selection and reason |
 |---|---|
+| Authentication | Keycloak bearer tokens use PyJWT with the crypto extra for RS256. The verifier checks the issuer, audience, expiry and issued-at time. |
 | Speech and audio | No application imports of Vocos, librosa, SoundFile, vector-quantize-pytorch or TorchAudio. The removed graph also drops Numba and llvmlite. LX-Annotate declares its own container requirements. |
 | Model execution | Processing adds Torch, TorchVision and Transformers. Select one ONNX runtime through the cpu or gpu extra. Use the CPU PyTorch index on CPU hosts. |
 | Tools | Zig is a build tool in the dev extra because `make package` links portable wheels with it. The release script provisions its own pinned copy. The Nix environment supplies the FFprobe and Tesseract executables. The similarly named Python packages are unnecessary. The deprecated dotenv shim supplied only metadata. |
@@ -95,7 +96,6 @@ These Linux x86-64 wheels are selected by the GPU worker graph. Package licenses
 | Runtime | pyjwt | 2.15.1 | Yes, MIT | 1 |
 | Runtime | pytesseract | 0.3.13 | Yes, Apache-2.0 | 1 |
 | Runtime | python-ffmpeg | 2.0.12 | Yes, MIT | 1 |
-| Runtime | python-jose | 3.5.0 | Yes, MIT | 1 |
 | Runtime | python-magic | 0.4.27 | Yes, MIT | 1 |
 | training | pytorch-lightning | 2.6.5 | Yes, Apache-2.0 | 1 |
 | Runtime | pyyaml | 6.0.3 | Yes, MIT | 2 |

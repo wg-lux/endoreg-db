@@ -1,6 +1,7 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
-use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo};
 
 fn is_nonblank(text: &Bound<'_, PyAny>) -> PyResult<bool> {
     // Keep Python's whitespace and surrogate semantics at the text boundary.
@@ -9,7 +10,7 @@ fn is_nonblank(text: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 fn stored_text<'py>(text: Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyString>>> {
     if text.is_truthy()? && is_nonblank(&text)? {
-        return Ok(Some(text.downcast_into::<PyString>()?));
+        return Ok(Some(text.cast_into::<PyString>()?));
     }
     Ok(None)
 }
@@ -17,11 +18,15 @@ fn stored_text<'py>(text: Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyStr
 inventory::submit! {
     PyFunctionInfo {
         name: "select_report_materialization_text",
-        args: &[],
-        r#return: || TypeInfo::with_module("typing.Optional[str]", "typing".into()),
+        parameters: &[
+            parameter("report_text", || annotation("str | None")),
+            parameter("read_payload_text", || annotation("typing.Callable[[], object]")),
+            parameter("read_sensitive_text", || annotation("typing.Callable[[], str | None]")),
+            parameter("allow_empty", || annotation("bool")),
+        ],
+        r#return: || annotation("typing.Optional[str]"),
         doc: "Select the original nonblank report text, reading lower-priority sources only when needed.",
-        signature: Some("report_text: str | None, read_payload_text: typing.Callable[[], object], read_sensitive_text: typing.Callable[[], str | None], allow_empty: bool"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -35,7 +40,7 @@ pub(crate) fn select_report_materialization_text<'py>(
     if let Some(text) = stored_text(report_text.clone())? {
         return Ok(Some(text));
     }
-    if let Ok(text) = read_payload_text.call0()?.downcast_into::<PyString>() {
+    if let Ok(text) = read_payload_text.call0()?.cast_into::<PyString>() {
         if is_nonblank(text.as_any())? {
             return Ok(Some(text));
         }
@@ -43,5 +48,5 @@ pub(crate) fn select_report_materialization_text<'py>(
     if let Some(text) = stored_text(read_sensitive_text.call0()?)? {
         return Ok(Some(text));
     }
-    Ok(allow_empty.then(|| PyString::new_bound(report_text.py(), "")))
+    Ok(allow_empty.then(|| PyString::new(report_text.py(), "")))
 }

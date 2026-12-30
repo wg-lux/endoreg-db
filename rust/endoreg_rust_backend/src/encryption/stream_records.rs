@@ -1,12 +1,13 @@
 //! Sequential record progression over bounded Python streams.
 
+use crate::stubs::{annotation, parameter};
 use pyo3::class::{PyTraverseError, PyVisit};
-use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyIterator};
+use pyo3::{prelude::*, Borrowed};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
 use pyo3_stub_gen::{
     inventory,
-    type_info::{ArgInfo, MethodInfo, NewInfo, PyMethodsInfo},
+    type_info::{MethodInfo, MethodType, PyMethodsInfo},
     PyStubType, TypeInfo,
 };
 
@@ -59,15 +60,17 @@ impl<T> SequentialRecords<T> {
 
 struct PlaintextChunks<'py>(Bound<'py, PyIterator>);
 
-impl<'py> FromPyObject<'py> for PlaintextChunks<'py> {
-    fn extract_bound(value: &Bound<'py, PyAny>) -> PyResult<Self> {
-        Ok(Self(value.iter()?))
+impl<'py> FromPyObject<'_, 'py> for PlaintextChunks<'py> {
+    type Error = PyErr;
+
+    fn extract(value: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(value.try_iter()?))
     }
 }
 
 impl PyStubType for PlaintextChunks<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module("typing.Iterable[bytes]", "typing".into())
+        annotation("typing.Iterable[bytes]")
     }
 }
 
@@ -84,23 +87,39 @@ pub(crate) struct EncryptedChunkWriteCursor {
 inventory::submit! {
     PyMethodsInfo {
         struct_id: std::any::TypeId::of::<EncryptedChunkWriteCursor>,
-        new: Some(NewInfo {
-            args: &[
-                ArgInfo { name: "chunks", r#type: PlaintextChunks::type_output },
-                ArgInfo { name: "authenticates_end", r#type: bool::type_output },
-            ],
-            signature: None,
-        }),
+        attrs: &[],
         getters: &[],
-        methods: &[MethodInfo {
-            name: "next_record",
-            args: &[],
-            r#return: Option::<Record<'_>>::type_output,
-            signature: None,
-            doc: "",
-            is_static: false,
-            is_class: false,
-        }],
+        setters: &[],
+        methods: &[
+            MethodInfo {
+                name: "__new__",
+                parameters: &[
+                    parameter("chunks", PlaintextChunks::type_output),
+                    parameter("authenticates_end", bool::type_output),
+                ],
+                r#return: EncryptedChunkWriteCursor::type_output,
+                doc: "",
+                r#type: MethodType::New,
+                is_async: false,
+                deprecated: None,
+                type_ignored: None,
+                is_overload: false,
+            },
+            MethodInfo {
+                name: "next_record",
+                parameters: &[],
+                r#return: Option::<Record<'_>>::type_output,
+                doc: "",
+                r#type: MethodType::Instance,
+                is_async: false,
+                deprecated: None,
+                type_ignored: None,
+                is_overload: false,
+            },
+        ],
+        file: file!(),
+        line: line!(),
+        column: column!(),
     }
 }
 
@@ -128,19 +147,15 @@ impl EncryptedChunkWriteCursor {
         };
         let authenticates_end = self.authenticates_end;
         let Some(current) = self.records.take(|| {
-            Ok(next_chunk()?.or_else(|| {
-                authenticates_end.then(|| PyBytes::new_bound(py, b"").into_any().unbind())
-            }))
+            Ok(next_chunk()?
+                .or_else(|| authenticates_end.then(|| PyBytes::new(py, b"").into_any().unbind())))
         })?
         else {
             return Ok(None);
         };
         let following = next_chunk()?;
         self.records
-            .advance(
-                current.into_bound(py).downcast_into::<PyBytes>()?,
-                following,
-            )
+            .advance(current.into_bound(py).cast_into::<PyBytes>()?, following)
             .map(Some)
     }
 
@@ -164,13 +179,13 @@ struct BoundedRead<'py>(Bound<'py, PyAny>);
 
 impl PyStubType for BoundedRead<'_> {
     fn type_output() -> TypeInfo {
-        TypeInfo::with_module("typing.Callable[[int], bytes]", "typing".into())
+        annotation("typing.Callable[[int], bytes]")
     }
 }
 
 impl<'py> BoundedRead<'py> {
     fn bytes(&self, size: u64) -> PyResult<Bound<'py, PyBytes>> {
-        Ok(self.0.call1((size,))?.downcast_into()?)
+        Ok(self.0.call1((size,))?.cast_into()?)
     }
 
     fn length(&self, maximum: u64) -> PyResult<Option<u64>> {

@@ -1,3 +1,4 @@
+use crate::stubs::{annotation, parameter, with_default, FUNCTION_STUB};
 use std::ffi::OsStr;
 use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind};
@@ -8,11 +9,7 @@ use std::path::{Component, Path};
 use endoreg_platform::{descriptor_path, open_recovery_directory};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
-use pyo3_stub_gen::{
-    inventory,
-    type_info::{ArgInfo, PyFunctionInfo},
-    TypeInfo,
-};
+use pyo3_stub_gen::{inventory, type_info::PyFunctionInfo, TypeInfo};
 
 use crate::encryption::status::has_encryption_magic;
 use crate::errors::validation_error;
@@ -131,30 +128,21 @@ fn probe_one(raw: &[u8], keys: &[Vec<u8>], require_encrypted: bool) -> Probe {
     }
 }
 
-fn stub_paths() -> TypeInfo {
-    TypeInfo::builtin("list[bytes]")
-}
-
-fn stub_require_encrypted() -> TypeInfo {
-    TypeInfo::builtin("bool")
-}
-
 fn stub_probe_rows() -> TypeInfo {
-    TypeInfo::builtin("list[tuple[str, int | None, str | None]]")
+    annotation("list[tuple[str, int | None, str | None]]")
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "probe_media_recovery_files",
-        args: &[
-            ArgInfo { name: "paths", r#type: stub_paths },
-            ArgInfo { name: "master_keys", r#type: stub_paths },
-            ArgInfo { name: "require_encrypted", r#type: stub_require_encrypted },
+        parameters: &[
+            parameter("paths", || annotation("list[bytes]")),
+            parameter("master_keys", || annotation("list[bytes]")),
+            with_default(parameter("require_encrypted", || annotation("bool")), || "True".into()),
         ],
         r#return: stub_probe_rows,
         doc: "Probe internal media paths in order, hashing verified generations with bounded buffers.",
-        signature: Some("paths: list[bytes], master_keys: list[bytes], require_encrypted: bool = True"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -183,7 +171,7 @@ pub(crate) fn probe_media_recovery_files(
         .iter()
         .map(|key| key.as_ref().to_vec())
         .collect();
-    Ok(py.allow_threads(|| {
+    Ok(py.detach(|| {
         paths
             .iter()
             .map(|path| probe_one(path.as_ref(), &keys, require_encrypted))
@@ -277,7 +265,7 @@ mod tests {
         let wrapped = Aes256Gcm::new_from_slice(key)
             .unwrap()
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: &aad,
@@ -309,7 +297,7 @@ mod tests {
             );
             let record = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &aad,
@@ -333,7 +321,10 @@ mod tests {
         fs::write(&path, &ciphertext).unwrap();
         let actual = probe_one(bytes, std::slice::from_ref(&key), true);
         assert_eq!(actual.0, "authenticated");
-        assert_eq!(actual.2, Some(format!("{:x}", Sha256::digest(plaintext))));
+        assert_eq!(
+            actual.2,
+            Some(endoreg_crypto::lower_hex(&Sha256::digest(plaintext)))
+        );
         assert_eq!(probe_one(bytes, &[vec![13; 32]], true), UNSAFE);
         *ciphertext.last_mut().unwrap() ^= 1;
         fs::write(&path, &ciphertext).unwrap();

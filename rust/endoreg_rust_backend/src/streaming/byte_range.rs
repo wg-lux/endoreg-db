@@ -1,24 +1,23 @@
 use crate::errors::validation_error;
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use pyo3::exceptions::PyUnicodeEncodeError;
-use pyo3::prelude::*;
-use pyo3::types::{PyInt, PyString, PyTuple};
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3::types::{PyInt, PyString};
+use pyo3::{prelude::*, IntoPyObjectExt};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 fn decimal_token(py: Python<'_>, text: &str) -> PyResult<bool> {
     if text.is_ascii() {
         return Ok(!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()));
     }
-    PyString::new_bound(py, text)
-        .call_method0("isdecimal")?
-        .extract()
+    PyString::new(py, text).call_method0("isdecimal")?.extract()
 }
 
 fn range_error<'py>(
     py: Python<'py>,
     template: &str,
-    args: impl IntoPy<Py<PyTuple>>,
+    args: impl pyo3::call::PyCallArgs<'py>,
 ) -> PyResult<PyErr> {
-    let message = PyString::new_bound(py, template).call_method1("format", args)?;
+    let message = PyString::new(py, template).call_method1("format", args)?;
     Ok(validation_error((message.unbind(),)))
 }
 
@@ -32,7 +31,7 @@ pub(crate) fn parse_http_byte_range<'py>(
 ) -> PyResult<(Py<PyInt>, Py<PyInt>)> {
     let stripped = range_header
         .call_method0("strip")?
-        .downcast_into::<PyString>()?;
+        .cast_into::<PyString>()?;
     let invalid = || range_error(py, "Invalid Range header: {}", (range_header,));
     let text = match stripped.to_str() {
         Ok(text) => text,
@@ -51,12 +50,12 @@ pub(crate) fn parse_http_byte_range<'py>(
         return Err(invalid()?);
     }
 
-    let py_int = py.get_type_bound::<PyInt>();
-    let start = py_int.call1((start_text,))?.downcast_into::<PyInt>()?;
+    let py_int = py.get_type::<PyInt>();
+    let start = py_int.call1((start_text,))?.cast_into::<PyInt>()?;
     let mut end = if end_text.is_empty() {
-        file_size.sub(1)?.downcast_into::<PyInt>()?
+        file_size.sub(1)?.cast_into::<PyInt>()?
     } else {
-        py_int.call1((end_text,))?.downcast_into::<PyInt>()?
+        py_int.call1((end_text,))?.cast_into::<PyInt>()?
     };
     if start.ge(file_size)? {
         return Err(range_error(
@@ -73,7 +72,7 @@ pub(crate) fn parse_http_byte_range<'py>(
         )?);
     }
     if end.ge(file_size)? {
-        end = file_size.sub(1)?.downcast_into::<PyInt>()?;
+        end = file_size.sub(1)?.cast_into::<PyInt>()?;
     }
     Ok((start.unbind(), end.unbind()))
 }
@@ -81,13 +80,17 @@ pub(crate) fn parse_http_byte_range<'py>(
 inventory::submit! {
     PyFunctionInfo {
         name: "plan_http_byte_response",
-        args: &[],
-        r#return: || TypeInfo::builtin("tuple[int, int, int, int, str | None]"),
+        parameters: &[
+            parameter("range_header", || annotation("str | None")),
+            parameter("file_size", || annotation("int")),
+        ],
+        r#return: || annotation("tuple[int, int, int, int, str | None]"),
         doc: "Plan one byte response without allocating or reading its body.",
-        signature: Some("range_header: str | None, file_size: int"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
+
+type ByteResponsePlan = (u16, Py<PyInt>, Py<PyInt>, Py<PyInt>, Option<String>);
 
 /// Plan one byte response without allocating or reading its body.
 #[pyfunction(signature = (range_header, file_size))]
@@ -95,22 +98,22 @@ pub(crate) fn plan_http_byte_response<'py>(
     py: Python<'py>,
     range_header: Option<&Bound<'py, PyString>>,
     file_size: &Bound<'py, PyInt>,
-) -> PyResult<(u16, Py<PyInt>, Py<PyInt>, Py<PyInt>, Option<String>)> {
+) -> PyResult<ByteResponsePlan> {
     if let Some(header) = range_header {
         let (start, end) = parse_http_byte_range(py, header, file_size)?;
         let length = end
             .bind(py)
             .sub(start.bind(py))?
             .add(1)?
-            .downcast_into::<PyInt>()?;
-        let content_range = PyString::new_bound(py, "bytes {}-{}/{}")
+            .cast_into::<PyInt>()?;
+        let content_range = PyString::new(py, "bytes {}-{}/{}")
             .call_method1("format", (start.bind(py), end.bind(py), file_size))?
             .extract()?;
         return Ok((206, start, end, length.unbind(), Some(content_range)));
     }
 
-    let start = 0.to_object(py).into_bound(py).downcast_into::<PyInt>()?;
-    let end = file_size.sub(1)?.downcast_into::<PyInt>()?;
+    let start = 0.into_bound_py_any(py)?.cast_into::<PyInt>()?;
+    let end = file_size.sub(1)?.cast_into::<PyInt>()?;
     Ok((
         200,
         start.unbind(),

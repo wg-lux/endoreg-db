@@ -1,3 +1,4 @@
+use crate::stubs::{annotation, parameter, FUNCTION_STUB};
 use std::collections::HashSet;
 use std::fs::{File, Metadata};
 use std::io::Read;
@@ -10,7 +11,7 @@ use base64::Engine;
 use pyo3::exceptions::{PyOverflowError, PyUnicodeEncodeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyInt, PySet, PyString, PyTuple};
-use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo, TypeInfo};
+use pyo3_stub_gen::{derive::gen_stub_pyfunction, inventory, type_info::PyFunctionInfo};
 
 use crate::errors::{validation_error, ErrorKind};
 use crate::storage::salt_validation::{has_invalid_secret_line_whitespace, standard_base64_bytes};
@@ -23,11 +24,13 @@ const MASTER_KEY_BASE64: GeneralPurpose = GeneralPurpose::new(
 inventory::submit! {
     PyFunctionInfo {
         name: "read_private_keyring_file",
-        args: &[],
-        r#return: || TypeInfo::builtin("bytes"),
+        parameters: &[
+            parameter("path", || annotation("str | os.PathLike[str]")),
+            parameter("limit", || annotation("int")),
+        ],
+        r#return: || annotation("bytes"),
         doc: "Validate and read a private keyring input through a single file descriptor.",
-        signature: Some("path: str | os.PathLike[str], limit: int"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -104,8 +107,8 @@ pub(crate) fn read_private_keyring_file(
     path: PathBuf,
     limit: isize,
 ) -> PyResult<Py<PyBytes>> {
-    let payload = py.allow_threads(move || read_private_file(path, limit))?;
-    Ok(PyBytes::new_bound(py, &payload).unbind())
+    let payload = py.detach(move || read_private_file(path, limit))?;
+    Ok(PyBytes::new(py, &payload).unbind())
 }
 
 enum HubRecipientReadError {
@@ -165,11 +168,13 @@ fn read_hub_recipient_key(
 inventory::submit! {
     PyFunctionInfo {
         name: "read_hub_envelope_recipient_key",
-        args: &[],
-        r#return: || TypeInfo::builtin("bytes"),
+        parameters: &[
+            parameter("path", || annotation("str | os.PathLike[str]")),
+            parameter("require_root_owner", || annotation("bool")),
+        ],
+        r#return: || annotation("bytes"),
         doc: "Validate and read a hub envelope recipient key through a single file descriptor.",
-        signature: Some("path: str | os.PathLike[str], require_root_owner: bool"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -179,8 +184,8 @@ pub(crate) fn read_hub_envelope_recipient_key(
     path: PathBuf,
     require_root_owner: bool,
 ) -> PyResult<Py<PyBytes>> {
-    let payload = py.allow_threads(move || read_hub_recipient_key(&path, require_root_owner))?;
-    Ok(PyBytes::new_bound(py, &payload).unbind())
+    let payload = py.detach(move || read_hub_recipient_key(&path, require_root_owner))?;
+    Ok(PyBytes::new(py, &payload).unbind())
 }
 
 /// Validate without trimming or converting the supplied secret.
@@ -208,7 +213,7 @@ pub(crate) fn decode_keyring_secret_line<'py>(
         .unwrap_or(raw_bytes);
     let text = std::str::from_utf8(material)
         .map_err(|_| validation_error("Secret material must be UTF-8"))?;
-    let value = PyString::new_bound(raw.py(), text);
+    let value = PyString::new(raw.py(), text);
     validate_keyring_secret_line(&value)?;
     Ok(value)
 }
@@ -267,17 +272,21 @@ pub(crate) fn decode_keyring_master_key<'py>(
             "Master keys must contain 16, 24 or 32 decoded bytes",
         ));
     }
-    Ok(PyBytes::new_bound(value.py(), &decoded))
+    Ok(PyBytes::new(value.py(), &decoded))
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_keyring_manifest_policy",
-        args: &[],
-        r#return: || TypeInfo::builtin("None"),
+        parameters: &[
+            parameter("is_identity", || annotation("bool")),
+            parameter("has_center", || annotation("bool")),
+            parameter("paths", || annotation("tuple[pathlib.Path, ...]")),
+            parameter("allow_legacy", || annotation("bool")),
+        ],
+        r#return: || annotation("None"),
         doc: "Check manifest metadata and file references before reading key material.",
-        signature: Some("is_identity: bool, has_center: bool, paths: tuple[pathlib.Path, ...], allow_legacy: bool"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -294,7 +303,7 @@ pub(crate) fn validate_keyring_manifest_policy(
         ));
     }
     // Preserve pathlib equality, including its distinct POSIX double-slash root.
-    let unique = PySet::empty_bound(paths.py())?;
+    let unique = PySet::empty(paths.py())?;
     for path in paths.iter() {
         unique.add(path)?;
     }
@@ -312,11 +321,12 @@ pub(crate) fn validate_keyring_manifest_policy(
 inventory::submit! {
     PyFunctionInfo {
         name: "keyring_material_is_unique",
-        args: &[],
-        r#return: || TypeInfo::builtin("bool"),
+        parameters: &[
+            parameter("values", || annotation("typing.Sequence[bytes]")),
+        ],
+        r#return: || annotation("bool"),
         doc: "Compare secret material without exposing which generations match.",
-        signature: Some("values: typing.Sequence[bytes]"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -347,11 +357,15 @@ pub(crate) fn validate_identity_keyring_delivery(
 inventory::submit! {
     PyFunctionInfo {
         name: "validate_identity_keyring_binding",
-        args: &[],
-        r#return: || TypeInfo::builtin("None"),
+        parameters: &[
+            parameter("center", || annotation("str")),
+            parameter("generation", || annotation("str")),
+            parameter("actual_center", || annotation("str | None")),
+            parameter("actual_generation", || annotation("int | None")),
+        ],
+        r#return: || annotation("None"),
         doc: "Check the configured center and generation against a loaded identity keyring.",
-        signature: Some("center: str, generation: str, actual_center: str | None, actual_generation: int | None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 
@@ -379,10 +393,7 @@ pub(crate) fn validate_identity_keyring_binding(
         return Err(invalid_generation());
     }
     // Keep Python's arbitrary precision and configured decimal conversion limit.
-    let expected = generation
-        .py()
-        .get_type_bound::<PyInt>()
-        .call1((generation,))?;
+    let expected = generation.py().get_type::<PyInt>().call1((generation,))?;
     if expected.lt(1)? {
         return Err(invalid_generation());
     }

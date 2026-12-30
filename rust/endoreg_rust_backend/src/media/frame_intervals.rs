@@ -23,14 +23,16 @@ fn merge_sorted_intervals(intervals: &[(i128, i128)]) -> Vec<(i128, i128)> {
     merged
 }
 
+type SortedAndMerged = (Vec<(i128, i128)>, Vec<(i128, i128)>);
+
 /// Return the sorted input and the union of overlapping or adjacent frame ranges.
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub(crate) fn merge_frame_intervals(
     py: Python<'_>,
     mut intervals: Vec<(i128, i128)>,
-) -> (Vec<(i128, i128)>, Vec<(i128, i128)>) {
-    py.allow_threads(move || {
+) -> SortedAndMerged {
+    py.detach(move || {
         intervals.sort_unstable();
         let merged = merge_sorted_intervals(&intervals);
         (intervals, merged)
@@ -44,7 +46,7 @@ pub(crate) fn build_blackening_filter_expression(
     py: Python<'_>,
     intervals: Vec<(i128, i128)>,
 ) -> String {
-    py.allow_threads(move || {
+    py.detach(move || {
         let mut filter = String::from("drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='");
         for (index, (start, end)) in intervals.into_iter().enumerate() {
             if index > 0 {
@@ -94,7 +96,7 @@ pub(crate) fn selected_frame_runs(
     py: Python<'_>,
     frame_numbers: Vec<i128>,
 ) -> PyResult<Vec<(i128, i128)>> {
-    py.allow_threads(move || group_frame_runs(&frame_numbers))
+    py.detach(move || group_frame_runs(&frame_numbers))
         .map_err(Into::into)
 }
 
@@ -108,7 +110,7 @@ pub(crate) fn selected_frame_select_expression(
     if runs.is_empty() {
         return Err(NativeError::timeline("At least one frame run is required".into()).into());
     }
-    Ok(py.allow_threads(move || {
+    Ok(py.detach(move || {
         runs.into_iter()
             .map(|(start, end)| {
                 if start == end {

@@ -106,7 +106,7 @@ impl TableDocument {
             max_cell_chars,
         };
         let source = py
-            .allow_threads(|| source::open_source(&content, format, &options, &limits))
+            .detach(|| source::open_source(&content, format, &options, &limits))
             .map_err(source_error)?;
         Ok(Self {
             source,
@@ -142,16 +142,13 @@ impl TableDocument {
         let grid = if sheets.len() > 1 && sheet.is_none() {
             None
         } else {
-            Some(
-                py.allow_threads(|| self.grid(sheet))
-                    .map_err(source_error)?,
-            )
+            Some(py.detach(|| self.grid(sheet)).map_err(source_error)?)
         };
         let inspected_sheet = grid
             .as_ref()
             .filter(|_| !sheets.is_empty())
             .map(|grid| grid.sheet.name.as_str());
-        py.allow_threads(|| {
+        py.detach(|| {
             layout::inspect(
                 &sheets,
                 inspected_sheet,
@@ -177,11 +174,9 @@ impl TableDocument {
         required_keys: Vec<String>,
         sheet: Option<&str>,
     ) -> PyResult<RowStream> {
-        let grid = py
-            .allow_threads(|| self.grid(sheet))
-            .map_err(source_error)?;
+        let grid = py.detach(|| self.grid(sheet)).map_err(source_error)?;
         let selection = py
-            .allow_threads(|| {
+            .detach(|| {
                 assign::resolve(
                     &grid,
                     selection_json,
@@ -196,9 +191,9 @@ impl TableDocument {
     /// Return raw delimited fields for typed import adapters owning normalization.
     fn delimited_rows(&mut self, py: Python<'_>) -> PyResult<Vec<Vec<String>>> {
         let grid = py
-            .allow_threads(|| self.source.read_sheet(None, &self.limits))
+            .detach(|| self.source.read_sheet(None, &self.limits))
             .map_err(source_error)?;
-        py.allow_threads(move || {
+        py.detach(move || {
             grid.rows
                 .into_iter()
                 .map(|row| {
@@ -245,7 +240,7 @@ impl RowStream {
     }
 
     fn next_member(&mut self, py: Python<'_>) -> PyResult<Option<RowMember>> {
-        py.allow_threads(|| self.selection.next_member(&self.grid))
+        py.detach(|| self.selection.next_member(&self.grid))
             .map(|member| {
                 member.map(|(start, position, values)| (start, position.number(), values))
             })

@@ -1,3 +1,4 @@
+use crate::stubs::{annotation, parameter, with_default, FUNCTION_STUB};
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyString};
@@ -8,7 +9,7 @@ use pyo3_stub_gen::{
 fn literals<'py>(py: Python<'py>, values: &[&str]) -> Vec<Bound<'py, PyString>> {
     values
         .iter()
-        .map(|value| PyString::new_bound(py, value))
+        .map(|value| PyString::new(py, value))
         .collect()
 }
 
@@ -21,7 +22,7 @@ fn ffmpeg_input<'py>(
     let mut args = vec![executable];
     args.extend(literals(py, &["-nostdin", "-hide_banner"]));
     args.extend(literals(py, input_options));
-    args.push(PyString::new_bound(py, "-i"));
+    args.push(PyString::new(py, "-i"));
     args.push(input);
     args
 }
@@ -74,9 +75,9 @@ pub(crate) fn ffmpeg_transcode_command<'py>(
     let mut args = ffmpeg_input(executable, timestamp_repair_input(repair_mode)?, input);
     args.extend(encoder_args);
     args.extend(literals(py, timestamp_repair_output(repair_mode)));
-    args.push(PyString::new_bound(py, "-y"));
+    args.push(PyString::new(py, "-y"));
     args.extend(extra_args);
-    args.push(PyString::new_bound(py, "-an"));
+    args.push(PyString::new(py, "-an"));
     args.push(output);
     Ok(args)
 }
@@ -148,18 +149,24 @@ pub(crate) fn ffmpeg_frame_image_encoder_args<'py>(
     }) {
         Ok(literals(py, &["-compression_level", "0"]))
     } else {
-        Ok(vec![PyString::new_bound(py, "-qscale:v"), quality.str()?])
+        Ok(vec![PyString::new(py, "-qscale:v"), quality.str()?])
     }
 }
 
 inventory::submit! {
     PyFunctionInfo {
         name: "ffmpeg_extract_frames_command",
-        args: &[],
+        parameters: &[
+            parameter("executable", || annotation("str")),
+            parameter("input", || annotation("str")),
+            parameter("output", || annotation("str")),
+            parameter("extension", || annotation("str")),
+            parameter("quality", || annotation("int")),
+            with_default(parameter("frame_rate", || annotation("str | None")), || "None".into()),
+        ],
         r#return: <Vec<Bound<'_, PyString>> as PyStubType>::type_output,
         doc: "Plan full extraction with optional explicit frame-rate sampling.",
-        signature: Some("executable: str, input: str, output: str, extension: str, quality: int, frame_rate: str | None = None"),
-        module: None,
+        ..FUNCTION_STUB
     }
 }
 

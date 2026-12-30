@@ -127,6 +127,8 @@ fn map_geometry_error(error: std::io::Error) -> PyErr {
     integrity_error(message)
 }
 
+type PayloadGeometryFields = (u64, u64, Option<(u64, u64)>);
+
 /// Plan the encrypted payload size and any partial terminal-length read on the caller's stream.
 #[gen_stub_pyfunction]
 #[pyfunction]
@@ -134,7 +136,7 @@ pub(crate) fn encrypted_payload_geometry(
     header_bytes: &Bound<'_, PyBytes>,
     data_offset: u64,
     encrypted_size: u64,
-) -> PyResult<(u64, u64, Option<(u64, u64)>)> {
+) -> PyResult<PayloadGeometryFields> {
     let header = parse_header(header_bytes.as_bytes())
         .map_err(|error| integrity_error(error.to_string()))?;
     let geometry =
@@ -291,8 +293,6 @@ fn decrypt_encrypted_file_range_impl(
     Ok(selected)
 }
 
-// PyO3 0.22 expands this binding with a same-type PyErr conversion.
-#[allow(clippy::useless_conversion)]
 #[pyfunction]
 pub(crate) fn decrypt_encrypted_file_range(
     py: Python<'_>,
@@ -302,9 +302,9 @@ pub(crate) fn decrypt_encrypted_file_range(
     end: u64,
 ) -> PyResult<Py<PyBytes>> {
     let plaintext = py
-        .allow_threads(move || decrypt_encrypted_file_range_impl(path, master_key, start, end))
+        .detach(move || decrypt_encrypted_file_range_impl(path, master_key, start, end))
         .map_err(|error| integrity_error(error.to_string()))?;
-    Ok(PyBytes::new_bound(py, &plaintext).unbind())
+    Ok(PyBytes::new(py, &plaintext).unbind())
 }
 
 #[cfg(test)]
@@ -343,7 +343,7 @@ mod tests {
         let wrapped_dek = Aes256Gcm::new_from_slice(master_key)
             .expect("master key must be valid")
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: WRAP_AAD,
@@ -370,7 +370,7 @@ mod tests {
             nonce.extend_from_slice(&(counter as u32).to_be_bytes());
             let ciphertext = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &header_bytes,
@@ -400,7 +400,7 @@ mod tests {
         let wrapped_dek = Aes256Gcm::new_from_slice(master_key)
             .expect("master key must be valid")
             .encrypt(
-                Nonce::from_slice(&wrap_nonce),
+                &Nonce::try_from(wrap_nonce.as_slice()).unwrap(),
                 Payload {
                     msg: &dek,
                     aad: &wrap_aad,
@@ -438,7 +438,7 @@ mod tests {
             aad.extend_from_slice(&header_bytes);
             let ciphertext = cipher
                 .encrypt(
-                    Nonce::from_slice(&nonce),
+                    &Nonce::try_from(nonce.as_slice()).unwrap(),
                     Payload {
                         msg: chunk,
                         aad: &aad,
@@ -562,15 +562,24 @@ mod tests {
             let ciphertext = match key.len() {
                 16 => Aes128Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 24 => Aes192Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 32 => Aes256Gcm::new_from_slice(&key)
                     .expect("key must be valid")
-                    .encrypt(Nonce::from_slice(&nonce), b"dek".as_slice())
+                    .encrypt(
+                        &Nonce::try_from(nonce.as_slice()).unwrap(),
+                        b"dek".as_slice(),
+                    )
                     .expect("encryption must succeed"),
                 _ => unreachable!(),
             };

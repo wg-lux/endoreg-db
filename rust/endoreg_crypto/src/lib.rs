@@ -16,10 +16,22 @@ impl StreamingSha256 {
     }
 
     pub fn hexdigest(&self) -> String {
-        format!("{:x}", self.0.clone().finalize())
+        lower_hex(&self.0.clone().finalize())
     }
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    lower_hex(&Sha256::digest(data))
+}
+
+/// Lowercase hexadecimal encoding of a digest; digest 0.11 outputs no longer
+/// implement `LowerHex`.
+pub fn lower_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        encoded.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    encoded
 }
