@@ -46,6 +46,7 @@ from lx_dtypes.terminology.terminology_service import TerminologyError
 from pydantic import ValidationError
 from ninja import Query as NinjaQuery, Router
 from ninja.errors import HttpError
+from ninja.renderers import JSONRenderer
 from rest_framework.exceptions import ValidationError as ReportContextValidationError
 
 from endoreg_db.helpers.model_ids import model_pk, optional_model_pk
@@ -114,6 +115,14 @@ from endoreg_db.utils.ninja_openapi import json_body_openapi
 
 router = Router(tags=["patient-examination-reports"])
 
+# The renderer the Endoreg Ninja API uses (Ninja's default). Since
+# django-ninja 1.6 a Router is a template that can be mounted on several APIs,
+# so a handler cannot reach "its" API through ``router.api`` any more.
+_RESPONSE_RENDERER = JSONRenderer()
+_RESPONSE_CONTENT_TYPE = (
+    f"{_RESPONSE_RENDERER.media_type}; charset={_RESPONSE_RENDERER.charset}"
+)
+
 
 def _documented_response(
     request: HttpRequest, status: int, data: Mapping[str, object]
@@ -124,10 +133,8 @@ def _documented_response(
     would run ``PatientExaminationReportSchema`` ORM resolvers on serialized
     dicts and re-encode timestamps, which would change the response bytes.
     """
-    api = router.api
-    if api is None:
-        raise RuntimeError("The patient examination report router is not mounted.")
-    return api.create_response(request, data, status=status)
+    content = _RESPONSE_RENDERER.render(request, data, response_status=status)
+    return HttpResponse(content, status=status, content_type=_RESPONSE_CONTENT_TYPE)
 
 
 def _ninja_query(*args: Any, **kwargs: Any) -> Any:

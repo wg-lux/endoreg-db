@@ -1,12 +1,11 @@
 # pyright: reportPrivateUsage=false
 import logging
-from importlib import reload
 from collections.abc import Iterable
 from typing import cast
 
 from django.conf import settings as django_settings
 from django.urls import URLPattern, URLResolver, include, path
-from ninja import NinjaAPI, Router
+from ninja import NinjaAPI
 from rest_framework.routers import DefaultRouter
 
 from endoreg_db.authz.views_auth import auth_bootstrap
@@ -33,13 +32,6 @@ def _typed_url_patterns(
     patterns: Iterable[object],
 ) -> list[URLPattern | URLResolver]:
     return [cast(URLPattern | URLResolver, pattern) for pattern in patterns]
-
-
-def _patient_examination_report_router() -> Router:
-    router = patient_examination_report.router
-    if getattr(router, "api", None) is None:
-        return router
-    return cast(Router, reload(patient_examination_report).router)
 
 
 def _release_ninja_api_namespace(namespace: str) -> None:
@@ -81,7 +73,9 @@ ninja_api = DocumentedBodyNinjaAPI(
 
 ninja_api.add_router(
     "/patient-examination-reports",
-    _patient_examination_report_router(),
+    # Since django-ninja 1.6 a Router is a reusable template, so reloading
+    # this URL module can mount the same router on a new API.
+    patient_examination_report.router,
 )
 
 urlpatterns: list[URLPattern | URLResolver] = [
