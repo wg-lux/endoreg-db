@@ -64,7 +64,7 @@ dependencies = [
   "requests>=2.32.3",
   "gunicorn>=23.0.0",
   "django-filter>=25.1",
-  "django-ninja==1.5.3",
+  "django-ninja==1.8.0",
   "celery[redis]>=5.5.3",
   "python-magic>=0.4.27",
   "mozilla-django-oidc>=4.0.1",
