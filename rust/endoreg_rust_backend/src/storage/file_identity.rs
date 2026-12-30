@@ -5,7 +5,7 @@ use crate::encryption::format::{
 };
 use crate::encryption::status::has_encryption_magic;
 use crate::errors::{integrity_error, map_io_error, validation_error};
-use aes_gcm::aead::{AeadInPlace, KeyInit};
+use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -173,13 +173,12 @@ fn hash_file_contents(
             };
             let (plaintext, tag) =
                 ciphertext.split_at_mut(record_len - AUTHENTICATION_TAG_BYTES as usize);
+            let nonce = Nonce::try_from(nonce.as_slice())
+                .map_err(|_| invalid_data("AES-GCM nonce must contain 12 bytes"))?;
+            let tag = Tag::try_from(&*tag)
+                .map_err(|_| invalid_data("AES-GCM tag must contain 16 bytes"))?;
             cipher
-                .decrypt_in_place_detached(
-                    Nonce::from_slice(&nonce),
-                    aad,
-                    plaintext,
-                    Tag::from_slice(tag),
-                )
+                .decrypt_inout_detached(&nonce, aad, (&mut *plaintext).into(), &tag)
                 .map_err(|_| authentication_failure("AES-GCM authentication failed"))?;
             hasher.update(plaintext);
             counter += 1;
@@ -196,7 +195,7 @@ fn hash_file_contents(
         }
     }
 
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(endoreg_crypto::lower_hex(&hasher.finalize()))
 }
 
 struct SnapshotReader<'a> {
