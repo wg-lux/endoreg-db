@@ -987,6 +987,8 @@ def _save_training_artifacts(
         TrainingSample,
         TrainingStatus,
     ) = _load_lx_ai_training_contracts()
+    provenance = _split_provenance(data, split, config)
+    partitions = [split.partition_by_frame[frame] for frame in data.frame_ids]
     manifest = TrainingDatasetManifest(
         dataset_id=data.dataset.id,
         name=data.dataset.name,
@@ -997,7 +999,7 @@ def _save_training_artifacts(
         class_frequencies=_class_frequencies(data),
         provenance={
             "source": "endoreg_db.AIDataSet",
-            **_split_provenance(data, split, config),
+            **provenance,
             "dataset_id": data.dataset.id,
             "labelset_id": getattr(data.labelset, "id", None),
             "labelset_name": data.labelset.name,
@@ -1064,6 +1066,13 @@ def _save_training_artifacts(
             ),
         ],
         metrics={
+            "holdout_id": provenance["test_set_sha256"]
+            if "test" in partitions
+            else None,
+            "training_count": partitions.count("train"),
+            "validation_count": partitions.count("validation"),
+            "test_count": partitions.count("test"),
+            "patient_count": len(set(split.patient_ids)),
             "history": history,
             "validation": validation_metrics,
             "test": test_result.metrics,

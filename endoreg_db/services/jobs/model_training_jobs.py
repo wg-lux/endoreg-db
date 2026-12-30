@@ -48,6 +48,7 @@ from endoreg_db.services.runtime.status_writers import (
     validate_status_transition,
 )
 from endoreg_db.services.frames.training_images import validate_processed_training_frame
+from endoreg_db.schemas.persisted_json import IdleActiveLearningProvenance
 from endoreg_db.schemas import (
     validate_ai_model_training_artifact_paths,
     validate_ai_model_training_command_kwargs,
@@ -648,8 +649,19 @@ def _model_training_run_payload(run: AIModelTrainingRun) -> dict[str, Any]:
 
     dataset = run.dataset
     dataset_id = dataset.pk if dataset is not None else None
+    idle = request_payload.get("idle_active_learning")
+    active_learning = None
+    if idle is not None and training_target == MODEL_TRAINING_TARGET_IMAGE_MULTILABEL:
+        active_learning = IdleActiveLearningProvenance.model_validate(idle).model_dump(
+            include={
+                "reviewed_segment_count",
+                "planned_frame_count",
+                "candidate_frame_count",
+            }
+        )
 
     return {
+        "active_learning": active_learning,
         "run_id": run.run_key,
         "training_target": training_target,
         "annotation_source_scope": annotation_source_scope,

@@ -199,6 +199,11 @@ def test_segmentation_retraining_artifacts_match_lx_ai_core_contracts(
     assert persisted_result == TrainingResult.model_validate(result["training_result"])
     assert persisted_result.status is TrainingStatus.SUCCESS
     assert persisted_result.sample_count == 2
+    assert persisted_result.metrics["training_count"] == 2
+    assert persisted_result.metrics["patient_count"] == 1
+    assert persisted_result.metrics["validation_count"] == 0
+    assert persisted_result.metrics["test_count"] == 0
+    assert persisted_result.metrics["holdout_id"] is None
     assert persisted_result.model_spec.task_kind.value == "multilabel_classification"
     assert persisted_result.metrics["test_loss"] == 0.15
 
