@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, Concatenate, ParamSpec, TypeVar
 
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
 
 # Upstream annotates parameters with unparameterised Serializer generics; the
 # decorator's own signature, (F) -> F, is fully typed.
@@ -14,7 +14,12 @@ from drf_spectacular.utils import (
 )
 from rest_framework import serializers
 from rest_framework.decorators import api_view as drf_api_view
+from rest_framework.request import Request
 from rest_framework.views import APIView
+
+if TYPE_CHECKING:
+    # Stub-only protocol: what DRF's api_view returns.
+    from rest_framework.views import AsView
 
 
 class OpenApiUnspecifiedObjectSerializer(serializers.Serializer[dict[str, object]]):
@@ -37,13 +42,28 @@ ViewFunction = TypeVar(
 )
 
 
-def api_view(http_method_names: list[str]) -> Callable[[ViewFunction], ViewFunction]:
-    """Attach fallback serializer metadata to a function-based DRF endpoint."""
+ViewParameters = ParamSpec("ViewParameters")
+ViewResponse = TypeVar("ViewResponse", bound=HttpResponse | StreamingHttpResponse)
 
-    def decorate(view: ViewFunction) -> ViewFunction:
+
+def api_view(
+    http_method_names: list[str],
+) -> Callable[
+    [Callable[Concatenate[Request, ViewParameters], ViewResponse]],
+    AsView[Callable[Concatenate[HttpRequest, ViewParameters], ViewResponse]],
+]:
+    """Attach fallback serializer metadata to a function-based DRF endpoint.
+
+    The decorated view keeps DRF's signature: callers pass a Django
+    ``HttpRequest`` and DRF wraps it in a ``Request`` for the view body.
+    """
+
+    def decorate(
+        view: Callable[Concatenate[Request, ViewParameters], ViewResponse],
+    ) -> AsView[Callable[Concatenate[HttpRequest, ViewParameters], ViewResponse]]:
         decorated = drf_api_view(http_method_names)(view)
         setattr(decorated.cls, "serializer_class", OpenApiUnspecifiedObjectSerializer)
-        return cast(ViewFunction, decorated)
+        return decorated
 
     return decorate
 

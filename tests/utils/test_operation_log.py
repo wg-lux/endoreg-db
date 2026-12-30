@@ -9,8 +9,8 @@ from django.core.files.base import ContentFile, File
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection, transaction
 from django.db.models import Model
+from django.http import HttpRequest
 from django.test import Client, RequestFactory
-from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import (
@@ -174,7 +174,7 @@ def test_pdf_redaction_database_changes_roll_back_when_audit_storage_fails() -> 
     # Database rollback does not imply rollback of encrypted filesystem writes.
 
 
-def _start_request(center: Center) -> Request:
+def _start_request(center: Center) -> HttpRequest:
     request = APIRequestFactory().post(
         "/anonymization/start/", {"media_type": "video"}, format="json"
     )

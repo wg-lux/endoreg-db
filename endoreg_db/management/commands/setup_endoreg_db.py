@@ -421,11 +421,9 @@ class Command(BaseCommand):
 
     @staticmethod
     def _resolve_generation_labelset(primary_labelset_name: str) -> LabelSet:
-        from endoreg_db.models.label.label_set import LabelSet, LabelSetManager
+        from endoreg_db.models.label.label_set import LabelSet
 
-        return cast(LabelSetManager, LabelSet.objects).get_by_natural_key(
-            primary_labelset_name
-        )
+        return LabelSet.objects.get_by_natural_key(primary_labelset_name)
 
     def _optional_weights_path(self, *, copied_indent: str) -> str:
         weights_file = self._find_model_weights_file()

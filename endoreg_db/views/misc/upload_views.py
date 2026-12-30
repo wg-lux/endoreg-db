@@ -67,7 +67,7 @@ class _UploadJobFactoryWithoutCenter(Protocol):
     def __call__(
         self,
         *,
-        uploaded_file: UploadedFile,
+        uploaded_file: UploadedFile[bytes],
         content_type: str,
         created_by: UploadCreator,
         source_system: str,
@@ -88,7 +88,7 @@ class _UploadJobFactoryWithCenter(Protocol):
     def __call__(
         self,
         *,
-        uploaded_file: UploadedFile,
+        uploaded_file: UploadedFile[bytes],
         content_type: str,
         created_by: UploadCreator,
         source_center: Center,
@@ -154,7 +154,7 @@ CELERY_AVAILABLE = _celery_upload_task_available()
 
 @dataclass(frozen=True)
 class _PreparedApiUpload:
-    uploaded_file: UploadedFile
+    uploaded_file: UploadedFile[bytes]
     request_payload: UploadApiRequestPayload
     content_type: str
 
@@ -165,23 +165,24 @@ def _error_response(message: str, *, status_code: int) -> Response:
 
 def _request_uploaded_file(
     request: Request,
-) -> tuple[UploadedFile | None, Response | None]:
+) -> tuple[UploadedFile[bytes] | None, Response | None]:
     if "file" not in request.FILES:
         return None, _error_response(
             'No file provided. Please include a file in the "file" field.',
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    uploaded_file = cast(UploadedFile | object, request.FILES["file"])
+    uploaded_file: object = request.FILES["file"]
     if not isinstance(uploaded_file, UploadedFile):
         return None, _error_response(
             "Uploaded file must be a valid uploaded file.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    return uploaded_file, None
+    # Django's upload handlers always produce binary UploadedFile objects.
+    return cast("UploadedFile[bytes]", uploaded_file), None
 
 
 def _validate_uploaded_file_metadata(
-    uploaded_file: UploadedFile,
+    uploaded_file: UploadedFile[bytes],
     *,
     max_file_size: int,
 ) -> Response | None:
@@ -209,7 +210,7 @@ def _validate_uploaded_file_metadata(
     return None
 
 
-def _has_valid_upload_filename(uploaded_file: UploadedFile) -> bool:
+def _has_valid_upload_filename(uploaded_file: UploadedFile[bytes]) -> bool:
     return bool(uploaded_file.name and uploaded_file.name.strip())
 
 
@@ -229,9 +230,9 @@ def _validated_upload_payload(
 
 
 def _detected_content_type(
-    detect_mime_type: Callable[[UploadedFile], str],
+    detect_mime_type: Callable[[UploadedFile[bytes]], str],
     allowed_mime_types: set[str],
-    uploaded_file: UploadedFile,
+    uploaded_file: UploadedFile[bytes],
 ) -> tuple[str | None, Response | None]:
     try:
         content_type = detect_mime_type(uploaded_file)
@@ -253,7 +254,7 @@ def _prepare_api_upload(
     view: "UploadFileView",
     request: Request,
     *,
-    detect_mime_type: Callable[[UploadedFile], str],
+    detect_mime_type: Callable[[UploadedFile[bytes]], str],
 ) -> tuple[_PreparedApiUpload | None, Response | None]:
     uploaded_file, error = _request_uploaded_file(request)
     if uploaded_file is None:
@@ -481,7 +482,7 @@ class UploadFileView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-    def _detect_mime_type(self, uploaded_file: UploadedFile) -> str:
+    def _detect_mime_type(self, uploaded_file: UploadedFile[bytes]) -> str:
         """Detect file content without trusting the filename or multipart declaration."""
         try:
             uploaded_file.seek(0)

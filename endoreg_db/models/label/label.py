@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, cast, Any
+from typing import TYPE_CHECKING, TypeAlias, Any
 
 from django.db import models
 
@@ -78,7 +78,7 @@ class Label(models.Model):
         """
         Returns the label instance for 'outside'.
         """
-        label = cast(LabelManager, cls.objects).resolve_by_name("outside")
+        label = cls.objects.resolve_by_name("outside")
         if label is None:
             raise ValueError("'outside' label does not exist in the database")
         return label
@@ -91,7 +91,7 @@ class Label(models.Model):
         Raises:
             ValueError: If a label with the name 'low_quality' does not exist.
         """
-        label = cast(LabelManager, cls.objects).resolve_by_name("low_quality")
+        label = cls.objects.resolve_by_name("low_quality")
         if label is None:
             raise ValueError("'low_quality' label does not exist in the database")
         return label
@@ -107,7 +107,7 @@ class Label(models.Model):
         Returns:
             tuple: A tuple containing the Label instance and a boolean indicating whether the instance was created (True) or retrieved (False).
         """
-        label = cast(LabelManager, cls.objects).resolve_by_name(name)
+        label = cls.objects.resolve_by_name(name)
         if label is not None:
             return label, False
         label = cls.objects.create(name=str(name).strip())

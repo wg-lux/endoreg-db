@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
 from typing import cast
@@ -223,9 +224,12 @@ class TableMappingInspectionView(OpenApiAPIView):
                 {"detail": "Upload a supported table of at most 20 MiB."},
                 status=400,
             )
+        if not isinstance(request.data, Mapping):
+            return Response({"detail": "Invalid table source options."}, status=400)
+        form_data = cast(Mapping[str, object], request.data)
         try:
             options = _InspectionOptions.model_validate_json(
-                str(request.data.get("options", "{}"))
+                str(form_data.get("options", "{}"))
             )
         except ValidationError:
             return Response({"detail": "Invalid table source options."}, status=400)

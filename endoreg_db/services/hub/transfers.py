@@ -794,7 +794,7 @@ def apply_transfer_metadata(transfer_job: TransferJob) -> TransferJob:
 def attach_transfer_media(
     *,
     transfer_job: TransferJob,
-    uploaded_file: UploadedFile,
+    uploaded_file: UploadedFile[bytes],
     media_role: str,
 ) -> TransferJob:
     """Reject the retired plaintext transfer path before any staging occurs."""

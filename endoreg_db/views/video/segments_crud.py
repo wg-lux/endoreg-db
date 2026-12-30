@@ -39,7 +39,6 @@ from lx_dtypes.models.contracts.video_segments import (
 )
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.label.label import Label
-from endoreg_db.models.label.label import LabelManager
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
@@ -786,7 +785,7 @@ def video_segments_by_video(request: Request, pk: int) -> Response:
         )
 
         if query.label:
-            label = cast(LabelManager, Label.objects).resolve_by_name(query.label)
+            label = Label.objects.resolve_by_name(query.label)
             if label is None:
                 return Response(
                     {"error": f'Label "{query.label}" not found'},
