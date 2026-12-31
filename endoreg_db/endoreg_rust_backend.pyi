@@ -5,15 +5,14 @@ import builtins
 import collections.abc
 import datetime
 import decimal
+import lx_dtypes.models.contracts.ai_dataset
+import lx_dtypes.models.contracts.json_types
+import lx_dtypes.models.contracts.patient_examination_report
 import os
 import pathlib
 import re
 import typing
 import zipfile
-
-import lx_dtypes.models.contracts.ai_dataset
-import lx_dtypes.models.contracts.json_types
-import lx_dtypes.models.contracts.patient_examination_report
 
 __all__ = [
     "ActivationFrameIndex",
@@ -456,7 +455,7 @@ class ActivationFrameIndex:
         start_floor: builtins.int,
         end_ceiling: builtins.int,
         is_point: builtins.bool,
-    ) -> tuple[builtins.str, tuple[builtins.int, builtins.int] | None]:
+    ) -> tuple[builtins.str, typing.Optional[tuple[builtins.int, builtins.int]]]:
         r"""
         Locate half-open frame coverage using exact floor/ceiling projections of the anchors.
         """
@@ -520,7 +519,7 @@ class ByteStreamReadCursor:
     Incremental inclusive byte-range accounting without owning the storage reader.
     """
     def __new__(cls, start: int, end: int) -> ByteStreamReadCursor: ...
-    def next_read_size(self, chunk_size: int) -> int | None:
+    def next_read_size(self, chunk_size: int) -> typing.Optional[int]:
         r"""
         Return the next requested read length, or stop at the inclusive boundary.
         """
@@ -530,7 +529,7 @@ class ByteStreamReadCursor:
         """
     def select_chunk(
         self, length: builtins.int
-    ) -> tuple[builtins.int, builtins.int, builtins.bool] | None:
+    ) -> typing.Optional[tuple[builtins.int, builtins.int, builtins.bool]]:
         r"""
         Select a local slice and report completion, or skip a preceding chunk.
         """
@@ -545,7 +544,7 @@ class EncryptedChunkReadCursor:
     ) -> EncryptedChunkReadCursor: ...
     def next_record(
         self, read_up_to: typing.Callable[[int], bytes]
-    ) -> tuple[bytes, builtins.int, builtins.bool] | None: ...
+    ) -> typing.Optional[tuple[bytes, builtins.int, builtins.bool]]: ...
 
 @typing.final
 class EncryptedChunkWriteCursor:
@@ -557,7 +556,7 @@ class EncryptedChunkWriteCursor:
     ) -> EncryptedChunkWriteCursor: ...
     def next_record(
         self,
-    ) -> tuple[bytes, builtins.int, builtins.bool] | None: ...
+    ) -> typing.Optional[tuple[bytes, builtins.int, builtins.bool]]: ...
 
 @typing.final
 class FrameProbeTimeline:
@@ -570,9 +569,9 @@ class FrameProbeTimeline:
     def observe(self, tick: int, seconds: builtins.float) -> None: ...
     def summary(
         self,
-    ) -> (
-        tuple[builtins.float, builtins.float, builtins.float, builtins.float] | None
-    ): ...
+    ) -> typing.Optional[
+        tuple[builtins.float, builtins.float, builtins.float, builtins.float]
+    ]: ...
 
 @typing.final
 class FrameQueueCandidatePools:
@@ -582,9 +581,9 @@ class FrameQueueCandidatePools:
     def __new__(
         cls, eligible_ids: typing.Sequence[builtins.int]
     ) -> FrameQueueCandidatePools: ...
-    def pool_size(self, key: builtins.int) -> builtins.int | None: ...
+    def pool_size(self, key: builtins.int) -> typing.Optional[builtins.int]: ...
     def prepare_pool(
-        self, request: tuple[builtins.set[builtins.int] | None, builtins.int]
+        self, request: tuple[typing.Optional[builtins.set[builtins.int]], builtins.int]
     ) -> builtins.int: ...
     def draw(
         self, key: builtins.int, index: builtins.int
@@ -593,17 +592,17 @@ class FrameQueueCandidatePools:
 @typing.final
 class IntegrityProbeMetadata:
     @property
-    def width(self) -> int | None: ...
+    def width(self) -> typing.Optional[int]: ...
     @property
-    def height(self) -> int | None: ...
+    def height(self) -> typing.Optional[int]: ...
     @property
-    def duration(self) -> builtins.float | None: ...
+    def duration(self) -> typing.Optional[builtins.float]: ...
     @property
-    def frame_rate_num(self) -> int | None: ...
+    def frame_rate_num(self) -> typing.Optional[int]: ...
     @property
-    def frame_rate_den(self) -> int | None: ...
+    def frame_rate_den(self) -> typing.Optional[int]: ...
     @property
-    def bit_rate(self) -> int | None: ...
+    def bit_rate(self) -> typing.Optional[int]: ...
 
 class NativeIntegrityError(builtins.ValueError):
     r"""
@@ -652,11 +651,11 @@ class OfflineBatchPollSchedule:
         heartbeat_seconds: builtins.float,
         poll_interval_seconds: builtins.float,
     ) -> OfflineBatchPollSchedule: ...
-    def wait_timeout(self, now: builtins.float) -> builtins.float | None:
+    def wait_timeout(self, now: builtins.float) -> typing.Optional[builtins.float]:
         r"""
         Return the next bounded child wait, or signal that its deadline has arrived.
         """
-    def heartbeat_elapsed(self, now: builtins.float) -> builtins.float | None:
+    def heartbeat_elapsed(self, now: builtins.float) -> typing.Optional[builtins.float]:
         r"""
         After a timed-out wait, return the age of a due heartbeat and advance its cadence.
         """
@@ -674,7 +673,9 @@ class RowStream:
     def is_transposed(self) -> builtins.bool: ...
     def next_member(
         self,
-    ) -> tuple[builtins.bool, builtins.int, builtins.list[builtins.str]] | None: ...
+    ) -> typing.Optional[
+        tuple[builtins.bool, builtins.int, builtins.list[builtins.str]]
+    ]: ...
 
 @typing.final
 class SegmentFrameBucketPlan:
@@ -737,10 +738,10 @@ class StudyReleaseProjection:
     ) -> StudyReleaseProjection: ...
     def updated_version(
         self, module: builtins.str, version: builtins.str
-    ) -> builtins.str | None: ...
+    ) -> typing.Optional[builtins.str]: ...
     def project_requirements(
         self, requirements: typing.Sequence[tuple[builtins.str, builtins.str]]
-    ) -> builtins.list[tuple[builtins.int, builtins.str | None]]:
+    ) -> builtins.list[tuple[builtins.int, typing.Optional[builtins.str]]]:
         r"""
         A converged requirement retains its initial position and its final source.
         """
@@ -756,9 +757,11 @@ class StudyRowProjection:
     def __new__(
         cls,
         header: typing.Sequence[str],
-        columns: typing.Sequence[tuple[typing.Sequence[bytes], bytes, bytes | None]],
+        columns: typing.Sequence[
+            tuple[typing.Sequence[bytes], bytes, typing.Optional[bytes]]
+        ],
     ) -> StudyRowProjection: ...
-    def first_missing_field(self) -> builtins.int | None: ...
+    def first_missing_field(self) -> typing.Optional[builtins.int]: ...
     def begin_row(self, values: typing.Sequence[str]) -> None: ...
     def project_field(self, index: builtins.int) -> bytes: ...
     def record_source_identity(self, value: bytes) -> builtins.bool: ...
@@ -785,9 +788,11 @@ class TableDocument:
         self,
         value_columns: typing.Sequence[tuple[builtins.str, builtins.str]],
         value_limits: tuple[builtins.int, builtins.int, builtins.int],
-        sheet: builtins.str | None = None,
-        sample_limits: tuple[builtins.int, builtins.int] | None = None,
-        header_override: tuple[builtins.str, builtins.int, builtins.str] | None = None,
+        sheet: typing.Optional[builtins.str] = None,
+        sample_limits: typing.Optional[tuple[builtins.int, builtins.int]] = None,
+        header_override: typing.Optional[
+            tuple[builtins.str, builtins.int, builtins.str]
+        ] = None,
     ) -> tuple[
         builtins.str,
         builtins.list[
@@ -804,7 +809,7 @@ class TableDocument:
         self,
         selection_json: builtins.str,
         required_keys: typing.Sequence[builtins.str],
-        sheet: builtins.str | None = None,
+        sheet: typing.Optional[builtins.str] = None,
     ) -> RowStream: ...
     def delimited_rows(self) -> builtins.list[builtins.list[builtins.str]]:
         r"""
@@ -820,7 +825,7 @@ class TimelineIndex:
     same rules as `endoreg_db.utils.video.timeline`.
     """
     @property
-    def content_hash(self) -> builtins.str | None: ...
+    def content_hash(self) -> typing.Optional[builtins.str]: ...
     @property
     def persisted_count(self) -> builtins.int: ...
     def __new__(
@@ -828,12 +833,12 @@ class TimelineIndex:
         frame_numbers: typing.Sequence[builtins.int],
         timestamps: typing.Sequence[builtins.float],
         *,
-        fps: builtins.float | None,
-        frame_count: builtins.int | None,
-        duration_seconds: builtins.float | None,
+        fps: typing.Optional[builtins.float],
+        frame_count: typing.Optional[builtins.int],
+        duration_seconds: typing.Optional[builtins.float],
         requires_persisted_pts: builtins.bool,
         first_timestamp_seconds: builtins.float,
-        content_hash: builtins.str | None,
+        content_hash: typing.Optional[builtins.str],
     ) -> TimelineIndex: ...
     def frame_number_to_seconds(self, frame_number: builtins.int) -> builtins.float: ...
     def seconds_to_frame_number(
@@ -851,13 +856,13 @@ class VideoFormatProjection:
     @property
     def error(self) -> builtins.str: ...
     @property
-    def codec_name(self) -> str | None: ...
+    def codec_name(self) -> typing.Optional[str]: ...
     @property
-    def pixel_format(self) -> str | None: ...
+    def pixel_format(self) -> typing.Optional[str]: ...
     @property
-    def color_range(self) -> str | None: ...
+    def color_range(self) -> typing.Optional[str]: ...
     @property
-    def fps(self) -> builtins.float | None: ...
+    def fps(self) -> typing.Optional[builtins.float]: ...
     @property
     def reasons(self) -> builtins.list[str]: ...
 
@@ -875,7 +880,7 @@ class WatcherSettleState:
     ) -> WatcherSettleState: ...
     def observe(
         self, snapshot: tuple[int, int, int, int], now: builtins.float
-    ) -> tuple[int | None, builtins.bool, builtins.float | None]:
+    ) -> tuple[typing.Optional[int], builtins.bool, typing.Optional[builtins.float]]:
         r"""
         Return the changed previous size, readiness, and a delay when another poll is due.
         """
@@ -889,12 +894,14 @@ def admit_hls_claim(
 ) -> builtins.bool: ...
 def admit_import_checkpoint(
     foreign_stack: builtins.bool,
-    stored: tuple[builtins.str, builtins.str, builtins.int, builtins.str | None],
+    stored: tuple[
+        builtins.str, builtins.str, builtins.int, typing.Optional[builtins.str]
+    ],
     requested: tuple[
-        builtins.str | None,
+        typing.Optional[builtins.str],
         builtins.str,
-        builtins.int | None,
-        builtins.str | None,
+        typing.Optional[builtins.int],
+        typing.Optional[builtins.str],
     ],
 ) -> None: ...
 def admit_matching_worker(
@@ -915,19 +922,19 @@ def admit_processed_segments(
 def admit_transcode_generation(
     name: builtins.str,
     hash: builtins.str,
-    expected: tuple[builtins.str | None, builtins.str | None],
+    expected: tuple[typing.Optional[builtins.str], typing.Optional[builtins.str]],
 ) -> builtins.bool: ...
 def admit_video_anonymization(
     identity: builtins.str, raw: builtins.bool, verified: builtins.bool
 ) -> None: ...
 def annotation_predictions(
     segments: typing.Sequence[
-        tuple[builtins.int | None, builtins.str, builtins.int, builtins.int]
+        tuple[typing.Optional[builtins.int], builtins.str, builtins.int, builtins.int]
     ],
     excluded: builtins.set[tuple[builtins.int, builtins.str]],
 ) -> builtins.list[
     tuple[
-        builtins.int | None,
+        typing.Optional[builtins.int],
         builtins.dict[tuple[builtins.int, builtins.str], builtins.bool],
     ]
 ]:
@@ -1030,7 +1037,7 @@ def balance_work_order(
             builtins.str,
             builtins.int,
             builtins.str,
-            builtins.str | None,
+            typing.Optional[builtins.str],
         ]
     ],
     consumed: builtins.set[builtins.str],
@@ -1041,7 +1048,7 @@ def blackening_retry_cap(
     previous: builtins.int,
     maximum: builtins.int,
     observed: builtins.int,
-) -> builtins.int | None: ...
+) -> typing.Optional[builtins.int]: ...
 def build_blackening_filter_expression(
     intervals: typing.Sequence[tuple[builtins.int, builtins.int]],
 ) -> builtins.str:
@@ -1064,7 +1071,7 @@ def build_public_media_url(
     prefix: str,
     route: builtins.str,
     identifier: str,
-    options: tuple[str | None, str | None, builtins.bool],
+    options: tuple[typing.Optional[str], typing.Optional[str], builtins.bool],
 ) -> str:
     r"""
     Construct the established public media route and ordered query arguments.
@@ -1147,7 +1154,9 @@ def classify_storage_node_health(
     low_threshold: builtins.int,
     skew_threshold: builtins.int,
 ) -> tuple[
-    builtins.list[tuple[builtins.int | None, builtins.str, builtins.str, builtins.str]],
+    builtins.list[
+        tuple[typing.Optional[builtins.int], builtins.str, builtins.str, builtins.str]
+    ],
     tuple[builtins.int, builtins.int, builtins.int, builtins.int],
 ]:
     r"""
@@ -1212,7 +1221,7 @@ def coerce_temporal_option_float(
 ) -> builtins.float: ...
 def compare_annotation_findings(
     own: set[str], other: set[str]
-) -> tuple[list[str], list[str], list[str], float | None]:
+) -> tuple[list[str], list[str], list[str], typing.Optional[float]]:
     r"""
     Return shared, own-only and other-only finding names in lexical order.
     """
@@ -1228,7 +1237,7 @@ def compare_frame_annotation_tracks(
 
 def compare_recorded_media_digest(
     recorded: builtins.str, observed: builtins.str
-) -> builtins.bool | None:
+) -> typing.Optional[builtins.bool]:
     r"""
     Compare an observed content digest with the persisted value, if one exists.
     """
@@ -1276,7 +1285,7 @@ def count_phi_region_matches(
     """
 
 def count_watched_queue_tasks(
-    routing_keys: typing.Sequence[builtins.str | None],
+    routing_keys: typing.Sequence[typing.Optional[builtins.str]],
     watched_queues: typing.Sequence[builtins.str],
 ) -> builtins.int:
     r"""
@@ -1295,13 +1304,13 @@ def decide_idle_retraining(
     *,
     runs_queued_this_tick: int,
     open_training_runs: int,
-    busy_queue_jobs: int | None,
+    busy_queue_jobs: typing.Optional[int],
     quiet_seconds: int,
-    gpu_utilization_percent: float | None,
-    gpu_free_memory_fraction: float | None,
+    gpu_utilization_percent: typing.Optional[float],
+    gpu_free_memory_fraction: typing.Optional[float],
     reviewed_segment_count: int,
-    previous_reviewed_segment_count: int | None,
-    last_run_epoch: float | None,
+    previous_reviewed_segment_count: typing.Optional[int],
+    last_run_epoch: typing.Optional[float],
     now_epoch: float,
     min_quiet_seconds: int,
     max_gpu_utilization_percent: float,
@@ -1316,10 +1325,14 @@ def decide_idle_retraining(
     """
 
 def decide_lease(
-    remaining_us: builtins.int | None,
-    current: tuple[builtins.str, builtins.int | None, builtins.str] | None,
-    expected: tuple[builtins.str, builtins.int | None, builtins.str] | None,
-    reservation: builtins.str | None,
+    remaining_us: typing.Optional[builtins.int],
+    current: typing.Optional[
+        tuple[builtins.str, typing.Optional[builtins.int], builtins.str]
+    ],
+    expected: typing.Optional[
+        tuple[builtins.str, typing.Optional[builtins.int], builtins.str]
+    ],
+    reservation: typing.Optional[builtins.str],
     snapshot: builtins.bool,
 ) -> builtins.str:
     r"""
@@ -1329,7 +1342,7 @@ def decide_lease(
 
 def decide_model_training_dispatch_retry(
     current: builtins.str, retry_count: builtins.int, max_retries: builtins.int
-) -> tuple[builtins.int, builtins.int] | None:
+) -> typing.Optional[tuple[builtins.int, builtins.int]]:
     r"""
     Return the next counter and delay, or None to fail a queued training run.
     """
@@ -1344,7 +1357,7 @@ def decide_status_transition(
 
 def decide_upload_job_retry(
     current: builtins.str, retry_count: builtins.int, max_retries: builtins.int
-) -> builtins.int | None:
+) -> typing.Optional[builtins.int]:
     r"""
     Return the next counter only when the upload can schedule another retry.
     """
@@ -1370,7 +1383,7 @@ def decrypt_encrypted_chunk(
     ciphertext: bytes,
     counter: builtins.int,
     is_final: builtins.bool,
-) -> bytes | None:
+) -> typing.Optional[bytes]:
     r"""
     Decrypt one bounded chunk. None indicates failed authentication.
     """
@@ -1446,7 +1459,7 @@ def dicom_replay_conflict(
     requested_digest: str,
     stored_status: str,
     imported_status: str,
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Return the first import replay conflict in the established validation order.
     """
@@ -1462,7 +1475,7 @@ def electrical_measurement_clock_error(
     synchronized_identity: tuple[builtins.str, builtins.str],
     series_time_base: tuple[int, int],
     synchronized_time_base: tuple[int, int],
-) -> builtins.str | None: ...
+) -> typing.Optional[builtins.str]: ...
 def electrical_ticks_fit_storage(first_tick: int, last_tick: int) -> builtins.bool: ...
 def encode_csv_row(fields: typing.Sequence[bytes]) -> bytes:
     r"""
@@ -1530,7 +1543,9 @@ def encrypted_master_key_id(master_key: bytes) -> bytes:
 
 def encrypted_payload_geometry(
     header_bytes: bytes, data_offset: builtins.int, encrypted_size: builtins.int
-) -> tuple[builtins.int, builtins.int, tuple[builtins.int, builtins.int] | None]:
+) -> tuple[
+    builtins.int, builtins.int, typing.Optional[tuple[builtins.int, builtins.int]]
+]:
     r"""
     Plan the encrypted payload size and any partial terminal-length read on the caller's stream.
     """
@@ -1567,14 +1582,14 @@ def evaluate_processed_transcode_candidate(
 
 def evaluation_manifest_nonnegative_float(
     value: object,
-) -> builtins.float | None:
+) -> typing.Optional[builtins.float]:
     r"""
     Admit a nonnegative floating-point media metric with CPython coercion semantics.
     """
 
 def evaluation_manifest_nonnegative_integer(
     value: object,
-) -> builtins.int | None:
+) -> typing.Optional[builtins.int]:
     r"""
     Admit a nonnegative integer media metric with CPython coercion semantics.
     """
@@ -1748,14 +1763,14 @@ def fhir_id_digest_suffix(
 
 def fhir_page_navigation(
     offset: int, count: int, total: int
-) -> tuple[int | None, int | None]:
+) -> tuple[typing.Optional[int], typing.Optional[int]]:
     r"""
     Return next and previous offsets using the caller's unbounded Python integers.
     """
 
 def fhir_patient_filter(
     patient_values: typing.Sequence[str], subject_values: typing.Sequence[str]
-) -> str | None: ...
+) -> typing.Optional[str]: ...
 def fhir_query_page(
     count_values: typing.Sequence[str],
     offset_values: typing.Sequence[str],
@@ -1768,10 +1783,10 @@ def fhir_reject_unknown_query_parameters(
 ) -> None: ...
 def fhir_single_query_value(
     values: typing.Sequence[str], name: builtins.str
-) -> str | None: ...
+) -> typing.Optional[str]: ...
 def find_environment_choice(
     value: str, choices: typing.Sequence[str]
-) -> builtins.int | None:
+) -> typing.Optional[builtins.int]:
     r"""
     Return the index of the first matching configured choice.
     """
@@ -1838,7 +1853,7 @@ def group_report_history_findings(
     """
 
 def has_sensitive_meta_verification_update(
-    flags: tuple[builtins.bool | None, builtins.bool | None],
+    flags: tuple[typing.Optional[builtins.bool], typing.Optional[builtins.bool]],
 ) -> builtins.bool:
     r"""
     False is an explicit update, so check presence rather than the flag value.
@@ -1864,7 +1879,7 @@ def hash_legacy_identity(
 
 def heartbeat_failure(
     failed: builtins.bool, database_error: builtins.bool
-) -> builtins.bool | None:
+) -> typing.Optional[builtins.bool]:
     r"""
     None continues, true propagates a database outage, false signals ownership loss.
     """
@@ -1896,7 +1911,7 @@ def hls_validation_playlist_plan(
 ) -> tuple[
     builtins.list[builtins.str],
     builtins.list[builtins.int],
-    builtins.str | None,
+    typing.Optional[builtins.str],
 ]:
     r"""
     Plan local HTTP Live Streaming validation: ordered lines, segment line indices,
@@ -2016,7 +2031,7 @@ def legacy_frame_coordinates(
     rows: typing.Iterable[tuple[int, int | None, float | None]],
     decoded: typing.Sequence[builtins.int],
     after: typing.Sequence[builtins.float],
-    clock: tuple[builtins.int | None, builtins.int | None],
+    clock: tuple[typing.Optional[builtins.int], typing.Optional[builtins.int]],
 ) -> tuple[builtins.list[builtins.float], builtins.bool]:
     r"""
     Resolve legacy frame coordinates without inferring an origin from the nominal rate.
@@ -2040,8 +2055,8 @@ def matching_completion(
     party: builtins.int,
     outcome: builtins.str,
     count: builtins.int,
-    index: builtins.int | None,
-) -> tuple[builtins.str, builtins.int | None]: ...
+    index: typing.Optional[builtins.int],
+) -> tuple[builtins.str, typing.Optional[builtins.int]]: ...
 def matching_worker_output_limit() -> builtins.int: ...
 def media_lease_policy(
     kind: builtins.str,
@@ -2119,8 +2134,8 @@ def new_import_processing_stack(
 def nginx_accel_header_values(
     mount: str,
     relative_path: str,
-    options: tuple[str | None, str | None, builtins.bool],
-) -> tuple[str, builtins.str | None, str | None]:
+    options: tuple[typing.Optional[str], typing.Optional[str], builtins.bool],
+) -> tuple[str, typing.Optional[builtins.str], typing.Optional[str]]:
     r"""
     Format offload values once the protected relative path has been validated.
     """
@@ -2143,7 +2158,7 @@ def normalize_legacy_temporal_options(
     supported_models: typing.Any,
     error_type: type,
 ) -> dict[str, str | float | bool | dict[str, object]]: ...
-def normalize_medical_ledger_idempotency_key(key: str) -> str | None:
+def normalize_medical_ledger_idempotency_key(key: str) -> typing.Optional[str]:
     r"""
     Trim an idempotency key and require one to 255 Unicode characters.
     """
@@ -2157,7 +2172,7 @@ def normalize_relative_posix_path(
 
 def normalize_report_runtime_terminology(
     module_name: str, version: str
-) -> tuple[str, str] | None:
+) -> typing.Optional[tuple[str, str]]:
     r"""
     Trim the published terminology identity and require both components.
     """
@@ -2175,9 +2190,9 @@ def normalize_tabular_patient_gender(value: object) -> str | None:
 def normalize_transcode_quality_mode(value: str) -> builtins.str: ...
 def observe_idle_quiet(
     *,
-    busy_queue_jobs: int | None,
-    gpu_utilization_percent: float | None,
-    last_busy_epoch: float | None,
+    busy_queue_jobs: typing.Optional[int],
+    gpu_utilization_percent: typing.Optional[float],
+    last_busy_epoch: typing.Optional[float],
     now_epoch: float,
     max_gpu_utilization_percent: float,
 ) -> tuple[int, bool]:
@@ -2210,7 +2225,7 @@ def offline_batch_workflow_policy_error(
     budget: typing.Sequence[int],
     stages: typing.Sequence[tuple[builtins.bool, typing.Sequence[int]]],
     declared_capabilities: typing.Sequence[tuple[str, str]],
-) -> builtins.str | None:
+) -> typing.Optional[builtins.str]:
     r"""
     Check enabled offline work in workflow order, followed by its declared capabilities.
 
@@ -2227,10 +2242,10 @@ def ordered_staging_names(
 
 def outbound_destination_error(
     kind: builtins.str, role: builtins.str, mode: builtins.str
-) -> tuple[builtins.str, builtins.str] | None: ...
+) -> typing.Optional[tuple[builtins.str, builtins.str]]: ...
 def outbound_resource_error(
     kind: builtins.str, video: builtins.bool, report: builtins.bool
-) -> tuple[builtins.str, builtins.str] | None: ...
+) -> typing.Optional[tuple[builtins.str, builtins.str]]: ...
 def parse_encrypted_header(
     data: bytes,
 ) -> tuple[builtins.int, builtins.str, builtins.int, bytes, bytes, bytes]:
@@ -2247,26 +2262,26 @@ def parse_encrypted_header_metadata(
     bytes,
     bytes,
     bytes,
-    bytes | None,
-    bytes | None,
+    typing.Optional[bytes],
+    typing.Optional[bytes],
 ]:
     r"""
     Validate the shared encrypted header contract including versioned identifiers.
     """
 
-def parse_environment_bool(value: str) -> builtins.bool | None:
+def parse_environment_bool(value: str) -> typing.Optional[builtins.bool]:
     r"""
     Parse the eight supported boolean spellings using Python's Unicode whitespace rules.
     """
 
-def parse_environment_float(value: str) -> builtins.float | None:
+def parse_environment_float(value: str) -> typing.Optional[builtins.float]:
     r"""
     Parse a Python float and return it only when finite.
     """
 
 def parse_environment_int(
     value: str | None, default: int, minimum: int | None
-) -> int | None:
+) -> typing.Optional[int]:
     r"""
     Parse a Python integer and reject values below the configured minimum.
     """
@@ -2286,10 +2301,10 @@ def parse_http_byte_range(range_header: str, file_size: int) -> tuple[int, int]:
 
 def parse_matching_worker_output(
     output: bytes, party: builtins.int, candidate_count: builtins.int
-) -> tuple[builtins.str, builtins.int | None]: ...
+) -> tuple[builtins.str, typing.Optional[builtins.int]]: ...
 def parse_secure_proxy_ssl_header(
     name: str, value: str, keys: tuple[builtins.str, builtins.str]
-) -> tuple[builtins.str, builtins.str] | None:
+) -> typing.Optional[tuple[builtins.str, builtins.str]]:
     r"""
     Admit the configured proxy HTTPS header and normalize its accepted aliases.
     """
@@ -2342,9 +2357,9 @@ def plan_runtime_wheel_staging_inventory(
 def plan_sap_ish_drop_rows(
     rows: typing.Sequence[
         tuple[
-            bytes | None,
-            bytes | None,
-            bytes | None,
+            typing.Optional[bytes],
+            typing.Optional[bytes],
+            typing.Optional[bytes],
             builtins.str,
             builtins.bool,
             builtins.str,
@@ -2400,7 +2415,7 @@ def plan_transient_staging_units(
 
 def plan_upload_staging_units(
     root: str | os.PathLike[str],
-) -> builtins.list[tuple[builtins.str, builtins.str | None]]:
+) -> builtins.list[tuple[builtins.str, typing.Optional[builtins.str]]]:
     r"""
     List upload staging units and canonical job identifiers in pathlib order.
     """
@@ -2438,7 +2453,7 @@ def plan_workflow_upstream_receipt(
 
 def plan_workflow_upstream_receipt_target(
     import_job: str | None, transcode_job: str | None
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Return the receipt target for a validated upstream job, if present.
     """
@@ -2448,7 +2463,7 @@ def polling_cooldown_remaining(
     elapsed_seconds: builtins.int,
     elapsed_microseconds: builtins.int,
     cooldown_seconds: builtins.int,
-) -> tuple[builtins.float, builtins.int] | None:
+) -> typing.Optional[tuple[builtins.float, builtins.int]]:
     r"""
     Return the log and retry durations while the inclusive cooldown is active.
     """
@@ -2672,7 +2687,7 @@ def project_tabular_row(
 
 def project_training_frame_provenance(
     frames: typing.Sequence[
-        tuple[builtins.int | None, builtins.int, bytes, builtins.bool]
+        tuple[typing.Optional[builtins.int], builtins.int, bytes, builtins.bool]
     ],
 ) -> tuple[
     builtins.list[builtins.int],
@@ -2693,11 +2708,11 @@ def project_video_format(
     accepted_pixel_formats: typing.Sequence[builtins.str],
 ) -> VideoFormatProjection: ...
 def propose_lease_claim(
-    remaining_us: builtins.int | None,
+    remaining_us: typing.Optional[builtins.int],
     owner: builtins.str,
     token: builtins.int,
-    reservation: builtins.str | None,
-) -> tuple[builtins.str, builtins.int | None]:
+    reservation: typing.Optional[builtins.str],
+) -> tuple[builtins.str, typing.Optional[builtins.int]]:
     r"""
     Return the checked epoch with the decision for a row locked by the caller.
     """
@@ -2723,7 +2738,7 @@ def rank_annotation_queue_labels(
 def rank_study_prefill_headers(
     headers: typing.Sequence[tuple[bytes, bytes, bytes]],
     field_synonyms: typing.Sequence[typing.Sequence[bytes]],
-) -> builtins.list[builtins.int | None]:
+) -> builtins.list[typing.Optional[builtins.int]]:
     r"""
     Select one header position per field in field, synonym and header order.
     Each header supplies its exact name, normalized name and normalized suffix.
@@ -2818,7 +2833,7 @@ def remap_processed_segment(
     before: list[float],
     after: list[float],
     frame: tuple[int, int],
-    timing: tuple[builtins.float, builtins.float, builtins.float | None],
+    timing: tuple[builtins.float, builtins.float, typing.Optional[builtins.float]],
 ) -> tuple[builtins.int, builtins.int] | builtins.str:
     r"""
     Resolve a segment's boundaries on the replacement timeline.
@@ -2887,7 +2902,7 @@ def resolve_encrypted_file_master_key(
     header_bytes: bytes,
     master_keys: typing.Sequence[bytes],
     stop_at_identifier_match: builtins.bool,
-) -> tuple[builtins.int | None, builtins.bool]:
+) -> tuple[typing.Optional[builtins.int], builtins.bool]:
     r"""
     Return the first authenticated candidate index and whether a named generation
     failed authentication under strict identifier selection.
@@ -2899,13 +2914,19 @@ def resolve_lab_normal_range(
     gender_name: builtins.str,
     flags: tuple[builtins.bool, builtins.bool, builtins.bool],
     bands: tuple[
-        tuple[builtins.float | None, builtins.float | None],
-        tuple[builtins.float | None, builtins.float | None] | None,
-        tuple[builtins.float | None, builtins.float | None] | None,
-        tuple[builtins.float | None, builtins.float | None] | None,
+        tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]],
+        typing.Optional[
+            tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]
+        ],
+        typing.Optional[
+            tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]
+        ],
+        typing.Optional[
+            tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]]
+        ],
     ],
 ) -> tuple[
-    tuple[builtins.float | None, builtins.float | None],
+    tuple[typing.Optional[builtins.float], typing.Optional[builtins.float]],
     builtins.list[builtins.str],
 ]:
     r"""
@@ -2915,25 +2936,25 @@ def resolve_lab_normal_range(
 def resolve_temporal_score_timestamps(
     frame_numbers: tuple[int, ...],
     boundaries: typing.Sequence[builtins.float],
-    observations: tuple[typing.Any | None, typing.Any | None],
+    observations: tuple[typing.Optional[typing.Any], typing.Optional[typing.Any]],
     error_types: tuple[type, type],
 ) -> tuple[builtins.list[builtins.float], tuple[builtins.int, builtins.float]]: ...
 def retirement_playback_matches(
-    expected: tuple[builtins.str | None, builtins.str | None],
+    expected: tuple[typing.Optional[builtins.str], typing.Optional[builtins.str]],
     digest: builtins.str,
     playback: tuple[builtins.str, builtins.str],
 ) -> builtins.bool: ...
 def retirement_sources(
     current: tuple[
-        builtins.str | None,
-        builtins.str | None,
-        builtins.str | None,
+        typing.Optional[builtins.str],
+        typing.Optional[builtins.str],
+        typing.Optional[builtins.str],
     ],
     receipts: typing.Sequence[
         tuple[builtins.str, builtins.str, builtins.str, builtins.bool]
     ],
     explicit: builtins.bool,
-) -> builtins.list[tuple[builtins.int, builtins.bool]] | None:
+) -> typing.Optional[builtins.list[tuple[builtins.int, builtins.bool]]]:
     r"""
     Explicit deletion also covers intermediate replacements. Routine retirement
     only accepts committed receipts pointing to the current processed master.
@@ -2946,14 +2967,14 @@ def review_candidate_weight(
     persisted: tuple[
         builtins.int,
         builtins.int,
-        builtins.float | None,
-        builtins.int | None,
+        typing.Optional[builtins.float],
+        typing.Optional[builtins.int],
         builtins.bool,
         builtins.bool,
     ],
 ) -> builtins.float: ...
 def rotation_ciphertext_action(
-    encrypted: builtins.bool, owners: builtins.int | None
+    encrypted: builtins.bool, owners: typing.Optional[builtins.int]
 ) -> builtins.str: ...
 def rotation_evidence_matches(
     submitted: tuple[
@@ -2987,7 +3008,7 @@ def runtime_staging_entries(
 
 def runtime_staging_file_identity(
     path: str | os.PathLike[str],
-) -> tuple[builtins.int, builtins.int, builtins.int, builtins.int] | None:
+) -> typing.Optional[tuple[builtins.int, builtins.int, builtins.int, builtins.int]]:
     r"""
     Read the device, inode, byte size and nanosecond mtime of a regular file without following links.
     """
@@ -3088,7 +3109,7 @@ def select_electrical_sample_indices(
 
 def select_integrity_probe_fps(
     average_rate: typing.Any, nominal_rate: typing.Any
-) -> builtins.float | None: ...
+) -> typing.Optional[builtins.float]: ...
 def select_report_classification_mentions(
     sentences: typing.Sequence[tuple[builtins.int, builtins.int]],
     present_mentions: typing.Sequence[tuple[builtins.int, builtins.str]],
@@ -3111,7 +3132,7 @@ def select_report_finding_mentions(
 
 def select_report_linked_finding(
     candidate_ids: typing.Sequence[typing.Any], requested: typing.Any
-) -> builtins.int | None:
+) -> typing.Optional[builtins.int]:
     r"""
     Resolve one linked finding by its requested ID, or require an unambiguous singleton.
     """
@@ -3121,14 +3142,14 @@ def select_report_materialization_text(
     read_payload_text: typing.Callable[[], object],
     read_sensitive_text: typing.Callable[[], str | None],
     allow_empty: bool,
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Select the original nonblank report text, reading lower-priority sources only when needed.
     """
 
 def select_response_origin(
     allowed: typing.Sequence[str], request_origin: str
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Select the configured origin for a protected response.
     """
@@ -3147,7 +3168,7 @@ def select_storage_placement_index(
     ],
     expected_bytes: builtins.int,
     required_bytes: builtins.int,
-) -> builtins.int | None:
+) -> typing.Optional[builtins.int]:
     r"""
     Rank authorized, fresh nodes by exact weighted utilization and then node key.
     """
@@ -3170,7 +3191,7 @@ def serialize_encrypted_header(
     version: builtins.int,
     chunk_size: builtins.int,
     key_material: tuple[bytes, bytes, bytes],
-    identifiers: tuple[bytes | None, bytes | None],
+    identifiers: tuple[typing.Optional[bytes], typing.Optional[bytes]],
 ) -> bytes:
     r"""
     Serialize a validated LXENC header in its canonical compact JSON byte form.
@@ -3255,7 +3276,7 @@ def storage_telemetry_policy_usable(
     total: int,
     policy_available: int,
     counters: tuple[builtins.int, builtins.int, builtins.int],
-) -> int | None:
+) -> typing.Optional[int]:
     r"""
     Cap reported policy space by total capacity and preserve persisted accounting.
     """
@@ -3285,8 +3306,8 @@ def structured_log_sensitive_key(key: str, key_parts: tuple[str, ...]) -> bool:
 def study_package_action(
     requested: builtins.str,
     module: builtins.str,
-    installed: builtins.str | None,
-    active: tuple[builtins.str, builtins.bool] | None,
+    installed: typing.Optional[builtins.str],
+    active: typing.Optional[tuple[builtins.str, builtins.bool]],
 ) -> builtins.str:
     r"""
     Version precedence is supplied by the packaging.version parser.
@@ -3295,7 +3316,7 @@ def study_package_action(
 def study_preset_identity_collision(
     natural_names: typing.Sequence[typing.Sequence[bytes]],
     label_set_keys: typing.Sequence[tuple[bytes, bytes]],
-) -> builtins.str | None:
+) -> typing.Optional[builtins.str]:
     r"""
     Find the first preset identity collision class in preflight order.
     """
@@ -3310,7 +3331,9 @@ def study_revision_leaves(
 def study_vocabulary_term_order(
     terms: typing.Sequence[tuple[bytes, tuple[bytes, bytes]]],
     alias_names: typing.Sequence[bytes],
-) -> builtins.list[tuple[builtins.int, builtins.int | None, builtins.int | None]]:
+) -> builtins.list[
+    tuple[builtins.int, typing.Optional[builtins.int], typing.Optional[builtins.int]]
+]:
     r"""
     Return term positions in identifier order, with display-label and alias positions.
     """
@@ -3336,10 +3359,10 @@ def summarize_processed_transcode_statuses(
 ) -> tuple[builtins.int, builtins.int, builtins.int, builtins.int, builtins.int]: ...
 def temporal_rebuild_blocker(
     outside: typing.Sequence[builtins.bool], automatic: builtins.bool
-) -> tuple[builtins.int | None, builtins.bool]: ...
+) -> tuple[typing.Optional[builtins.int], builtins.bool]: ...
 def temporal_reservation_action(
     status: builtins.str, same_intent: builtins.bool
-) -> builtins.str | None: ...
+) -> typing.Optional[builtins.str]: ...
 def timestamp_recovery_plan(
     rows: typing.Iterable[tuple[int, int | None, float | None]],
     ticks: typing.Sequence[builtins.int],
@@ -3406,11 +3429,11 @@ def transition_service_lifecycle(
 def unique_identity_reader(
     candidates: typing.Sequence[tuple[builtins.str, builtins.int, builtins.bool]],
     examiner: builtins.bool,
-    stored: builtins.str | None,
+    stored: typing.Optional[builtins.str],
 ) -> builtins.int: ...
 def unwrap_encrypted_file_data_key(
     header_bytes: bytes, master_key: bytes
-) -> bytes | None:
+) -> typing.Optional[bytes]:
     r"""
     Authenticate a version-one or version-two wrapped data key. Failure to authenticate returns None.
     """
@@ -3545,7 +3568,7 @@ def validate_recovery_bounds(
 def validate_recovery_operator(
     remap: builtins.bool,
     preview: builtins.bool,
-    operator: builtins.str | None,
+    operator: typing.Optional[builtins.str],
 ) -> None: ...
 def validate_report_history_limit(limit: int) -> None:
     r"""
@@ -3595,13 +3618,15 @@ def validate_storage_rotation_receipt_request(
     """
 
 def validate_study_cohort_filters(
-    dates: tuple[builtins.int | None, builtins.int | None],
+    dates: tuple[typing.Optional[builtins.int], typing.Optional[builtins.int]],
     has_report: str,
     has_video: str,
     limit: str,
     default_limit: builtins.int,
     maximum_limit: builtins.int,
-) -> tuple[builtins.bool | None, builtins.bool | None, builtins.int]:
+) -> tuple[
+    typing.Optional[builtins.bool], typing.Optional[builtins.bool], builtins.int
+]:
     r"""
     Validate typed dates and normalized filter texts in HTTP diagnostic order.
     """
@@ -3624,7 +3649,7 @@ def validate_timeline_decoder_seconds(
 def validate_timeline_frame_bounds(
     timestamp: builtins.float,
     origin: builtins.float,
-    terminal_boundary: tuple[builtins.float | None, builtins.bool],
+    terminal_boundary: tuple[typing.Optional[builtins.float], builtins.bool],
 ) -> builtins.float: ...
 def validate_timeline_timestamp(
     timestamp: builtins.float, field_name: builtins.str
@@ -3645,8 +3670,8 @@ def validate_workflow_batch_id(value: str | None) -> None:
 def validate_workflow_job_references(
     video_imports: typing.Sequence[str],
     report_imports: typing.Sequence[str],
-    transcodes: typing.Mapping[str, tuple[str | None, builtins.bool]],
-    streaming: typing.Mapping[str, tuple[str | None, str | None]],
+    transcodes: typing.Mapping[str, tuple[typing.Optional[str], builtins.bool]],
+    streaming: typing.Mapping[str, tuple[typing.Optional[str], typing.Optional[str]]],
 ) -> None:
     r"""
     Validate job identifiers and dependencies in the established diagnostic order.
@@ -3694,7 +3719,7 @@ def validate_workflow_video_reference(
 
 def validate_workload_clock(
     started_at: builtins.float,
-) -> builtins.float | None: ...
+) -> typing.Optional[builtins.float]: ...
 def validated_processed_duration_tolerance(
     before: tuple[builtins.int, builtins.float],
     after: tuple[builtins.int, builtins.float],
@@ -3716,8 +3741,8 @@ def video_annotation_resample_violation(
     source: tuple[
         tuple[
             tuple[builtins.int, builtins.int],
-            tuple[builtins.int, builtins.int] | None,
-            tuple[builtins.int, builtins.int] | None,
+            typing.Optional[tuple[builtins.int, builtins.int]],
+            typing.Optional[tuple[builtins.int, builtins.int]],
         ],
         builtins.int,
         builtins.float,
@@ -3727,8 +3752,8 @@ def video_annotation_resample_violation(
     output: tuple[
         tuple[
             tuple[builtins.int, builtins.int],
-            tuple[builtins.int, builtins.int] | None,
-            tuple[builtins.int, builtins.int] | None,
+            typing.Optional[tuple[builtins.int, builtins.int]],
+            typing.Optional[tuple[builtins.int, builtins.int]],
         ],
         builtins.int,
         builtins.float,
@@ -3738,7 +3763,7 @@ def video_annotation_resample_violation(
     dimensions: tuple[tuple[int, int], tuple[int, int]],
     max_fps: builtins.float,
     profile: tuple[builtins.float, builtins.float],
-) -> builtins.str | None:
+) -> typing.Optional[builtins.str]:
     r"""
     Check resampling eligibility and the resulting timeline before storage publication.
     """
@@ -3748,7 +3773,7 @@ def video_duration_violation(
     source_seconds: builtins.float,
     output_seconds: builtins.float,
     maximum_drift: builtins.float,
-) -> builtins.str | None:
+) -> typing.Optional[builtins.str]:
     r"""
     Return the legacy duration violation with exact caller-visible formatting.
     """
@@ -3765,8 +3790,8 @@ def video_temporal_metadata_violation(
     source: tuple[
         tuple[
             tuple[builtins.int, builtins.int],
-            tuple[builtins.int, builtins.int] | None,
-            tuple[builtins.int, builtins.int] | None,
+            typing.Optional[tuple[builtins.int, builtins.int]],
+            typing.Optional[tuple[builtins.int, builtins.int]],
         ],
         builtins.int,
         builtins.float,
@@ -3776,8 +3801,8 @@ def video_temporal_metadata_violation(
     output: tuple[
         tuple[
             tuple[builtins.int, builtins.int],
-            tuple[builtins.int, builtins.int] | None,
-            tuple[builtins.int, builtins.int] | None,
+            typing.Optional[tuple[builtins.int, builtins.int]],
+            typing.Optional[tuple[builtins.int, builtins.int]],
         ],
         builtins.int,
         builtins.float,
@@ -3786,7 +3811,7 @@ def video_temporal_metadata_violation(
     ],
     relative_rate_tolerance: builtins.float,
     maximum_duration_drift: builtins.float,
-) -> tuple[builtins.bool, builtins.str] | None:
+) -> typing.Optional[tuple[builtins.bool, builtins.str]]:
     r"""
     Return the first metadata violation and whether it specifically requires decoded proof.
     """
@@ -3804,7 +3829,7 @@ def workflow_current_generation_error(
     processed_hash: str | None,
     current_source: typing.Callable[[], str],
     current_processed: typing.Callable[[], str],
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Check referenced generations in order, reading only the required video fields.
     """
@@ -3815,21 +3840,21 @@ def workflow_upstream_receipt_error(
     receipt_job_id: str,
     expected_job_id: str,
     path: str,
-) -> str | None:
+) -> typing.Optional[str]:
     r"""
     Check a validated upstream receipt against its configured dependency.
     """
 
 def workflow_video_reference_input_error(
     has_direct_id: builtins.bool, receipt_count: builtins.int
-) -> builtins.str | None:
+) -> typing.Optional[builtins.str]:
     r"""
     Validate receipt count for a direct video or an upstream dependency.
     """
 
 def workload_duration_seconds(
     started_at: builtins.float, finished_at: builtins.float
-) -> builtins.float | None: ...
+) -> typing.Optional[builtins.float]: ...
 def workload_retry_bucket(value: object) -> str:
     r"""
     Classify a retry count into the existing bounded metric buckets.
