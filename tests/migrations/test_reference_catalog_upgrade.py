@@ -8,17 +8,17 @@ import pytest
 import yaml
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.interface.DataLoader import DataLoader
-from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 from pydantic import TypeAdapter
 
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.examination.examination import Examination
-from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
 )
+from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport

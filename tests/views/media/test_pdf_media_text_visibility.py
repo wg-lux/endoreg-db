@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
+import json
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
-import json
 from typing import cast
+from unittest.mock import patch
 
 import pymupdf
 from django.contrib.auth.models import User
@@ -25,12 +23,13 @@ from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.processing.report_processing.report_anonymization import (
     ReportAnonymizer,
 )
-from endoreg_db.models import RawPdfFile
 from endoreg_db.import_files.report_import_service import ReportImportService
+from endoreg_db.models import RawPdfFile
 from endoreg_db.services.raw_pdf_files.types import PdfDocument
-from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.file_operations import atomic_write_file
+from endoreg_db.utils.hashs import get_file_hash
 from tests.helpers.default_objects import DEFAULT_CENTER_NAME
+from tests.helpers.pdf import render_single_page_pdf
 
 MINIMAL_PDF_BYTES = render_single_page_pdf("Sample PDF")
 

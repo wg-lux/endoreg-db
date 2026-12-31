@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from endoreg_db.helpers.typing import m2m_add_relation
-
 from endoreg_db.models import (
     AIDataSet,
     Center,

@@ -15,6 +15,15 @@ from lx_dtypes.models.contracts.video_examination import (
     validate_video_examination_list_query,
     validate_video_examination_path_payload,
 )
+from lx_dtypes.models.meta.VideoMeta import (
+    VideoFpsDetailsPayload,
+    VideoFpsErrorPayload,
+    VideoFpsPayload,
+    VideoFpsStatsPayload,
+    VideoMetadataAnonymizationState,
+    VideoMetadataStatsPayload,
+    VideoMetadataStatus,
+)
 
 from .ai_training_manifest import (
     AIFrameFormatManifest,
@@ -63,6 +72,12 @@ from .network_nodes import (
     validate_network_node_create_payload,
     validate_network_node_update_payload,
 )
+from .patient_clinical import (
+    validate_patient_finding_numerical_descriptors,
+    validate_patient_finding_subcategories,
+    validate_patient_numerical_descriptors,
+    validate_patient_subcategories,
+)
 from .persisted_json import (
     AIModelTrainingArtifactPathsPayload,
     AIModelTrainingRequestPayload,
@@ -81,32 +96,21 @@ from .persisted_json import (
     validate_ai_model_training_request_payload,
     validate_ai_model_training_result_payload,
     validate_dtypes_p_examination_payload,
-    validate_media_operation_lease_metadata,
     validate_lab_value_normal_range,
-    validate_patient_medication_dosage,
+    validate_media_operation_lease_metadata,
     validate_operation_log_meta,
+    validate_patient_medication_dosage,
     validate_raw_pdf_meta_payload,
     validate_report_file_meta_payload,
     validate_transfer_processing_snapshot,
     validate_transfer_resource_rows,
     validate_video_file_meta_payload,
 )
-from .patient_clinical import (
-    validate_patient_finding_numerical_descriptors,
-    validate_patient_finding_subcategories,
-    validate_patient_numerical_descriptors,
-    validate_patient_subcategories,
-)
-from .temporal_inference import CanonicalTemporalOptions
 from .report_draft import (
     REPORT_DRAFT_SCHEMA_VERSION,
     PatientExaminationReportDraft,
     ReportDraftTemplateIdentity,
     dump_patient_examination_report_draft,
-)
-from .report_persistence import (
-    REPORT_JSON_CONTRACT_VERSION,
-    validate_persisted_report_json_object,
 )
 from .report_llm import (
     REPORT_LLM_JOB_SCHEMA_VERSION,
@@ -116,15 +120,11 @@ from .report_llm import (
     dump_report_llm_job_config,
     dump_report_llm_job_result,
 )
-from lx_dtypes.models.meta.VideoMeta import (
-    VideoFpsDetailsPayload,
-    VideoFpsErrorPayload,
-    VideoFpsPayload,
-    VideoFpsStatsPayload,
-    VideoMetadataAnonymizationState,
-    VideoMetadataStatsPayload,
-    VideoMetadataStatus,
+from .report_persistence import (
+    REPORT_JSON_CONTRACT_VERSION,
+    validate_persisted_report_json_object,
 )
+from .temporal_inference import CanonicalTemporalOptions
 from .video_storage import (
     ClinicalFrameQualityEvidence,
     SegmentTimelineReference,

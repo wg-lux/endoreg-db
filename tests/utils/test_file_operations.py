@@ -1,46 +1,45 @@
 from __future__ import annotations
+
 import base64
+import errno
 import hashlib
 import io
-import os
-import errno
 import logging
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+import os
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, cast
+from threading import Barrier
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from _pytest.logging import LogCaptureFixture
 from cryptography.exceptions import InvalidTag
+from django.core.files.base import ContentFile
+from django.db.models import FileField
 from django.db.models.fields.files import FieldFile
 from pytest import MonkeyPatch
 
-from endoreg_db.utils import file_operations
+from endoreg_db.config.env import BASE_DIR
 from endoreg_db.endoreg_rust_backend import NativeIntegrityError
 from endoreg_db.exceptions import InsufficientStorageError
-from endoreg_db.utils.hashs import new_streaming_file_digest
-from endoreg_db.utils.paths import get_runtime_paths
-
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.utils import file_operations
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage
+from endoreg_db.utils.encryption.encryption import encrypt_stream
 from endoreg_db.utils.file_operations import (
     atomic_create_file,
     atomic_handoff_file,
     atomic_move_file,
     atomic_write_file,
     ensure_directory,
+    get_file_hash,
     safe_rmtree,
     safe_unlink_file,
-    get_file_hash,
 )
-from endoreg_db.config.env import BASE_DIR
-from django.core.files.base import ContentFile
-
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage
-from django.db.models import FileField
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.utils.encryption.encryption import encrypt_stream
+from endoreg_db.utils.hashs import new_streaming_file_digest
+from endoreg_db.utils.paths import get_runtime_paths
 
 pytestmark = pytest.mark.django_db
 

@@ -110,9 +110,9 @@ def test_direct_file_mutation_is_rejected_before_storage(
 
 @pytest.mark.parametrize("field_name", ["raw_file", "processed_file"])
 def test_video_artifact_storage_access(video: VideoFile, field_name: str) -> None:
+    from endoreg_db.utils.file_operations import get_file_hash
     from endoreg_db.utils.paths import get_runtime_paths
     from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
-    from endoreg_db.utils.file_operations import get_file_hash
 
     field = getattr(video, field_name)
     assert isinstance(field, VideoArtifactFieldFile)

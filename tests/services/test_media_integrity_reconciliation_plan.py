@@ -1,23 +1,20 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
-from datetime import timedelta
-import uuid
 import hashlib
+import uuid
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.core.files.base import ContentFile
 from django.utils import timezone
-from endoreg_db.exceptions import MediaOperationDeferred
-from endoreg_db.models.media.operation_lease import MediaOperationLease
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage
-from endoreg_db.utils.paths import get_runtime_paths
+from pytest import MonkeyPatch
 
 import endoreg_db.services.media.integrity as media_integrity
+from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models import (
     AIDataSet,
     AIModelTrainingRun,
@@ -27,18 +24,20 @@ from endoreg_db.models import (
     UploadJob,
     VideoFile,
 )
+from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.services.media.integrity import (
     MediaIntegrityOptions,
     reconcile_media_integrity,
     reconcile_upload_job_integrity,
     reconcile_video_integrity,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.streaming.streamable_media import STREAMABLE_FILE_MODE
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
 )
-from endoreg_db.services.media.state import update_media_state
-
+from endoreg_db.utils.paths import get_runtime_paths
 
 pytestmark = pytest.mark.django_db
 

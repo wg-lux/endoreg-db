@@ -9,9 +9,9 @@ import pytest
 from PIL import Image
 
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
-from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.services.raw_pdf_files.types import PdfDocument

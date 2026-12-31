@@ -1,12 +1,14 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 from lx_dtypes.models.contracts.endoscopy_processor import (
     EndoscopeImageRoiCore,
     RoiBoxCore,
 )
+
+from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
     from endoreg_db.models import Center
@@ -36,7 +38,7 @@ def _build_optional_roi_box(
 class EndoscopyProcessor(models.Model):
     objects = NameNaturalKeyManager["EndoscopyProcessor"]()
 
-    centers: "models.ManyToManyField[Center, Center]" = models.ManyToManyField(
+    centers: models.ManyToManyField[Center, Center] = models.ManyToManyField(
         "Center",
         blank=True,
         related_name="endoscopy_processors",
@@ -143,7 +145,7 @@ class EndoscopyProcessor(models.Model):
         return (str(self.name),)
 
     @classmethod
-    def get_by_name(cls, name: str) -> "EndoscopyProcessor":
+    def get_by_name(cls, name: str) -> EndoscopyProcessor:
         return cls.objects.get(name=name)
 
     def __str__(self) -> str:

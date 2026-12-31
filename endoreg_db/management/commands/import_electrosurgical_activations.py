@@ -16,8 +16,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.electrosurgical_activation import ActivationSourceFormat
-from endoreg_db.services.electrical.activation_matching import recording_candidates
 from endoreg_db.services.electrical.activation_import import parse_activation_export
+from endoreg_db.services.electrical.activation_matching import recording_candidates
 from endoreg_db.services.electrical.activation_storage import import_activation_export
 
 

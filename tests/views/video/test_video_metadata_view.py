@@ -1,13 +1,14 @@
-import pytest
 import json
 from unittest.mock import patch
 
+import pytest
 from django.core.exceptions import FieldError
 from django.db import DatabaseError, transaction
 from django.test import Client
 from lx_dtypes.models.meta.VideoMeta import VideoMetadataStatsPayload
 from pydantic import ValidationError
 from rest_framework.test import APIRequestFactory
+
 from endoreg_db.models import (
     Center,
     Frame,

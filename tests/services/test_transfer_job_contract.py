@@ -9,10 +9,9 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-
-from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 
@@ -23,12 +22,12 @@ from endoreg_db.serializers.hub.transfer_job import (
     TransferJobStatusSerializer,
 )
 from endoreg_db.services.hub import transfers
-from endoreg_db.services.media import integrity as media_integrity
 from endoreg_db.services.hub.transfers import (
     attach_transfer_media,
     authenticate_network_node,
     create_or_reuse_transfer_job,
 )
+from endoreg_db.services.media import integrity as media_integrity
 from endoreg_db.views.media.hub import transfers as transfer_views
 
 

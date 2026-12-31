@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.utils.product.sum_emissions import sum_emissions
 from endoreg_db.utils.product.sum_weights import sum_weights
+
 from ...other.unit import Unit
 from .product_material import ProductMaterial
 from .reference_product import ReferenceProduct

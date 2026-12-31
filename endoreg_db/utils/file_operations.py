@@ -8,19 +8,18 @@ import shutil
 import stat
 import tempfile
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO
-from collections.abc import Iterable
 from uuid import uuid4
 
 from django.db.models.fields.files import FieldFile
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import InsufficientStorageError
-from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.file_inventory import observe_file_operation
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     path_reference,

@@ -6,36 +6,36 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from openpyxl import load_workbook
-from rest_framework.test import APIClient
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordPersistencePayload,
 )
 from lx_dtypes.models.contracts.examination_revision import (
     CaseExaminationSelection,
+    ExaminationEvidenceSelection,
+    ExaminationReportDocument,
     ExaminationRevisionCreate,
     ExaminationRevisionSnapshot,
     ExaminationRevisionUpdate,
-    ExaminationEvidenceSelection,
-    ExaminationReportDocument,
 )
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.ledger.medical.Write import PatientLabValueCreate
+from openpyxl import load_workbook
+from rest_framework.test import APIClient
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Case,
+    Center,
     Examination,
+    LabValue,
     Patient,
     PatientExamination,
     RawPdfFile,
-    LabValue,
     Unit,
-    Center,
 )
-from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.patient.examination_revision import ExaminationRevision
+from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.services.cases.examination_revisions import (
     capture_examination_revision,
     delete_examination_revision,

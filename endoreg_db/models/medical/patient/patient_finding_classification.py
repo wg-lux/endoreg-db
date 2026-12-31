@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import random
-from typing import TYPE_CHECKING, cast, Any, Unpack
+from typing import TYPE_CHECKING, Any, Unpack, cast
 
 import numpy as np
 from django.core.exceptions import ValidationError
@@ -19,17 +19,18 @@ from endoreg_db.schemas import (
 )
 
 if TYPE_CHECKING:
-    from endoreg_db.models import (
-        FindingClassification,
-        FindingClassificationChoice,
-        PatientFinding,
+    from lx_dtypes.models.contracts.finding_classification import (
+        PatientFindingClassificationCore,
     )
     from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
         PatientFindingClassificationNumericalDescriptorsData,
         PatientFindingClassificationSubcategoriesData,
     )
-    from lx_dtypes.models.contracts.finding_classification import (
-        PatientFindingClassificationCore,
+
+    from endoreg_db.models import (
+        FindingClassification,
+        FindingClassificationChoice,
+        PatientFinding,
     )
 
 
@@ -38,15 +39,15 @@ class PatientFindingClassification(models.Model):
     Links a PatientFinding to a specific classification and choice, with optional subcategory values.
     """
 
-    finding: models.ForeignKey["PatientFinding"] = models.ForeignKey(
+    finding: models.ForeignKey[PatientFinding] = models.ForeignKey(
         "PatientFinding", on_delete=models.CASCADE, related_name="classifications"
     )
-    classification: models.ForeignKey["FindingClassification"] = models.ForeignKey(
+    classification: models.ForeignKey[FindingClassification] = models.ForeignKey(
         "FindingClassification",
         on_delete=models.CASCADE,
         related_name="patient_finding_classifications",
     )
-    classification_choice: models.ForeignKey["FindingClassificationChoice"] = (
+    classification_choice: models.ForeignKey[FindingClassificationChoice] = (
         models.ForeignKey(
             "FindingClassificationChoice",
             on_delete=models.CASCADE,

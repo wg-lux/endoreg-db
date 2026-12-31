@@ -1,21 +1,19 @@
-from collections.abc import Callable
-from endoreg_db.services.video_storage import frame_provenance
-
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false
 import os
-import subprocess
 import signal
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
 import pytest
-from endoreg_db.utils.ffmpeg_wrapper import _build_encoder_args, transcode_video
 from lx_dtypes.models.contracts.json_types import JsonObject
 
-from endoreg_db.utils import transcode_execution
-from endoreg_db.utils import ffmpeg_wrapper
-from endoreg_db.services.video_storage.probes import probe_video_frame_timestamps
+from endoreg_db.services.video_storage import frame_provenance
 from endoreg_db.services.video_storage.contracts import configured_video_storage_profile
+from endoreg_db.services.video_storage.probes import probe_video_frame_timestamps
+from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
+from endoreg_db.utils.ffmpeg_wrapper import _build_encoder_args, transcode_video
 from endoreg_db.utils.video.command_construction import (
     FFprobeInputPolicy,
     TimestampRepairMode,

@@ -7,17 +7,16 @@ from typing import Literal, TypeAlias
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
+from endoreg_db.services.privacy.evaluation_manifest import (
+    write_quality_evaluation_manifest,
+)
 from endoreg_db.services.privacy.quality_evaluation import (
     AnonymizationQualityPayload,
     SensitiveMetaHandlingPolicy,
     evaluate_anonymization_quality,
     parse_quality_datetime,
 )
-from endoreg_db.services.privacy.evaluation_manifest import (
-    write_quality_evaluation_manifest,
-)
 from endoreg_db.utils.file_operations import atomic_write_file
-
 
 QualityMediaType: TypeAlias = Literal["all", "video", "pdf"]
 QUALITY_MEDIA_TYPE_CHOICES: tuple[QualityMediaType, ...] = ("all", "video", "pdf")
@@ -182,15 +181,9 @@ class Command(BaseCommand):
             return
         summary = payload.summary
         self.stdout.write(
-            "Evaluated {total} media rows; residual_phi_detected={residual}; "
-            "leaked_fields={leaked}; raw_artifact_residuals={raw}; "
-            "missing_sensitive_meta_deletions={missing}".format(
-                total=summary.total,
-                residual=summary.residual_phi_detected_count,
-                leaked=summary.leaked_field_count,
-                raw=summary.raw_artifact_residual_count,
-                missing=summary.missing_sensitive_meta_deletion_count,
-            )
+            f"Evaluated {summary.total} media rows; residual_phi_detected={summary.residual_phi_detected_count}; "
+            f"leaked_fields={summary.leaked_field_count}; raw_artifact_residuals={summary.raw_artifact_residual_count}; "
+            f"missing_sensitive_meta_deletions={summary.missing_sensitive_meta_deletion_count}"
         )
 
 

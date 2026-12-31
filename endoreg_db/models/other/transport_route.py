@@ -1,7 +1,9 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, ClassVar, Any
+
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -11,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class TransportRoute(models.Model):
-    objects: ClassVar[NameNaturalKeyManager["TransportRoute"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[TransportRoute]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["TransportRoute"]()
     )
 
@@ -31,7 +33,7 @@ class TransportRoute(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def products(self) -> models.QuerySet["Product"]: ...
+        def products(self) -> models.QuerySet[Product]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

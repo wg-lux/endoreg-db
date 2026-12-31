@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from copy import deepcopy
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Literal, cast
 
@@ -9,7 +9,6 @@ import pytest
 from pydantic import ValidationError
 
 from endoreg_db.schemas.dicom_export import validate_dicom_export_manifest_v2
-
 
 pytestmark = pytest.mark.no_db
 
@@ -154,6 +153,7 @@ def test_shared_dicom_contract_retains_strict_host_booleans(
 
 def test_host_dicom_models_inherit_shared_rules_and_preserve_wire_payload() -> None:
     from lx_dtypes.models.contracts import dicom_export as shared
+
     from endoreg_db.schemas import dicom_export as host
 
     payload = _manifest()

@@ -4,8 +4,8 @@ Django management command to create ModelMeta from Hugging Face model.
 
 from __future__ import annotations
 
-from pathlib import Path
 from importlib import import_module
+from pathlib import Path
 from typing import BinaryIO, Protocol, cast
 
 from django.core.files.base import ContentFile
@@ -34,13 +34,13 @@ class _HfHubDownload(Protocol):
 
 class _NamedAiModel(Protocol):
     name: str
-    active_meta: "ModelMeta"
+    active_meta: ModelMeta
 
     def save(self) -> None: ...
 
 
 class _WeightedModelMeta(Protocol):
-    weights: "_ModelWeightsFile"
+    weights: _ModelWeightsFile
 
 
 class _ModelWeightsFile(Protocol):

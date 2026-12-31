@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import signal
 import sys
+from pathlib import Path
 
 
 def main() -> None:
@@ -29,6 +29,7 @@ def main() -> None:
     from django.db import transaction
     from django.db.models.signals import post_save
     from django.dispatch import receiver
+
     from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
     from endoreg_db.services.streaming.hls_media import hls_materialization_stale_before
 

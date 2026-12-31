@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from uuid import uuid4
 
 from endoreg_db.schemas.video_storage import (
@@ -10,14 +10,14 @@ from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoStorageNormalizationEvidence,
 )
+from endoreg_db.services.video_storage.canonical_timelines import (
+    ValidateOutput,
+    capture_canonical_timeline,
+    validate_canonical_output,
+)
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     VideoStorageProfile,
-)
-from endoreg_db.services.video_storage.canonical_timelines import (
-    capture_canonical_timeline,
-    validate_canonical_output,
-    ValidateOutput,
 )
 from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.file_operations import (

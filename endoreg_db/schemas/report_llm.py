@@ -17,7 +17,6 @@ from pydantic import (
     model_validator,
 )
 
-
 REPORT_LLM_JOB_SCHEMA_VERSION: Literal["1.0"] = "1.0"
 type ReportLlmOperation = Literal["report_llm_reimport", "report_llm_import"]
 type ReportLlmJobMode = Literal["celery", "inline"]

@@ -6,6 +6,9 @@ from typing import Any, cast
 from uuid import uuid4
 
 import pytest
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.ledger.medical import PatientMedicalLedger
+from lx_dtypes.models.ledger.medical.Write import PatientMedicalLedgerCreate
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
@@ -33,9 +36,6 @@ from endoreg_db.services.interoperability.medical_ledger import (
     build_patient_medical_ledger_for_patient,
     create_patient_medical_ledger,
 )
-from lx_dtypes.models.ledger.medical import PatientMedicalLedger
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.ledger.medical.Write import PatientMedicalLedgerCreate
 
 
 @pytest.mark.no_db
@@ -299,15 +299,16 @@ def test_complete_medical_ledger_rolls_back_on_late_reference_conflict() -> None
 
 @pytest.mark.django_db
 def test_bmp_medication_blocks_roundtrip_patch_and_replay() -> None:
+    from lx_dtypes.models.ledger.medical.Write import (
+        PatientMedicationScheduleUpdate,
+        PatientMedicationUpdate,
+    )
+    from pydantic import ValidationError
+
     from endoreg_db.services.interoperability.medical_ledger import (
         update_patient_medication,
         update_patient_medication_schedule,
     )
-    from lx_dtypes.models.ledger.medical.Write import (
-        PatientMedicationUpdate,
-        PatientMedicationScheduleUpdate,
-    )
-    from pydantic import ValidationError
 
     patient = Patient.objects.create(patient_hash="bmp-roundtrip-synthetic")
     payload = PatientMedicalLedgerCreate.model_validate(
@@ -400,11 +401,12 @@ def test_bmp_medication_blocks_roundtrip_patch_and_replay() -> None:
 
 @pytest.mark.django_db
 def test_bmp_schedule_rejects_foreign_patient_without_partial_write() -> None:
-    from endoreg_db.services.interoperability.medical_ledger import (
-        create_patient_medication_schedule,
-        MedicalLedgerPatientResourceNotFound,
-    )
     from lx_dtypes.models.ledger.medical.Write import PatientMedicationScheduleCreate
+
+    from endoreg_db.services.interoperability.medical_ledger import (
+        MedicalLedgerPatientResourceNotFound,
+        create_patient_medication_schedule,
+    )
 
     patient = Patient.objects.create(patient_hash="bmp-owner-synthetic")
     foreign = Patient.objects.create(patient_hash="bmp-foreign-synthetic")

@@ -1,9 +1,9 @@
-from io import StringIO
 import json
+from io import StringIO
 
-from django.core.management.base import CommandError
 import pytest
 import yaml
+from django.core.management.base import CommandError
 
 from endoreg_db.management.commands.import_clinical_reference_data import (
     Command as ClinicalCommand,
@@ -13,7 +13,6 @@ from endoreg_db.management.commands.import_reference_catalog import (
 )
 from endoreg_db.schemas.clinical_reference import ClinicalReferencePlan
 from endoreg_db.services.reference_data.catalog import CatalogPlan
-
 
 pytestmark = pytest.mark.no_db
 

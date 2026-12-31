@@ -2,20 +2,21 @@
 # pyright: reportPrivateUsage=false
 
 from collections.abc import Generator
-from datetime import timedelta
-from unittest.mock import Mock
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier, local
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.exceptions import ValidationError
-from django.utils import timezone
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections
+from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
+from endoreg_db import tasks
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.models import Center, PortalUserInfo, UploadJob, VideoFile
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
@@ -23,39 +24,38 @@ from endoreg_db.schemas.import_processing import (
     ImportProcessingEvent,
     ImportProcessingStack,
 )
+from endoreg_db.services.hub import upload_job_state_machine
+from endoreg_db.services.hub.import_monitoring import dispatch_due_upload_job_retries
 from endoreg_db.services.hub.upload_job_files import track_upload_job_files
 from endoreg_db.services.hub.upload_job_import_lease import (
     reconcile_expired_upload_job_import_leases,
 )
 from endoreg_db.services.hub.upload_job_state_machine import mark_upload_job_completed
-from endoreg_db.services.hub import upload_job_state_machine
-from endoreg_db.services.hub.import_monitoring import dispatch_due_upload_job_retries
 from endoreg_db.services.imports.checkpoints import (
-    prepared_import_artifact,
+    checkpoint_retry_media,
     clear_import_checkpoint,
     media_import_checkpoint,
-    checkpoint_retry_media,
+    prepared_import_artifact,
 )
 from endoreg_db.services.imports.processing import (
-    update_import_processing_stack,
-    record_published_import,
     prioritize_checkpoint,
+    record_published_import,
+    update_import_processing_stack,
 )
 from endoreg_db.services.imports.recovery import (
     recover_persisted_import_stacks,
 )
 from endoreg_db.services.reports.import_fencing import acquire_report_import_fence
+from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.views.anonymization.overview import (
     UploadJobRetryView,
     _attach_overview_upload_jobs,
 )
-from endoreg_db import tasks
-from endoreg_db.utils.hashs import get_bytes_hash
 from tests.import_files.test_import_checkpoints import (
     context,
     failed_job,
-    prepare,
     must_not_prepare,
+    prepare,
 )
 
 __all__ = ["context"]
@@ -107,7 +107,9 @@ def test_video_reanonymization_uses_native_checkpoint_and_retry_skips_preparatio
     context: ImportContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from contextlib import nullcontext
+
     from django.core.files.base import ContentFile
+
     from endoreg_db.import_files import video_import_service as module
     from endoreg_db.services.imports.execution import ImportExecutionFence
 
@@ -590,6 +592,7 @@ def test_report_restart_republishes_the_same_persisted_task(
     if context.current_report is None:
         pytest.skip("Report-specific handoff recovery")
     from types import SimpleNamespace
+
     from endoreg_db.models import ReportLlmInferenceJob
     from endoreg_db.services.jobs.report_llm_jobs import dispatch_report_llm_import
 

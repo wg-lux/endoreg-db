@@ -2,22 +2,22 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
-from collections.abc import Iterable
 
 from django.db import transaction
 
 if TYPE_CHECKING:
     from endoreg_db.import_files.context.import_context import ImportContext
 
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.utils.file_operations import safe_unlink_file
 from endoreg_db.services.hub.upload_job_files import (
     mark_inventory_file_removed,
     registered_staging_paths,
     validate_registered_staging_cleanup,
 )
+from endoreg_db.utils.file_operations import safe_unlink_file
+from endoreg_db.utils.paths import get_runtime_paths
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
-from typing import Any
-from typing import TYPE_CHECKING
+
+from typing import TYPE_CHECKING, Any
 
 from django.db import models
 
@@ -20,7 +20,7 @@ class SensitiveMetaState(AbstractState):
     dob_verified: models.BooleanField[bool, Any] = models.BooleanField(default=False)
     names_verified: models.BooleanField[bool, Any] = models.BooleanField(default=False)
 
-    origin: models.OneToOneField["SensitiveMeta | None"] = models.OneToOneField(
+    origin: models.OneToOneField[SensitiveMeta | None] = models.OneToOneField(
         "SensitiveMeta",
         on_delete=models.CASCADE,
         related_name="state",

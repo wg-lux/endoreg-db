@@ -5,6 +5,8 @@ from datetime import date
 from typing import Protocol, cast
 
 import pytest
+from lx_dtypes.models.contracts.study_metadata import StudyMetadata
+from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 
 from endoreg_db.models.metadata.sensitive_meta_logic import (
     format_date_german,
@@ -12,8 +14,6 @@ from endoreg_db.models.metadata.sensitive_meta_logic import (
     parse_any_date,
 )
 from endoreg_db.serializers.anonymization import SensitiveMetaValidateSerializer
-from lx_dtypes.models.contracts.study_metadata import StudyMetadata
-from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 
 pytestmark = pytest.mark.no_db
 

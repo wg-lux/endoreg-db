@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import errno
 import json
 import logging
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack, nullcontext
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -19,10 +17,9 @@ from typing import (
     Unpack,
     cast,
 )
-from collections.abc import Callable, Iterable
 
-from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.core.exceptions import SuspiciousFileOperation
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import models, transaction
 from django.db.models.fields.files import FieldFile
 from django.db.utils import OperationalError, ProgrammingError
@@ -42,18 +39,19 @@ from endoreg_db.models.state.audit_ledger import AuditLedger
 from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
-from endoreg_db.utils.rust_backend import is_lx_encrypted_file
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.paths import (
     get_runtime_paths,
     protected_media_root,
     resolve_existing_protected_media_path,
 )
+from endoreg_db.utils.rust_backend import is_lx_encrypted_file
 from endoreg_db.utils.storage import (
     ensure_local_file,
     field_file_is_readable,
     save_local_file,
 )
+from endoreg_db.utils.storage.files import canonical_media_name
 
 logger = logging.getLogger(__name__)
 

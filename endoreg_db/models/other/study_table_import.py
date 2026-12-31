@@ -9,17 +9,18 @@ from uuid import UUID
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.contracts.table_import import TableImportReceiptPayload
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordPersistencePayload,
 )
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.table_import import TableImportReceiptPayload
 from pydantic import ValidationError as SchemaError
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 

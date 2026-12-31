@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-
 import json
 from pathlib import Path
 from typing import Protocol, cast
@@ -9,9 +8,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test.utils import override_settings
 
 from endoreg_db.models import AIDataSet, AIDataSetExportArtifact

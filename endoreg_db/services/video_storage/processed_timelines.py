@@ -22,6 +22,7 @@ from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     VideoStorageProfile,
 )
+from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMapping,
     VideoTimelineMappingError,
@@ -29,7 +30,6 @@ from endoreg_db.utils.video.timeline import (
     presentation_timestamp_seconds,
     validate_persisted_frame_timestamp,
 )
-from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.frame.frame import Frame
@@ -189,10 +189,10 @@ def publish_processed_coordinates(
     video: VideoFile, evidence: VideoStorageNormalizationEvidence
 ) -> None:
     """Run inside the generation publication transaction; never delete annotations."""
-    from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
     )
+    from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
     from endoreg_db.services.video_files.frames import initialize_video_frames
 

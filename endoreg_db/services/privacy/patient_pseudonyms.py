@@ -3,10 +3,11 @@ Service for generating patient pseudonyms using SensitiveMeta sensitive_meta_log
 """
 
 import logging
+
 from django.db import transaction
 
-from endoreg_db.models.administration.person.patient.patient import Patient
 import endoreg_db.models.metadata.sensitive_meta_logic as sensitive_meta_logic
+from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 
 logger = logging.getLogger(__name__)

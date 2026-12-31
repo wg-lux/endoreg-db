@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
@@ -23,9 +24,6 @@ from endoreg_db.utils.rust_backend import (
     upload_job_retry_delay_seconds as retry_delay_seconds,
 )
 from endoreg_db.utils.structured_logging import emit_structured_event
-
-import logging
-
 
 logger = logging.getLogger(__name__)
 

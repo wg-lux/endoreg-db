@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-# pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportUnusedImport=false, reportUnusedClass=false
-
-from typing import Protocol, cast
-
 from importlib import import_module
 from importlib.util import find_spec
-from typing import TYPE_CHECKING
+
+# pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportUnusedImport=false, reportUnusedClass=false
+from typing import TYPE_CHECKING, Protocol, cast
 
 from endoreg_db.models import VideoPredictionMeta
 from endoreg_db.models.media.video.video_file import VideoFile
@@ -57,7 +55,7 @@ if TYPE_CHECKING:
 
 
 def _skip_if_real_inference_runtime_unavailable(
-    test: "VideoFileModelExtractedTest",
+    test: VideoFileModelExtractedTest,
 ) -> None:
     if find_spec("lx_ai_core") is None:
         test.skipTest("lx-ai-core is required for real temporal inference")
@@ -83,7 +81,7 @@ def _skip_if_real_inference_runtime_unavailable(
 
 
 def _test_temporal_prediction_materialization(
-    test: "VideoFileModelExtractedTest",
+    test: VideoFileModelExtractedTest,
 ) -> None:
     video_file = test.video_file
 

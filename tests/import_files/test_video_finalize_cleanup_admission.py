@@ -9,8 +9,8 @@ from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
 from endoreg_db.services.video_storage import (
     generation_cleanup as processed_video_cleanup,
 )
+from tests.services.test_processed_video_cleanup import Replacement
 from tests.services.test_processed_video_cleanup import (
-    Replacement,
     replacement as replacement_fixture,
 )
 

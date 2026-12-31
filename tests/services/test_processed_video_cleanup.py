@@ -1,9 +1,8 @@
-from endoreg_db.utils.paths import get_runtime_paths
+from collections.abc import Callable
+from contextlib import nullcontext
 
 # pyright: reportPrivateUsage=false
 from dataclasses import dataclass
-from collections.abc import Callable
-from contextlib import nullcontext
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -27,11 +26,12 @@ from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.video_storage import generation_cleanup as cleanup
 from endoreg_db.utils.paths import (
     EndoregPathsModel,
+    get_runtime_paths,
     to_protected_media_relative,
     to_storage_relative,
 )
-from tests.import_files.test_video_finalize_success import build_normalization_evidence
 from tests.helpers.canonical_timestamps import normalization_evidence_fixture
+from tests.import_files.test_video_finalize_success import build_normalization_evidence
 
 pytestmark = pytest.mark.django_db
 
@@ -636,9 +636,10 @@ def test_finalization_records_cleanup_before_hls_and_schedules_after_success(
     replacement: Replacement,
     tmp_path: Path,
 ) -> None:
+    from django.db.models.fields.files import FieldFile
+
     from endoreg_db.import_files.context.import_context import ImportContext
     from endoreg_db.import_files.file_storage import state_management
-    from django.db.models.fields.files import FieldFile
 
     source = tmp_path / "replacement.mp4"
     source.write_bytes(b"next processed")
@@ -694,7 +695,9 @@ def test_cleanup_writer_is_visible_before_storage_transaction(
     replacement: Replacement,
 ) -> None:
     from concurrent.futures import ThreadPoolExecutor
+
     from django.db import close_old_connections, connection
+
     from endoreg_db.services.media.operation_gate import video_transcode_lease
 
     real_cleanup = cleanup._cleanup_processed_video_generations_owned

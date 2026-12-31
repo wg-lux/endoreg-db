@@ -19,7 +19,7 @@ class UploadJobFile(models.Model):
         RETAINED = "retained", "Retained media artifact"
         QUARANTINE = "quarantine", "Quarantined file"
 
-    upload_job: models.ForeignKey["UploadJob", "UploadJob"] = models.ForeignKey(
+    upload_job: models.ForeignKey[UploadJob, UploadJob] = models.ForeignKey(
         "UploadJob", on_delete=models.CASCADE, related_name="files"
     )
     path: models.CharField[str, str] = models.CharField(max_length=2048, db_index=True)

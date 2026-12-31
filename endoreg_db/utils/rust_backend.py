@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
+from enum import StrEnum
 from importlib import import_module
 from pathlib import Path
-from enum import StrEnum
 from typing import TYPE_CHECKING, Literal, Protocol
-from collections.abc import Callable, Sequence
 
 from endoreg_db.config.secret_keyring import configured_master_keys
 

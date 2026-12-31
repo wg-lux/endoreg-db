@@ -21,25 +21,24 @@ from endoreg_db.models import (
     RawPdfFile,
     VideoFile,
 )
-from endoreg_db.models.media.pdf.pdf_processing_history import PdfProcessingHistory
 from endoreg_db.models.media.operation_lease import MediaOperationLease
+from endoreg_db.models.media.pdf.pdf_processing_history import PdfProcessingHistory
 from endoreg_db.models.operation_log import OperationLog
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.state.video import VideoState
 from endoreg_db.services.privacy.workflow import AnonymizationService
-from endoreg_db.utils.operation_log import record_operation
+from endoreg_db.services.video_storage import generation_cleanup
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.operation_log import record_operation
 from endoreg_db.views.anonymization.overview import start_anonymization
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
-from endoreg_db.services.video_storage import generation_cleanup
-from tests.helpers.default_objects import get_default_processor
-from tests.helpers.pdf import render_single_page_pdf
-
 from endoreg_db.views.video.segments_crud import (
     video_segment_validate,
     video_segments_validate_bulk,
 )
+from tests.helpers.default_objects import get_default_processor
 from tests.helpers.media_states import create_media_state
+from tests.helpers.pdf import render_single_page_pdf
 
 if TYPE_CHECKING:
     from django.db.models.fields.related_descriptors import ManyRelatedManager

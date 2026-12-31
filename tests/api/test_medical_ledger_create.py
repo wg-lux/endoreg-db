@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, time, timezone
+from datetime import UTC, datetime, time
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -8,16 +8,17 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from lx_dtypes.models.ledger.medical.Write import PatientMedicationCreate
 from rest_framework.test import APIClient
 
 from endoreg_db.models import (
-    Center,
     Case,
+    Center,
     LabValue,
-    PatientLabValue,
     Medication,
     MedicationIntakeTime,
     Patient,
+    PatientLabValue,
     PatientMedication,
     PatientMedicationSchedule,
     Unit,
@@ -25,7 +26,6 @@ from endoreg_db.models import (
 from endoreg_db.services.interoperability.medical_ledger import (
     create_patient_medication,
 )
-from lx_dtypes.models.ledger.medical.Write import PatientMedicationCreate
 
 
 def _pk(instance: object) -> int:
@@ -606,7 +606,7 @@ def test_case_period_measurement_roundtrip_and_replay(api_client: APIClient) -> 
     medication, unit, _ = _terminology()
     lab = LabValue.objects.create(name="case_setup_lab", default_unit=unit)
     case = Case.objects.create(
-        patient=patient, start_date=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        patient=patient, start_date=datetime(2026, 1, 1, tzinfo=UTC)
     )
     old = PatientMedication.objects.create(patient=patient, medication=medication)
     payload = {
@@ -643,11 +643,11 @@ def test_case_period_measurement_roundtrip_and_replay(api_client: APIClient) -> 
     assert case.patient_medications.count() == 1
     assert not case.patient_medications.filter(pk=old.pk).exists()
     record = case.patient_medications.get()
-    assert record.start_at == datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
-    assert record.end_at == datetime(2026, 1, 2, 10, tzinfo=timezone.utc)
+    assert record.start_at == datetime(2026, 1, 1, 10, tzinfo=UTC)
+    assert record.end_at == datetime(2026, 1, 2, 10, tzinfo=UTC)
     assert case.patient_lab_values.get().value == 0.0
     assert case.patient_lab_values.get().timestamp == datetime(
-        2026, 1, 1, 10, tzinfo=timezone.utc
+        2026, 1, 1, 10, tzinfo=UTC
     )
     read = api_client.get(url)
     assert read.status_code == 200
@@ -662,7 +662,7 @@ def test_case_period_measurement_roundtrip_and_replay(api_client: APIClient) -> 
     )
     assert invalid_patch.status_code == 422, invalid_patch.content
     record.refresh_from_db()
-    assert record.start_at == datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
+    assert record.start_at == datetime(2026, 1, 1, 10, tzinfo=UTC)
     clear = api_client.patch(
         f"/api/patients/{patient.pk}/medications/{record.pk}/",
         {"end_at": None},
@@ -672,7 +672,7 @@ def test_case_period_measurement_roundtrip_and_replay(api_client: APIClient) -> 
     record.refresh_from_db()
     assert record.end_at is None
     record.start_at = None
-    record.end_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    record.end_at = datetime(2026, 1, 1, tzinfo=UTC)
     with pytest.raises(ValidationError):
         record.save()
 
@@ -685,7 +685,7 @@ def test_case_write_rejects_foreign_case_and_rolls_back_late_failure(
     foreign = _patient("ForeignCase")
     medication, unit, _ = _terminology()
     case = Case.objects.create(
-        patient=foreign, start_date=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        patient=foreign, start_date=datetime(2026, 1, 1, tzinfo=UTC)
     )
     lab = LabValue.objects.create(name="case_setup_rollback", default_unit=unit)
     payload = {

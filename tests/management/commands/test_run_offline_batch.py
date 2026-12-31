@@ -11,8 +11,8 @@ from django.core.management import CommandError, call_command
 from endoreg_db.management.commands import run_offline_batch as command_module
 from endoreg_db.services.runtime.offline_batch_runner import (
     OfflineBatchAlreadyRunning,
-    OfflineBatchRunResult,
     OfflineBatchRunnerConfig,
+    OfflineBatchRunResult,
 )
 
 

@@ -6,8 +6,8 @@ import uuid
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
-from functools import partial
 from datetime import timedelta
+from functools import partial
 from typing import cast
 
 from django.db import transaction
@@ -24,9 +24,6 @@ from endoreg_db.config.env import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
-from endoreg_db.services.jobs.processing_history import (
-    set_history_task_id as _set_history_task_id,
-)
 from endoreg_db.services.annotations.segment_validation_workflow import (
     blackening_history_config,
     is_outside_frame_blackening_history,
@@ -36,6 +33,9 @@ from endoreg_db.services.annotations.segment_validation_workflow import (
 )
 from endoreg_db.services.frames.frame_retention import (
     prune_unused_validated_outside_frames,
+)
+from endoreg_db.services.jobs.processing_history import (
+    set_history_task_id as _set_history_task_id,
 )
 from endoreg_db.services.media.operation_gate import (
     MediaOperationDeferred,

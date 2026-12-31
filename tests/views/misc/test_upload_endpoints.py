@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 from typing import cast
-
-import pytest
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.test import TestCase
@@ -23,7 +21,6 @@ from endoreg_db.models import (
     ReportLlmInferenceJob,
     UploadJob,
 )
-
 from endoreg_db.views.misc import upload_views
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"

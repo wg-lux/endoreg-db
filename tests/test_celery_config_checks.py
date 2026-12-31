@@ -3,15 +3,14 @@ from __future__ import annotations
 from collections.abc import Generator
 
 import pytest
-from pytest import MonkeyPatch
 from django.test import override_settings
+from pytest import MonkeyPatch
 
 from endoreg_db.checks import check_celery_runtime_configuration
 from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
     ensure_secure_transport_for_job_kind,
 )
-
 
 CELERY_MODE_ENV_KEYS = (
     "VIDEO_POST_VALIDATION_JOB_MODE",

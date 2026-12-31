@@ -1,9 +1,10 @@
+import json
 from importlib import import_module
-# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 from typing import TypedDict, Unpack
 from unittest.mock import patch
-import json
+
 import lx_ai_core
 import numpy as np
 from django.test import TestCase
@@ -31,6 +32,7 @@ temporal_jobs = import_module("endoreg_db.services.video_files.temporal_inferenc
 from lx_dtypes.models.contracts.video_temporal_inference import (
     TemporalInferenceDispatchResult,
 )
+
 from endoreg_db.services.video_files._ai import VideoFrameScoreResult
 from endoreg_db.views.video.ai import (
     FrameAnnotationBulkUpsertView,

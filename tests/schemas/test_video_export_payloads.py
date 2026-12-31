@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
-
 from lx_dtypes.models.contracts.video_export import (
     VideoAnnotationExportErrorPayload,
     VideoAnnotationExportRequestPayload,
     VideoAnnotationExportResultPayload,
     dump_video_annotation_export_update_payload,
 )
+from pydantic import ValidationError
 
 
 def test_video_annotation_export_payload_normalizes_compatibility_fields() -> None:

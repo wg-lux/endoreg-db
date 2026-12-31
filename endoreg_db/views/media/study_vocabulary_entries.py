@@ -15,19 +15,22 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
 from endoreg_db.models.other.study_cohort import StudyCohort
-from endoreg_db.services.studies.vocabulary import cohort_metadata
+from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
 from endoreg_db.models.other.study_collection_vocabulary import (
     StudyCollectionVocabularyProjection as Projection,
+)
+from endoreg_db.models.other.study_collection_vocabulary import (
     StudyCollectionVocabularyReview,
 )
 from endoreg_db.openapi import OpenApiAPIView
+from endoreg_db.services.studies.vocabulary import cohort_metadata
 from endoreg_db.services.studies.vocabulary_impact import (
     projected_record,
     projection_target,
     review_targets,
 )
+
 from .table_mappings import TableImportPermission
 
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, cast
-from collections.abc import Callable
 
 import pytest
 from pytest import MonkeyPatch
@@ -19,8 +18,8 @@ from endoreg_db.models import (
     Label,
     VideoFile,
 )
-from endoreg_db.services.video_files.io import get_temp_anonymized_video_frame_dir
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_files.io import get_temp_anonymized_video_frame_dir
 
 
 class _CenterRelation(Protocol):
@@ -195,7 +194,7 @@ def test_delete_frames_preserves_dataset_backed_frame_files(
     frames = list(Frame.objects.filter(video=video).order_by("frame_number"))
     for frame in frames:
         frame.file_path.parent.mkdir(parents=True, exist_ok=True)
-        frame.file_path.write_bytes(f"frame-{frame.frame_number}".encode("utf-8"))
+        frame.file_path.write_bytes(f"frame-{frame.frame_number}".encode())
     Frame.objects.filter(video=video).update(is_extracted=True)
 
     label = Label.objects.create(name=f"frame-preserve-label-{uuid.uuid4().hex[:8]}")

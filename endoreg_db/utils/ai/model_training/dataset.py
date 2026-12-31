@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
 from collections.abc import Sequence
 
 import numpy as np
@@ -37,7 +36,7 @@ class EndoMultiLabelDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tens
     def __init__(
         self,
         image_paths: Sequence[str],
-        label_vectors: Sequence[Sequence[Optional[int]]],
+        label_vectors: Sequence[Sequence[int | None]],
         label_masks: Sequence[Sequence[int]],
         image_size: int = 224,
         frame_ids: Sequence[int] | None = None,

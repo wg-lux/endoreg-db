@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from collections.abc import Callable, Generator, Iterable
-from typing import TYPE_CHECKING, Protocol, TypeAlias, Unpack, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, Unpack, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
-from django.db.models.base import ModelBase
 from django.db.models import CheckConstraint, F, Q
+from django.db.models.base import ModelBase
 from tqdm import tqdm
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
@@ -19,11 +19,17 @@ from endoreg_db.services.video_files.frames import (
     extract_video_frame_range,
 )
 from endoreg_db.services.video_files.metadata import get_video_fps
+
 from ._create_from_video import _create_from_video
 
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from endoreg_db.models.label.annotation.image_classification import (
+        ImageClassificationAnnotation,
+    )
+    from endoreg_db.models.label.label import Label
+    from endoreg_db.models.label.label_set import LabelSet
     from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.models.medical.patient.patient_finding import PatientFinding
@@ -31,18 +37,13 @@ if TYPE_CHECKING:
     from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
     from endoreg_db.models.other.information_source import InformationSource
     from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
-    from endoreg_db.models.label.annotation.image_classification import (
-        ImageClassificationAnnotation,
-    )
-    from endoreg_db.models.label.label import Label
-    from endoreg_db.models.label.label_set import LabelSet
 
     class ModelMetaLabelSetCarrier(Protocol):
         labelset: LabelSet
         pk: int
 
     class VideoModelMetaCarrier(Protocol):
-        ai_model_meta: "ModelMeta | None"
+        ai_model_meta: ModelMeta | None
         raw_video_hash: str
 
     class VideoPredictionMetaCarrier(Protocol):
@@ -102,7 +103,7 @@ class LabelVideoSegment(models.Model):
     )
 
     # Single ForeignKey to the unified VideoFile model
-    video_file: models.ForeignKey["VideoFile"] = models.ForeignKey(
+    video_file: models.ForeignKey[VideoFile] = models.ForeignKey(
         "VideoFile",
         on_delete=models.CASCADE,
         related_name="label_video_segments",
@@ -122,7 +123,7 @@ class LabelVideoSegment(models.Model):
     )
 
     # M2M relationship with patient finding
-    patient_findings: "models.ManyToManyField[PatientFinding, PatientFinding]" = (
+    patient_findings: models.ManyToManyField[PatientFinding, PatientFinding] = (
         models.ManyToManyField(
             "PatientFinding",
             related_name="video_segments",
@@ -309,12 +310,12 @@ class LabelVideoSegment(models.Model):
     @classmethod
     def safe_create(
         cls,
-        video_file: "VideoFile",
+        video_file: VideoFile,
         label: SegmentLabel,
         start_frame_number: int,
         end_frame_number: int,
         **kwargs: SegmentCreateValue,
-    ) -> "LabelVideoSegment":
+    ) -> LabelVideoSegment:
         """
         Create a new LabelVideoSegment instance after validating the frame range.
 
@@ -372,7 +373,7 @@ class LabelVideoSegment(models.Model):
             mark_segment_annotations_stale(video)
         return result
 
-    def get_or_create_state(self) -> tuple["LabelVideoSegmentState", bool]:
+    def get_or_create_state(self) -> tuple[LabelVideoSegmentState, bool]:
         """
         Retrieves or creates the associated LabelVideoSegmentState object.
 
@@ -389,12 +390,12 @@ class LabelVideoSegment(models.Model):
     @classmethod
     def create_from_video(
         cls,
-        source: "VideoFile",
+        source: VideoFile,
         prediction_meta: SegmentPredictionMeta,
         label: SegmentLabel,
         start_frame_number: int,
         end_frame_number: int,
-    ) -> "LabelVideoSegment":
+    ) -> LabelVideoSegment:
         """
         Create a LabelVideoSegment instance from a VideoFile.
         """
@@ -402,7 +403,7 @@ class LabelVideoSegment(models.Model):
             cls, source, prediction_meta, label, start_frame_number, end_frame_number
         )
 
-    def get_video(self) -> "VideoFile":
+    def get_video(self) -> VideoFile:
         """Returns the associated VideoFile instance."""
         try:
             # Accessing the field directly is sufficient.
@@ -460,7 +461,7 @@ class LabelVideoSegment(models.Model):
         return prediction_meta_model.model_meta
 
     @property
-    def frames(self) -> models.QuerySet["Frame"]:
+    def frames(self) -> models.QuerySet[Frame]:
         """
         Return all frames within the segment's frame range.
 
@@ -469,7 +470,7 @@ class LabelVideoSegment(models.Model):
         """
         return self.get_frames()
 
-    def get_frames(self) -> models.QuerySet["Frame"]:
+    def get_frames(self) -> models.QuerySet[Frame]:
         """
         Retrieve all frames within the segment's frame range from the associated video.
 
@@ -497,7 +498,7 @@ class LabelVideoSegment(models.Model):
             return Frame.objects.none()
 
     @property
-    def all_frame_annotations(self) -> models.QuerySet["ImageClassificationAnnotation"]:
+    def all_frame_annotations(self) -> models.QuerySet[ImageClassificationAnnotation]:
         """
         Return all image classification annotations for frames within this segment that match the segment's label.
 
@@ -524,7 +525,7 @@ class LabelVideoSegment(models.Model):
             return ImageClassificationAnnotation.objects.none()
 
     @property
-    def frame_predictions(self) -> models.QuerySet["ImageClassificationAnnotation"]:
+    def frame_predictions(self) -> models.QuerySet[ImageClassificationAnnotation]:
         """
         Return prediction annotations for frames within this segment and matching the segment's label.
 
@@ -556,7 +557,7 @@ class LabelVideoSegment(models.Model):
     @property
     def manual_frame_annotations(
         self,
-    ) -> models.QuerySet["ImageClassificationAnnotation"]:
+    ) -> models.QuerySet[ImageClassificationAnnotation]:
         """
         Return manual image classification annotations for frames within this segment and matching the segment's label.
 
@@ -600,7 +601,7 @@ class LabelVideoSegment(models.Model):
             )
             return 0.0
 
-    def get_frames_without_annotation(self, n_frames: int) -> list["Frame"]:
+    def get_frames_without_annotation(self, n_frames: int) -> list[Frame]:
         """
         Get up to n frames within the segment that do not have an ImageClassificationAnnotation
         for this segment's label.
@@ -732,7 +733,7 @@ class LabelVideoSegment(models.Model):
                 preferred_frame_annotations.values_list("frame_id", flat=True)
             )
 
-        annotations_to_create: list["ImageClassificationAnnotation"] = []
+        annotations_to_create: list[ImageClassificationAnnotation] = []
         frames_to_annotate = frames_queryset.exclude(
             id__in=existing_annotation_frame_ids
         )
@@ -790,7 +791,7 @@ class LabelVideoSegment(models.Model):
     def validate_frame_range(
         start_frame_number: int,
         end_frame_number: int,
-        video_file: "VideoFile | None" = None,
+        video_file: VideoFile | None = None,
     ) -> None:
         """
         Validate that the provided frame numbers define a valid segment range, optionally checking against a video's frame count.

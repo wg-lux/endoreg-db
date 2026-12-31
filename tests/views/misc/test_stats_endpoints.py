@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, time
 from io import StringIO
-import json
 from unittest.mock import patch
 from uuid import uuid4
 

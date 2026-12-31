@@ -1,25 +1,24 @@
 import builtins
+import shutil
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from types import ModuleType
 from typing import TypedDict, cast
 from unittest.mock import patch
 
 import pytest
-import shutil
-from pathlib import Path
-
 from django.test import SimpleTestCase
-
 from lx_dtypes.models.contracts.ai_dataset import (
     AIDataSetActiveLearningConfigContract,
     AIDataSetActiveLearningSelectionContract,
 )
-from endoreg_db.utils.paths import get_runtime_paths
+
 from endoreg_db.services.datasets.active_learning import (
     select_active_learning_candidates_locally,
-    select_active_learning_frame_indices_from_candidates,
     select_active_learning_frame_indices,
+    select_active_learning_frame_indices_from_candidates,
 )
+from endoreg_db.utils.paths import get_runtime_paths
 
 
 class AIDataSetActiveLearningTests(SimpleTestCase):

@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
-import json
-import re
 
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic import AwareDatetime, field_validator, model_validator
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
 from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 
 

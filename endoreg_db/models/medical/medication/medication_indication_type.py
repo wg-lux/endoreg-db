@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ class MedicationIndicationType(models.Model):
         @property
         def medication_indications(
             self,
-        ) -> "models.Manager[MedicationIndication]": ...
+        ) -> models.Manager[MedicationIndication]: ...
 
     def natural_key(self) -> tuple[str]:
         """Return the natural key for the medication indication type."""
@@ -37,7 +38,7 @@ class MedicationIndicationType(models.Model):
         return str(self.name)
 
     @classmethod
-    def get_random_indication_by_type(cls, name: str) -> "MedicationIndication":
+    def get_random_indication_by_type(cls, name: str) -> MedicationIndication:
         """Return a random medication indication of the given type."""
         med_indication = (
             cls.objects.get(name=name).medication_indications.order_by("?").first()
@@ -46,7 +47,7 @@ class MedicationIndicationType(models.Model):
             raise cls.DoesNotExist(f"No medication indication found for type: {name}")
         return med_indication
 
-    def get_random_medication_indication(self) -> "MedicationIndication":
+    def get_random_medication_indication(self) -> MedicationIndication:
         """Return a random medication indication of this type."""
         from endoreg_db.models import MedicationIndication
 

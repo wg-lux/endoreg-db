@@ -11,7 +11,6 @@ from django.test import Client
 
 from endoreg_db.models import Patient, PatientExamination, PatientExaminationReport
 
-
 API_URL = "/api/patient-examination-reports/make-report"
 
 

@@ -5,15 +5,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from endoreg_db.config.secret_keyring import (
     read_private_file,
 )
 from endoreg_db.services.secret_rotation.identity import (
-    ReviewedIdentity,
     ReviewedExaminer,
+    ReviewedIdentity,
 )
 from endoreg_db.services.secret_rotation.migration import rotate_identity_salt
 

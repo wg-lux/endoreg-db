@@ -1,15 +1,14 @@
 from __future__ import annotations
 
+import sys
 from importlib import import_module
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
-import sys
 from pathlib import Path
 from typing import Protocol, cast
 
-from django.test import override_settings
 import pytest
-
+from django.test import override_settings
 
 CONFIG_PATH = (
     Path(__file__).resolve().parents[2]

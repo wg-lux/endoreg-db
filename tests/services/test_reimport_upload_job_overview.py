@@ -1,14 +1,14 @@
 # pyright: reportPrivateUsage=false
-from uuid import uuid4
 from typing import cast
+from uuid import uuid4
 
 import pytest
 from django.db import IntegrityError, transaction
 
 from endoreg_db.models import Center, RawPdfFile, UploadJob, VideoFile
 from endoreg_db.serializers.misc.file_overview import (
-    overview_upload_job_summary,
     _FileOverviewUploadJobLike,
+    overview_upload_job_summary,
 )
 from endoreg_db.services.jobs import report_llm_jobs, video_reimport_jobs
 

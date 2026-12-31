@@ -1,22 +1,14 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 import uuid
 from pathlib import Path
 
 import pytest
-from pytest import MonkeyPatch
 from lx_dtypes.models.contracts.report_anonymization import (
     ReportExtractionEvidence,
     ReportExtractionReceipt,
 )
-
-from endoreg_db.services.reports.import_lifecycle import ReportImportLifecycle
-from endoreg_db.services.reports.import_fencing import (
-    acquire_report_import_fence,
-    report_import_finalization_guard,
-)
+from pytest import MonkeyPatch
 
 from endoreg_db.models import Center, RawPdfFile, UploadJob
 from endoreg_db.services.hub.ingest import process_watcher_file
@@ -25,12 +17,18 @@ from endoreg_db.services.imports.processing import record_published_import
 from endoreg_db.services.raw_pdf_files.integrity import (
     verify_and_persist_processed_report_sha256,
 )
+from endoreg_db.services.reports.import_fencing import (
+    acquire_report_import_fence,
+    report_import_finalization_guard,
+)
+from endoreg_db.services.reports.import_lifecycle import ReportImportLifecycle
 from endoreg_db.utils import paths as paths_module
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     get_file_hash,
 )
 from endoreg_db.utils.storage import save_local_file
+from tests.helpers.pdf import render_single_page_pdf
 
 
 @pytest.mark.django_db

@@ -1,14 +1,13 @@
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from typing import Any, Protocol, cast
 
-from endoreg_db.openapi import OpenApiAPIView as APIView
-from rest_framework.response import Response
-from rest_framework import status
 from django.db.models import Count, Q
+from rest_framework import status
 from rest_framework.request import Request
-import logging
+from rest_framework.response import Response
 
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
@@ -17,8 +16,9 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.services.audit.integrity import public_audit_integrity_status
+from endoreg_db.utils.permissions import EnvironmentAwarePermission
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ class _SensitiveMetaLike(Protocol):
     patient_first_name: str | None
     patient_last_name: str | None
     examination_date: datetime | date | None
-    center: "_CenterLike | None"
+    center: _CenterLike | None
 
 
 class _CenterLike(Protocol):

@@ -10,21 +10,21 @@ from django.utils import timezone
 
 from endoreg_db.models import (
     NetworkNode,
-    StorageArtifactPlacement,
     StorageArtifactKind,
+    StorageArtifactPlacement,
     StorageNodeCapability,
     StorageNodeState,
     StorageReservation,
 )
 from endoreg_db.services.hub.storage_placement import (
+    STORAGE_CONTROL_CONTRACT_VERSION,
     PlacementError,
     PlacementErrorCode,
     PlacementPolicy,
     PlacementRequest,
     ReservationTransitionRequest,
-    STORAGE_CONTROL_CONTRACT_VERSION,
-    reserve_storage_placement,
     plan_storage_placement,
+    reserve_storage_placement,
     transition_storage_reservation,
 )
 

@@ -4,23 +4,23 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
-from django.core.files.base import ContentFile
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import Center, Frame, VideoFile
-from endoreg_db.views import access_control
 from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
-from endoreg_db.services.video_storage.workflow import evidence_as_json
-from endoreg_db.views.video.video_timeline import VideoFrameNeighborhoodView
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_storage.workflow import evidence_as_json
+from endoreg_db.views import access_control
+from endoreg_db.views.video.video_timeline import VideoFrameNeighborhoodView
 from tests.helpers.media_states import grant_cross_center_read
 
 pytestmark = pytest.mark.django_db

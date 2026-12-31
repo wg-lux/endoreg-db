@@ -1,12 +1,17 @@
 from __future__ import annotations
+
 from enum import StrEnum
 
 from django.db import models
 
 from endoreg_db.utils.rust_backend import (
     anonymization_status_phase as rust_anonymization_status_phase,
-    anonymization_status_rules,
+)
+from endoreg_db.utils.rust_backend import anonymization_status_rules
+from endoreg_db.utils.rust_backend import (
     derive_anonymization_status as rust_derive_anonymization_status,
+)
+from endoreg_db.utils.rust_backend import (
     derive_report_anonymization_status as rust_derive_report_anonymization_status,
 )
 

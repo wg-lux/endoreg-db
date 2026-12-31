@@ -1,8 +1,8 @@
 # endoreg_db/serializers/video/video_file_list.py
 from __future__ import annotations
 
-from typing import Literal, cast, TYPE_CHECKING
 import logging
+from typing import TYPE_CHECKING, Literal, cast
 
 from rest_framework import serializers
 
@@ -15,22 +15,23 @@ if TYPE_CHECKING:
 else:
     _ModelSerializerMeta = object
 
+from lx_dtypes.models.contracts.video_segment_validation import (
+    PostValidationRebuildSummaryData,
+)
+
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.services.annotations.workflow import (
-    validated_annotators_for_video,
+from endoreg_db.serializers.label_video_segment.label_video_segment import (
+    LabelVideoSegmentTimelineSerializer,
 )
 from endoreg_db.services.annotations.segment_validation_workflow import (
     post_validation_rebuild_summary,
     resolve_segment_annotation_status,
     segment_annotations_are_final,
 )
-from endoreg_db.serializers.label_video_segment.label_video_segment import (
-    LabelVideoSegmentTimelineSerializer,
+from endoreg_db.services.annotations.workflow import (
+    validated_annotators_for_video,
 )
 from endoreg_db.utils.video.timeline import VideoTimelineMappingError
-from lx_dtypes.models.contracts.video_segment_validation import (
-    PostValidationRebuildSummaryData,
-)
 
 logger = logging.getLogger(__name__)
 

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pstats
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from contextlib import nullcontext
-from endoreg_db.services.imports.execution import ImportExecutionFence
 
+from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.utils import profiling
 
 

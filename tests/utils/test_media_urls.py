@@ -9,11 +9,11 @@ from endoreg_db.utils.media_urls import (
     build_absolute_media_url,
     build_patient_timeline_path,
     build_pdf_stream_path,
+    build_video_frame_decoded_stream_path,
+    build_video_frame_stream_path,
     build_video_hls_key_path,
     build_video_hls_playlist_path,
     build_video_hls_segment_base_path,
-    build_video_frame_decoded_stream_path,
-    build_video_frame_stream_path,
     build_video_stream_path,
 )
 

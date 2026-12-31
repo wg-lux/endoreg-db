@@ -4,15 +4,10 @@ import logging
 from typing import TYPE_CHECKING, Protocol, cast
 
 from django.db import transaction
-from endoreg_db import endoreg_rust_backend as native
 from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
-from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
 
-from endoreg_db.services.patient_identity.external_ids import (
-    assign_patient_external_id,
-    split_patient_external_id,
-)
-
+from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.clinical_lifecycle.facts import report_record_facts
 from endoreg_db.services.clinical_lifecycle.persistence import (
     advance_workflow_if_journaled,
     require_workflow_transition,
@@ -21,7 +16,12 @@ from endoreg_db.services.clinical_lifecycle.state_machine import (
     ClinicalLifecycleEvent,
     ClinicalRecordKind,
 )
-from endoreg_db.services.clinical_lifecycle.facts import report_record_facts
+from endoreg_db.services.patient_identity.external_ids import (
+    assign_patient_external_id,
+    split_patient_external_id,
+)
+from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
+
 from .integrity import (
     ProcessedReportIntegrityError,
     require_usable_completed_report,
@@ -48,7 +48,7 @@ class _ValidatedSensitiveMeta(Protocol):
 
 @identity_rotation_transaction
 def validate_report_metadata_annotation(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     extracted_data_dict: PdfFileMetaJsonObject | None = None,
     *,
     delete_original_raw: bool = True,

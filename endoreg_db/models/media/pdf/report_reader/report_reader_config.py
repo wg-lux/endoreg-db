@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.models.administration.person.names.first_name import FirstName
     from endoreg_db.models.administration.person.names.last_name import LastName
+
     from .report_reader_flag import ReportReaderFlag
 
 
@@ -31,11 +32,11 @@ class _ManyToManyRows(Protocol[_RowModel]):
 
 
 class _ReportReaderPdfType(Protocol):
-    patient_info_line: "ReportReaderFlag"
-    endoscope_info_line: "ReportReaderFlag"
-    examiner_info_line: "ReportReaderFlag"
-    cut_off_below_lines: _ManyToManyRows["ReportReaderFlag"]
-    cut_off_above_lines: _ManyToManyRows["ReportReaderFlag"]
+    patient_info_line: ReportReaderFlag
+    endoscope_info_line: ReportReaderFlag
+    examiner_info_line: ReportReaderFlag
+    cut_off_below_lines: _ManyToManyRows[ReportReaderFlag]
+    cut_off_above_lines: _ManyToManyRows[ReportReaderFlag]
 
 
 class ReportReaderConfig(models.Model):
@@ -92,7 +93,7 @@ class ReportReaderConfig(models.Model):
         _str = f"ReportReaderConfig: {self.locale} (id: {self.pk}\n"
         return _str
 
-    def update_names_by_center(self, center: "Center", save: bool = True) -> None:
+    def update_names_by_center(self, center: Center, save: bool = True) -> None:
         """Updates the first and last name lists based on the names associated with a Center."""
         first_names = cast(_ManyToManySetter["FirstName"], self.first_names)
         last_names = cast(_ManyToManySetter["LastName"], self.last_names)

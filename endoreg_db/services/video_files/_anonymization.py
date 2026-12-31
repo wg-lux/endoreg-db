@@ -4,26 +4,36 @@ import logging
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, cast
 from uuid import uuid4
-from typing import TYPE_CHECKING, Optional, Protocol, cast
+
+from django.db import transaction
 from lx_dtypes.models.contracts.endoscopy_processor import (
     roi_box_or_none_from_object,
 )
-from django.db import transaction
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.import_files.file_storage.cleanup import safe_cleanup_staging_file
-from endoreg_db.services.video_files.anonymization import merge_outside_frame_intervals
+from endoreg_db.import_files.file_storage.state_management import ensure_video_hls
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
-from endoreg_db.import_files.file_storage.state_management import ensure_video_hls
+from endoreg_db.services.video_files.anonymization import merge_outside_frame_intervals
+from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.canonical_timelines import (
+    append_canonical_timeline_history,
+    capture_canonical_timeline,
+    validate_canonical_output,
+)
 from endoreg_db.services.video_storage.generation_cleanup import (
     commit_processed_replacements,
-    record_processed_replacement,
     reconcile_previous_processed_cleanup,
+    record_processed_replacement,
     schedule_processed_generation_cleanup,
+)
+from endoreg_db.services.video_storage.processed_timelines import (
+    publish_processed_coordinates,
 )
 from endoreg_db.services.video_storage.workflow import (
     configured_video_storage_profile,
@@ -31,26 +41,16 @@ from endoreg_db.services.video_storage.workflow import (
     segment_timeline_references,
     validate_normalized_output,
 )
-from endoreg_db.services.video_storage.canonical_timelines import (
-    append_canonical_timeline_history,
-    capture_canonical_timeline,
-    validate_canonical_output,
-)
-from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.services.video_storage.processed_timelines import (
-    publish_processed_coordinates,
-)
-from endoreg_db.utils.file_operations import get_file_hash
-from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
-from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.ffmpeg_wrapper import mask_video_to_roi_and_blacken_intervals
 from endoreg_db.utils.file_operations import (
-    safe_rmtree,
+    get_file_hash,
     safe_delete_field_file,
+    safe_rmtree,
     safe_unlink_file,
 )
+from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
 from endoreg_db.utils.storage import save_local_file
-
-from endoreg_db.utils.ffmpeg_wrapper import mask_video_to_roi_and_blacken_intervals
+from endoreg_db.utils.storage.files import canonical_media_name
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile
@@ -293,8 +293,8 @@ def _anonymize_owned(video: "VideoFile", delete_original_raw: bool = False) -> b
 def _cleanup_raw_assets(
     raw_video_hash: "str",
     raw_file_name: str = "",
-    raw_file_path: Optional[Path] = None,
-    raw_frame_dir: Optional[Path] = None,
+    raw_file_path: Path | None = None,
+    raw_frame_dir: Path | None = None,
 ):
     """
     Deletes the original raw video file and its extracted frames directory.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -99,7 +99,7 @@ def test_direct_training_run_update_validates_before_querying() -> None:
 
 
 def test_direct_training_run_update_canonicalizes_all_json_fields() -> None:
-    completed_at = datetime(2026, 7, 31, 8, 30, tzinfo=timezone.utc)
+    completed_at = datetime(2026, 7, 31, 8, 30, tzinfo=UTC)
 
     normalized = training._validated_model_training_run_updates(
         {

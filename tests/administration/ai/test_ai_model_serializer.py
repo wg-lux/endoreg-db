@@ -1,13 +1,15 @@
-from django.test import TestCase  # Import TestCase
 from collections.abc import Mapping
 from typing import Protocol, cast
-from endoreg_db.models import AiModel, ModelType
-from endoreg_db.serializers.administration.ai import AiModelSerializer
+
+from django.test import TestCase  # Import TestCase
 from lx_dtypes.models.contracts import (
     AiModelSerializerInputPayload,
     validate_ai_model_serializer_output_payload,
 )
 from lx_dtypes.models.contracts.json_types import JsonObject
+
+from endoreg_db.models import AiModel, ModelType
+from endoreg_db.serializers.administration.ai import AiModelSerializer
 
 
 class _SerializerDataCarrier(Protocol):

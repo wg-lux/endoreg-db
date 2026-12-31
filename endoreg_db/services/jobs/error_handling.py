@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 import errno
 import logging
+from collections.abc import Callable, Sequence
 from typing import NoReturn, Protocol, cast
 
 from django.apps import apps
@@ -16,7 +16,6 @@ from endoreg_db.exceptions import (
 )
 from endoreg_db.utils.rust_backend import database_retry_delay_seconds
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
-
 
 logger = logging.getLogger("endoreg_db.jobs")
 

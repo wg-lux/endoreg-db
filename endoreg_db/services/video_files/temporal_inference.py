@@ -44,6 +44,9 @@ from endoreg_db.schemas.temporal_inference import (
     CanonicalTemporalOptions,
     UploadPredictionOperation,
 )
+from endoreg_db.services.annotations.segment_validation_workflow import (
+    is_outside_frame_blackening_history,
+)
 from endoreg_db.services.annotations.workflow import (
     mark_frame_prediction_completed,
     mark_frame_prediction_reset,
@@ -53,31 +56,28 @@ from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
     ensure_secure_transport_for_job_kind,
 )
-from endoreg_db.services.jobs.video_task_cleanup import rollback_video_frame_artifacts
 from endoreg_db.services.jobs.processing_history import (
     set_history_task_id as _set_history_task_id,
 )
-from endoreg_db.services.video_files.ai import predict_video
-from endoreg_db.services.video_files.frames import delete_video_frames
-from endoreg_db.services.video_files.metadata import update_video_meta
+from endoreg_db.services.jobs.video_task_cleanup import rollback_video_frame_artifacts
 from endoreg_db.services.video_files._ai import (
     VideoFrameScoreResult,
+)
+from endoreg_db.services.video_files._segments import (
+    convert_sequences_to_db_segments,
 )
 from endoreg_db.services.video_files._time import (
     require_video_source_timeline,
     video_source_timeline,
 )
-from endoreg_db.services.video_files._segments import (
-    convert_sequences_to_db_segments,
-)
+from endoreg_db.services.video_files.ai import predict_video
 from endoreg_db.services.video_files.frame_coordinates import (
     annotation_artifact_kind,
     prediction_frame_boundaries,
 )
+from endoreg_db.services.video_files.frames import delete_video_frames
+from endoreg_db.services.video_files.metadata import update_video_meta
 from endoreg_db.utils.video.timeline import VideoTimelineMappingError
-from endoreg_db.services.annotations.segment_validation_workflow import (
-    is_outside_frame_blackening_history,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -1825,9 +1825,7 @@ def dispatch_video_temporal_inference(
             status=reservation_status,
             video_id=int(video_id),
             model_meta_id=int(model_meta_id),
-            queue=str(
-                (_normalized_history_config(history.config).get("queue") or queue)
-            ),
+            queue=str(_normalized_history_config(history.config).get("queue") or queue),
             history_id=history.pk,
             reason=TEMPORAL_INFERENCE_DEFERRED_REASON_REPROCESSING,
             message="Video reprocessing is active. Prediction was not queued.",
@@ -1860,9 +1858,7 @@ def dispatch_video_temporal_inference(
             status=reservation_status,
             video_id=int(video_id),
             model_meta_id=int(model_meta_id),
-            queue=str(
-                (_normalized_history_config(history.config).get("queue") or queue)
-            ),
+            queue=str(_normalized_history_config(history.config).get("queue") or queue),
             history_id=history.pk,
         )
 

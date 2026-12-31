@@ -11,10 +11,10 @@ from lx_dtypes.models.contracts.application_settings import (
 )
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from endoreg_db.openapi import api_view
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_write_file,

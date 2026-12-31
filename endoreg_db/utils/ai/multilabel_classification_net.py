@@ -5,18 +5,17 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 import numpy as np
+import sklearn.metrics as sk_metrics  # pyright: ignore[reportMissingTypeStubs]
 import torch
 import torch.nn as nn
-from pytorch_lightning import LightningModule
-from pytorch_lightning.utilities.types import OptimizerLRScheduler
-from numpy.typing import NDArray
-from safetensors import torch as safetensors_torch
-import sklearn.metrics as sk_metrics  # pyright: ignore[reportMissingTypeStubs]
-from torchvision import models  # pyright: ignore[reportMissingTypeStubs]
-
 from lx_dtypes.models.contracts.multilabel_classification import (
     MultiLabelBackboneName,
 )
+from numpy.typing import NDArray
+from pytorch_lightning import LightningModule
+from pytorch_lightning.utilities.types import OptimizerLRScheduler
+from safetensors import torch as safetensors_torch
+from torchvision import models  # pyright: ignore[reportMissingTypeStubs]
 
 from .checkpoint import restricted_checkpoint
 from .model_training.model_backbones import (

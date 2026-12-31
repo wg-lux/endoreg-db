@@ -17,15 +17,13 @@ from endoreg_db.services.annotations.buckets import (
     build_dataset_target_buckets,
     build_segment_frame_buckets,
 )
-from endoreg_db.utils.model_fields import (
-    model_bool as _model_bool,
-    model_datetime as _model_datetime,
-    model_int as _model_int,
-    model_optional_int as _model_optional_int,
-    model_optional_text as _model_optional_text,
-    model_text as _model_text,
-    model_value as _model_value,
-)
+from endoreg_db.utils.model_fields import model_bool as _model_bool
+from endoreg_db.utils.model_fields import model_datetime as _model_datetime
+from endoreg_db.utils.model_fields import model_int as _model_int
+from endoreg_db.utils.model_fields import model_optional_int as _model_optional_int
+from endoreg_db.utils.model_fields import model_optional_text as _model_optional_text
+from endoreg_db.utils.model_fields import model_text as _model_text
+from endoreg_db.utils.model_fields import model_value as _model_value
 
 if TYPE_CHECKING:
     from endoreg_db.models.aidataset.aidataset import AIDataSet

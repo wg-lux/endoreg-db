@@ -1,31 +1,32 @@
 from __future__ import annotations
+
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from importlib import import_module
 from logging import getLogger
 from pathlib import Path
-from django.core.files.base import ContentFile
-from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Protocol, Unpack, cast
-from collections.abc import Generator
 from uuid import uuid4
 
+from django.core.files.base import ContentFile
 from django.db import transaction
-
-# Assuming ModelMeta, AiModel, LabelSet are importable from the correct locations
-# Adjust imports based on your project structure if necessary
-from ..administration.ai.ai_model import AiModel
-from ..label.label_set import LabelSet
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.utils.file_operations import (
-    ensure_directory,
-    safe_rmtree,
-)
 from lx_dtypes.models.contracts import model_meta as model_meta_contract
 from lx_dtypes.models.contracts.model_meta_logic import (
     ModelMetaCreateFromFileKwargsData,
     ModelMetaCreateFromFileKwargsPayload,
     ModelMetaInferredDefaultsPayload,
 )
+
+from endoreg_db.utils.file_operations import (
+    ensure_directory,
+    safe_rmtree,
+)
+from endoreg_db.utils.paths import get_runtime_paths
+
+# Assuming ModelMeta, AiModel, LabelSet are importable from the correct locations
+# Adjust imports based on your project structure if necessary
+from ..administration.ai.ai_model import AiModel
+from ..label.label_set import LabelSet
 
 logger = getLogger("ai_model")
 
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 
 class _AiModelActiveMetaLike(Protocol):
     active_meta_id: int | None
-    active_meta: "ModelMeta"
+    active_meta: ModelMeta
     name: str
 
     def save(self, *, update_fields: Sequence[str]) -> None: ...
@@ -119,7 +120,7 @@ def _get_model_meta_class():
 
 
 def get_latest_version_number_logic(
-    cls: type["ModelMeta"], meta_name: str, model_name: str
+    cls: type[ModelMeta], meta_name: str, model_name: str
 ) -> int:
     """
     Finds the highest numerical version for a given meta_name and model_name.
@@ -153,7 +154,7 @@ def get_latest_version_number_logic(
 
 @transaction.atomic
 def create_from_file_logic(
-    cls: type["ModelMeta"],
+    cls: type[ModelMeta],
     meta_name: str,
     model_name: str,
     labelset_name: str,
@@ -162,7 +163,7 @@ def create_from_file_logic(
     requested_version: str | None = None,
     bump_if_exists: bool = False,
     **kwargs: Unpack[ModelMetaCreateFromFileKwargsData],
-) -> "ModelMeta":
+) -> ModelMeta:
     """
     Logic to create or update a ModelMeta instance from a weights file.
 
@@ -258,7 +259,7 @@ def create_from_file_logic(
         model_meta.weights.name = saved_name
         model_meta.save(update_fields=["weights"])
     except Exception as e:
-        raise IOError("Failed to store model weights through encrypted storage") from e
+        raise OSError("Failed to store model weights through encrypted storage") from e
 
     # --- Optionally update AiModel's active_meta ---
     # You might want to add logic here to automatically set the newly created/updated
@@ -359,7 +360,7 @@ def _parse_axes(axes_value: str | Iterable[str | int]) -> list[int]:
 
 
 def get_inference_dataset_config_logic(
-    model_meta: "ModelMeta",
+    model_meta: ModelMeta,
 ) -> model_meta_contract.ModelMetaInferenceDatasetConfigPayload:
     # This would typically extract relevant fields from model_meta
     # for configuring a dataset during inference
@@ -380,11 +381,11 @@ def get_inference_dataset_config_logic(
 
 
 def get_model_meta_by_name_version_logic(
-    cls: type["ModelMeta"],
+    cls: type[ModelMeta],
     meta_name: str,
     model_name: str,
     version: str | None = None,
-) -> "ModelMeta":
+) -> ModelMeta:
     """
     Retrieves a ModelMeta instance by name, model name, and optionally version.
     If version is None, retrieves the latest version based on date_created.
@@ -416,7 +417,7 @@ def get_model_meta_by_name_version_logic(
             )
 
 
-def _model_meta_weights_exist(model_meta: "ModelMeta") -> bool:
+def _model_meta_weights_exist(model_meta: ModelMeta) -> bool:
     if not model_meta.weights:
         return False
     try:
@@ -428,10 +429,10 @@ def _model_meta_weights_exist(model_meta: "ModelMeta") -> bool:
 
 
 def _copy_weights_to_existing_model_meta(
-    model_meta: "ModelMeta",
+    model_meta: ModelMeta,
     *,
     source_weights_path: Path,
-) -> "ModelMeta":
+) -> ModelMeta:
     current_name = str(model_meta.weights.name or "").strip()
     if current_name:
         relative_dest_path = Path(current_name)
@@ -523,11 +524,11 @@ def infer_default_model_meta_from_hf(
 
 
 def setup_default_from_huggingface_logic(
-    cls: type["ModelMeta"],
+    cls: type[ModelMeta],
     model_id: str,
     labelset_name: str | None = None,
     labelset_version: int | str | None = None,
-) -> "ModelMeta":
+) -> ModelMeta:
     """
     Downloads model weights from Hugging Face and auto-fills ModelMeta fields.
     """

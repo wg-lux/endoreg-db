@@ -7,13 +7,18 @@ from typing import Literal, cast
 
 from django.db import connection, models, transaction
 from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
+from lx_dtypes.models.contracts.package_snapshot import (
+    PackageSnapshot,
+    build_package_snapshot,
+    restore_package_snapshot,
+)
 from lx_dtypes.models.contracts.reference_catalog import (
     CATALOG_RECORD_TYPES,
+    TERMINOLOGY_REFERENCE_MODELS,
     CatalogIdentity,
     CatalogRecordBase,
     ReferenceCatalogPayload,
     ReferenceKind,
-    TERMINOLOGY_REFERENCE_MODELS,
 )
 from lx_dtypes.models.contracts.reference_catalog_snapshot import (
     CatalogBinding,
@@ -30,10 +35,15 @@ from lx_dtypes.models.contracts.reference_migration import (
     plan_reference_row_migration,
 )
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
-from lx_dtypes.models.contracts.package_snapshot import (
-    PackageSnapshot,
-    build_package_snapshot,
-    restore_package_snapshot,
+from pydantic import BaseModel, ConfigDict, Field
+
+from endoreg_db.helpers.typing import ReferenceRelation
+from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
+from endoreg_db.schemas.clinical_reference import ClinicalReferencePlan
+from endoreg_db.services.reference_data.catalog_export import export_reference_row
+from endoreg_db.services.reference_data.catalog_models import (
+    CATALOG_MODELS,
+    index_reference_rows_by_name,
 )
 from endoreg_db.services.reference_data.clinical_projection import (
     clinical_snapshot,
@@ -41,21 +51,9 @@ from endoreg_db.services.reference_data.clinical_projection import (
     plan_clinical_reference_import,
     reuse_clinical_package,
 )
-from endoreg_db.schemas.clinical_reference import ClinicalReferencePlan
-
-from pydantic import BaseModel, ConfigDict, Field
-
-from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
-from endoreg_db.services.reference_data.catalog_export import export_reference_row
-from endoreg_db.services.reference_data.catalog_models import (
-    CATALOG_MODELS,
-    index_reference_rows_by_name,
-)
 from endoreg_db.utils.file_operations import advisory_file_lock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event
-
-from endoreg_db.helpers.typing import ReferenceRelation
 
 logger = logging.getLogger(__name__)
 

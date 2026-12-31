@@ -1,11 +1,11 @@
-from django.test import TestCase
+import logging
 from logging import getLogger
 
-import logging
+from django.test import TestCase
 
-from ..helpers.data_loader import load_examination_data
 from endoreg_db.models import Examination
 
+from ..helpers.data_loader import load_examination_data
 
 logger = getLogger(__name__)
 logger.setLevel(

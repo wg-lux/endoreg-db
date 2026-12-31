@@ -1,7 +1,7 @@
 """Lossless natural-key representation for catalogue reconciliation and export."""
 
-from typing import cast
 from math import isnan
+from typing import cast
 
 from django.db import models
 from lx_dtypes.models.contracts.reference_catalog import (

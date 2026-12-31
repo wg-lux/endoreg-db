@@ -75,7 +75,7 @@ class CategoricalDistributionPayload(BaseModel):
         return {key: mapping[key] for key in keys}
 
     @model_validator(mode="after")
-    def _validate_probabilities(self) -> "CategoricalDistributionPayload":
+    def _validate_probabilities(self) -> CategoricalDistributionPayload:
         if any(
             not math.isfinite(probability) for probability in self.categories.values()
         ):

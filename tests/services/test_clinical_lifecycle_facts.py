@@ -1,53 +1,53 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from uuid import uuid4
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
-from django.contrib.auth.models import User
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 
 from endoreg_db.models import Center, Examination, RawPdfFile, VideoFile, VideoState
-from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
+from endoreg_db.models.aidataset.aidataset import AIDataSet
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
-from endoreg_db.models.state.raw_pdf import RawPdfState
-from endoreg_db.schemas.sensitive_meta_verification import (
-    SensitiveMetaVerificationCommand,
-)
-from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.state.clinical_workflow import (
     ClinicalWorkflowRecord,
     ClinicalWorkflowTransition,
 )
+from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.schemas.sensitive_meta_verification import (
+    SensitiveMetaVerificationCommand,
+)
 from endoreg_db.services.clinical_lifecycle import (
-    ClinicalRecordKind,
     AnnotationStage,
     ClinicalLifecycleEvent,
     ClinicalLifecycleTransitionError,
+    ClinicalRecordKind,
     ClinicalRecordState,
     ExportApproval,
     PrivacyStage,
     ReleaseStage,
     derive_clinical_record_state,
 )
-from endoreg_db.services.clinical_lifecycle.state_machine import (
-    require_clinical_transition,  # projection-only, tests only
-)
 from endoreg_db.services.clinical_lifecycle.facts import (
     report_record_facts,
     video_record_facts,
 )
+from endoreg_db.services.clinical_lifecycle.state_machine import (
+    require_clinical_transition,  # projection-only, tests only
+)
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
 )
 from endoreg_db.services.privacy.quality_evaluation import (
     clear_sensitive_meta_direct_identifiers,
 )
+from tests.helpers.media_states import create_media_state
 
 pytestmark = pytest.mark.django_db
 
@@ -237,6 +237,7 @@ def test_validated_report_cannot_be_released() -> None:
 @pytest.fixture
 def annotation_documents() -> tuple[PatientExamination, RawPdfFile, RawPdfFile]:
     from django.core.files.base import ContentFile
+
     from endoreg_db.services.raw_pdf_files.integrity import (
         verify_and_persist_processed_report_sha256,
     )
@@ -570,6 +571,7 @@ def test_unapproved_video_cannot_enter_dataset(reverse: bool) -> None:
 def test_journal_and_explicit_dataset_membership_advance_once() -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from django.db import connections
 
     video = _video(
@@ -620,6 +622,7 @@ def test_erasure_receipt_with_residual_identifier_does_not_authorize_ingestion()
     video.refresh_from_db()
     assert not video_record_facts(video).direct_identifiers_erased
     from django.db import transaction
+
     from endoreg_db.services.clinical_lifecycle import ClinicalLifecycleInvariantError
 
     dataset = AIDataSet.objects.create(name=uuid4().hex)

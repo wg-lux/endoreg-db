@@ -1,16 +1,16 @@
 # pyright: reportUnknownArgumentType=false, reportUnknownLambdaType=false
 from __future__ import annotations
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from collections.abc import Generator
 
 import pytest
 from lx_dtypes.models.contracts.video_processing import VideoMaskConfig
 
-from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 import endoreg_db.services.jobs.video_correction_jobs as video_correction_jobs
+from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.services.jobs.heavy_jobs import HeavyJobKind, queue_for_job_kind
 
 

@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 # pyright: reportUnknownMemberType=false
-
 import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict, cast
@@ -13,16 +10,17 @@ from uuid import uuid4
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, connections
-from django.test import Client as DjangoClient
 from django.db.models.signals import post_init
+from django.test import Client as DjangoClient
 
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.media.pdf.pdf_processing_history import PdfProcessingHistory
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.operation_log import OperationLog
 from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.storage import ensure_local_file
+from tests.helpers.pdf import render_single_page_pdf
 
 MINIMAL_PDF_BYTES = render_single_page_pdf("Sample report")
 MINIMAL_PDF_MANIFEST = {

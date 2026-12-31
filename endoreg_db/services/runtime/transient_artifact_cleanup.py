@@ -21,15 +21,15 @@ from django.db.models import Q
 from lx_dtypes.models.contracts.json_types import JsonValue
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.import_files.context.file_lock import (
+    content_hash_lock,
+    file_lock_path,
+)
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
-from endoreg_db.import_files.context.file_lock import (
-    content_hash_lock,
-    file_lock_path,
-)
 from endoreg_db.services.hub.upload_job_files import (
     DISPOSABLE_ROLES,
     mark_inventory_file_removed,

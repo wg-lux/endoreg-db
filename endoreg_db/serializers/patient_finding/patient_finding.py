@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from endoreg_db.models.medical.patient.patient_finding import PatientFinding
 from typing import TYPE_CHECKING
 
 from rest_framework import serializers
+
+from endoreg_db.models.medical.patient.patient_finding import PatientFinding
 
 if TYPE_CHECKING:
     _ModelSerializerMeta = serializers.ModelSerializer.Meta

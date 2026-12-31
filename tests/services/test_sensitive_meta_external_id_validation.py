@@ -18,7 +18,6 @@ from endoreg_db.services.video_files.validation import (
 )
 from tests.helpers.default_objects import get_default_center
 
-
 pytestmark = pytest.mark.django_db
 
 

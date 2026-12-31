@@ -1,8 +1,9 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Iterator, Literal, NoReturn
+from typing import Literal, NoReturn
 from uuid import UUID
 
 import pytest
@@ -20,19 +21,22 @@ from endoreg_db.models import (
     ImageClassificationAnnotation,
     Label,
 )
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.video_meta import VideoMeta
 from endoreg_db.models.state.processing_history import ProcessingHistory
-from endoreg_db.services.video_files import _imports as create_from_file_module
-from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.services.video_files import imports as video_imports_module
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
+from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from endoreg_db.services.hub.media_integrity import (
     MediaIntegrityError,
     MediaIntegrityResult,
     MediaIntegrityStatus,
 )
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_files import _imports as create_from_file_module
+from endoreg_db.services.video_files import imports as video_imports_module
+from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
@@ -40,10 +44,7 @@ from endoreg_db.utils.file_operations import (
 )
 from endoreg_db.utils.paths import EndoregPathsModel
 from endoreg_db.utils.storage import save_local_file
-from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from tests.helpers.canonical_timestamps import normalization_evidence_fixture
-from endoreg_db.services.media.state import update_media_state
 
 
 def _configure_storage_layout(
@@ -1199,6 +1200,7 @@ def test_create_from_file_transcoding_failure_is_retry_safe(
 @pytest.fixture
 def encrypted_raw_storage(mock_storage: EndoregPathsModel) -> Iterator[None]:
     from django.db.models import FileField
+
     from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 
     raw_field = VideoFile._meta.get_field("raw_file")

@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from stat import S_IMODE
 from typing import cast
@@ -17,9 +17,9 @@ from pydantic import ValidationError
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.file_operations import atomic_write_file
 from workflow.scripts.import_common import (
-    ResolvedVideoReference,
     ImportReceipt,
     ReceiptProvenance,
+    ResolvedVideoReference,
     RuleResources,
     VideoHlsMaterializationJob,
     VideoTranscodeJob,
@@ -583,7 +583,7 @@ def test_receipt_rejects_non_sha256_and_non_utc_provenance() -> None:
             attempt=1,
             config_sha256="c" * 64,
             started_at=datetime(2026, 7, 28, 12),
-            completed_at=datetime(2026, 7, 28, 13, tzinfo=timezone.utc),
+            completed_at=datetime(2026, 7, 28, 13, tzinfo=UTC),
             duration_seconds=3600,
         )
 
@@ -602,7 +602,7 @@ def test_receipt_provenance_rejects_non_utc_timestamp(
             attempt=1,
             config_sha256="c" * 64,
             started_at=datetime(2026, 7, 28, 12, tzinfo=tz),
-            completed_at=datetime(2026, 7, 28, 13, tzinfo=timezone.utc),
+            completed_at=datetime(2026, 7, 28, 13, tzinfo=UTC),
             duration_seconds=3600,
         )
 
@@ -629,8 +629,8 @@ def test_receipt_provenance_rejects_completed_before_started() -> None:
             batch_id="batch-1",
             attempt=1,
             config_sha256="c" * 64,
-            started_at=datetime(2026, 7, 28, 13, tzinfo=timezone.utc),
-            completed_at=datetime(2026, 7, 28, 12, tzinfo=timezone.utc),
+            started_at=datetime(2026, 7, 28, 13, tzinfo=UTC),
+            completed_at=datetime(2026, 7, 28, 12, tzinfo=UTC),
             duration_seconds=1,
         )
 
@@ -666,7 +666,7 @@ def test_receipt_provenance_rejects_completed_before_started() -> None:
 def test_transcode_receipt_generation_contract(
     status: str, candidate: str | None, published: str, message: str | None
 ) -> None:
-    timestamp = datetime(2026, 7, 28, 13, microsecond=1, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 7, 28, 13, microsecond=1, tzinfo=UTC)
     payload = {
         "batch_id": "batch-1",
         "attempt": 1,

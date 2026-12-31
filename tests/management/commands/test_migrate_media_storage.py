@@ -9,6 +9,9 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db.models.fields.files import FieldFile
+from lx_dtypes.models.contracts.migrate_media_storage import (
+    MigrateMediaStorageSummaryPayload,
+)
 
 from endoreg_db.management.commands import migrate_media_storage as command_module
 from endoreg_db.models import Center, RawPdfFile, VideoFile
@@ -18,9 +21,6 @@ from endoreg_db.utils.paths import (
     to_protected_media_relative,
 )
 from endoreg_db.utils.storage import save_local_file
-from lx_dtypes.models.contracts.migrate_media_storage import (
-    MigrateMediaStorageSummaryPayload,
-)
 
 pytestmark = pytest.mark.django_db
 

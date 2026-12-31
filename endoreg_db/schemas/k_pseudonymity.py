@@ -20,7 +20,7 @@ class SensitiveAttributeConfig(BaseModel):
     t_closeness: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
-    def validate_allowed_values(self) -> "SensitiveAttributeConfig":
+    def validate_allowed_values(self) -> SensitiveAttributeConfig:
         _require_unique(f"allowed_values for {self.name}", self.allowed_values)
         if any(not value for value in self.allowed_values):
             raise ValueError("allowed sensitive values must not be empty")
@@ -40,7 +40,7 @@ class UtilityFeatureConfig(BaseModel):
     normalization_scale: float | None = Field(default=None, gt=0.0)
 
     @model_validator(mode="after")
-    def validate_scale(self) -> "UtilityFeatureConfig":
+    def validate_scale(self) -> UtilityFeatureConfig:
         if self.kind is UtilityFeatureKind.CONTINUOUS:
             if self.normalization_scale is None:
                 raise ValueError(
@@ -61,7 +61,7 @@ class RepairCostWeights(BaseModel):
     distribution: float = Field(default=1.0, ge=0.0)
 
     @model_validator(mode="after")
-    def require_nonzero_weight(self) -> "RepairCostWeights":
+    def require_nonzero_weight(self) -> RepairCostWeights:
         if self.size + self.sensitive_changes + self.distribution <= 0.0:
             raise ValueError("at least one repair cost weight must be positive")
         return self
@@ -88,7 +88,7 @@ class KPseudonymityReleaseConfig(BaseModel):
     repair_cost_weights: RepairCostWeights = Field(default_factory=RepairCostWeights)
 
     @model_validator(mode="after")
-    def validate_release_contract(self) -> "KPseudonymityReleaseConfig":
+    def validate_release_contract(self) -> KPseudonymityReleaseConfig:
         _require_unique("release_columns", self.release_columns)
         _require_unique("quasi_identifiers", self.quasi_identifiers)
         sensitive_names = tuple(item.name for item in self.sensitive_attributes)

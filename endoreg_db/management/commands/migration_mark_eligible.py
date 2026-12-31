@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, TypedDict, Unpack, cast
-from collections.abc import Sequence
 
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
@@ -15,10 +15,10 @@ from lx_dtypes.models.contracts.management_command import (
 )
 
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_integrity_lost,
 )
+from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 
 
 class MigrationMarkEligibleCommandOptions(TypedDict):

@@ -7,6 +7,8 @@ from unittest.mock import patch
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
+from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.models.contracts.reference_catalog import (
     ReferenceCatalogPayload,
     ReferenceKind,
@@ -15,14 +17,11 @@ from lx_dtypes.models.contracts.reference_catalog_snapshot import (
     ReferenceCatalogSnapshot,
 )
 from lx_dtypes.models.interface.DataLoader import DataLoader
-from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
-from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.terminology.terminology_loader import get_terminology_service
 
-from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
-from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
 from endoreg_db.config.settings import dataloader
-from tests.helpers import data_loader
+from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
+from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.services.reference_data.catalog import (
     CatalogPlan,
     catalog_snapshot,
@@ -33,6 +32,7 @@ from endoreg_db.services.reference_data.catalog import (
     select_catalog,
 )
 from endoreg_db.services.reference_data.catalog_models import CATALOG_MODELS
+from tests.helpers import data_loader
 
 pytestmark = pytest.mark.django_db
 

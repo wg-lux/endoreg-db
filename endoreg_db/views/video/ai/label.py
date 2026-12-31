@@ -6,6 +6,7 @@ from typing import Protocol, TypeAlias, cast
 
 from django.db.models import Q, QuerySet
 from django.shortcuts import get_object_or_404
+from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.video_ai_labels import (
     VideoAiHuggingFaceModelPayload,
     VideoAiJsonObject,
@@ -19,11 +20,9 @@ from lx_dtypes.models.contracts.video_ai_labels import (
     validate_video_ai_rerun_prediction_request,
     video_ai_json_safe_dict,
 )
-from lx_dtypes.models.contracts.json_types import JsonValue
 from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -36,6 +35,11 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.model_meta import ModelMeta
+from endoreg_db.openapi import api_view
+from endoreg_db.services.annotations.label_presentation import (
+    build_label_catalog,
+    parse_study_cohort_id,
+)
 from endoreg_db.services.video_files.temporal_inference import (
     TEMPORAL_INFERENCE_STATUS_PENDING_AFTER_REBUILD,
     TemporalInferenceConfigError,
@@ -43,10 +47,6 @@ from endoreg_db.services.video_files.temporal_inference import (
     extract_temporal_options,
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
-from endoreg_db.services.annotations.label_presentation import (
-    build_label_catalog,
-    parse_study_cohort_id,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -118,9 +118,9 @@ class _ModelMetaSource(Protocol):
 
 
 class _ModelMetaQuerySet(Protocol):
-    def select_related(self, *fields: str) -> "_ModelMetaQuerySet": ...
+    def select_related(self, *fields: str) -> _ModelMetaQuerySet: ...
 
-    def all(self) -> "_ModelMetaQuerySet": ...
+    def all(self) -> _ModelMetaQuerySet: ...
 
     def order_by(self, *fields: str) -> Iterable[_ModelMetaSource]: ...
 

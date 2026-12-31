@@ -1,10 +1,10 @@
 from django.urls import path
 
 from endoreg_db.views import (
-    public_home,
-    keycloak_login,
-    keycloak_callback,
     csrf_token_view,
+    keycloak_callback,
+    keycloak_login,
+    public_home,
 )
 
 urlpatterns = [

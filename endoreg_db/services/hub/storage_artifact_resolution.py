@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import string
+from dataclasses import dataclass
 
 from endoreg_db.models.hub.storage_placement import (
     StorageArtifactKind,

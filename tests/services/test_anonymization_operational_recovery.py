@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from tests.helpers.media_states import create_media_state
-
-
 # pyright: reportPrivateUsage=false
-
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import cast
@@ -14,7 +10,6 @@ from django.db import transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts.video_reimport import VideoReimportHistoryConfig
 
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.management.commands.check_system_health import (
     _anonymization_processing_stats,
 )
@@ -33,12 +28,13 @@ from endoreg_db.services.jobs.video_reimport_budget import (
 )
 from endoreg_db.services.jobs.video_reimport_jobs import (
     RESERVATION_CREATED,
-    _VideoReimportHistoryConfig,
     _reserve_reimport_history,
     _reset_reimport_state,
     _video_has_integrity_loss,
+    _VideoReimportHistoryConfig,
 )
-
+from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import create_media_state
 
 VALID_SHA256 = "a" * 64
 

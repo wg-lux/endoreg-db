@@ -1,23 +1,23 @@
 from __future__ import annotations
 
-from datetime import date, datetime
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-from io import StringIO
 import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from io import StringIO
+from pathlib import Path
+from threading import Barrier
 
 import pytest
+from django.core.management import CommandError, call_command
+from django.db import connection, connections
 from django.test import override_settings
 from django.utils import timezone
-from django.db import connection, connections
-from django.core.management import call_command, CommandError
 
-from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.models.administration.person.examiner.examiner import Examiner
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.examiner.examiner import Examiner
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.services.secret_rotation.identity import (
     ExaminerIdentityReviewRequired,
     IdentityReviewRequired,

@@ -41,6 +41,7 @@ from endoreg_db.models.other.study_vocabulary_publication import (
 from endoreg_db.models.other.terminology_review import TerminologyReviewEntry as Review
 from endoreg_db.schemas.study_vocabulary_publication import review_digest
 from endoreg_db.services.studies.vocabulary_clinical import examination_memberships
+
 from .clinical_projection import (
     clinical_snapshot,
     import_clinical_references_in_transaction,

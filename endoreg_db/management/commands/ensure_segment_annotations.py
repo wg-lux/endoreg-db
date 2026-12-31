@@ -17,7 +17,6 @@ from endoreg_db.services.annotations.segment_annotations import (
     ensure_segment_annotations,
 )
 
-
 type _CommandOption = None | bool | int | list[int] | str
 type _IdSequence = None | Sequence[int]
 

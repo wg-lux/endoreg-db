@@ -14,13 +14,12 @@ from lx_dtypes.terminology.terminology_loader import get_terminology_service
 from rest_framework.test import APIClient
 
 from endoreg_db.models.administration.person.patient.patient import Patient
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.report.finding_feedback import FindingFeedback
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from tests.services import test_clinical_lifecycle_facts as lifecycle
 from endoreg_db.utils.file_operations import atomic_write_file, ensure_directory
-
+from tests.services import test_clinical_lifecycle_facts as lifecycle
 
 source_documents = lifecycle.annotation_documents
 

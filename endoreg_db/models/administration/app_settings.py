@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Unpack, Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 from django.db import models
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class ApplicationSettingsManager(models.Manager["ApplicationSettings"]):
-    def get_solo(self) -> "ApplicationSettings":
+    def get_solo(self) -> ApplicationSettings:
         obj, _ = self.get_or_create(pk=1)
         return obj
 
@@ -25,14 +25,14 @@ class ApplicationSettings(models.Model):
     Stores central defaults used by imports/annotation/report workflows.
     """
 
-    center: models.ForeignKey["Center | None"] = models.ForeignKey(
+    center: models.ForeignKey[Center | None] = models.ForeignKey(
         "Center",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="+",
     )
-    processor: models.ForeignKey["EndoscopyProcessor | None"] = models.ForeignKey(
+    processor: models.ForeignKey[EndoscopyProcessor | None] = models.ForeignKey(
         "EndoscopyProcessor",
         on_delete=models.SET_NULL,
         null=True,
@@ -64,7 +64,7 @@ class ApplicationSettings(models.Model):
             ("video", "Video"),
         ],
     )
-    ai_dataset: models.ForeignKey["AIDataSet | None"] = models.ForeignKey(
+    ai_dataset: models.ForeignKey[AIDataSet | None] = models.ForeignKey(
         "AIDataSet",
         on_delete=models.SET_NULL,
         null=True,
@@ -86,7 +86,7 @@ class ApplicationSettings(models.Model):
         super().save(**kwargs)
 
     @classmethod
-    def get_solo(cls) -> "ApplicationSettings":
+    def get_solo(cls) -> ApplicationSettings:
         return cls.objects.get_solo()
 
     def __str__(self) -> str:

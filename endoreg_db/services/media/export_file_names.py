@@ -121,7 +121,7 @@ def decide_export_file_name(
 
 
 def _decide_for_video(
-    video: "VideoFile", payload: VideoFileMetaPayload
+    video: VideoFile, payload: VideoFileMetaPayload
 ) -> VideoExportFileName:
     if not video.raw_video_hash:
         raise ValueError(f"Video {video.pk} has no recording identity for export")
@@ -136,7 +136,7 @@ def _decide_for_video(
 
 
 def persist_validated_export_file_name(
-    video: "VideoFile",
+    video: VideoFile,
 ) -> VideoExportFileName | None:
     """Persist the export name once patient names have been verified.
 
@@ -186,7 +186,7 @@ def persist_validated_export_file_name(
 
 
 def _resolve_export_file_name(
-    video: "VideoFile", payload: VideoFileMetaPayload
+    video: VideoFile, payload: VideoFileMetaPayload
 ) -> VideoExportFileName:
     persisted = payload.export_file_name
     if persisted is not None and persisted.recording_hash == video.raw_video_hash:
@@ -194,14 +194,14 @@ def _resolve_export_file_name(
     return _decide_for_video(video, payload)
 
 
-def resolve_export_file_name(video: "VideoFile") -> VideoExportFileName:
+def resolve_export_file_name(video: VideoFile) -> VideoExportFileName:
     """Return this recording's persisted decision or derive a legacy decision."""
     payload = VideoFileMetaPayload.model_validate(video.meta or {})
     return _resolve_export_file_name(video, payload)
 
 
 def _approved_original_basename(
-    video: "VideoFile", decision: VideoExportFileName | None
+    video: VideoFile, decision: VideoExportFileName | None
 ) -> str | None:
     original = video.original_file_name
     if (
@@ -226,7 +226,7 @@ def _approved_original_basename(
     return basename
 
 
-def persisted_original_export_file_name_is_approved(video: "VideoFile") -> bool:
+def persisted_original_export_file_name_is_approved(video: VideoFile) -> bool:
     """Check that the exact current original name was approved for this recording."""
     try:
         payload = VideoFileMetaPayload.model_validate(video.meta or {})
@@ -235,7 +235,7 @@ def persisted_original_export_file_name_is_approved(video: "VideoFile") -> bool:
     return _approved_original_basename(video, payload.export_file_name) is not None
 
 
-def resolve_display_export_file_name(video: "VideoFile") -> VideoDisplayExportFileName:
+def resolve_display_export_file_name(video: VideoFile) -> VideoDisplayExportFileName:
     """Project the attachment label without disclosing the raw recording hash."""
     fallback = f"video_{video.pk}_anonymisiert.mp4"
     fallback_label = VideoDisplayExportFileName(

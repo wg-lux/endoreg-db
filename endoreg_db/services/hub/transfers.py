@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, BinaryIO, Literal, NotRequired, TypedDict, cast
 
 from django.core.files import File
-from django.db.models.fields.files import FieldFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import (
     DatabaseError,
@@ -21,22 +20,26 @@ from django.db import (
     transaction,
 )
 from django.db.models import QuerySet
+from django.db.models.fields.files import FieldFile
 from django.db.models.functions import Now
-from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 from lx_dtypes.models.contracts.hub_media_envelope import (
     HubMediaEnvelopeReceipt,
     validate_hub_media_receipt_matches_envelope,
 )
+from lx_dtypes.models.contracts.hub_transfer import (
+    HubTransferSensitiveMetaPayload,
+    HubTransferVideoSegmentPayload,
+)
+from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
+from lx_dtypes.models.contracts.video_provenance import (
+    VideoFrameTimeline,
+    VideoProvenanceBundle,
+    VideoProvenanceRecovery,
+)
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.imports.lease import (
-    LeaseHeartbeat,
-    owns_live_lease,
-    propose_lease_claim,
-    heartbeat_interval,
-)
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.hub.network_node import NetworkNode
 from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.models.label.annotation.image_classification import (
@@ -50,63 +53,61 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
 from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
 from endoreg_db.models.other.information_source import (
     InformationSource,
     InformationSourceManager,
 )
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
-from endoreg_db.models.state.raw_pdf import RawPdfState
-from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
-from endoreg_db.models.metadata.model_meta import ModelMeta
-from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
 from endoreg_db.models.state.processing_history.processing_history import (
     ProcessingHistory,
 )
+from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.models.state.video import VideoState
+from endoreg_db.schemas.hub_payloads import TransferPublicationPredecessor
 from endoreg_db.services.cases.auto_resolution import auto_resolve_media_case
+from endoreg_db.services.hub.audit import emit_hub_audit_event
+from endoreg_db.services.hub.cleanup import stored_media_name_referenced
+from endoreg_db.services.hub.payloads import reject_transferred_identity_hashes
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    heartbeat_interval,
+    owns_live_lease,
+    propose_lease_claim,
+)
 from endoreg_db.services.media.operation_gate import (
     video_has_active_media_operation_leases,
 )
-from endoreg_db.schemas.hub_payloads import TransferPublicationPredecessor
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
 from endoreg_db.services.runtime.status_writers import (
     set_case_resolution_status,
     set_patient_examination_report_status,
     set_transfer_status,
     update_transfer_status,
 )
-from endoreg_db.services.hub.audit import emit_hub_audit_event
-from endoreg_db.services.hub.cleanup import stored_media_name_referenced
-from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
-from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.utils.video.timeline import (
-    presentation_timestamp_seconds,
-    validate_presentation_timestamp_seconds,
-)
-from endoreg_db.services.video_storage.frame_provenance import resolve_video_provenance
-from endoreg_db.utils.file_operations import (
-    safe_delete_field_file,
-)
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage, LazyEncryptedStorage
-from endoreg_db.services.hub.payloads import reject_transferred_identity_hashes
-from endoreg_db.utils.hashs import get_file_hash
-from lx_dtypes.models.contracts.hub_transfer import (
-    HubTransferSensitiveMetaPayload,
-    HubTransferVideoSegmentPayload,
-)
-from lx_dtypes.models.contracts.video_provenance import (
-    VideoFrameTimeline,
-    VideoProvenanceBundle,
-    VideoProvenanceRecovery,
-)
 from endoreg_db.services.video_files.segment_coordinates import (
     SegmentFrameRange,
     segment_timeline_coordinates,
     wire_timeline_coordinates,
 )
+from endoreg_db.services.video_files.state import get_or_create_video_state
+from endoreg_db.services.video_storage.frame_provenance import resolve_video_provenance
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage, LazyEncryptedStorage
+from endoreg_db.utils.file_operations import (
+    safe_delete_field_file,
+)
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.structured_logging import hash_identifier
+from endoreg_db.utils.video.timeline import (
+    presentation_timestamp_seconds,
+    validate_presentation_timestamp_seconds,
+)
+
 from .hub_record_identity import (
     assert_examination_matches_identity,
     assert_existing_meta_matches_identity,

@@ -34,7 +34,6 @@ from endoreg_db.models.state.clinical_workflow import (
     ClinicalWorkflowRecord,
     ClinicalWorkflowTransition,
 )
-
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 from .facts import report_record_facts, video_record_facts

@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-from endoreg_db.services.hub.upload_job_state_machine import (
-    mark_upload_job_error,
-)
-
 # Direct lifecycle boundary coverage is intentional.
 # pyright: reportPrivateUsage=false
-
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,8 +13,12 @@ from django.utils import timezone
 from pytest import MonkeyPatch
 
 from endoreg_db.config.env import EnvironmentValueError
+from endoreg_db.import_files.report_import_service import ReportImportService
 from endoreg_db.models import Center, RawPdfFile, ReportLlmInferenceJob, UploadJob
 from endoreg_db.schemas.report_llm import ReportLlmReimportRequestPayload
+from endoreg_db.services.hub.upload_job_state_machine import (
+    mark_upload_job_error,
+)
 from endoreg_db.services.jobs.report_llm_jobs import (
     dispatch_report_llm_import,
     dispatch_report_llm_reimport,
@@ -28,7 +27,6 @@ from endoreg_db.services.jobs.report_llm_jobs import (
     report_llm_job_payload,
 )
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
-from endoreg_db.import_files.report_import_service import ReportImportService
 from endoreg_db.services.reports.import_fencing import (
     acquire_report_import_fence,
     report_import_finalization_guard,
@@ -332,8 +330,8 @@ def test_report_upload_import_inline_returns_report_poll_url_after_completion(
         assert _kwargs["center_key"] == center.center_key
         fence = acquire_report_import_fence(report.pdf_hash)
         from lx_dtypes.models.contracts.report_anonymization import (
-            ReportExtractionReceipt,
             ReportExtractionEvidence,
+            ReportExtractionReceipt,
         )
 
         report.raw_meta = {
@@ -491,6 +489,7 @@ def test_losing_report_delivery_leaves_job_and_metadata_unchanged(
     database_outage: bool,
 ) -> None:
     from unittest.mock import Mock
+
     from endoreg_db.services.jobs import report_llm_jobs
     from endoreg_db.services.reports.import_fencing import ReportImportBusyError
 
@@ -670,16 +669,17 @@ def test_reimport_keeps_identity_evidence_through_rotation(
     tampered: bool,
 ) -> None:
     from django.test import override_settings
-    from endoreg_db.models import SensitiveMeta
-    from endoreg_db.services.jobs.report_llm_jobs import _ReportJobLifecycle
-    from tests.import_files.test_report_anonymization_contract import (
-        _persistence_result,
-    )
+
     from endoreg_db.import_files.processing.report_processing.report_anonymization import (
         persist_report_anonymization_result,
     )
+    from endoreg_db.models import SensitiveMeta
+    from endoreg_db.services.jobs.report_llm_jobs import _ReportJobLifecycle
     from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
     from tests.conftest import gen_salt_pair
+    from tests.import_files.test_report_anonymization_contract import (
+        _persistence_result,
+    )
     from tests.services.test_identity_salt_rotation import make_identity
     from tests.services.test_secret_rotation import write_ring
 

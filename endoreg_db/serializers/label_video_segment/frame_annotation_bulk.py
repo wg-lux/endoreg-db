@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from pydantic import ValidationError as PydanticValidationError
-from rest_framework import serializers
-
-from endoreg_db.models.label.label import Label
 from lx_dtypes.models.contracts.video_frame_annotations import (
     FrameAnnotationBulkItemData,
     FrameAnnotationBulkItemPayload,
     dump_frame_annotation_bulk_item,
 )
+from pydantic import ValidationError as PydanticValidationError
+from rest_framework import serializers
+
+from endoreg_db.models.label.label import Label
 
 
 class _FrameAnnotationBulkItemAttrs(TypedDict, total=False):

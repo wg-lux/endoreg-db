@@ -30,11 +30,11 @@ page access logic) will also break — so this test suite protects the entire
 Keycloak → Django → frontend capability chain.
 """
 
+from typing import Protocol, cast
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractUser, Group
 from django.test import TestCase
-from typing import Protocol, cast
-
 
 User = get_user_model()
 

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from itertools import chain
 from typing import TYPE_CHECKING, Protocol, cast
-from collections.abc import Sequence
 
 from pydantic import BaseModel, Field, SkipValidation
 
@@ -22,6 +22,16 @@ from endoreg_db.models.medical.finding.finding_intervention import (
     FindingIntervention,
 )
 from endoreg_db.models.medical.laboratory.lab_value import LabValue
+from endoreg_db.models.medical.medication.medication import Medication
+from endoreg_db.models.medical.medication.medication_indication import (
+    MedicationIndication,
+)
+from endoreg_db.models.medical.medication.medication_intake_time import (
+    MedicationIntakeTime,
+)
+from endoreg_db.models.medical.medication.medication_schedule import (
+    MedicationSchedule,
+)
 from endoreg_db.models.medical.patient.patient_disease import PatientDisease
 from endoreg_db.models.medical.patient.patient_event import PatientEvent
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
@@ -34,16 +44,6 @@ from endoreg_db.models.medical.patient.patient_lab_sample import (
     PatientLabSampleType,
 )
 from endoreg_db.models.medical.patient.patient_lab_value import PatientLabValue
-from endoreg_db.models.medical.medication.medication import Medication
-from endoreg_db.models.medical.medication.medication_indication import (
-    MedicationIndication,
-)
-from endoreg_db.models.medical.medication.medication_intake_time import (
-    MedicationIntakeTime,
-)
-from endoreg_db.models.medical.medication.medication_schedule import (
-    MedicationSchedule,
-)
 from endoreg_db.models.medical.patient.patient_medication import PatientMedication
 from endoreg_db.models.medical.patient.patient_medication_schedule import (
     PatientMedicationSchedule,
@@ -286,7 +286,7 @@ class ModelLinks(BaseModel):
 
         return None
 
-    def match_any(self, other: "ModelLinks") -> bool:
+    def match_any(self, other: ModelLinks) -> bool:
         """
         Determines if any linked model in this instance is also present in another ModelLinks instance.
 

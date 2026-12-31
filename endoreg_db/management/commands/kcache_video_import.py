@@ -27,8 +27,8 @@ from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProc
 from endoreg_db.services.hub.deployment import local_study_server_mode_enabled
 from endoreg_db.utils.file_operations import (
     atomic_handoff_file,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
 from endoreg_db.utils.paths import get_runtime_paths
 
@@ -484,8 +484,7 @@ def _resolve_drop_name(
 
 def _iter_file_chunks(path: Path) -> Iterator[bytes]:
     with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_CHUNK_SIZE), b""):
-            yield chunk
+        yield from iter(lambda: handle.read(_CHUNK_SIZE), b"")
 
 
 def video_payload_for_upload_job(upload_job: UploadJob) -> dict[str, object] | None:

@@ -6,8 +6,8 @@ from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.services.reports.import_state_machine import (
     validate_report_import_claim,
     validate_report_import_failure,
-    validate_report_import_success,
     validate_report_import_ownership_lost,
+    validate_report_import_success,
 )
 
 pytestmark = pytest.mark.no_db

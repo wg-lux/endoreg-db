@@ -23,9 +23,9 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
-from importlib import import_module
 
 from django.conf import settings
 from django.core.cache import cache

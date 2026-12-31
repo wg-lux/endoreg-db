@@ -1,31 +1,12 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
 from collections.abc import Iterable
+from datetime import datetime, timedelta
 from typing import Protocol, cast
 
 from django.db.models import QuerySet
 from django.utils import timezone
-from pydantic import ValidationError
-from rest_framework import status
-from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
-from rest_framework.request import Request
-from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
-
-from endoreg_db.models.state.anonymization import (
-    AnonymizationPhase,
-    AnonymizationState,
-    anonymization_phase,
-)
-from endoreg_db.schemas.case_documents import CaseDocumentMediaType
-from endoreg_db.exceptions import MediaOperationDeferred
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.authz.permissions import PolicyPermission
-from endoreg_db.views.access_control import filter_center_scoped_queryset
 from lx_dtypes.models.contracts.media_management import (
     MediaManagementCleanupQueryPayload,
     MediaManagementCleanupResultPayload,
@@ -34,6 +15,25 @@ from lx_dtypes.models.contracts.media_management import (
     MediaManagementResetStatusResponsePayload,
     MediaManagementSummaryPayload,
 )
+from pydantic import ValidationError
+from rest_framework import status
+from rest_framework.decorators import permission_classes
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.state.anonymization import (
+    AnonymizationPhase,
+    AnonymizationState,
+    anonymization_phase,
+)
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.openapi import api_view
+from endoreg_db.schemas.case_documents import CaseDocumentMediaType
+from endoreg_db.views.access_control import filter_center_scoped_queryset
 
 logger = logging.getLogger(__name__)
 DELETION_BLOCKED_DETAIL = (

@@ -2,33 +2,35 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date as dt_date, datetime, time as dt_time
-from uuid import UUID
+from datetime import date as dt_date
+from datetime import datetime
+from datetime import time as dt_time
 from typing import Protocol, TypeAlias, cast
+from uuid import UUID
 
 from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 from django.db.models.query import QuerySet
-from django.utils import timezone
 from django.http import Http404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
+from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
-from endoreg_db.models.label.label import Label
 from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.services.video_files.streaming import get_active_video_file
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,

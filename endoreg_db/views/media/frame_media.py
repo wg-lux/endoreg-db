@@ -3,27 +3,26 @@ from __future__ import annotations
 import logging
 from typing import Protocol, TypeGuard, cast
 
-from django.http import StreamingHttpResponse
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, StreamingHttpResponse
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
-from endoreg_db.models.media.video.video_file import VideoFile
+import endoreg_db.utils.frame_stream as frame_stream_utils
 from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.services.media.operation_gate import create_video_stream_lease
 from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.utils.cors import resolve_response_origin
+from endoreg_db.utils.frame_stream import EncodedFrameSample
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.utils.storage_streaming import add_cors_headers
 from endoreg_db.views.access_control import (
     CenterScopedVideoPermission,
     assert_anonymized_center_scope_allowed,
     assert_center_scope_allowed,
 )
-from endoreg_db.utils.storage_streaming import add_cors_headers
-from endoreg_db.services.media.operation_gate import create_video_stream_lease
-from endoreg_db.utils.cors import resolve_response_origin
-import endoreg_db.utils.frame_stream as frame_stream_utils
-from endoreg_db.utils.frame_stream import EncodedFrameSample
 
 logger = logging.getLogger(__name__)
 
@@ -50,9 +49,9 @@ read_video_file_frame_jpeg = cast(
 )
 
 
-def _add_cors_headers_if_configured[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT, frontend_origin: str | None
-) -> _ResponseT:
+def _add_cors_headers_if_configured[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT, frontend_origin: str | None
+) -> ResponseT:
     if frontend_origin is None:
         return response
     return add_cors_headers(response, frontend_origin)

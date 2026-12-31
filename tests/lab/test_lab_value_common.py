@@ -1,23 +1,23 @@
-from django.test import TestCase
+import logging
+import warnings
 from logging import getLogger
+from unittest.mock import MagicMock, PropertyMock, patch
+
+from django.test import TestCase
 
 from endoreg_db.models import (
     LabValue,
 )
+from endoreg_db.models.administration.person.patient import Patient
 from endoreg_db.models.medical.laboratory.lab_value import (
     CommonLabValues,
 )  # Keep for class structure
-import logging
-import warnings
-
-from ..helpers.data_loader import load_data
-from endoreg_db.models.other.gender import Gender
-from endoreg_db.models.administration.person.patient import Patient
 from endoreg_db.models.other.distribution import (
     NumericValueDistribution,
 )  # For type hinting/mocking
-from unittest.mock import MagicMock, patch, PropertyMock
+from endoreg_db.models.other.gender import Gender
 
+from ..helpers.data_loader import load_data
 
 logger = getLogger(__name__)
 logger.setLevel(

@@ -13,17 +13,17 @@ from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimelineHistoryEntry,
     CanonicalTimestampTransformation,
+    SegmentTimelineReference,
     VideoArtifactProbe,
     VideoStorageNormalizationEvidence,
-    SegmentTimelineReference,
 )
+from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     VideoStorageProfile,
 )
 from endoreg_db.services.video_storage.probes import probe_video_frame_timestamps
 from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.services.video_files.types import VideoArtifactKind
 
 
 class ValidateOutput(Protocol):

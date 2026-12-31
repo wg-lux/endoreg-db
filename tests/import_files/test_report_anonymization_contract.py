@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 import hashlib
 import uuid
 from dataclasses import dataclass
@@ -11,8 +9,8 @@ from typing import Any, NoReturn, cast
 import pytest
 from lx_dtypes.models import SensitiveMeta as LxSensitiveMeta
 from lx_dtypes.models.contracts.report_anonymization import (
-    ReportAnonymizationProvenance,
     ReportAnonymizationErrorCode,
+    ReportAnonymizationProvenance,
     ReportAnonymizationRequest,
     ReportAnonymizationResult,
     ReportArtifactValidation,
@@ -32,6 +30,7 @@ from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.services.patient_identity.hash_aliases import record_patient_hash_alias
 from endoreg_db.utils.hashs import get_identity_salt_fingerprint
+from tests.helpers.pdf import render_single_page_pdf
 
 
 class _CanonicalReader:
@@ -648,8 +647,8 @@ def test_report_persistence_failure_uses_cleanable_staging(
 ) -> None:
     import endoreg_db.import_files.processing.report_processing.report_anonymization as module
     from endoreg_db.import_files.file_storage.cleanup import cleanup_staging_files
-    from endoreg_db.utils.paths import get_runtime_paths
     from endoreg_db.utils.file_operations import atomic_write_file
+    from endoreg_db.utils.paths import get_runtime_paths
 
     source = tmp_path / "source.pdf"
     atomic_write_file(destination=source, content=[b"%PDF-1.4\nsource\n%%EOF\n"])
@@ -714,26 +713,27 @@ def test_producer_extraction_reaches_native_fenced_host(
 ) -> None:
     # Real producer extraction/result validation and host persistence/native reducer;
     # OCR and model calls are isolated deterministic boundaries.
-    from lx_anonymizer.report_reader import ReportReader
     from lx_anonymizer import report_contracts
+    from lx_anonymizer.report_reader import ReportReader
 
     provider_error = cast(
         type[RuntimeError], getattr(report_contracts, "ProviderUnavailableError")
     )
+    from lx_anonymizer.config import settings as producer_settings
     from lx_dtypes.models.meta.ReportMeta import (
         ReportProcessRequest,
         ReportProcessResult,
     )
-    from lx_anonymizer.config import settings as producer_settings
+
+    import endoreg_db.import_files.processing.report_processing.report_anonymization as host
+    from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
     from endoreg_db.services.imports.execution import ImportExecutionFence
     from endoreg_db.services.reports.import_fencing import (
         acquire_report_import_fence,
+        mark_report_import_fence_failed,
         report_import_finalization_guard,
         report_import_mutation_guard,
-        mark_report_import_fence_failed,
     )
-    from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
-    import endoreg_db.import_files.processing.report_processing.report_anonymization as host
 
     monkeypatch.setattr(producer_settings, "LLM_ENABLED", False)
     reader = ReportReader()

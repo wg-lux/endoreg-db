@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash, get_file_hash
-
 import base64
 import hashlib
 import io
@@ -33,6 +31,7 @@ from endoreg_db.utils.file_operations import (
     atomic_handoff_file,
     safe_unlink_file,
 )
+from endoreg_db.utils.hashs import get_bytes_hash, get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
 
 _CHUNK_SIZE = 1024 * 1024

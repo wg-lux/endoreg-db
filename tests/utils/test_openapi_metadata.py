@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Protocol, cast
 
 import pytest
-
 from django.http import HttpRequest
 from django.urls import URLPattern, URLResolver
 from rest_framework.response import Response

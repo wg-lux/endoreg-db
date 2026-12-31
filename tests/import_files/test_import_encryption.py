@@ -1,18 +1,17 @@
-from tests.helpers.pdf import render_single_page_pdf
 from pathlib import Path
 from typing import Protocol, cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.core.files.base import ContentFile, File
+from pytest import MonkeyPatch
 
 from endoreg_db.import_files.context.import_context import ImportContext
-from endoreg_db.import_files.file_storage.create_report_file import (
-    create_or_retrieve_report_file,
-)
 from endoreg_db.import_files.file_storage.cleanup import (
     is_safe_staging_path,
     safe_cleanup_staging_file,
+)
+from endoreg_db.import_files.file_storage.create_report_file import (
+    create_or_retrieve_report_file,
 )
 from endoreg_db.import_files.file_storage.create_video_file import (
     create_or_retrieve_video_file,
@@ -21,14 +20,14 @@ from endoreg_db.import_files.file_storage.state_management import (
     finalize_report_success,
 )
 from endoreg_db.models import Center, EndoscopyProcessor, VideoFile
+from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from endoreg_db.services.video_files import _imports as video_create_module
 from endoreg_db.services.video_files import imports as video_imports_module
 from endoreg_db.utils import paths as paths_module
 from endoreg_db.utils.encryption.encrypted import MAGIC
 from endoreg_db.utils.file_operations import get_file_hash
-from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from tests.helpers.canonical_timestamps import normalization_evidence_fixture
-
+from tests.helpers.pdf import render_single_page_pdf
 
 pytestmark = pytest.mark.django_db
 

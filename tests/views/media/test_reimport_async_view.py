@@ -1,11 +1,12 @@
 from __future__ import annotations
+
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.test import Client
 import pytest
+from django.test import Client
 from pytest import MonkeyPatch
 
 from endoreg_db.models import Center, VideoFile, VideoProcessingHistory, VideoState

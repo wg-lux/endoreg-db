@@ -1,19 +1,14 @@
+import logging
 from collections.abc import Mapping, Sequence
+from logging import getLogger
 from typing import Protocol, cast
 
 from django.test import TestCase
-from logging import getLogger
 
-
-import logging
-
-
+from endoreg_db.models import Examination
 from endoreg_db.serializers.finding.finding import FindingSerializer
 
 from ..helpers.data_loader import load_examination_data
-
-
-from endoreg_db.models import Examination
 
 BOWEL_PREP_FINDING_NAME = "bowel_preparation_simplified"
 BBPS_SIMPLE_CLASSIFICATION_NAME = "bowel_prep_boston_simplified"

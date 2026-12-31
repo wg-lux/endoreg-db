@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,6 +10,7 @@ from django.urls import reverse
 
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.storage import delete_field_file
+from endoreg_db.utils.storage.files import canonical_media_name
 from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 
@@ -26,7 +25,7 @@ logger = logging.getLogger(__name__)
 def _emit_report_file_event(
     event: str,
     *,
-    report: "RawPdfFile",
+    report: RawPdfFile,
     artifact_kind: ReportPdfArtifactKind,
     status: str,
     source: Path | None = None,
@@ -46,11 +45,11 @@ def _emit_report_file_event(
     )
 
 
-def get_raw_pdf_plaintext_path(report: "RawPdfFile") -> Path | None:
+def get_raw_pdf_plaintext_path(report: RawPdfFile) -> Path | None:
     return report.file.local_plaintext_path()
 
 
-def get_processed_pdf_plaintext_path(report: "RawPdfFile") -> Path | None:
+def get_processed_pdf_plaintext_path(report: RawPdfFile) -> Path | None:
     return report.processed_file.local_plaintext_path()
 
 
@@ -98,14 +97,12 @@ def set_processed_pdf_file_path(
     )
 
 
-def get_raw_pdf_file_path(report: "RawPdfFile") -> Path | None:
+def get_raw_pdf_file_path(report: RawPdfFile) -> Path | None:
     """Resolve the persisted raw artifact through the shared storage boundary."""
     return get_raw_pdf_plaintext_path(report)
 
 
-def verify_existing_raw_pdf_file(
-    report: "RawPdfFile", fallback_file: Path | str
-) -> None:
+def verify_existing_raw_pdf_file(report: RawPdfFile, fallback_file: Path | str) -> None:
     field_file = report.file
     if not field_file.name:
         raise FileNotFoundError("Raw report file field is empty.")
@@ -127,7 +124,7 @@ def verify_existing_raw_pdf_file(
 
 @transaction.atomic
 def delete_raw_pdf_raw_file(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     *,
     save: bool = False,
 ) -> bool:
@@ -164,7 +161,7 @@ def delete_raw_pdf_raw_file(
 
 
 def delete_raw_pdf_owned_files(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     *,
     save: bool = False,
 ) -> tuple[bool, bool]:
@@ -196,16 +193,16 @@ def delete_raw_pdf_owned_files(
 
 @transaction.atomic
 def delete_raw_pdf_with_owned_files(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     using: str | None = None,
     keep_parents: bool = False,
 ) -> tuple[int, dict[str, int]]:
-    from endoreg_db.models.hub.upload_job import UploadJob
     from endoreg_db.models.hub.storage_placement import StorageArtifactPlacement
+    from endoreg_db.models.hub.upload_job import UploadJob
     from endoreg_db.services.media.source_deletion import (
         check_original,
-        recorded_upload_sources,
         complete_source_deletion,
+        recorded_upload_sources,
     )
     from endoreg_db.utils.file_operations import safe_unlink_file
 
@@ -260,7 +257,7 @@ def delete_raw_pdf_with_owned_files(
     return models.Model.delete(report, using=using, keep_parents=keep_parents)
 
 
-def get_raw_pdf_file_url(report: "RawPdfFile") -> str | None:
+def get_raw_pdf_file_url(report: RawPdfFile) -> str | None:
     try:
         if not report.file or not report.file.name:
             return None
@@ -269,7 +266,7 @@ def get_raw_pdf_file_url(report: "RawPdfFile") -> str | None:
         return None
 
 
-def get_processed_pdf_file_url(report: "RawPdfFile") -> str | None:
+def get_processed_pdf_file_url(report: RawPdfFile) -> str | None:
     try:
         if not report.processed_file or not report.processed_file.name:
             return None
@@ -280,7 +277,7 @@ def get_processed_pdf_file_url(report: "RawPdfFile") -> str | None:
 
 
 def select_report_field_file(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     artifact_kind: ReportPdfArtifactKind,
 ) -> ReportArtifactFieldFile:
     if artifact_kind == ReportPdfArtifactKind.PROCESSED:

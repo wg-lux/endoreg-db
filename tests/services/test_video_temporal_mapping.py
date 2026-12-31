@@ -22,7 +22,7 @@ class _SegmentValues:
     def __init__(self, segments: list[_Segment]) -> None:
         self._segments = segments
 
-    def order_by(self, field: str) -> "_SegmentValues":
+    def order_by(self, field: str) -> _SegmentValues:
         assert field == "pk"
         return self
 
@@ -38,7 +38,7 @@ class _FrameValues:
     def __init__(self, timestamps: dict[int, float]) -> None:
         self._timestamps = timestamps
 
-    def filter(self, **kwargs: object) -> "_FrameValues":
+    def filter(self, **kwargs: object) -> _FrameValues:
         requested = kwargs["frame_number__in"]
         assert isinstance(requested, set)
         assert kwargs["timestamp__isnull"] is False

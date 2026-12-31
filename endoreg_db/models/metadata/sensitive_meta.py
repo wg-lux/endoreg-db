@@ -5,14 +5,14 @@ import logging
 
 # Removed hash utils, datetime, random, os, timezone, sha256 imports
 # Removed icecream import (was used in old save sensitive_meta_logic)
-from typing import TYPE_CHECKING, ClassVar, Protocol, Unpack, cast, Any
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Unpack, cast
 
 from django.db import models, transaction
 from lx_dtypes.models.meta.SensitiveMeta import SensitiveMeta as LxSensitiveMeta
+
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas.anonymization import normalize_direct_identifier_tombstone
 from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
-
 
 # Import models needed for type hints and FKs
 from ..state import SensitiveMetaState  # Needed for post-save state check
@@ -21,17 +21,18 @@ from ..state import SensitiveMetaState  # Needed for post-save state check
 from . import sensitive_meta_logic
 
 if TYPE_CHECKING:
-    from ..administration import (
-        Examiner,  # Keep for type hinting if needed
-    )
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.models.administration.person.patient.patient import Patient
     from endoreg_db.models.administration.person.patient.patient_external_id import (
         PatientExternalID,
     )
+    from endoreg_db.models.medical.patient.patient_examination import PatientExamination
     from endoreg_db.models.other.gender import Gender
     from endoreg_db.models.other.tag import Tag
-    from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+
+    from ..administration import (
+        Examiner,  # Keep for type hinting if needed
+    )
     # from ..state import SensitiveMetaState # Already imported above
 
 
@@ -48,7 +49,7 @@ class SensitiveMeta(models.Model):
     Logic for creation, hashing, pseudo-anonymization, and saving is in sensitive_meta_logic.py.
     """
 
-    objects: ClassVar[models.Manager["SensitiveMeta"]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[SensitiveMeta]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         first_name = kwargs.pop("first_name", None)
@@ -86,14 +87,14 @@ class SensitiveMeta(models.Model):
     )
 
     # --- Core FKs ---
-    pseudo_patient: models.ForeignKey["Patient | None"] = models.ForeignKey(
+    pseudo_patient: models.ForeignKey[Patient | None] = models.ForeignKey(
         "Patient",
         on_delete=models.CASCADE,
         blank=True,
         null=True,
         help_text="FK to the pseudo-anonymized Patient record.",
     )
-    pseudo_examination: models.ForeignKey["PatientExamination | None"] = (
+    pseudo_examination: models.ForeignKey[PatientExamination | None] = (
         models.ForeignKey(
             "PatientExamination",
             on_delete=models.CASCADE,
@@ -102,19 +103,19 @@ class SensitiveMeta(models.Model):
             help_text="FK to the pseudo-anonymized PatientExamination record.",
         )
     )
-    patient_gender: models.ForeignKey["Gender | None"] = models.ForeignKey(
+    patient_gender: models.ForeignKey[Gender | None] = models.ForeignKey(
         "Gender", on_delete=models.CASCADE, blank=True, null=True
     )
     if TYPE_CHECKING:
-        examiners: models.ManyToManyField["Examiner", "Examiner"]
+        examiners: models.ManyToManyField[Examiner, Examiner]
 
-    examiners: models.ManyToManyField["Examiner", "Examiner"] = models.ManyToManyField(
+    examiners: models.ManyToManyField[Examiner, Examiner] = models.ManyToManyField(
         "Examiner", blank=True, help_text="Pseudo-anonymized examiner(s)"
     )
-    tags: models.ManyToManyField["Tag", "Tag"] = models.ManyToManyField(
+    tags: models.ManyToManyField[Tag, Tag] = models.ManyToManyField(
         "Tag", blank=True, help_text="Validation tags"
     )
-    center: models.ForeignKey["Center | None"] = models.ForeignKey(
+    center: models.ForeignKey[Center | None] = models.ForeignKey(
         "Center", on_delete=models.CASCADE, blank=True, null=True
     )
 
@@ -165,7 +166,7 @@ class SensitiveMeta(models.Model):
     )
 
     # --- External patient ID ---
-    external_id: models.ForeignKey["PatientExternalID | None"] = models.ForeignKey(
+    external_id: models.ForeignKey[PatientExternalID | None] = models.ForeignKey(
         "PatientExternalID", on_delete=models.CASCADE, blank=True, null=True
     )
 
@@ -216,8 +217,8 @@ class SensitiveMeta(models.Model):
 
     @classmethod
     def create_from_dict(
-        cls: type["SensitiveMeta"], data: dict[str, Any]
-    ) -> "SensitiveMeta":
+        cls: type[SensitiveMeta], data: dict[str, Any]
+    ) -> SensitiveMeta:
         """Compatibility facade for the patient_identity dictionary-ingestion service."""
         from endoreg_db.services.patient_identity.sensitive_meta_ingestion import (
             create_sensitive_meta_from_dict,
@@ -225,13 +226,13 @@ class SensitiveMeta(models.Model):
 
         return create_sensitive_meta_from_dict(cls, data)
 
-    def get_pseudo_examiner(self) -> "Examiner | None":
+    def get_pseudo_examiner(self) -> Examiner | None:
         """Returns the linked pseudo examiner, if one exists."""
         if self.pk:
             return self.examiners.first()
         return None  # Cannot determine before saving and linking
 
-    def update_from_dict(self, data: dict[str, Any]) -> "SensitiveMeta":
+    def update_from_dict(self, data: dict[str, Any]) -> SensitiveMeta:
         """Compatibility facade for the patient_identity dictionary-ingestion service."""
         from endoreg_db.services.patient_identity.sensitive_meta_ingestion import (
             update_sensitive_meta_from_dict,
@@ -241,7 +242,7 @@ class SensitiveMeta(models.Model):
 
     def update_from_lx_sensitive_meta(
         self, sensitive_meta: LxSensitiveMeta
-    ) -> "SensitiveMeta":
+    ) -> SensitiveMeta:
         """Updates this instance from the lx_dtypes SensitiveMeta contract."""
         data = sensitive_meta.to_dict()
         payload: dict[str, Any] = {
@@ -307,7 +308,7 @@ class SensitiveMeta(models.Model):
         )
 
     @property
-    def state_safe(self) -> "SensitiveMetaState":
+    def state_safe(self) -> SensitiveMetaState:
         state = self.state
         if not state:
             raise SensitiveMetaState.DoesNotExist(
@@ -332,7 +333,7 @@ class SensitiveMeta(models.Model):
             # If the 'state' attribute doesn't exist (e.g., before first save), it's not verified
             return False
 
-    def get_or_create_state(self) -> "SensitiveMetaState":
+    def get_or_create_state(self) -> SensitiveMetaState:
         """
         Gets the related SensitiveMetaState instance, creating one if it doesn't exist.
         Does not save the SensitiveMeta instance itself.

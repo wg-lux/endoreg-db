@@ -116,7 +116,7 @@ class CertificateAuthority:
     def __post_init__(self) -> None:
         self.key = ec.generate_private_key(ec.SECP256R1())
         subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, self.name)])
-        now = dt.datetime.now(dt.timezone.utc)
+        now = dt.datetime.now(dt.UTC)
         self.certificate = (
             x509.CertificateBuilder()
             .subject_name(subject)
@@ -138,7 +138,7 @@ class CertificateAuthority:
 
     def issue(self, common_name: str, *, server: bool) -> Identity:
         key = ec.generate_private_key(ec.SECP256R1())
-        now = dt.datetime.now(dt.timezone.utc)
+        now = dt.datetime.now(dt.UTC)
         builder = (
             x509.CertificateBuilder()
             .subject_name(
@@ -198,7 +198,7 @@ class GatewayPki:
     foreign_client: Identity
 
     @classmethod
-    def create(cls, directory: Path) -> "GatewayPki":
+    def create(cls, directory: Path) -> GatewayPki:
         hub_ca = CertificateAuthority("hub", directory)
         foreign_ca = CertificateAuthority("foreign", directory)
         return cls(
@@ -285,7 +285,7 @@ class FakeReceiver:
         self._server = _UnixHttpServer(str(socket_path), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
-    def __enter__(self) -> "FakeReceiver":
+    def __enter__(self) -> FakeReceiver:
         self._thread.start()
         return self
 

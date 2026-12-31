@@ -4,8 +4,8 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -15,12 +15,11 @@ from endoreg_db.models import (
     Examination,
     Patient,
     PatientExamination,
-    RawPdfFile,
     PortalUserInfo,
+    RawPdfFile,
     SensitiveMeta,
     VideoFile,
 )
-
 from tests.helpers.media_states import grant_cross_center_read
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"

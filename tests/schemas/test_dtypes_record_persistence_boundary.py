@@ -6,10 +6,10 @@ from lx_dtypes.models.contracts.dtypes_record_persistence import (
 )
 from pydantic import BaseModel, ConfigDict
 
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.schemas.persisted_json import (
     validate_dtypes_p_examination_payload,
 )
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 
 
 class _UnownedPersistencePayload(BaseModel):

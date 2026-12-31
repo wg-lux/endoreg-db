@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 # pyright: reportUnusedFunction=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-
 from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from django.core.files.base import ContentFile
 from django.utils import timezone
-import pytest
 from pytest import MonkeyPatch
 
 from endoreg_db.models import (

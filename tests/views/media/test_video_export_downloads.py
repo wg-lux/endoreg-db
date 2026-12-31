@@ -13,6 +13,7 @@ from django.core.files.base import ContentFile
 from django.http import HttpResponseBase, StreamingHttpResponse
 from django.test import TestCase, override_settings
 
+from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models import (
     Center,
     Frame,
@@ -31,20 +32,21 @@ from endoreg_db.schemas.video_storage import (
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
-from endoreg_db.services.media.operation_gate import video_artifact_mutation
+from endoreg_db.services.media.csv_export import csv_lines
 from endoreg_db.services.media.export_downloads import leased_video_bytes
 from endoreg_db.services.media.export_policy import assert_video_media_export_ready
-from endoreg_db.services.media.csv_export import csv_lines
+from endoreg_db.services.media.operation_gate import (
+    create_video_stream_lease,
+    video_artifact_mutation,
+)
 from endoreg_db.services.media.state import update_media_state
-from endoreg_db.services.media.operation_gate import create_video_stream_lease
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
+from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import (
     get_runtime_paths,
     resolve_existing_protected_media_path,
 )
-from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.exceptions import MediaOperationDeferred
 
 
 def download_body(response: HttpResponseBase) -> bytes:

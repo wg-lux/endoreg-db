@@ -9,8 +9,8 @@ from endoreg_db.services.secret_rotation.identity import (
     identity_rotation_transaction,
     rotate_examiner_match,
 )
-from endoreg_db.utils.names import create_mock_examiner_name
 from endoreg_db.utils.hashs import get_examiner_hash
+from endoreg_db.utils.names import create_mock_examiner_name
 
 from ..person import Person
 
@@ -29,7 +29,7 @@ class _ExaminerNameSource(Protocol):
 
 
 class Examiner(Person):
-    center: models.ForeignKey["Center | None"] = models.ForeignKey(
+    center: models.ForeignKey[Center | None] = models.ForeignKey(
         "Center", on_delete=models.CASCADE, blank=True, null=True
     )
     hash: models.CharField[str, Any] = models.CharField(max_length=255, unique=True)
@@ -53,9 +53,9 @@ class Examiner(Person):
         cls,
         first_name: ExaminerFirstNameInput,
         last_name: ExaminerLastNameInput,
-        center: "Center",
+        center: Center,
         substitute_names: bool = True,
-    ) -> tuple["Examiner", bool]:
+    ) -> tuple[Examiner, bool]:
         from ...person.names.first_name import FirstName
         from ...person.names.last_name import LastName
 

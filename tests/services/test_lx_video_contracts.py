@@ -9,14 +9,15 @@ import pytest
 from django.core.files.base import ContentFile
 from django.utils import timezone
 from lx_dtypes.models.contracts.video_provenance import (
-    VideoFrameTimeline,
     VideoFrameProvenancePayload,
+    VideoFrameTimeline,
     VideoProvenanceBundle,
     VideoProvenanceRecovery,
 )
 
 from endoreg_db.models import (
     AIDataSet,
+    Center,
     Gender,
     Label,
     LabelSet,
@@ -28,7 +29,6 @@ from endoreg_db.models import (
     VideoFile,
     VideoPredictionMeta,
     VideoState,
-    Center,
 )
 from endoreg_db.services.datasets.exports import export_to_standardized_structure
 from endoreg_db.services.video_files.clinical_contracts import (

@@ -3,6 +3,9 @@ from __future__ import annotations
 import json
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from lx_dtypes.models.contracts.management_command import (
+    ReconcileFrameSegmentAnnotationsCommandOptionsPayload,
+)
 from pydantic import ValidationError
 
 from endoreg_db.management.commands._profiling import (
@@ -11,12 +14,9 @@ from endoreg_db.management.commands._profiling import (
     run_with_optional_profile,
 )
 from endoreg_db.services.frames.frame_segment_reconciliation import (
-    FrameSegmentReconciliationSpec,
     VALID_FRAME_SEGMENT_TRACKS,
+    FrameSegmentReconciliationSpec,
     reconcile_frame_segment_annotations,
-)
-from lx_dtypes.models.contracts.management_command import (
-    ReconcileFrameSegmentAnnotationsCommandOptionsPayload,
 )
 
 

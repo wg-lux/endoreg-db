@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from endoreg_db.config.env import RUNTIME_ROOT_ENV
-from endoreg_db.utils.paths import clear_runtime_paths_cache
 from endoreg_db.models.hub.quarantine_item import QuarantineItem
 from endoreg_db.services.hub.quarantine import (
     approve_stale_quarantine_items,
@@ -15,6 +14,7 @@ from endoreg_db.services.hub.quarantine import (
     retain_quarantine_item,
     sync_quarantine_inventory,
 )
+from endoreg_db.utils.paths import clear_runtime_paths_cache
 
 
 def _set_old_mtime(path: Path, *, days_old: int = 31) -> None:

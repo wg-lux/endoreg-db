@@ -7,13 +7,13 @@ from django.db import transaction
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
+from endoreg_db.schemas.sensitive_meta_update import SensitiveMetaUpdateCommand
 from endoreg_db.schemas.sensitive_meta_verification import (
     SensitiveMetaVerificationCommand,
 )
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
 )
-from endoreg_db.schemas.sensitive_meta_update import SensitiveMetaUpdateCommand
 
 
 class SensitiveMetaUpdateReferenceError(ValueError):

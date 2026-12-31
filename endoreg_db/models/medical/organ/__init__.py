@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from typing import Any
 
 """Module for Organ models."""
@@ -9,7 +10,7 @@ from django.db import models
 class OrganManager(models.Manager["Organ"]):
     """Manager for Organ model."""
 
-    def get_by_natural_key(self, name: str) -> "Organ":
+    def get_by_natural_key(self, name: str) -> Organ:
         """Retrieve an Organ by its natural key."""
         return self.get(name=name)
 

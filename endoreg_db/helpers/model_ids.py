@@ -1,4 +1,4 @@
-from typing import cast, Any
+from typing import Any, cast
 
 
 def model_pk(instance: object) -> int:

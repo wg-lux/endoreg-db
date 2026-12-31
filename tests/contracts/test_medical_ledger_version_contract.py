@@ -3,8 +3,6 @@ from __future__ import annotations
 import re
 from typing import cast
 
-from pydantic import BaseModel
-
 from lx_dtypes.models.ledger import ledger_models_lookup
 from lx_dtypes.models.ledger.medical import (
     PatientDisease,
@@ -16,7 +14,7 @@ from lx_dtypes.models.ledger.medical import (
     PatientMedicationSchedule,
     l_medical_lookup,
 )
-
+from pydantic import BaseModel
 
 EXPECTED_MEDICAL_MODELS = frozenset(
     {

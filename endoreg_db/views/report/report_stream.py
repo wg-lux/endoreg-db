@@ -6,13 +6,16 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_exempt
+from lx_dtypes.models.contracts.media_streaming import (
+    MediaStreamDisposition,
+    MediaStreamFileKind,
+)
 from rest_framework.request import Request
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.openapi import OpenApiAPIView as APIView
@@ -22,22 +25,19 @@ from endoreg_db.utils.nginx_accel import (
     nginx_offload_enabled,
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from endoreg_db.utils.storage_streaming import (
     add_cors_headers,
     build_partial_content_response,
     build_planned_content_response,
-    field_file_is_local_encrypted_without_reader,
     field_file_has_decrypting_storage,
+    field_file_is_local_encrypted_without_reader,
     field_file_size,
     iter_field_file_bytes,
-    parse_byte_range as parse_byte_range,
     plan_media_byte_response,
 )
+from endoreg_db.utils.storage_streaming import parse_byte_range as parse_byte_range
 from endoreg_db.views.access_control import assert_center_scope_allowed
-from lx_dtypes.models.contracts.media_streaming import (
-    MediaStreamDisposition,
-    MediaStreamFileKind,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 
 def _query_value(
-    query_params: "Mapping[str, object]", key: str, default: str = ""
+    query_params: Mapping[str, object], key: str, default: str = ""
 ) -> str:
     value = query_params.get(key, default)
     return str(value if value is not None else default)
@@ -90,9 +90,9 @@ def _serve_with_nginx(
         return None
 
 
-def _add_cors_headers_if_configured[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT, frontend_origin: str | None
-) -> _ResponseT:
+def _add_cors_headers_if_configured[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT, frontend_origin: str | None
+) -> ResponseT:
     if frontend_origin is None:
         return response
     return add_cors_headers(response, frontend_origin)
@@ -118,7 +118,7 @@ class _RemotePathIterator:
         self._chunk_size = chunk_size
         self._closed = False
 
-    def __iter__(self) -> "_RemotePathIterator":
+    def __iter__(self) -> _RemotePathIterator:
         return self
 
     def __next__(self) -> bytes:
@@ -130,7 +130,7 @@ class _RemotePathIterator:
         chunk = self._handle.read(size)
         if not chunk:
             self.close()
-            raise IOError("remote processed report ended before expected size")
+            raise OSError("remote processed report ended before expected size")
         self._cursor.record_read(len(chunk))
         return chunk
 

@@ -42,7 +42,6 @@ from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_bytes_hash
 from tests.helpers.media_states import create_media_state
 
-
 PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 VIDEO_BYTES = b"anonymized-video-study-fixture"
 

@@ -7,9 +7,9 @@ from logging import getLogger
 import pytest
 from django.conf import settings
 from django.test import TransactionTestCase
-from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
 from endoreg_db.models import VideoFile
+from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
 from .mock_video_anonym_annotation import mock_video_manual_validation
 from .test_temporal_prediction_materialization import (

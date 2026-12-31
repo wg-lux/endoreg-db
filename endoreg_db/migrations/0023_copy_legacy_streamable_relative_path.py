@@ -29,24 +29,20 @@ def copy_legacy_streamable_relative_path(apps, schema_editor):
         storage_mode_column = quote_name("storage_mode")
 
         cursor.execute(
-            (
-                f"UPDATE {table} "
-                f"SET {raw_column} = {legacy_column} "
-                f"WHERE {legacy_column} IS NOT NULL "
-                f"AND {legacy_column} <> '' "
-                f"AND ({raw_column} IS NULL OR {raw_column} = '')"
-            )
+            f"UPDATE {table} "
+            f"SET {raw_column} = {legacy_column} "
+            f"WHERE {legacy_column} IS NOT NULL "
+            f"AND {legacy_column} <> '' "
+            f"AND ({raw_column} IS NULL OR {raw_column} = '')"
         )
         cursor.execute(
-            (
-                f"UPDATE {table} "
-                f"SET {storage_mode_column} = 'fs_encrypted_streamable' "
-                f"WHERE {legacy_column} IS NOT NULL "
-                f"AND {legacy_column} <> '' "
-                f"AND ({storage_mode_column} IS NULL "
-                f"OR {storage_mode_column} = '' "
-                f"OR {storage_mode_column} = 'app_encrypted')"
-            )
+            f"UPDATE {table} "
+            f"SET {storage_mode_column} = 'fs_encrypted_streamable' "
+            f"WHERE {legacy_column} IS NOT NULL "
+            f"AND {legacy_column} <> '' "
+            f"AND ({storage_mode_column} IS NULL "
+            f"OR {storage_mode_column} = '' "
+            f"OR {storage_mode_column} = 'app_encrypted')"
         )
 
 

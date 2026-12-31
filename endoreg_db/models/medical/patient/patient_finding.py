@@ -119,7 +119,7 @@ class PatientFinding(models.Model):
         return f"{self.patient_examination} - {self.finding}{status}"
 
     @property
-    def patient(self) -> "Patient":
+    def patient(self) -> Patient:
         patient = self.patient_examination.patient
         assert patient is not None
         return patient
@@ -132,19 +132,19 @@ class PatientFinding(models.Model):
         @property
         def classifications(
             self,
-        ) -> "models.Manager[PatientFindingClassification]": ...
+        ) -> models.Manager[PatientFindingClassification]: ...
 
         @property
         def interventions(
             self,
-        ) -> "models.Manager[PatientFindingIntervention]": ...
+        ) -> models.Manager[PatientFindingIntervention]: ...
 
         @property
         def active_classifications(
             self,
-        ) -> "models.QuerySet[PatientFindingClassification]": ...
+        ) -> models.QuerySet[PatientFindingClassification]: ...
 
         @property
         def active_interventions(
             self,
-        ) -> "models.QuerySet[PatientFindingIntervention]": ...
+        ) -> models.QuerySet[PatientFindingIntervention]: ...

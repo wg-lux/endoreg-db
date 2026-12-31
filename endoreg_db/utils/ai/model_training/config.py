@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from django.conf import settings
+
 from endoreg_db.config.env import get_runtime_root
 from endoreg_db.utils.ai.model_training.saved_split import validate_split_selection
 from endoreg_db.utils.ai.multilabel_dataset_builder import (
@@ -15,7 +15,6 @@ from endoreg_db.utils.ai.multilabel_dataset_builder import (
     AnnotationSourceScope,
 )
 from endoreg_db.utils.file_operations import ensure_directory
-
 
 # ---------------------------------------------------------------------
 # PATHS
@@ -87,7 +86,7 @@ class TrainingConfig:
     labelset_version_to_train: int = DEFAULT_LABELSET_VERSION_TO_TRAIN
 
     # Path to GastroNet RN50 checkpoint (.pth); if None, backbone is random.
-    backbone_checkpoint: Optional[str] = None
+    backbone_checkpoint: str | None = None
 
     # --- EPOCHS / BATCHING -----------------------------------------------
     num_epochs: int = 5
@@ -99,8 +98,8 @@ class TrainingConfig:
 
     # A saved AIDatasetSplitPlan replaces the ratios above and keeps its test
     # videos fixed while the dataset grows. validation_fold defaults to 0.
-    split_plan_id: Optional[int] = None
-    validation_fold: Optional[int] = None
+    split_plan_id: int | None = None
+    validation_fold: int | None = None
 
     # --- LEARNING RATES --------------------------------------------------
     # Base learning rates for classifier head and backbone.

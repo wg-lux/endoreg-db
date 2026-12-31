@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, cast
 
 from django.utils import timezone
 
@@ -21,7 +21,6 @@ from endoreg_db.models.metadata.sensitive_meta_logic import (
     DEFAULT_UNKNOWN,
     parse_any_date,
 )
-
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.utils.names import guess_name_gender
 
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def update_name_db(first_name: Optional[str], last_name: Optional[str]):
+def update_name_db(first_name: str | None, last_name: str | None):
     """Adds first and last names to the respective lookup tables if they don't exist."""
     if first_name:
         FirstName.objects.get_or_create(name=first_name)
@@ -59,7 +58,7 @@ _EXAMINATION_DATE_FIELD_REFERENCES = frozenset(
 
 
 def _selected_model_data(
-    cls: type["SensitiveMeta"],
+    cls: type[SensitiveMeta],
     data: Mapping[str, object],
     *,
     excluded_fields: frozenset[str] = frozenset(),
@@ -68,7 +67,7 @@ def _selected_model_data(
     return _filter_selected_data(data, field_names, excluded_fields)
 
 
-def _model_data_field_names(cls: type["SensitiveMeta"]) -> set[str]:
+def _model_data_field_names(cls: type[SensitiveMeta]) -> set[str]:
     return {field.name for field in cls._meta.get_fields() if _is_data_field(field)}
 
 
@@ -346,8 +345,8 @@ def _set_create_anonymized_text(
 
 
 def create_sensitive_meta_from_dict(
-    cls: type["SensitiveMeta"], data: Mapping[str, object]
-) -> "SensitiveMeta":
+    cls: type[SensitiveMeta], data: Mapping[str, object]
+) -> SensitiveMeta:
     """
     Create a SensitiveMeta instance from a dictionary.
 
@@ -433,7 +432,7 @@ def create_sensitive_meta_from_dict(
 
 
 def _update_center(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     data: Mapping[str, object],
     selected_data: dict[str, object],
 ) -> None:
@@ -495,7 +494,7 @@ def _update_selected_gender(
 
 
 def _set_update_examination_time(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     selected_data: dict[str, object],
     value: object,
 ) -> None:
@@ -513,7 +512,7 @@ def _set_update_examination_time(
 
 
 def _set_update_optional_field(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     selected_data: dict[str, object],
     key: str,
     value: object,
@@ -527,7 +526,7 @@ def _set_update_optional_field(
 
 
 def _set_update_optional_fields(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     data: Mapping[str, object],
     selected_data: dict[str, object],
 ) -> None:
@@ -586,7 +585,7 @@ def _convert_update_examination_date(value: object) -> tuple[bool, object]:
 
 
 def _apply_selected_updates(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     selected_data: Mapping[str, object],
     *,
     explicit_examiner_fields: frozenset[str],
@@ -604,7 +603,7 @@ def _apply_selected_updates(
 
 
 def _apply_selected_update(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
     key: str,
     value: object,
     *,
@@ -623,7 +622,7 @@ def _apply_selected_update(
     return name_changed
 
 
-def _patient_name_changed(instance: "SensitiveMeta", key: str, value: object) -> bool:
+def _patient_name_changed(instance: SensitiveMeta, key: str, value: object) -> bool:
     return (
         key in {"patient_first_name", "patient_last_name"}
         and getattr(instance, key) != value
@@ -631,7 +630,7 @@ def _patient_name_changed(instance: "SensitiveMeta", key: str, value: object) ->
 
 
 def _update_examiner_names(
-    instance: "SensitiveMeta", data: Mapping[str, object]
+    instance: SensitiveMeta, data: Mapping[str, object]
 ) -> frozenset[str]:
     explicit_fields: set[str] = set()
     examiner_first_name = cast(str | None, data.get("examiner_first_name"))
@@ -646,20 +645,20 @@ def _update_examiner_names(
 
 
 def _update_name_db_if_changed(
-    instance: "SensitiveMeta", patient_name_changed: bool
+    instance: SensitiveMeta, patient_name_changed: bool
 ) -> None:
     if not patient_name_changed:
         return
     update_name_db(instance.patient_first_name, instance.patient_last_name)
 
 
-def _save_updated_sensitive_meta(instance: "SensitiveMeta") -> None:
+def _save_updated_sensitive_meta(instance: SensitiveMeta) -> None:
     instance.save()
 
 
 def update_sensitive_meta_from_dict(
-    instance: "SensitiveMeta", data: Mapping[str, object]
-) -> "SensitiveMeta":
+    instance: SensitiveMeta, data: Mapping[str, object]
+) -> SensitiveMeta:
     """
     Updates a SensitiveMeta instance from a dictionary of new values.
 
@@ -740,13 +739,13 @@ def update_sensitive_meta_from_dict(
 
 
 def update_or_create_sensitive_meta_from_dict(
-    cls: type["SensitiveMeta"],
+    cls: type[SensitiveMeta],
     data: Mapping[str, object],
-    instance: Optional["SensitiveMeta"] = None,
+    instance: SensitiveMeta | None = None,
 ):
     """Logic to update or create a SensitiveMeta instance from a dictionary."""
     # Check if the instance already exists based on unique fields
-    sensitive_meta: "SensitiveMeta"
+    sensitive_meta: SensitiveMeta
     _created: bool
     if instance:
         # Update the existing instance

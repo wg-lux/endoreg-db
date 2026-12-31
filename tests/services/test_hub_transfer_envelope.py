@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 import base64
 import hashlib
 import io
@@ -23,7 +22,6 @@ from django.test import SimpleTestCase, override_settings
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeMetadata
 
 from endoreg_db.models.hub.transfer_job import TransferJob
-from endoreg_db.utils.paths import EndoregPathsModel
 from endoreg_db.services.hub import transfers
 from endoreg_db.services.hub.transfer_envelope import (
     HubMediaEnvelopeError,
@@ -31,6 +29,7 @@ from endoreg_db.services.hub.transfer_envelope import (
     derive_hub_media_wrapping_key,
     prepare_inbound_hub_envelope,
 )
+from endoreg_db.utils.paths import EndoregPathsModel
 
 
 def _sha256(value: bytes) -> str:

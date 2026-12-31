@@ -5,21 +5,21 @@ from typing import ClassVar, Protocol, cast, overload
 
 import jwt
 import requests
-from jwt import PyJWKClient
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db import transaction
+from jwt import PyJWKClient
+from lx_dtypes.models.contracts import validate_keycloak_claims
+from lx_dtypes.models.contracts.json_types import JsonValue
 from rest_framework import authentication, exceptions
 from rest_framework.request import Request
 
 from endoreg_db.authz.settings import ensure_keycloak_settings
-from lx_dtypes.models.contracts import validate_keycloak_claims
 from endoreg_db.services.centers.access import (
     synchronize_user_center_groups,
     validated_center_group_paths,
 )
-from lx_dtypes.models.contracts.json_types import JsonValue
 
 User = get_user_model()
 

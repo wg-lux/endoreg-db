@@ -1,8 +1,4 @@
 import logging
-from endoreg_db.services.hub.upload_job_files import (
-    record_working_file,
-    track_working_directory,
-)
 import stat
 from contextlib import nullcontext
 from pathlib import Path
@@ -22,15 +18,19 @@ from endoreg_db.import_files.context import ImportContext
 from endoreg_db.import_files.file_storage.sensitive_meta_storage import (
     persist_sensitive_meta_candidate,
 )
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.administration.person.patient.patient import (
     Patient,
     canonical_pseudo_patient_name,
 )
-from endoreg_db.utils.hashs import get_bytes_hash, get_patient_identity_fingerprint
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.services.hub.upload_job_files import (
+    record_working_file,
+    track_working_directory,
+)
 from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.file_operations import ensure_directory, get_file_hash
+from endoreg_db.utils.hashs import get_bytes_hash, get_patient_identity_fingerprint
+from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)

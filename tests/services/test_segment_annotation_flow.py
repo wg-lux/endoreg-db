@@ -1,13 +1,14 @@
-import pytest
-from django.test import TestCase
-from django.contrib.auth.models import User
-from unittest.mock import Mock, patch
 from typing import cast
+from unittest.mock import Mock, patch
 
-from endoreg_db.models import VideoFile, Label, LabelVideoSegment, InformationSource
-from lx_dtypes.models.contracts.video_segments import parse_segment_annotation_input
+import pytest
+from django.contrib.auth.models import User
+from django.test import TestCase
 from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.video_segments import parse_segment_annotation_input
+
 import endoreg_db.services.annotations.segment_sync as segment_sync
+from endoreg_db.models import InformationSource, Label, LabelVideoSegment, VideoFile
 
 create_user_segment_from_annotation = segment_sync.create_user_segment_from_annotation
 

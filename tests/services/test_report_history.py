@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, time
 from types import SimpleNamespace
 from typing import cast
-from collections.abc import Callable
 
 import pytest
 from django.test import TestCase
+from lx_dtypes.models.contracts.patient_examination_report import (
+    PatientFindingClassificationHistoryData,
+    PatientFindingInterventionHistoryData,
+)
 
 from endoreg_db.models import (
     Center,
@@ -20,12 +24,7 @@ from endoreg_db.models import (
     PatientFindingClassification,
     PatientFindingIntervention,
 )
-
 from endoreg_db.services.reports import history as report_history
-from lx_dtypes.models.contracts.patient_examination_report import (
-    PatientFindingClassificationHistoryData,
-    PatientFindingInterventionHistoryData,
-)
 
 _serialize_patient_finding_classification = cast(
     Callable[[object], PatientFindingClassificationHistoryData],

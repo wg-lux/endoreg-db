@@ -7,12 +7,12 @@ from __future__ import annotations
 import sys
 from contextlib import nullcontext
 from pathlib import Path
-
 from types import ModuleType, SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, call
 
 import pytest
+
 from endoreg_db.services.imports.execution import ImportExecutionFence
 
 

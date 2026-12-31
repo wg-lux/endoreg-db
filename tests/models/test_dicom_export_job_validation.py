@@ -14,7 +14,6 @@ from endoreg_db.schemas.dicom_export import (
     dump_dicom_export_manifest_v2,
 )
 
-
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1] / "fixtures" / "dicom_manifest_v2_existing.json"
 )

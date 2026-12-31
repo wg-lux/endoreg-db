@@ -1,5 +1,3 @@
-from tests.helpers.pdf import render_single_page_pdf
-
 # pyright: reportPrivateUsage=false
 from pathlib import Path
 from unittest.mock import Mock
@@ -8,14 +6,15 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import models, transaction
 
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage import state_management
 from endoreg_db.models import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.storage.files import canonical_media_name
+from tests.helpers.pdf import render_single_page_pdf
 
 
 @pytest.mark.parametrize(
@@ -148,6 +147,7 @@ def test_publication_preserves_previous_generation_across_failures(
 @pytest.mark.django_db
 def test_long_report_text_and_generation_paths_round_trip() -> None:
     from uuid import uuid4
+
     from endoreg_db.utils.paths import get_runtime_paths
 
     paths = get_runtime_paths()

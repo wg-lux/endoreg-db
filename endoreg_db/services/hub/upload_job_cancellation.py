@@ -9,13 +9,13 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
-from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLease
 from endoreg_db.services.hub.upload_job_state_machine import (
     validate_upload_job_status_transition,
 )
+from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
+from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)

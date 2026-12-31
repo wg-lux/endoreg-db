@@ -11,7 +11,6 @@ import shutil as shutil
 import subprocess as subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
-from endoreg_db.services.video_files.types import VideoArtifactKind
 
 from endoreg_db.schemas.video_storage import (
     FramePresentationTimestamp,
@@ -19,6 +18,7 @@ from endoreg_db.schemas.video_storage import (
     SegmentTimelineReference,
     VideoStorageNormalizationEvidence,
 )
+from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageCapacityReport,
     VideoStorageInventoryReport,
@@ -26,6 +26,8 @@ from endoreg_db.services.video_storage.contracts import (
     VideoStorageProfile,
     configured_video_storage_profile,
     evidence_as_json,
+)
+from endoreg_db.services.video_storage.contracts import (
     video_storage_capacity as _video_storage_capacity,
 )
 from endoreg_db.services.video_storage.hls_encoding import (
@@ -43,6 +45,8 @@ from endoreg_db.services.video_storage.inventory import (
 )
 from endoreg_db.services.video_storage.normalization import (
     ensure_video_file_profile as _ensure_video_file_profile,
+)
+from endoreg_db.services.video_storage.normalization import (
     normalize_video_file as _normalize_video_file,
 )
 from endoreg_db.services.video_storage.probes import (
@@ -53,6 +57,8 @@ from endoreg_db.services.video_storage.probes import (
 )
 from endoreg_db.services.video_storage.timelines import (
     persist_video_source_timeline as _persist_video_source_timeline,
+)
+from endoreg_db.services.video_storage.timelines import (
     segment_timeline_references,
     timeline_from_video_metadata,
 )
@@ -70,7 +76,7 @@ if TYPE_CHECKING:
 
 
 def persist_video_source_timeline(
-    video: "VideoFile",
+    video: VideoFile,
     path: Path,
     *,
     artifact_kind: VideoArtifactKind = VideoArtifactKind.RAW,

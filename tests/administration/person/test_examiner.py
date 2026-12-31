@@ -1,4 +1,5 @@
 from django.test import TestCase
+
 from endoreg_db.models import (
     Examiner,
     FirstName,
@@ -8,7 +9,6 @@ from endoreg_db.models import (
 from ...helpers.data_loader import (
     load_center_data,
 )
-
 from ...helpers.default_objects import (
     get_default_center,
 )

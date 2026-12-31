@@ -6,28 +6,25 @@ when segment annotations are created or updated.
 """
 
 import logging
-from typing import Optional
 
 from django.contrib.auth.models import User
 from django.db import transaction
+from lx_dtypes.models.contracts.video_segments import (
+    SegmentAnnotationInput,
+)
 from pydantic import ValidationError as PydanticValidationError
 
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
-)
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.other.information_source import InformationSource
-from endoreg_db.models.label.label_video_segment.label_video_segment import (
     SegmentLabel,
     SegmentPredictionMeta,
 )
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.other.information_source import InformationSource
 from endoreg_db.services.video_files.metadata import (
     video_frame_number_to_seconds,
     video_seconds_to_frame_number,
-)
-from lx_dtypes.models.contracts.video_segments import (
-    SegmentAnnotationInput,
 )
 
 logger = logging.getLogger(__name__)
@@ -35,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 def create_user_segment_from_annotation(
     annotation: object, request_user: User
-) -> Optional[LabelVideoSegment]:
+) -> LabelVideoSegment | None:
     """
     Create a user-source LabelVideoSegment from a segment annotation.
 

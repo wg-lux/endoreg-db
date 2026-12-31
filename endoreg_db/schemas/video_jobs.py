@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
 from lx_dtypes.models.contracts.video_masks import VideoMaskProfile
-
+from pydantic import BaseModel, ConfigDict
 
 VIDEO_ANONYMIZATION_CORRECTION_JOB_KIND: Literal["video_anonymization_correction"] = (
     "video_anonymization_correction"

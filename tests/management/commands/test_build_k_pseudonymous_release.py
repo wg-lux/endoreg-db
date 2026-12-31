@@ -84,7 +84,7 @@ def test_command_writes_escaped_release_and_protected_audit(
     audit_path = tmp_path / "protected" / "audit.json"
     stdout = StringIO()
     _run_release(tmp_path, center=f"{prefix}test", stdout=stdout)
-    assert f"\r\n'{prefix}test,50-59,x\r\n".encode("utf-8") in release_path.read_bytes()
+    assert f"\r\n'{prefix}test,50-59,x\r\n".encode() in release_path.read_bytes()
     with release_path.open("r", encoding="utf-8", newline="") as handle:
         released_rows = list(csv.DictReader(handle))
     manifest = json.loads(audit_path.read_text(encoding="utf-8"))

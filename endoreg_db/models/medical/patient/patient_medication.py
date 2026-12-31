@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, ClassVar, Any, Unpack
+from typing import TYPE_CHECKING, Any, ClassVar, Unpack
 
-from django.db import models
 from django.core.exceptions import ValidationError
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
-from endoreg_db.schemas import validate_patient_medication_dosage
+from django.db import models
 from lx_dtypes.models.ledger.medical.Write import PatientMedicationCreate
 from pydantic import ValidationError as PydanticValidationError
+
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.schemas import validate_patient_medication_dosage
 
 # Added imports for type hints
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ class PatientMedication(models.Model):
         "Patient", on_delete=models.CASCADE
     )
     medication_indication: models.ForeignKey[
-        "MedicationIndication", "MedicationIndication | None"
+        MedicationIndication, MedicationIndication | None
     ] = models.ForeignKey(
         "MedicationIndication",
         on_delete=models.CASCADE,
@@ -51,8 +52,8 @@ class PatientMedication(models.Model):
     )
 
     intake_times: models.ManyToManyField[
-        "MedicationIntakeTime",
-        "MedicationIntakeTime",
+        MedicationIntakeTime,
+        MedicationIntakeTime,
     ] = models.ManyToManyField(
         "MedicationIntakeTime",
         related_name="intake_time_patient_medications",
@@ -95,7 +96,7 @@ class PatientMedication(models.Model):
         models.DateTimeField(null=True, blank=True)
     )
 
-    objects: ClassVar[models.Manager["PatientMedication"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[PatientMedication]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         models.Manager()
     )
 
@@ -141,7 +142,7 @@ class PatientMedication(models.Model):
     if TYPE_CHECKING:  # Added type hints block
 
         @property
-        def patient_medications(self) -> models.QuerySet["PatientMedication"]: ...
+        def patient_medications(self) -> models.QuerySet[PatientMedication]: ...
 
     @property
     def links(self) -> ModelLinks:
@@ -184,8 +185,8 @@ class PatientMedication(models.Model):
 
     @classmethod
     def create_by_patient_and_indication(
-        cls, patient: "Patient", medication_indication: "MedicationIndication"
-    ) -> "PatientMedication":
+        cls, patient: Patient, medication_indication: MedicationIndication
+    ) -> PatientMedication:
         """Creates a PatientMedication instance linking a patient and an indication."""
 
         patient_medication = cls.objects.create(

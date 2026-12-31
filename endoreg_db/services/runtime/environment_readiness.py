@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -12,12 +13,11 @@ from endoreg_db.config.env import (
     get_protected_media_root,
     get_protected_media_url,
 )
-
 from endoreg_db.utils.paths import (
-    get_runtime_paths,
     ensure_within_protected_media_root,
-    ensure_within_storage_root,
     ensure_within_runtime_root,
+    ensure_within_storage_root,
+    get_runtime_paths,
 )
 from endoreg_db.utils.rust_backend import has_native_capability
 

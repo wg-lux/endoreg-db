@@ -1,34 +1,34 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
-from concurrent.futures import ThreadPoolExecutor
-import json
 
 import pytest
 from django.core.management import call_command
 from django.db import connection, connections
 from django.test.utils import CaptureQueriesContext
 from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
-from lx_dtypes.models.interface.DataLoader import DataLoader
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.models.contracts.reference_catalog import (
     CATALOG_RECORD_TYPES,
     ReferenceCatalogPayload,
     ReferenceKind,
 )
 from lx_dtypes.models.contracts.reference_catalog_snapshot import (
-    ReferenceCatalogSnapshot,
     ReferenceCatalogReceipt,
+    ReferenceCatalogSnapshot,
 )
 from lx_dtypes.models.contracts.reference_migration import (
     ReferenceMigrationCatalog,
     ReferenceMigrationRule,
     ReferenceMigrationTarget,
 )
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
+from lx_dtypes.models.interface.DataLoader import DataLoader
 
-from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.models.other.information_source import InformationSource
+from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.services.reference_data.catalog import (
     catalog_snapshot,
     import_reference_catalog,
@@ -377,8 +377,9 @@ def test_inactive_workforce_reference_is_not_hidden_during_reconciliation() -> N
 
 
 def test_legacy_nan_weight_exports_as_absent_but_infinity_is_rejected() -> None:
-    from endoreg_db.services.reference_data.catalog_export import export_reference_row
     from pydantic import ValidationError
+
+    from endoreg_db.services.reference_data.catalog_export import export_reference_row
 
     import_reference_catalog(snapshot("endoreg_green_endoscopy"))
     row = CATALOG_MODELS[ReferenceKind.PRODUCT_WEIGHT]._base_manager.first()
@@ -474,10 +475,11 @@ def test_dependency_only_reference_catalogue_accepts_clinical_packages(
     module: str,
     version: str,
 ) -> None:
-    from lx_dtypes.packages import load_registered_package
     from lx_dtypes.models.contracts.reference_catalog import (
         TERMINOLOGY_REFERENCE_MODELS,
     )
+    from lx_dtypes.packages import load_registered_package
+
     from endoreg_db.services.reference_data.clinical_projection import (
         import_clinical_package,
     )
@@ -504,6 +506,7 @@ def test_catalogue_dependency_failure_rolls_back_application_records(
     packaged_registry: Path,
 ) -> None:
     from lx_dtypes.packages import load_registered_package
+
     from endoreg_db.models.other.unit import Unit
 
     del packaged_registry

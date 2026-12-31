@@ -1,5 +1,4 @@
 from __future__ import annotations
-from endoreg_db.utils.paths import EndoregPathsModel
 
 from pathlib import Path
 from typing import cast
@@ -9,7 +8,7 @@ from lx_dtypes.models.contracts.ffmpeg_metadata import FfmpegProbeDataPayload
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 
 from endoreg_db.services.video_storage import format_reconciliation as reconciliation
-
+from endoreg_db.utils.paths import EndoregPathsModel
 
 pytestmark = pytest.mark.no_db
 

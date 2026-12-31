@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import pytest
 from datetime import datetime
+from typing import cast
+
+import pytest
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from typing import cast
 
 from endoreg_db.models.state.video import SHA256_HEX_LENGTH, VideoState
 from tests.helpers.media_states import create_media_state
-
 
 VALID_SHA256 = "a" * SHA256_HEX_LENGTH
 

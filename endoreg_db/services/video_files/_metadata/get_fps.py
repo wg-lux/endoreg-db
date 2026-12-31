@@ -4,17 +4,17 @@ from __future__ import annotations
 import logging
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 import cv2
-from pydantic import ValidationError
-
-from endoreg_db.utils.storage import ensure_local_file
-from endoreg_db.utils import ffmpeg_wrapper
 from lx_dtypes.models.contracts.media_streaming import (
     FfmpegStreamInfo,
     validate_ffmpeg_stream_info,
 )
+from pydantic import ValidationError
+
+from endoreg_db.utils import ffmpeg_wrapper
+from endoreg_db.utils.storage import ensure_local_file
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile
@@ -49,7 +49,7 @@ def _is_valid_fps(value: str | int | float) -> bool:
     return math.isfinite(fps) and fps > 0
 
 
-def _parse_frame_rate(frame_rate: str | int | float | None) -> Optional[float]:
+def _parse_frame_rate(frame_rate: str | int | float | None) -> float | None:
     if frame_rate is None:
         return None
 
@@ -76,7 +76,7 @@ def _parse_frame_rate(frame_rate: str | int | float | None) -> Optional[float]:
     return fps if _is_valid_fps(fps) else None
 
 
-def _get_fps_from_ffprobe(video_path: Path) -> Optional[float]:
+def _get_fps_from_ffprobe(video_path: Path) -> float | None:
     stream_info_payload = ffmpeg_wrapper.get_stream_info(video_path)
     if stream_info_payload is None:
         return None
@@ -114,20 +114,20 @@ def _get_fps_from_ffprobe(video_path: Path) -> Optional[float]:
     return None
 
 
-def _coerce_fps_value(value: object) -> Optional[str | int | float]:
+def _coerce_fps_value(value: object) -> str | int | float | None:
     if isinstance(value, (str, int, float)):
         return value
     return None
 
 
-def _resolve_active_field_file(video: "VideoFile"):
+def _resolve_active_field_file(video: VideoFile):
     try:
         return video.active_file
     except Exception:
         return None
 
 
-def _get_fps_from_video_file(video: "VideoFile") -> Optional[float]:
+def _get_fps_from_video_file(video: VideoFile) -> float | None:
     active_file = _resolve_active_field_file(video)
     if active_file is None:
         return None
@@ -162,7 +162,7 @@ def _get_fps_from_video_file(video: "VideoFile") -> Optional[float]:
     return None
 
 
-def _persist_video_fps(video: "VideoFile", fps: float) -> float:
+def _persist_video_fps(video: VideoFile, fps: float) -> float:
     fps_value = float(fps)
     current_fps = video.fps
 
@@ -186,7 +186,7 @@ def _persist_video_fps(video: "VideoFile", fps: float) -> float:
     return fps_value
 
 
-def _get_fps(video: "VideoFile") -> float:
+def _get_fps(video: VideoFile) -> float:
     """
     Determine and return the frames per second (FPS) of a video associated with a VideoFile instance.
 

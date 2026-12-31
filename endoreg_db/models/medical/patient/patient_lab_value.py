@@ -1,32 +1,34 @@
 from __future__ import annotations
+
 import numbers
 from datetime import datetime as dt_datetime
-from typing import TYPE_CHECKING, Protocol, cast, Any, Unpack
+from typing import TYPE_CHECKING, Any, Protocol, Unpack, cast
 
-from django.db import models
 from django.core.exceptions import ValidationError
+from django.db import models
 from lx_dtypes.models.contracts.lab_value import LabValueNormalRangePayload
 from lx_dtypes.models.contracts.numeric_value_distribution import (
     NumericValueDescriptorOperator,
     NumericValueDistributionType,
 )
+
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas import validate_lab_value_normal_range
 
 if TYPE_CHECKING:
-    from endoreg_db.utils.links import ModelLinks  # Added import
-
-    from ...administration.person.patient.patient import Patient
     from endoreg_db.models.other.distribution.base_value_distribution import (
         BaseValueDistribution,
     )
     from endoreg_db.models.other.unit import Unit
+    from endoreg_db.utils.links import ModelLinks  # Added import
+
+    from ...administration.person.patient.patient import Patient
     from ..laboratory.lab_value import LabValue
     from .patient_lab_sample import PatientLabSample
 
 
 class _PatientLabSamplePatientLike(Protocol):
-    patient: "Patient"
+    patient: Patient
 
 
 class _PatientLabValueGenderLike(Protocol):
@@ -44,14 +46,14 @@ class PatientLabValue(models.Model):
         date (datetime): The date of the lab value.
     """
 
-    patient: models.ForeignKey["Patient | None"] = models.ForeignKey(
+    patient: models.ForeignKey[Patient | None] = models.ForeignKey(
         "Patient",
         on_delete=models.CASCADE,
         related_name="lab_values",
         blank=True,
         null=True,
     )
-    lab_value: models.ForeignKey["LabValue"] = models.ForeignKey(
+    lab_value: models.ForeignKey[LabValue] = models.ForeignKey(
         "LabValue", on_delete=models.CASCADE
     )
     value: models.FloatField[Any, Any] = models.FloatField(
@@ -63,7 +65,7 @@ class PatientLabValue(models.Model):
         blank=True,
         null=True,
     )
-    sample: models.ForeignKey["PatientLabSample | None"] = models.ForeignKey(
+    sample: models.ForeignKey[PatientLabSample | None] = models.ForeignKey(
         "PatientLabSample",
         on_delete=models.CASCADE,
         blank=True,
@@ -76,7 +78,7 @@ class PatientLabValue(models.Model):
         )
     )
     normal_range: models.JSONField[Any, Any] = models.JSONField(default=dict)
-    unit: models.ForeignKey["Unit | None"] = models.ForeignKey(
+    unit: models.ForeignKey[Unit | None] = models.ForeignKey(
         "Unit", on_delete=models.CASCADE, blank=True, null=True
     )
 
@@ -90,14 +92,14 @@ class PatientLabValue(models.Model):
             raise ValidationError({"normal_range": str(exc)}) from exc
 
     @property
-    def lab_value_safe(self) -> "LabValue":
+    def lab_value_safe(self) -> LabValue:
         """Returns the lab value, raises error if not set."""
         if not self.lab_value:
             raise ValueError("Lab value is not set.")
         return self.lab_value
 
     @property
-    def patient_safe(self) -> "Patient":
+    def patient_safe(self) -> Patient:
         """Returns the patient, raises error if not set."""
         if not self.patient:
             raise ValueError("Patient is not set.")
@@ -109,12 +111,12 @@ class PatientLabValue(models.Model):
     @classmethod
     def create_lab_value_by_sample(
         cls,
-        sample: "PatientLabSample",
+        sample: PatientLabSample,
         lab_value_name: str,
         value: float | None = None,
         value_str: str | None = None,
-        unit: "Unit | None" = None,
-    ) -> "PatientLabValue":
+        unit: Unit | None = None,
+    ) -> PatientLabValue:
         from ..laboratory import LabValue
 
         patient = cast(_PatientLabSamplePatientLike, sample).patient
@@ -198,7 +200,7 @@ class PatientLabValue(models.Model):
 
     def set_value_by_distribution(
         self,
-        distribution: "BaseValueDistribution | None" = None,
+        distribution: BaseValueDistribution | None = None,
         save: bool = True,
     ) -> float | str:
         import warnings
@@ -291,7 +293,7 @@ class PatientLabValue(models.Model):
         )
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Aggregates and returns all related model instances for linked-model traversal
         as a ModelLinks object.

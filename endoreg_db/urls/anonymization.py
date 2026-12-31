@@ -1,18 +1,19 @@
 from django.urls import path
+
 from endoreg_db.views.anonymization import (
     AnonymizationOverviewView,
-    UploadJobRetryView,
-    UploadJobDismissView,
     AnonymizationValidateView,
-    start_anonymization,
+    UploadJobDismissView,
+    UploadJobRetryView,
     anonymization_current,
+    anonymization_document_types_dropdown,
     anonymization_status,
-    polling_coordinator_info,
     clear_processing_locks,
     has_raw_video_file,
-    anonymization_document_types_dropdown,
+    media_management,
+    polling_coordinator_info,
+    start_anonymization,
 )
-from endoreg_db.views.anonymization import media_management
 from endoreg_db.views.anonymization.overview import UploadJobCancelView
 
 url_patterns = [

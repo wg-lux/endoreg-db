@@ -10,7 +10,6 @@ from django.core.management.base import CommandError
 
 from endoreg_db.models import Center, Frame, LabelVideoSegment, VideoFile
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-
 from tests.services import test_video_timestamp_backfill as backfill_tests
 
 pytestmark = pytest.mark.django_db

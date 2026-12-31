@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 
@@ -15,7 +15,7 @@ ReferenceProductEmissionFactor: TypeAlias = "EmissionFactor | None"
 class ReferenceProductManager(models.Manager["ReferenceProduct"]):
     def get_by_natural_key(
         self, product_name: str, product_group_name: str
-    ) -> "ReferenceProduct":
+    ) -> ReferenceProduct:
         return self.get(
             product__name=product_name, product_group__name=product_group_name
         )
@@ -27,12 +27,12 @@ class ReferenceProduct(models.Model):
     name_de: models.CharField[Any, Any] = models.CharField(
         max_length=255, blank=True, null=True
     )
-    product: models.ForeignKey["Product"] = models.ForeignKey(
+    product: models.ForeignKey[Product] = models.ForeignKey(
         "Product",
         on_delete=models.CASCADE,
         related_name="reference_products",
     )
-    product_group: models.OneToOneField["ProductGroup"] = models.OneToOneField(
+    product_group: models.OneToOneField[ProductGroup] = models.OneToOneField(
         "ProductGroup",
         on_delete=models.CASCADE,
         related_name="reference_product",  # Changed from "reference_products"

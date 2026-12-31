@@ -4,12 +4,11 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError, CommandParser
-from lx_dtypes.terminology.terminology_service import TerminologyError
-from lx_dtypes.packages import load_package, load_registered_package
 from lx_dtypes.models.contracts.package_snapshot import build_package_snapshot
+from lx_dtypes.packages import load_package, load_registered_package
+from lx_dtypes.terminology.terminology_service import TerminologyError
 
 from endoreg_db.management.reference_catalog_command import ReconciliationCommand
-
 from endoreg_db.services.reference_data.clinical_projection import (
     clinical_snapshot,
     import_clinical_references,

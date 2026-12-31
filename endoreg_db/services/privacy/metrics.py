@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import importlib.metadata
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from typing import Any, Literal, cast
-from collections.abc import Iterable, Mapping, Sequence
 
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import (
@@ -16,12 +16,12 @@ from django.db.models import (
     Max,
     Min,
     Q,
-    Sum,
     Subquery,
+    Sum,
     Window,
 )
-from django.db.models.query import QuerySet
 from django.db.models.functions import RowNumber
+from django.db.models.query import QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from lx_dtypes.models.contracts.anonymization_metrics import (
@@ -46,11 +46,11 @@ from endoreg_db.models.media.anonymization_metrics import (
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.models.state.video import VideoState
 from endoreg_db.models.state.anonymization import (
     AnonymizationState,
     anonymization_status_case,
 )
+from endoreg_db.models.state.video import VideoState
 
 MediaType = Literal["video", "pdf"]
 ValidationMetricQuerySet = QuerySet[AnonymizationValidationMetric]

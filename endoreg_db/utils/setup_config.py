@@ -8,18 +8,17 @@ import logging
 import os
 from pathlib import Path
 
-from pydantic import TypeAdapter
-
 from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
-
 from lx_dtypes.models.contracts.setup_config import (
     SetupConfigAutoGenerationDefaultsPayload,
     SetupConfigDataPayload,
     SetupConfigHuggingFaceFallbackPayload,
-    SetupConfigModelSpecificEntryPayload,
     SetupConfigModelSpecificDataPayload,
+    SetupConfigModelSpecificEntryPayload,
 )
+from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+from pydantic import TypeAdapter
+
 from endoreg_db.utils.paths import get_runtime_paths
 
 logger = logging.getLogger(__name__)

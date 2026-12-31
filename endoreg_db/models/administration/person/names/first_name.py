@@ -1,8 +1,11 @@
 # class to represent unique first-names
 # name attribute is natural key
 from __future__ import annotations
+
 from typing import Any
+
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 

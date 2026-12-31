@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
 from typing import Protocol, cast
 
 from django.db.models import Q
+
+from endoreg_db.utils.hashs import get_bytes_hash
 
 SEGMENT_DERIVED_EXTERNAL_ANNOTATION_PREFIX = "segment-derived:v1"
 

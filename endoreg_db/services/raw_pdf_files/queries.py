@@ -12,7 +12,7 @@ def _raw_pdf_model():
     return RawPdfFile
 
 
-def get_raw_pdf_by_pk(pk: int) -> "RawPdfFile":
+def get_raw_pdf_by_pk(pk: int) -> RawPdfFile:
     model = _raw_pdf_model()
     try:
         return model.objects.get(pk=pk)
@@ -20,7 +20,7 @@ def get_raw_pdf_by_pk(pk: int) -> "RawPdfFile":
         raise ValueError(f"report with ID {pk} does not exist.") from exc
 
 
-def get_raw_pdf_by_content_hash(content_hash: str) -> "RawPdfFile":
+def get_raw_pdf_by_content_hash(content_hash: str) -> RawPdfFile:
     model = _raw_pdf_model()
     try:
         return model.objects.get(pdf_hash=content_hash)
@@ -31,7 +31,7 @@ def get_raw_pdf_by_content_hash(content_hash: str) -> "RawPdfFile":
 def raw_pdf_hash_exists(
     content_hash: str,
     *,
-    model_cls: type["RawPdfFile"] | None = None,
+    model_cls: type[RawPdfFile] | None = None,
 ) -> bool:
     model = model_cls or _raw_pdf_model()
     return bool(content_hash) and model.objects.filter(pdf_hash=content_hash).exists()

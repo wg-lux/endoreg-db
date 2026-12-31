@@ -12,6 +12,7 @@ from lx_dtypes.models.contracts.model_meta_logic import (
     ModelMetaCreateFromFileKwargsData,
     ModelMetaCreateFromFilePayload,
 )
+
 from endoreg_db.models import ModelMeta
 
 MANAGED_STUB_WEIGHT_PAYLOAD = b"stub-weights"

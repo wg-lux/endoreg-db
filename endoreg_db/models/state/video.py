@@ -7,14 +7,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
 
-from endoreg_db.models.state.write_guard import GuardedStateModel
-
 from endoreg_db.models.state.anonymization import (
     AnonymizationState,
     anonymization_status_case,
     derive_video_anonymization_state,
 )
-
+from endoreg_db.models.state.write_guard import GuardedStateModel
 
 SHA256_HEX_LENGTH = 64
 SHA256_HEX_DIGITS = frozenset("0123456789abcdef")

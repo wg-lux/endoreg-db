@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
@@ -30,11 +29,11 @@ from endoreg_db.models import (
     SensitiveMeta,
     VideoFile,
 )
-from endoreg_db.utils.hashs import (
-    get_patient_examination_hash,
-    calculate_patient_hash,
-)
 from endoreg_db.services.secret_rotation.identity import legacy_hash
+from endoreg_db.utils.hashs import (
+    calculate_patient_hash,
+    get_patient_examination_hash,
+)
 
 
 @dataclass(frozen=True)

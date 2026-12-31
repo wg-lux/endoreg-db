@@ -22,7 +22,6 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
@@ -34,10 +33,11 @@ from endoreg_db.models.state.anonymization import (
     anonymization_states_in_phase,
     anonymization_status_case,
 )
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.serializers.video.video_file_detail import VideoDetailSerializer
-from endoreg_db.serializers.video.video_file_list import VideoFileListSerializer
 from endoreg_db.serializers.video.video_file_list import (
     CrossCenterProcessedVideoSerializer,
+    VideoFileListSerializer,
 )
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.views.access_control import (

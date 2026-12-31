@@ -1,13 +1,15 @@
 # tests/models/test_ai_model_get_latest_version.py
 
-import pytest
-from unittest.mock import patch
 from typing import Protocol, cast
+from unittest.mock import patch
+
+import pytest
+
 from endoreg_db.models.administration.ai.ai_model import (
-    AiModel,
     DEFAULT_HF_MODEL_ID,
     DEFAULT_PREDICTION_LABELSET_NAME,
     DEFAULT_PREDICTION_MODEL_NAME,
+    AiModel,
 )
 from endoreg_db.models.label.label_set import LabelSet
 from endoreg_db.models.metadata.model_meta import ModelMeta

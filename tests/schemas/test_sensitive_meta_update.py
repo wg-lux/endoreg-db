@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import cast
 
 import pytest
@@ -17,7 +17,7 @@ def test_sensitive_meta_update_command_preserves_supplied_false_and_null() -> No
     command = SensitiveMetaUpdateCommand.model_validate(
         {
             "patient_first_name": None,
-            "patient_dob": datetime(1980, 5, 4, tzinfo=timezone.utc),
+            "patient_dob": datetime(1980, 5, 4, tzinfo=UTC),
             "examination_date": date(2025, 11, 27),
             "dob_verified": False,
         }
@@ -31,7 +31,7 @@ def test_sensitive_meta_update_command_preserves_supplied_false_and_null() -> No
     }
     assert command.regular_update_data() == {
         "patient_first_name": None,
-        "patient_dob": datetime(1980, 5, 4, tzinfo=timezone.utc),
+        "patient_dob": datetime(1980, 5, 4, tzinfo=UTC),
         "examination_date": date(2025, 11, 27),
     }
     assert command.dob_verified is False

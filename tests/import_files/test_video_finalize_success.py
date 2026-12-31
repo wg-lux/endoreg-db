@@ -1,25 +1,25 @@
-from datetime import UTC, datetime
-from contextlib import contextmanager, nullcontext
 from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.test import TestCase
+from pytest import MonkeyPatch
 
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage.state_management import finalize_video_success
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoStorageNormalizationEvidence,
     VideoTimelineContract,
 )
 from endoreg_db.utils import paths as paths_module
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from tests.helpers.canonical_timestamps import normalization_evidence_fixture
 
 

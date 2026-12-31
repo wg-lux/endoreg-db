@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, TypedDict, cast
+from typing import Any, TypedDict, cast
 
 from django.db import models
 
@@ -34,18 +34,31 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.frame.frame import Frame
-
 from endoreg_db.services.datasets.training_selection import (
     ANNOTATION_SOURCE_SCOPE_ALL as ANNOTATION_SOURCE_SCOPE_ALL,
+)
+from endoreg_db.services.datasets.training_selection import (
     ANNOTATION_SOURCE_SCOPE_FRAME_ONLY as ANNOTATION_SOURCE_SCOPE_FRAME_ONLY,
+)
+from endoreg_db.services.datasets.training_selection import (
     ANNOTATION_SOURCE_SCOPE_SEGMENT_ONLY as ANNOTATION_SOURCE_SCOPE_SEGMENT_ONLY,
+)
+from endoreg_db.services.datasets.training_selection import (
     VALID_ANNOTATION_SOURCE_SCOPES as VALID_ANNOTATION_SOURCE_SCOPES,
+)
+from endoreg_db.services.datasets.training_selection import (
     AnnotationSourceScope,
-    normalize_annotation_source_scope as normalize_annotation_source_scope,
     frames_for_training_segments,
     infer_training_labelset,
     training_annotation_querysets,
+)
+from endoreg_db.services.datasets.training_selection import (
+    normalize_annotation_source_scope as normalize_annotation_source_scope,
+)
+from endoreg_db.services.datasets.training_selection import (
     uses_frame_annotations as uses_frame_annotations,
+)
+from endoreg_db.services.datasets.training_selection import (
     uses_segment_annotations as uses_segment_annotations,
 )
 
@@ -62,7 +75,7 @@ class ImageMultilabelDataset(TypedDict):
     """
 
     image_paths: list[str]
-    label_vectors: list[list[Optional[int]]]
+    label_vectors: list[list[int | None]]
     label_masks: list[list[int]]
     labels: list[Label]
     labelset: LabelSet
@@ -102,8 +115,8 @@ class _FrameLabelAccumulator:
 @dataclass(slots=True)
 class _ImageMultilabelRows:
     image_paths: list[str] = field(default_factory=list[str])
-    label_vectors: list[list[Optional[int]]] = field(
-        default_factory=list[list[Optional[int]]]
+    label_vectors: list[list[int | None]] = field(
+        default_factory=list[list[int | None]]
     )
     label_masks: list[list[int]] = field(default_factory=list[list[int]])
     frame_ids: list[int] = field(default_factory=list[int])
@@ -210,8 +223,8 @@ def _label_vector(
     frame_id: int,
     labels_in_order: list[Label],
     label_index: dict[int, int],
-) -> list[Optional[int]]:
-    vector: list[Optional[int]] = [None] * len(labels_in_order)
+) -> list[int | None]:
+    vector: list[int | None] = [None] * len(labels_in_order)
     for label_id, values in accumulator.values_by_frame_label[frame_id].items():
         if len(values) > 1:
             label_name = labels_in_order[label_index[label_id]].name
@@ -228,7 +241,7 @@ def _append_dataset_row(
     *,
     frame: Frame,
     frame_id: int,
-    vector: list[Optional[int]],
+    vector: list[int | None],
 ) -> None:
     file_path: Path = frame.file_path
     rows.image_paths.append(str(file_path))
@@ -263,7 +276,7 @@ def _build_dataset_rows(
 
 def build_image_multilabel_dataset_from_db(
     dataset: AIDataSet,
-    labelset: Optional[LabelSet] = None,
+    labelset: LabelSet | None = None,
     annotation_source_scope: str | None = ANNOTATION_SOURCE_SCOPE_ALL,
 ) -> ImageMultilabelDataset:
     """
@@ -327,7 +340,7 @@ def build_image_multilabel_dataset_from_db(
 
 def build_dataset_for_training(
     dataset: AIDataSet,
-    labelset: Optional[LabelSet] = None,
+    labelset: LabelSet | None = None,
     annotation_source_scope: str | None = ANNOTATION_SOURCE_SCOPE_ALL,
 ):
     if (

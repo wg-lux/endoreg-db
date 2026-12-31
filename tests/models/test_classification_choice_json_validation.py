@@ -18,7 +18,6 @@ from endoreg_db.schemas.classification_choice import (
     validate_classification_choice_json,
 )
 
-
 VALID_SUBCATEGORIES = {
     "extent": {
         "choices": ["focal", "diffuse"],

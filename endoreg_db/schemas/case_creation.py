@@ -12,7 +12,6 @@ from pydantic import (
     field_validator,
 )
 
-
 NonEmptyStrictString = Annotated[StrictStr, Field(min_length=1)]
 
 

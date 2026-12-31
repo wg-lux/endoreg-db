@@ -7,10 +7,10 @@ from unittest.mock import patch
 import pytest
 
 from endoreg_db.models import Center, Frame, VideoFile
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.reports.frame_export import materialized_report_frame
 from endoreg_db.utils.frame_stream import EncodedFrameSample
 from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.services.media.state import update_media_state
 
 
 @pytest.mark.django_db

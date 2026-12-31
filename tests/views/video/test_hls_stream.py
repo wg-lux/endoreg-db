@@ -13,8 +13,9 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import Center, Examiner, PortalUserInfo, VideoFile
-from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.operation_lease import MediaOperationLease
+from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.services.video_files import source_hash
 from endoreg_db.utils.file_operations import (
@@ -25,7 +26,6 @@ from endoreg_db.utils.file_operations import (
 from endoreg_db.views import access_control
 from endoreg_db.views.video import hls_stream
 from tests.helpers.hls import FakeHlsOutputRecorder
-from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import grant_cross_center_read
 
 pytestmark = pytest.mark.django_db

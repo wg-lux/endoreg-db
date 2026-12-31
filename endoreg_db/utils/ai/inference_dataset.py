@@ -1,13 +1,15 @@
 # endoreg_db/utils/ai/inference_dataset.py
 
-from torch.utils.data import Dataset
-import numpy as np
-from PIL import Image
-from torchvision import transforms  # pyright: ignore[reportMissingTypeStubs]
-from .preprocess import Cropper
-import torch
-from typing import Any, cast
 from collections.abc import Sequence
+from typing import Any, cast
+
+import numpy as np
+import torch
+from PIL import Image
+from torch.utils.data import Dataset
+from torchvision import transforms  # pyright: ignore[reportMissingTypeStubs]
+
+from .preprocess import Cropper
 
 
 class InferenceDataset(Dataset[torch.Tensor]):

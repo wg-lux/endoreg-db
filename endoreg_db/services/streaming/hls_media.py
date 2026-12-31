@@ -1,14 +1,5 @@
 from __future__ import annotations
 
-from lx_dtypes.models.contracts.video_provenance import VideoFrameTimeline
-from endoreg_db.services.video_storage.frame_provenance import (
-    encoder_provenance_args,
-    read_encoder_provenance,
-    persist_frame_provenance,
-)
-from endoreg_db.utils.file_operations import atomic_create_file
-
-
 import logging
 import os
 import stat
@@ -29,12 +20,12 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.db import transaction
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from django.db.models import QuerySet
 from django.db.models.fields.files import FieldFile
 from django.utils import timezone
+from lx_dtypes.models.contracts.video_provenance import VideoFrameTimeline
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import (
     get_ffmpeg_transcode_timeout_seconds,
 )
@@ -46,23 +37,26 @@ from endoreg_db.schemas.video_storage import (
     FramePresentationTimestamp,
     VideoArtifactProbe,
 )
+from endoreg_db.services.jobs.error_handling import database_recovery_reason
+from endoreg_db.services.streaming.hls_artifact_state import set_hls_artifact_status
 from endoreg_db.services.video_files.source_hash import (
     verified_video_source_hash,
     video_source_hash_is_reusable,
 )
+from endoreg_db.services.video_files.streaming import get_active_raw_video_file
+from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.frame_provenance import (
+    encoder_provenance_args,
+    persist_frame_provenance,
+    read_encoder_provenance,
+)
+from endoreg_db.services.video_storage.hls_encoding import HlsEncodingProfileName
 from endoreg_db.services.video_storage.validation import (
     assert_normalization_source_supported,
 )
-from endoreg_db.services.video_files.streaming import get_active_raw_video_file
-from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.utils import ffmpeg_wrapper
-from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
-from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.services.video_storage.hls_encoding import HlsEncodingProfileName
 from endoreg_db.services.video_storage.workflow import (
-    VideoStorageNormalizationError,
     HlsEncodingProfile,
+    VideoStorageNormalizationError,
     assert_hls_encoder_runtime_available,
     configured_hls_encoding_profile,
     configured_video_storage_profile,
@@ -70,28 +64,30 @@ from endoreg_db.services.video_storage.workflow import (
     probe_video_artifact,
     probe_video_frame_timestamps,
 )
-from endoreg_db.utils.encryption.encryption import load_master_key, decrypt_wrapped_key
-from endoreg_db.utils.file_operations import atomic_write_file
+from endoreg_db.utils import ffmpeg_wrapper
+from endoreg_db.utils.encryption.encryption import decrypt_wrapped_key, load_master_key
 from endoreg_db.utils.file_operations import (
+    atomic_create_file,
     atomic_move_path,
+    atomic_write_file,
     ensure_directory,
     safe_rmtree,
     safe_unlink_file,
     set_path_mode,
 )
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.media_urls import (
     build_video_hls_key_path,
     build_video_hls_segment_base_path,
 )
-from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import (
     ensure_within_protected_media_root,
     ensure_within_runtime_root,
+    get_runtime_paths,
     resolve_existing_protected_media_path,
     resolve_protected_media_path,
     to_protected_media_relative,
 )
-from endoreg_db.services.streaming.hls_artifact_state import set_hls_artifact_status
 from endoreg_db.utils.rust_backend import (
     HlsPublicationAction,
     HlsReconciliationAction,
@@ -100,6 +96,8 @@ from endoreg_db.utils.rust_backend import (
     derive_hls_reconciliation_action,
     derive_hls_reservation_action,
 )
+from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
+from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
 from endoreg_db.utils.workload_timing import (
     WorkloadOperation,
     WorkloadOutcome,
@@ -1356,7 +1354,7 @@ def _write_transient_key_files(
         file_mode=HLS_TEMP_FILE_MODE,
         dir_mode=HLS_TEMP_DIRECTORY_MODE,
     )
-    key_info_payload = f"{key_uri}\n{key_path}\n{iv_hex}\n".encode("utf-8")
+    key_info_payload = f"{key_uri}\n{key_path}\n{iv_hex}\n".encode()
     atomic_write_file(
         destination=key_info_path,
         content=(key_info_payload,),

@@ -1,17 +1,17 @@
-from importlib import import_module
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from collections.abc import Generator
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-import json
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from lx_dtypes.models.contracts.video_correction import VideoCorrectionSegmentUpdateData
 from rest_framework.test import APIRequestFactory
 
 from endoreg_db.models import Center, UploadJob
-from lx_dtypes.models.contracts.video_correction import VideoCorrectionSegmentUpdateData
 
 
 def _load_video_view_module(module_name: str) -> Any:

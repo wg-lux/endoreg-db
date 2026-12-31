@@ -1,15 +1,16 @@
-from django.test import TestCase
-from django.contrib.auth.models import User
-from django.db import DatabaseError, IntegrityError, OperationalError
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
+import json
 from collections.abc import Mapping
 from typing import cast
+from unittest.mock import patch
+
 import pytest
+from django.contrib.auth.models import User
+from django.db import DatabaseError, IntegrityError, OperationalError, connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
-from unittest.mock import patch
-import json
+
 from endoreg_db.models import (
     AIDataSet,
     Center,
@@ -19,13 +20,13 @@ from endoreg_db.models import (
     Label,
     VideoFile,
 )
-from endoreg_db.views.video.ai import FrameAnnotationBulkUpsertView
 from endoreg_db.serializers.label_video_segment.frame_annotation_bulk import (
     FrameAnnotationBulkItemSerializer,
 )
 from endoreg_db.serializers.label_video_segment.frame_box_annotation import (
     FrameBoxAnnotationBulkItemSerializer,
 )
+from endoreg_db.views.video.ai import FrameAnnotationBulkUpsertView
 
 
 @pytest.mark.parametrize(

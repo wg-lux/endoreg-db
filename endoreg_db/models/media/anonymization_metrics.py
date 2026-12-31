@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.conf import settings
 from django.db import models
@@ -198,7 +198,7 @@ class AnonymizationFieldMetric(models.Model):
     never persisted here.
     """
 
-    validation_metric: models.ForeignKey["AnonymizationValidationMetric"] = (
+    validation_metric: models.ForeignKey[AnonymizationValidationMetric] = (
         models.ForeignKey(
             AnonymizationValidationMetric,
             on_delete=models.CASCADE,

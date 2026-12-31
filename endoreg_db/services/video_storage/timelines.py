@@ -1,17 +1,18 @@
 from __future__ import annotations
 
-import math
 import logging
+import math
+from collections.abc import Callable
 from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
-from collections.abc import Callable
 
 from django.db import transaction
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     FramePresentationTimestamp,
@@ -20,15 +21,14 @@ from endoreg_db.schemas.video_storage import (
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.canonical_timelines import record_capture
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     evidence_as_json,
 )
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMapping,
     VideoTimelineMappingError,
@@ -237,7 +237,7 @@ def _capture_source_timestamps(
 
 
 def persist_video_source_timeline(
-    video: "VideoFile",
+    video: VideoFile,
     path: Path,
     *,
     probe_artifact: Callable[[Path], VideoArtifactProbe],
@@ -345,10 +345,10 @@ def persist_video_source_timeline(
 
 def _resolve_source_timestamps(
     *,
-    video: "VideoFile",
+    video: VideoFile,
     path: Path,
     source: VideoArtifactProbe,
-    rows: list["Frame"],
+    rows: list[Frame],
     exact_seconds: list[float] | None,
     probe_frame_pts: Callable[[Path], list[float]],
 ) -> tuple[VideoArtifactProbe, list[float], TimestampMapping]:
@@ -393,9 +393,9 @@ def _exact_timestamp_seconds(
 
 
 def _constant_frame_rate_timestamps(
-    video: "VideoFile",
+    video: VideoFile,
     source: VideoArtifactProbe,
-    rows: list["Frame"],
+    rows: list[Frame],
 ) -> tuple[VideoArtifactProbe, list[float], TimestampMapping]:
     if video.fps is None or video.duration is None or video.frame_count is None:
         raise VideoStorageNormalizationError(
@@ -432,7 +432,7 @@ def _source_with_probed_frame_count(
 
 
 def _apply_frame_timestamps(
-    rows: list["Frame"],
+    rows: list[Frame],
     timestamps: list[float],
     exact_timestamps: list[FramePresentationTimestamp] | None,
     *,

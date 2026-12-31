@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from celery import shared_task, current_app
+from celery import current_app, shared_task
 from celery.signals import worker_ready
 
 from endoreg_db.services.jobs.heavy_jobs import MediaJobPriority
@@ -38,9 +38,10 @@ if TYPE_CHECKING:
 )
 def run_video_upload_import_task(_task: Task[[str], bool], job_id: str) -> bool:
     from django.db import DatabaseError
-    from endoreg_db.services.jobs.error_handling import retry_database_operation
+
     from endoreg_db.services.hub.ingest import run_video_upload_import_job
     from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseBusy
+    from endoreg_db.services.jobs.error_handling import retry_database_operation
 
     try:
         return run_video_upload_import_job(
@@ -82,9 +83,9 @@ def run_video_reimport_task(
     video_id: int,
     history_id: int | None = None,
 ) -> bool:
-    from endoreg_db.services.media.operation_gate import MediaOperationDeferred
     from endoreg_db.services.jobs.error_handling import retry_deferred_media_operation
     from endoreg_db.services.jobs.video_reimport_jobs import _run_video_reimport_job
+    from endoreg_db.services.media.operation_gate import MediaOperationDeferred
 
     try:
         return _run_video_reimport_job(
@@ -184,11 +185,11 @@ def run_video_post_validation_rebuild_task(
     only_validated: bool = False,
     history_id: int | None = None,
 ) -> bool:
-    from endoreg_db.services.media.operation_gate import MediaOperationDeferred
     from endoreg_db.services.jobs.error_handling import retry_deferred_media_operation
     from endoreg_db.services.jobs.video_post_validation_jobs import (
         _run_video_post_validation_rebuild,
     )
+    from endoreg_db.services.media.operation_gate import MediaOperationDeferred
 
     try:
         return _run_video_post_validation_rebuild(
@@ -226,16 +227,18 @@ def video_hls_materialization(
     import logging
 
     from django.db import DatabaseError
-    from endoreg_db.services.jobs.error_handling import retry_database_operation
 
     from endoreg_db.exceptions import MediaOperationDeferred
+    from endoreg_db.services.jobs.error_handling import (
+        retry_database_operation,
+        retry_deferred_media_operation,
+    )
     from endoreg_db.services.streaming.hls_media import (
         HlsAttemptSettledError,
         HlsSourceMissing,
         hls_result_is_ready,
         materialize_video_hls,
     )
-    from endoreg_db.services.jobs.error_handling import retry_deferred_media_operation
     from endoreg_db.services.video_storage.workflow import (
         VideoStorageNormalizationError,
     )
@@ -340,14 +343,14 @@ def run_segment_annotation_expansion_task(
     dispatch_post_validation_rebuild: bool = False,
     mark_complete_without_rebuild: bool = False,
 ) -> dict[str, int]:
-    from endoreg_db.services.annotations.segment_annotations import (
-        ensure_segment_annotations,
-        segment_annotation_integrity_errors,
-    )
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
     )
     from endoreg_db.models.media.video.video_file import VideoFile
+    from endoreg_db.services.annotations.segment_annotations import (
+        ensure_segment_annotations,
+        segment_annotation_integrity_errors,
+    )
     from endoreg_db.services.annotations.segment_validation_workflow import (
         mark_segment_annotations_complete_without_cleanup,
     )
@@ -504,6 +507,7 @@ def _run_report_task(
     run: Callable[[str], bool],
 ) -> bool:
     from django.db import DatabaseError
+
     from endoreg_db.services.jobs.error_handling import retry_database_operation
     from endoreg_db.services.reports.import_fencing import ReportImportBusyError
 
@@ -612,7 +616,9 @@ def cleanup_media_sources_task() -> dict[str, int]:
 def _cleanup_media_sources() -> dict[str, int]:
     """Revisit recorded cleanup work under the existing operator apply gate."""
     import logging
+
     from django.db.models import Q
+
     from endoreg_db.config.env import (
         staging_cleanup_grace_seconds,
         upload_job_source_reaper_apply_enabled,
@@ -631,9 +637,9 @@ def _cleanup_media_sources() -> dict[str, int]:
         cleanup_processed_video_generations,
         cleanup_superseded_hls,
     )
-    from endoreg_db.utils.structured_logging import emit_structured_event
     from endoreg_db.utils.file_operations import atomic_write_file
     from endoreg_db.utils.paths import get_runtime_paths
+    from endoreg_db.utils.structured_logging import emit_structured_event
 
     cursor_path = get_runtime_paths().manifest_dir / "periodic_media_cleanup.json"
     cursor = (
@@ -760,9 +766,9 @@ def _cleanup_media_sources() -> dict[str, int]:
 def retry_due_model_training_runs_task(_task: Task[[], int]) -> int:
     from time import monotonic
 
-    from endoreg_db.services.jobs import training_metrics
     from django.conf import settings
 
+    from endoreg_db.services.jobs import training_metrics
     from endoreg_db.services.jobs.model_training_jobs import (
         _mark_lost_model_training_runs,
         dispatch_due_model_training_retries,

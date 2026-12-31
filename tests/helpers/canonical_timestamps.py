@@ -1,7 +1,7 @@
 """Timestamp fixtures for tests whose encoder writes deliberately non-video bytes."""
 
-from pathlib import Path
 from datetime import UTC, datetime
+from pathlib import Path
 
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,

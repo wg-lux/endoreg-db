@@ -3,11 +3,11 @@ from collections.abc import Iterable
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from endoreg_db.openapi import api_view
 from rest_framework.response import Response
 
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.finding.finding_intervention import FindingIntervention
+from endoreg_db.openapi import api_view
 
 
 def _int_pk(value: object) -> int:

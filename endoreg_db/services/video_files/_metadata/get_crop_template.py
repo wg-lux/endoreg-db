@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _get_crop_template(video: "VideoFile") -> list[int] | None:
+def _get_crop_template(video: VideoFile) -> list[int] | None:
     """Generate a crop template [y1, y2, x1, x2] from the endoscope ROI."""
     endo_roi = get_endo_roi(video)
     if endo_roi is None:

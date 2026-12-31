@@ -1,20 +1,21 @@
-from importlib import import_module
-from contextlib import contextmanager
 from collections.abc import Generator
-from types import SimpleNamespace
+from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from typing import BinaryIO, cast
 
 import pytest
 
 service = import_module("endoreg_db.services.video_storage.dimension_backfill")
-from endoreg_db.models.media.video.video_file import VideoFile
-from lx_dtypes.models.contracts.video_file import VideoFilePayload
 from lx_dtypes.models.contracts.endoscopy_processor import (
     EndoscopeImageRoiCore,
     MaskCallPayload,
     RoiBoxCore,
 )
+from lx_dtypes.models.contracts.video_file import VideoFilePayload
+
+from endoreg_db.models.media.video.video_file import VideoFile
 
 
 def _roi_box(

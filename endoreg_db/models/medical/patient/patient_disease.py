@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any, Unpack
 
 from django.core.exceptions import ValidationError
@@ -33,9 +34,9 @@ class PatientDisease(models.Model):
     disease: models.ForeignKey[Any] = models.ForeignKey(
         "Disease", on_delete=models.CASCADE, related_name="patient_diseases"
     )
-    classification_choices: "models.ManyToManyField[DiseaseClassificationChoice, DiseaseClassificationChoice]" = models.ManyToManyField(
-        "DiseaseClassificationChoice"
-    )
+    classification_choices: models.ManyToManyField[
+        DiseaseClassificationChoice, DiseaseClassificationChoice
+    ] = models.ManyToManyField("DiseaseClassificationChoice")
     start_date: models.DateField[Any, Any] = models.DateField(blank=True, null=True)
     end_date: models.DateField[Any, Any] = models.DateField(blank=True, null=True)
     numerical_descriptors: models.JSONField[JsonObject] = models.JSONField(default=dict)
@@ -69,14 +70,14 @@ class PatientDisease(models.Model):
         super().save(*args, **kwargs)
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         from endoreg_db.utils.links import ModelLinks
 
         """
         Aggregates and returns related model instances for linked-model traversal
         as a ModelLinks object.
         """
-        diseases: list["Disease"] = []
+        diseases: list[Disease] = []
         disease_classification_choices = list(self.classification_choices.all())
         if self.disease:
             diseases.append(self.disease)

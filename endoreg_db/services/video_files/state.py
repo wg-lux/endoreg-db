@@ -9,10 +9,10 @@ if TYPE_CHECKING:
     from endoreg_db.models.state.video import VideoState
 
 
-def get_or_create_video_state(video: "VideoFile") -> "VideoState":
+def get_or_create_video_state(video: VideoFile) -> VideoState:
     """Ensure a VideoFile has a persisted VideoState and return it."""
-    from endoreg_db.models.state.video import VideoState
     from endoreg_db.models.media.video.video_file import VideoFile
+    from endoreg_db.models.state.video import VideoState
 
     if video.pk:
         with transaction.atomic():

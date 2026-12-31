@@ -1,24 +1,24 @@
 from __future__ import annotations
 
-from fractions import Fraction
-from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from fractions import Fraction
 from unittest.mock import Mock, call
 
 import pytest
 from django.utils import timezone
-from pydantic import ValidationError
 from lx_dtypes.models.contracts.video_provenance import (
     ElectricalTimestampSeries,
     VideoFrameProvenancePayload,
     VideoProvenanceBundle,
     VideoProvenanceRecovery,
 )
+from pydantic import ValidationError
 
-from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models import Center
 from endoreg_db.models.media.operation_lease import MediaOperationLease
-from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.hub_payloads import TransferProvenancePayload
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import CanonicalTimelineHistoryEntry

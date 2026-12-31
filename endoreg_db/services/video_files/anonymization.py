@@ -5,12 +5,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile
 
 
-def anonymize_video_file(video: "VideoFile", delete_original_raw: bool = False) -> bool:
+def anonymize_video_file(video: VideoFile, delete_original_raw: bool = False) -> bool:
     from ._anonymization import _anonymize
 
     return _anonymize(video, delete_original_raw=delete_original_raw)
@@ -34,7 +33,7 @@ def cleanup_video_raw_assets(
 
 
 def merge_outside_frame_intervals(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     only_validated: bool = False,
 ) -> list[tuple[int, int]]:
@@ -46,7 +45,7 @@ def merge_outside_frame_intervals(
 
 
 def rebuild_processed_video_without_outside_frames(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     only_validated: bool = False,
     outside_intervals: Sequence[tuple[int, int]] | None = None,

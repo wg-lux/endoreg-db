@@ -10,19 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models.functions import Now
 
-from endoreg_db.services.imports.lease import (
-    ImportLeaseHeartbeat,
-    database_now,
-    owns_live_lease,
-    lease_owner_present,
-    LeaseVerdict,
-    propose_lease_claim,
-    lease_phase,
-    heartbeat_interval,
-)
-
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.services.hub.upload_job_state_machine import (
     admit_upload_job_recovery,
     retained_video_source_recovery_filter,
@@ -30,8 +18,19 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     validate_upload_job_interrupted_retry,
     validate_upload_job_interruption,
 )
-from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.services.imports.lease import (
+    ImportLeaseHeartbeat,
+    LeaseVerdict,
+    database_now,
+    heartbeat_interval,
+    lease_owner_present,
+    lease_phase,
+    owns_live_lease,
+    propose_lease_claim,
+)
+from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.utils.storage import file_exists
+from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)
 DEFAULT_VIDEO_IMPORT_LEASE_SECONDS = 300

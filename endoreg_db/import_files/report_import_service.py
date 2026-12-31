@@ -1,16 +1,6 @@
 # endoreg_db/import_files/report_import_service.py
 from __future__ import annotations
 
-from endoreg_db.services.imports.execution import ImportExecutionFence
-from django.db import transaction
-from endoreg_db.schemas.import_processing import ImportProcessingEvent
-from endoreg_db.services.imports.processing import update_import_processing_stack
-from endoreg_db.services.hub.upload_job_files import current_upload_job_id
-from endoreg_db.services.imports.checkpoints import (
-    clear_import_checkpoint,
-    prepared_import_artifact,
-)
-
 import logging
 from contextvars import ContextVar
 from functools import partial
@@ -19,20 +9,20 @@ from typing import cast
 from uuid import uuid4
 
 import pymupdf
+from django.db import transaction
 from pydantic import TypeAdapter
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.profiling import profiled_function
+from endoreg_db.import_files.context.ensure_center import ensure_center
 from endoreg_db.import_files.context.file_lock import (
     content_hash_lock,
     file_lock,
 )
 from endoreg_db.import_files.context.import_context import ImportContext
-from endoreg_db.import_files.context.ensure_center import ensure_center
 from endoreg_db.import_files.context.validate_directories import validate_directories
 from endoreg_db.import_files.file_storage.cleanup import (
-    cleanup_staging_files,
     cleanup_duplicate_import_staging,
+    cleanup_staging_files,
 )
 from endoreg_db.import_files.file_storage.create_report_file import (
     create_or_retrieve_report_file,
@@ -52,6 +42,15 @@ from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.state.processing_history.processing_history import (
     ProcessingHistory,
 )
+from endoreg_db.schemas.import_processing import ImportProcessingEvent
+from endoreg_db.services.hub.upload_job_files import current_upload_job_id
+from endoreg_db.services.imports.checkpoints import (
+    clear_import_checkpoint,
+    prepared_import_artifact,
+)
+from endoreg_db.services.imports.execution import ImportExecutionFence
+from endoreg_db.services.imports.processing import update_import_processing_stack
+from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from endoreg_db.services.raw_pdf_files import (
     ProcessedReportIntegrityError,
     get_or_create_raw_pdf_state,
@@ -60,14 +59,10 @@ from endoreg_db.services.raw_pdf_files import (
 from endoreg_db.services.raw_pdf_files.integrity import (
     require_reusable_completed_report,
 )
-from endoreg_db.services.reports.import_lifecycle import (
-    ReportImportLifecycle,
-    ReportJobAlreadyCompleted,
-)
+from endoreg_db.services.raw_pdf_files.types import PdfDocument
 from endoreg_db.services.reports.finding_extraction import (
     record_report_finding_presence,
 )
-from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from endoreg_db.services.reports.import_fencing import (
     ReportImportBusyError,
     ReportImportFence,
@@ -79,9 +74,13 @@ from endoreg_db.services.reports.import_fencing import (
     report_import_finalization_guard,
     report_import_mutation_guard,
 )
+from endoreg_db.services.reports.import_lifecycle import (
+    ReportImportLifecycle,
+    ReportJobAlreadyCompleted,
+)
 from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.services.raw_pdf_files.types import PdfDocument
 from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.utils.profiling import profiled_function
 from endoreg_db.utils.workload_timing import (
     WorkloadOperation,
     WorkloadOutcome,

@@ -8,8 +8,8 @@ from typing import cast
 import pytest
 from django.test.utils import override_settings
 
-from endoreg_db.import_files.context import ImportContext
 from endoreg_db.import_files import video_import_service as import_service
+from endoreg_db.import_files.context import ImportContext
 from endoreg_db.models import Center, Frame, LabelVideoSegment, VideoFile
 from endoreg_db.schemas.video_storage import (
     SegmentTimelineReference,

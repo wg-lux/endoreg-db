@@ -1,7 +1,6 @@
 import ast
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AIDATASET_MODEL_PATH = (
     PROJECT_ROOT / "endoreg_db" / "models" / "aidataset" / "aidataset.py"

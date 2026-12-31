@@ -6,13 +6,12 @@ from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
 from django.db import transaction
+from lx_dtypes.models.contracts.json_types import JsonValue
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.user.portal_user_information import (
     PortalUserInfo,
 )
-from lx_dtypes.models.contracts.json_types import JsonValue
-
 
 CENTER_GROUP_PREFIX = "/centers/"
 logger = logging.getLogger(__name__)

@@ -6,16 +6,11 @@ they do not claim a reconstructed power curve or sub-frame timing precision.
 
 from __future__ import annotations
 
-from zoneinfo import ZoneInfo
-from endoreg_db.services.electrical.activation_matching import (
-    activation_dates,
-    match_recording_date,
-)
-
 from datetime import UTC, datetime
 from decimal import Decimal
 from fractions import Fraction
 from math import ceil, floor
+from zoneinfo import ZoneInfo
 
 from lx_dtypes.models.contracts.electrical_video_alignment import (
     electrical_to_recording_ticks,
@@ -39,6 +34,10 @@ from endoreg_db.schemas.electrosurgical_activation import (
     ActivationImportMetadata,
     ActivationMappingStatus,
     ActivationPageRange,
+)
+from endoreg_db.services.electrical.activation_matching import (
+    activation_dates,
+    match_recording_date,
 )
 from endoreg_db.services.electrical.activation_storage import load_activation_export
 from endoreg_db.services.electrical.video_alignment import (

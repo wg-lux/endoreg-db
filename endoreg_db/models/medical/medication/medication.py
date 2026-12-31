@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
@@ -28,7 +29,7 @@ class Medication(models.Model):
     adapt_to_age: models.BooleanField[Any, Any] = models.BooleanField(default=False)
     adapt_to_weight: models.BooleanField[Any, Any] = models.BooleanField(default=False)
     adapt_to_risk: models.BooleanField[Any, Any] = models.BooleanField(default=False)
-    default_unit: models.ForeignKey["Unit | None"] = models.ForeignKey(
+    default_unit: models.ForeignKey[Unit | None] = models.ForeignKey(
         "Unit", on_delete=models.CASCADE
     )
 
@@ -40,7 +41,7 @@ class Medication(models.Model):
         @property
         def medication_schedules(
             self,
-        ) -> "models.Manager[MedicationSchedule]": ...
+        ) -> models.Manager[MedicationSchedule]: ...
 
     def natural_key(self) -> tuple[str]:
         """Return the natural key for the medication."""

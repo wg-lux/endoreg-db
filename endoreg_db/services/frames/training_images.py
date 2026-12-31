@@ -12,7 +12,6 @@ from lx_ai_core.training import (
     ProcessedFrameReference,
     TrainingDatasetManifest,
 )
-
 from PIL import Image
 
 from endoreg_db.models.media.frame.frame import Frame
@@ -92,8 +91,8 @@ def streamed_training_dataset(
     manifest: TrainingDatasetManifest,
     *,
     allowed_frame_ids: Sequence[int],
-    transform: Callable[["Tensor"], "Tensor"] | None = None,
-) -> "StreamedFrameDataset":
+    transform: Callable[[Tensor], Tensor] | None = None,
+) -> StreamedFrameDataset:
     """Bind the core loader to an authorized local training selection."""
     from lx_ai_core.backends.torch_training import StreamedFrameDataset
 

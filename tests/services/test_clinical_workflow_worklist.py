@@ -9,8 +9,6 @@ from pydantic import ValidationError
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import Center, RawPdfFile, VideoFile, VideoState
-from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
 from endoreg_db.models.state.clinical_workflow import ClinicalWorkflowRecord
 from endoreg_db.services.clinical_lifecycle import worklist
 from endoreg_db.services.clinical_lifecycle.state_machine import (
@@ -30,6 +28,8 @@ from endoreg_db.services.clinical_lifecycle.worklist import (
     allowed_events,
     stage_counts,
 )
+from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import create_media_state
 
 E = ClinicalLifecycleEvent
 P = PrivacyStage

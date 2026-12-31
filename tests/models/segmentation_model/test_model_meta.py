@@ -3,20 +3,19 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Unpack, cast
+from typing import Protocol, Unpack, cast
 
 import pytest
+from lx_dtypes.models.contracts.model_meta_logic import (
+    ModelMetaCreateFromFileKwargsData,
+    ModelMetaInferredDefaultsPayload,
+)
 from pytest_django import Settings
 
 from endoreg_db.models import AiModel, LabelSet, ModelMeta
 from endoreg_db.models.metadata import model_meta_logic
 from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
 from endoreg_db.utils.paths import EndoregPathsModel
-from lx_dtypes.models.contracts.model_meta_logic import (
-    ModelMetaCreateFromFileKwargsData,
-    ModelMetaInferredDefaultsPayload,
-)
-from typing import Protocol
 
 
 class _AiModelWithActiveMeta(Protocol):

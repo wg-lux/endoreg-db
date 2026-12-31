@@ -15,7 +15,7 @@ class _MultilingualSource(Protocol):
     description_de: str
     description_en: str
 
-    def get_choices(self) -> Sequence["_MultilingualSource"]: ...
+    def get_choices(self) -> Sequence[_MultilingualSource]: ...
 
 
 class _RequiredSource(_MultilingualSource, Protocol):

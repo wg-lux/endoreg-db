@@ -7,7 +7,6 @@ from lx_dtypes.models.contracts.report_draft import (
     dump_patient_examination_report_draft,
 )
 
-
 __all__ = [
     "PatientExaminationReportDraft",
     "REPORT_DRAFT_SCHEMA_VERSION",

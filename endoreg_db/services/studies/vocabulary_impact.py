@@ -1,7 +1,7 @@
 """Vocabulary interpretation of typed study snapshots. Exchange retains originals."""
 
-from collections.abc import Iterator
 import json
+from collections.abc import Iterator
 from itertools import groupby
 from typing import cast
 
@@ -10,8 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from lx_dtypes.models.contracts.cohort_definition import (
-    CohortFilters,
     CohortDefinitionFields,
+    CohortFilters,
 )
 from lx_dtypes.models.contracts.study_analysis import (
     StudyAnalysisDefinition,
@@ -26,8 +26,8 @@ from lx_dtypes.models.contracts.study_collection import (
     StudyReportSource,
 )
 from lx_dtypes.models.contracts.study_metadata import (
-    StudyMetadata,
     StudyConceptReference,
+    StudyMetadata,
 )
 from lx_dtypes.models.contracts.study_vocabulary import StudyOption
 from pydantic import BaseModel
@@ -36,6 +36,8 @@ from endoreg_db.models.other.study_cohort import StudyCohort
 from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
 from endoreg_db.models.other.study_collection_vocabulary import (
     StudyCollectionVocabularyProjection as Projection,
+)
+from endoreg_db.models.other.study_collection_vocabulary import (
     StudyCollectionVocabularyReview,
 )
 from endoreg_db.models.other.study_vocabulary_publication import (
@@ -45,7 +47,6 @@ from endoreg_db.schemas.study_vocabulary_publication import (
     VocabularyImpact,
     review_digest,
 )
-
 
 # Only typed vocabulary fields, never strings in report text, predicates' string
 # values, KB identifiers, configuration overrides, or the pinned assessment.

@@ -83,7 +83,7 @@ class AuditLedger(models.Model):
     lx_dtypes.models.contracts.audit_ledger.AuditLedgerHashPayload.
     """
 
-    objects: ClassVar[models.Manager["AuditLedger"]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[AuditLedger]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     id: models.UUIDField[Any, Any] = models.UUIDField(
         primary_key=True,
@@ -95,7 +95,7 @@ class AuditLedger(models.Model):
         editable=False,
         db_index=True,
     )
-    user: models.ForeignKey["User | None"] = models.ForeignKey(
+    user: models.ForeignKey[User | None] = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
@@ -218,7 +218,7 @@ class AuditLedger(models.Model):
         object_type: str,
         object_pk: str,
         data: JsonObject,
-    ) -> "AuditLedger":
+    ) -> AuditLedger:
         """
         Append an immutable identity commit without requiring a user context.
         """
@@ -289,7 +289,7 @@ class LedgerHead(models.Model):
         default="0" * 64,
         editable=False,
     )
-    last_entry: models.ForeignKey["AuditLedger | None"] = models.ForeignKey(
+    last_entry: models.ForeignKey[AuditLedger | None] = models.ForeignKey(
         AuditLedger,
         null=True,
         blank=True,
@@ -301,7 +301,7 @@ class LedgerHead(models.Model):
         auto_now=True,
     )
 
-    objects: ClassVar[models.Manager["LedgerHead"]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[LedgerHead]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     if TYPE_CHECKING:
         last_entry_id: uuid.UUID | None
@@ -311,7 +311,7 @@ class LedgerHead(models.Model):
         verbose_name_plural = "Ledger Heads"
 
     @classmethod
-    def lock(cls) -> "LedgerHead":
+    def lock(cls) -> LedgerHead:
         head, _created = cls.objects.get_or_create(pk=1)
         return cls.objects.select_for_update().get(pk=head.pk)
 
@@ -333,7 +333,7 @@ class AuditIntegrityStatus(models.Model):
     last_entry_id: models.UUIDField[Any, Any] = models.UUIDField(null=True)
     error: models.CharField[Any, Any] = models.CharField(max_length=100, null=True)
 
-    objects: ClassVar[models.Manager["AuditIntegrityStatus"]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[AuditIntegrityStatus]] = models.Manager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     class Meta:
         constraints = [

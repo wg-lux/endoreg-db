@@ -1,17 +1,15 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-import json
 from uuid import UUID
-
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.network_node import NetworkNode
 from endoreg_db.models.hub.storage_placement import (
     StorageArtifactKind,
@@ -20,6 +18,7 @@ from endoreg_db.models.hub.storage_placement import (
     StorageReservation,
     StorageReservationTransition,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 
 STORAGE_CONTROL_CONTRACT_VERSION = "hub-storage-control-v1"
 _NATIVE_MAX_CAPACITY_BYTES = (1 << 64) - 1

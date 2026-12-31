@@ -14,7 +14,6 @@ from scripts.check_quality_boundaries import (
     scan_source,
 )
 
-
 pytestmark = pytest.mark.no_db
 
 

@@ -1,9 +1,9 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
-import base64
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import date, datetime
 from functools import wraps
 from typing import TYPE_CHECKING, ParamSpec, TypeVar
-from collections.abc import Callable
 
 from django.db import connection, transaction
 from django.db.models import Q
@@ -19,16 +19,16 @@ from endoreg_db.config.identity_hashing import (
     current_identity_keyring,
     identity_keyring_snapshot,
 )
-from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
 from endoreg_db.utils.hashs import (
     get_enrolled_examiner_fingerprint,
     get_examiner_hash,
     get_identity_hash,
-    get_identity_salt_fingerprint as salt_fingerprint,
-    get_legacy_identity_hash as legacy_hash,
-    get_patient_identity_fingerprint,
     get_patient_examination_hash,
+    get_patient_identity_fingerprint,
 )
+from endoreg_db.utils.hashs import get_identity_salt_fingerprint as salt_fingerprint
+from endoreg_db.utils.hashs import get_legacy_identity_hash as legacy_hash
+from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -491,9 +491,9 @@ def migrate_identity_group(
     apply: bool = True,
 ) -> int:
     """Migrate the whole linked patient group or reject it before any writes."""
-    from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
     from endoreg_db.models.administration.person.patient.patient import Patient
     from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+    from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
     from endoreg_db.services.patient_identity.hash_aliases import (
         record_patient_hash_alias,
         resolve_patient_hash,
@@ -665,8 +665,8 @@ def rotate_examiner_match(
     active_hash: str,
 ) -> None:
     """Keep examiner primary keys stable when an original name is observed again."""
-    from endoreg_db.models.administration.person.examiner.examiner import Examiner
     from endoreg_db.models.administration.center.center import Center
+    from endoreg_db.models.administration.person.examiner.examiner import Examiner
 
     ring = current_identity_keyring()
     if ring is None:

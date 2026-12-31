@@ -1,10 +1,5 @@
 from __future__ import annotations
 
-# Direct import-boundary coverage verifies reuse before source cleanup.
-# pyright: reportPrivateUsage=false
-
-from tests.helpers.pdf import render_single_page_pdf
-
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -14,11 +9,11 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
 
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.import_files.context.default_sensitive_meta import (
     default_sensitive_meta,
 )
 from endoreg_db.models import RawPdfFile
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.raw_pdf_files import (
     ProcessedReportIntegrityError,
     require_usable_completed_report,
@@ -29,6 +24,10 @@ from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.storage import file_exists
 from tests.helpers.data_loader import load_center_data, load_gender_data
 from tests.helpers.default_objects import get_default_center
+
+# Direct import-boundary coverage verifies reuse before source cleanup.
+# pyright: reportPrivateUsage=false
+from tests.helpers.pdf import render_single_page_pdf
 
 PDF_BYTES = render_single_page_pdf("report integrity fixture")
 

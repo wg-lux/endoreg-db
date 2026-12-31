@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any
 from django.db import models
 from django.db.models import CheckConstraint, F, Q
 
-
 if TYPE_CHECKING:
     from ...media.video.video_file import VideoFile
 
@@ -41,7 +40,7 @@ class VideoSegmentationAnnotation(models.Model):
     def __str__(self) -> str:
         return f"{self.video_file.pk} - {self.label.name} - {self.start_time} to {self.stop_time}"
 
-    def get_video(self) -> "VideoFile":
+    def get_video(self) -> VideoFile:
         """
         Convenience accessor for the associated VideoFile instance.
         """

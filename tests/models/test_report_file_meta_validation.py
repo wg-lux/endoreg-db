@@ -13,7 +13,6 @@ from endoreg_db.models.media.pdf.report_file import (
     DocumentMeta,
 )
 
-
 ReportModelType: TypeAlias = type[AnonymExaminationReport] | type[AnonymHistologyReport]
 
 REPORT_MODELS: tuple[ReportModelType, ...] = (

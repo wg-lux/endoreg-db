@@ -1,20 +1,20 @@
 from __future__ import annotations
 
 import json
-import pytest
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
+import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
-from endoreg_db.models import UploadJob
 from endoreg_db.management.commands.migration_mark_eligible import (
     MigrationCandidateCounts,
 )
+from endoreg_db.models import UploadJob
 from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_integrity_lost,
 )

@@ -4,7 +4,6 @@ from importlib import import_module
 
 import pytest
 
-
 migration = import_module(
     "endoreg_db.migrations.0072_patient_examination_report_provenance"
 )

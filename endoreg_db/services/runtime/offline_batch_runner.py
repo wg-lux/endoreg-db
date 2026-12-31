@@ -6,11 +6,10 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
-from endoreg_db.utils.hashs import get_file_hash
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 from typing import Literal, Protocol, cast
@@ -32,9 +31,9 @@ from endoreg_db.utils.file_operations import (
     advisory_file_lock,
     atomic_write_file,
 )
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.structured_logging import emit_structured_event
 from workflow.scripts.import_common import RuleResources, WorkflowConfig
-
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +169,7 @@ class OfflineBatchRunSummary(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_terminal_state(self) -> "OfflineBatchRunSummary":
+    def validate_terminal_state(self) -> OfflineBatchRunSummary:
         expected_failure_count = 0 if self.status == "completed" else 1
         if self.failure_count != expected_failure_count:
             raise ValueError("failure_count does not match terminal status")
@@ -609,7 +608,7 @@ def _emit_terminal_event(
     error_type: str | None = None,
     lock_wait_seconds: float | None = None,
 ) -> OfflineBatchRunSummary:
-    payload = f"{summary.model_dump_json(indent=2)}\n".encode("utf-8")
+    payload = f"{summary.model_dump_json(indent=2)}\n".encode()
     try:
         atomic_write_file(
             destination=config.summary_directory / f"{summary.batch_id}.json",

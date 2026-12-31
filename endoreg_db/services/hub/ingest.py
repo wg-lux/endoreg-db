@@ -7,105 +7,107 @@ Keep job dispatch, transactions, publication and cleanup sequencing here.
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 import uuid
-import logging
-import hashlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
-from collections.abc import Generator
+
 from django.conf import settings
-from django.utils import timezone
 from django.contrib.auth.models import AnonymousUser, User
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.files import File
 from django.core.files.uploadedfile import UploadedFile
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models.fields.files import FieldFile
+from django.utils import timezone
 from kombu.exceptions import OperationalError as KombuOperationalError
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.interface.data_formats import (
+    DataFormatError,
+    DataFormatId,
+    RecordValidationError,
+    read_record,
+)
 
 # Explicit re-exports preserve historical helper imports and object identity.
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
-from endoreg_db.services.media.state import update_media_state
-from endoreg_db.services.hub import ingest_provenance, preanonymized_metadata
-from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
-from endoreg_db.services.hub.ingest_provenance import (
-    UploadProvenance as UploadProvenance,
-    upload_provenance as _upload_provenance,
-    update_upload_provenance as _update_upload_provenance,
-    record_active_learning_selection_provenance as record_active_learning_selection_provenance,
-    normalized_upload_provenance as _normalized_upload_provenance,
-)
-from endoreg_db.services.hub.preanonymized_metadata import (
-    apply_preanonymized_metadata as _apply_preanonymized_metadata,
-)
-from endoreg_db.services.hub.upload_center_resolution import (
-    resolve_declared_upload_center as resolve_declared_upload_center,
-)
-
-from endoreg_db.services.hub.upload_job_files import (
-    record_media_files,
-    register_upload_job_sources,
-    track_upload_job_files,
-)
-
-from endoreg_db.utils.storage.files import canonical_media_name
 from endoreg_db.exceptions import InsufficientStorageError
-from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.services.reports.finding_extraction import (
-    record_report_finding_presence,
-)
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProcessor
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.services.streaming.streamable_media import (
-    sync_video_streamable_artifacts,
-)
+from endoreg_db.services.cases.auto_resolution import auto_resolve_media_case
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
-from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
-from endoreg_db.services.jobs.heavy_jobs import (
-    HeavyJobKind,
-    ensure_secure_transport_for_job_kind,
-    queue_for_job_kind,
-)
+from endoreg_db.services.centers.defaults import resolve_local_center
+from endoreg_db.services.hub import ingest_provenance, preanonymized_metadata
 from endoreg_db.services.hub.audit import emit_hub_audit_event
 from endoreg_db.services.hub.cleanup import (
     cleanup_upload_job_source,
     reap_upload_job_sources,
     stored_media_name_referenced,
 )
-from endoreg_db.services.cases.auto_resolution import auto_resolve_media_case
 from endoreg_db.services.hub.deployment import (
     hub_mode_enabled as _deployment_hub_mode_enabled,
-    local_study_server_mode_enabled,
 )
-from endoreg_db.services.hub.media_integrity import (
-    MediaIntegrityResult,
-    check_upload_job_import_completion,
-)
+from endoreg_db.services.hub.deployment import local_study_server_mode_enabled
 from endoreg_db.services.hub.import_monitoring import (
     STALE_UPLOAD_JOB_AGE,
     schedule_dispatch_retry,
     schedule_processing_retry,
     schedule_storage_retry,
 )
+from endoreg_db.services.hub.ingest_provenance import (
+    UploadProvenance as UploadProvenance,
+)
+from endoreg_db.services.hub.ingest_provenance import (
+    normalized_upload_provenance as _normalized_upload_provenance,
+)
+from endoreg_db.services.hub.ingest_provenance import (
+    record_active_learning_selection_provenance as record_active_learning_selection_provenance,
+)
+from endoreg_db.services.hub.ingest_provenance import (
+    update_upload_provenance as _update_upload_provenance,
+)
+from endoreg_db.services.hub.ingest_provenance import (
+    upload_provenance as _upload_provenance,
+)
+from endoreg_db.services.hub.media_integrity import (
+    MediaIntegrityResult,
+    check_upload_job_import_completion,
+)
+from endoreg_db.services.hub.payloads import (
+    LocalStudyServerPreanonymizedIngestPayload,
+    PreanonymizedIngestPayload,
+)
+from endoreg_db.services.hub.preanonymized_metadata import (
+    apply_preanonymized_metadata as _apply_preanonymized_metadata,
+)
+from endoreg_db.services.hub.quarantine import index_quarantine_file
+from endoreg_db.services.hub.upload_center_resolution import (
+    resolve_declared_upload_center as resolve_declared_upload_center,
+)
+from endoreg_db.services.hub.upload_job_files import (
+    record_media_files,
+    register_upload_job_sources,
+    track_upload_job_files,
+)
 from endoreg_db.services.hub.upload_job_import_lease import (
-    UploadJobImportLease,
     UploadJobImportInterrupted,
+    UploadJobImportLease,
     UploadJobImportLeaseBusy,
     UploadJobImportLeaseHeartbeat,
     UploadJobImportLeaseLost,
     acquire_upload_job_import_lease,
-    raise_if_upload_job_import_interrupted,
     locked_upload_job_import_lease,
+    raise_if_upload_job_import_interrupted,
     release_upload_job_import_lease,
 )
 from endoreg_db.services.hub.upload_job_state_machine import (
@@ -116,46 +118,55 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_processing,
     retained_video_source_recovery_filter,
 )
-from endoreg_db.services.hub.quarantine import index_quarantine_file
 from endoreg_db.services.hub.watcher_handoff import (
     WatcherFileNotReadyError,
-    assert_watcher_file_unchanged as _assert_watcher_file_unchanged,
+    claim_verified_watcher_source,
     reject_in_progress_handoff_path,
-    wait_for_watcher_file_ready as _wait_for_watcher_file_ready,
+    remove_verified_watcher_source,
     watcher_file_stat,
     watcher_path_reference_text,
-    remove_verified_watcher_source,
-    claim_verified_watcher_source,
 )
-from endoreg_db.services.hub.payloads import PreanonymizedIngestPayload
-from endoreg_db.services.hub.payloads import LocalStudyServerPreanonymizedIngestPayload
+from endoreg_db.services.hub.watcher_handoff import (
+    assert_watcher_file_unchanged as _assert_watcher_file_unchanged,
+)
+from endoreg_db.services.hub.watcher_handoff import (
+    wait_for_watcher_file_ready as _wait_for_watcher_file_ready,
+)
+from endoreg_db.services.imports.lease import fence_matches, lease_owner_present
+from endoreg_db.services.jobs.error_handling import database_recovery_reason
+from endoreg_db.services.jobs.heavy_jobs import (
+    HeavyJobKind,
+    ensure_secure_transport_for_job_kind,
+    queue_for_job_kind,
+)
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
+from endoreg_db.services.reports.finding_extraction import (
+    record_report_finding_presence,
+)
+from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
+from endoreg_db.services.streaming.streamable_media import (
+    sync_video_streamable_artifacts,
+)
 from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.utils.set_default_center import get_default_processor
-from endoreg_db.services.centers.defaults import resolve_local_center
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
-    safe_unlink_file,
-    safe_delete_field_file,
+    atomic_write_file,
     get_file_hash,
+    safe_delete_field_file,
+    safe_unlink_file,
 )
 from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
-from endoreg_db.utils.storage import ensure_local_file, file_exists
-from endoreg_db.utils.storage import save_local_file
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage
-from endoreg_db.utils.rust_backend import is_lx_encrypted_file
-from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.permissions import is_debug_mode
+from endoreg_db.utils.rust_backend import is_lx_encrypted_file
+from endoreg_db.utils.set_default_center import get_default_processor
+from endoreg_db.utils.storage import ensure_local_file, file_exists, save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
 from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     path_reference,
     safe_log_value,
-)
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.interface.data_formats import (
-    DataFormatError,
-    DataFormatId,
-    RecordValidationError,
-    read_record,
 )
 
 UPLOAD_JOB_REUSE_ATTEMPTS = 10
@@ -664,7 +675,7 @@ def _verify_upload_source_identity(
     source_hash = get_file_hash(file_path)
     with locked_upload_job_import_lease(lease) as owned_job:
         if owned_job.content_hash and source_hash != owned_job.content_hash:
-            raise IOError("Upload source failed content-hash verification")
+            raise OSError("Upload source failed content-hash verification")
         if not owned_job.content_hash:
             owned_job.content_hash = source_hash
             owned_job.save(update_fields=["content_hash", "updated_at"])
@@ -1821,11 +1832,11 @@ def _publish_preanonymized_report(
 
 
 def _dispatch_uploaded_report(job: UploadJob) -> bool:
-    from endoreg_db.services.jobs.report_llm_jobs import dispatch_report_llm_import
     from endoreg_db.schemas.import_processing import ImportProcessingEvent
     from endoreg_db.services.imports.processing import (
         update_import_processing_stack,
     )
+    from endoreg_db.services.jobs.report_llm_jobs import dispatch_report_llm_import
 
     update_import_processing_stack(job.pk, ImportProcessingEvent.VALIDATE)
     mark_upload_job_processing(job)

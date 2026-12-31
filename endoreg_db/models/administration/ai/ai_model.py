@@ -5,11 +5,12 @@ Django model for AI models.
 from __future__ import annotations
 
 from logging import getLogger
-from typing import TYPE_CHECKING, Protocol, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 from icecream import ic
+
+from endoreg_db.models.utils import NameNaturalKeyManager
 
 logger = getLogger(__name__)
 

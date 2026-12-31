@@ -97,9 +97,6 @@ accepted_findings:
     path: endoreg_db/models/media/pdf/pdf_processing_history.py
     message: "unused import 'AbstractBaseUser'"
   - <<: *typing_only
-    path: endoreg_db/services/raw_pdf_files/metadata.py
-    message: "unused import 'CenterModel'"
-  - <<: *typing_only
     path: endoreg_db/services/video_files/io.py
     message: "unused import '_IndexableCollection'"
     reason: Django's stub-only collection protocol is referenced in the quoted Collector.collect cast in delete_video_file; removing it breaks static typing, while a runtime import is unavailable.

@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
-
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from endoreg_db.utils.file_operations import get_file_hash
+from endoreg_db.utils.storage.files import canonical_media_name
 from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     path_reference,
@@ -36,11 +34,11 @@ def create_raw_pdf_file_from_path(
     file_path: str | Path,
     center_name: str | None = None,
     *,
-    model_cls: type["RawPdfFile"] | None = None,
+    model_cls: type[RawPdfFile] | None = None,
     center_key: str | None = None,
     save: bool = True,
     **kwargs: Unpack[_RawPdfFileCreateKwargs],
-) -> "RawPdfFile":
+) -> RawPdfFile:
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.services.centers.defaults import resolve_import_center
 
@@ -121,10 +119,10 @@ def create_initialized_raw_pdf_file_from_path(
     file_path: str | Path,
     center_name: str | None = None,
     *,
-    model_cls: type["RawPdfFile"] | None = None,
+    model_cls: type[RawPdfFile] | None = None,
     center_key: str | None = None,
     **kwargs: Unpack[_RawPdfFileCreateKwargs],
-) -> "RawPdfFile":
+) -> RawPdfFile:
     raw_pdf = create_raw_pdf_file_from_path(
         file_path=file_path,
         center_name=center_name,
@@ -135,7 +133,7 @@ def create_initialized_raw_pdf_file_from_path(
     return initialize_raw_pdf_file(raw_pdf)
 
 
-def initialize_raw_pdf_file(report: "RawPdfFile") -> "RawPdfFile":
+def initialize_raw_pdf_file(report: RawPdfFile) -> RawPdfFile:
     report.state = get_or_create_raw_pdf_state(report)
     report.save(update_fields=["state"])
     return report

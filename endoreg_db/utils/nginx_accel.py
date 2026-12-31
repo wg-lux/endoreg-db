@@ -5,16 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from django.http import HttpResponse
-
 from lx_dtypes.models.contracts.nginx_accel import (
     NginxAccelResponseHeadersPayload,
 )
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.config.env import (
-    get_protected_media_url,
-    nginx_offload_enabled as env_nginx_offload_enabled,
-)
+from endoreg_db.config.env import get_protected_media_url
+from endoreg_db.config.env import nginx_offload_enabled as env_nginx_offload_enabled
 from endoreg_db.utils.paths import (
     normalize_protected_media_relative_path,
     to_protected_media_relative,

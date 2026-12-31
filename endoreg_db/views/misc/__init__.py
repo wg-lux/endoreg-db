@@ -1,14 +1,12 @@
-from .center import CenterViewSet
 from .application_settings import (
-    application_settings_detail,
-    application_settings_centers_dropdown,
-    application_settings_processors_dropdown,
     application_settings_annotators_dropdown,
+    application_settings_centers_dropdown,
+    application_settings_detail,
+    application_settings_processors_dropdown,
     application_settings_report_templates_dropdown,
-    application_settings_video_dimension_backfill_runs,
     application_settings_video_dimension_backfill_run_detail,
+    application_settings_video_dimension_backfill_runs,
 )
-from .application_settings_backup import application_settings_backup
 from .application_settings_ai_datasets import (
     application_settings_ai_dataset_attachments,
     application_settings_ai_dataset_export,
@@ -17,6 +15,7 @@ from .application_settings_ai_datasets import (
     application_settings_ai_dataset_training_manifest,
     application_settings_ai_datasets_dropdown,
 )
+from .application_settings_backup import application_settings_backup
 from .application_settings_model_training import (
     application_settings_model_training_options,
     application_settings_model_training_run_detail,
@@ -27,16 +26,16 @@ from .application_settings_network_nodes import (
     application_settings_network_node_roles_dropdown,
     application_settings_network_nodes,
 )
+from .audit_integrity import AuditLedgerIntegrityStatusView
+from .center import CenterViewSet
 from .csrf import csrf_token_view
 from .gender import GenderViewSet
 from .stats import (
     ExaminationStatsView,
-    VideoSegmentStatsView,
-    SensitiveMetaStatsView,
     GeneralStatsView,
+    SensitiveMetaStatsView,
+    VideoSegmentStatsView,
 )
-from .audit_integrity import AuditLedgerIntegrityStatusView
-
 from .upload_views import (
     UploadFileView,
     UploadStatusView,

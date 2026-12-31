@@ -1,9 +1,10 @@
-from endoreg_db.models.medical.finding.finding_classification import (
-    FindingClassificationChoice,
-)
 from typing import TYPE_CHECKING
 
 from rest_framework import serializers
+
+from endoreg_db.models.medical.finding.finding_classification import (
+    FindingClassificationChoice,
+)
 
 if TYPE_CHECKING:
     _ModelSerializerMeta = serializers.ModelSerializer.Meta

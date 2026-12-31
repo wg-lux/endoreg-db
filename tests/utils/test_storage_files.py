@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-from typing import Any, BinaryIO, cast
-
 import io
 from pathlib import Path
+from typing import Any, BinaryIO, cast
 from uuid import UUID, uuid4
 
 import pytest
-
 from django.core.files import File
 from django.db.models.fields.files import FieldFile
 
+from endoreg_db.utils import paths as paths_module
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.storage import files as storage_files
-from endoreg_db.utils import paths as paths_module
 from endoreg_db.utils.storage.report_fields import report_staging_path
 
 pytestmark = pytest.mark.django_db

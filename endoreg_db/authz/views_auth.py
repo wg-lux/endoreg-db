@@ -5,18 +5,18 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol, TypedDict, cast
 
+from lx_dtypes.models.contracts.authz import validate_authz_route_lookup
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from lx_dtypes.models.contracts.authz import validate_authz_route_lookup
+from endoreg_db.openapi import api_view
 from endoreg_db.services.annotations.annotation_access import (
     can_override_annotation_principal,
 )
 
-from .policy import satisfies, get_needed_role
+from .policy import get_needed_role, satisfies
 
 # Map frontend page keys → (DRF route name, HTTP method)
 #

@@ -14,8 +14,8 @@ from typing import TypeAliasType, get_args
 from django.core.exceptions import ImproperlyConfigured
 
 from endoreg_db.utils.rust_backend import (
-    native_state_vocabularies,
     has_native_capability,
+    native_state_vocabularies,
 )
 
 
@@ -35,17 +35,25 @@ def _literal_tokens(alias: TypeAliasType) -> frozenset[str]:
 
 def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
     """Python mirror tokens keyed by native vocabulary name."""
-    from endoreg_db.services.clinical_lifecycle.state_machine import (
-        AnnotationStage,
-        ClinicalLifecycleEvent,
-        ExportApproval,
-        LifecycleInvariantViolation,
-        PrivacyStage,
-        ReleaseStage,
-        TransitionRejection,
+    from lx_dtypes.models.contracts.media_recovery import (
+        MediaRecoveryItemStatus,
+        MediaRecoveryRunStatus,
+        VideoIdentityState,
+    )
+
+    from endoreg_db.models import (
+        AIDataSetExportArtifact,
+        AIModelTrainingRun,
+        DicomExportJob,
+        FrameAnnotationExportJob,
+        PatientExaminationReport,
+        QuarantineItem,
+        ReportImportAttempt,
+        ReportLlmInferenceJob,
+        UploadJob,
+        VideoProcessingHistory,
     )
     from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
-    from endoreg_db.models.hub.upload_job_file import UploadJobFile
     from endoreg_db.models.hub.storage_balancing import StorageBalanceWorkStatus
     from endoreg_db.models.hub.storage_placement import (
         StorageArtifactPlacement,
@@ -53,41 +61,8 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         StorageRotation,
     )
     from endoreg_db.models.hub.transfer_job import TransferJob
+    from endoreg_db.models.hub.upload_job_file import UploadJobFile
     from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
-    from endoreg_db.models import (
-        AIDataSetExportArtifact,
-        AIModelTrainingRun,
-        ReportImportAttempt,
-        DicomExportJob,
-        FrameAnnotationExportJob,
-        PatientExaminationReport,
-        QuarantineItem,
-        ReportLlmInferenceJob,
-        UploadJob,
-        VideoProcessingHistory,
-    )
-    from endoreg_db.services.hub.outbound_export_readiness import (
-        HubExportIntegrityStatus,
-    )
-    from endoreg_db.services.hub.cleanup import (
-        RecoveryCanonicalEvidence,
-        RecoveryInventoryDisposition,
-        RecoveryInventoryObservation,
-    )
-    from endoreg_db.services.media.recovery.states import (
-        MediaRecoveryItemEvent,
-        MediaRecoveryRunEvent,
-    )
-    from endoreg_db.services.patient_identity.matching.matching_acceptance import (
-        MatchingEvent,
-    )
-    from endoreg_db.services.imports.lease import LeaseVerdict
-    from endoreg_db.services.media.operation_gate import MediaOperationLeaseType
-    from endoreg_db.services.media.state import media_flags
-    from endoreg_db.models.state.video import VideoState
-    from endoreg_db.models.state.raw_pdf import RawPdfState
-    from endoreg_db.services.runtime.status_writers import StatusMachine
-    from endoreg_db.models.state.hub_transfer import HubExportFailureClass
     from endoreg_db.models.state.anonymization import (
         AnonymizationPhase,
         AnonymizationState,
@@ -97,6 +72,9 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         FrameSamplingStrategy,
         FrameTaskMode,
     )
+    from endoreg_db.models.state.hub_transfer import HubExportFailureClass
+    from endoreg_db.models.state.raw_pdf import RawPdfState
+    from endoreg_db.models.state.video import VideoState
     from endoreg_db.models.state.video_segment_validation import (
         SegmentAnnotationStatus,
     )
@@ -105,23 +83,46 @@ def native_vocabulary_mirrors() -> dict[str, frozenset[str]]:
         ImportProcessingEvent,
         ImportProcessingStage,
     )
+    from endoreg_db.services.clinical_lifecycle.state_machine import (
+        AnnotationStage,
+        ClinicalLifecycleEvent,
+        ExportApproval,
+        LifecycleInvariantViolation,
+        PrivacyStage,
+        ReleaseStage,
+        TransitionRejection,
+    )
+    from endoreg_db.services.hub.cleanup import (
+        RecoveryCanonicalEvidence,
+        RecoveryInventoryDisposition,
+        RecoveryInventoryObservation,
+    )
+    from endoreg_db.services.hub.outbound_export_readiness import (
+        HubExportIntegrityStatus,
+    )
+    from endoreg_db.services.imports.lease import LeaseVerdict
+    from endoreg_db.services.media.operation_gate import MediaOperationLeaseType
+    from endoreg_db.services.media.recovery.states import (
+        MediaRecoveryItemEvent,
+        MediaRecoveryRunEvent,
+    )
+    from endoreg_db.services.media.state import media_flags
+    from endoreg_db.services.patient_identity.matching.matching_acceptance import (
+        MatchingEvent,
+    )
     from endoreg_db.services.runtime.lifecycle_state_machine import (
         OperationLifecycleEvent,
         OperationLifecycleState,
         ServiceLifecycleEvent,
         ServiceLifecycleState,
     )
+    from endoreg_db.services.runtime.status_writers import StatusMachine
     from endoreg_db.services.streaming.hls_media import HLS_IN_FLIGHT_STATUSES
     from endoreg_db.utils.rust_backend import (
         HlsPublicationAction,
         HlsReconciliationAction,
         HlsReservationAction,
         HubTransferEvent,
-    )
-    from lx_dtypes.models.contracts.media_recovery import (
-        MediaRecoveryItemStatus,
-        MediaRecoveryRunStatus,
-        VideoIdentityState,
     )
 
     return {

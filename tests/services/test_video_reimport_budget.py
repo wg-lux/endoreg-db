@@ -67,7 +67,9 @@ def test_running_reimport_is_not_reclaimed_by_creation_age() -> None:
     from datetime import timedelta
     from typing import cast
     from unittest.mock import Mock
+
     from django.utils import timezone
+
     from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
     from endoreg_db.services.jobs.stale_recovery import (
         recover_stale_video_processing_history,

@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING, Unpack, cast
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.models.administration.center.center import Center
+
 from .patient import Patient
 
 

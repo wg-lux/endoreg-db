@@ -17,12 +17,12 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.services.media.frame_intervals import (
-    merge_half_open_frame_intervals as _merge_frame_intervals,
-)
 from endoreg_db.services.annotations.segment_identity import (
     MANUAL_ANNOTATION_INFORMATION_SOURCE_NAMES,
     manual_frame_annotation_preference_filter,
+)
+from endoreg_db.services.media.frame_intervals import (
+    merge_half_open_frame_intervals as _merge_frame_intervals,
 )
 
 AnnotationSourceScope = Literal["all", "frame_only", "segment_only"]

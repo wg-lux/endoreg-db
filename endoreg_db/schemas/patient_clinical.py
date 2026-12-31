@@ -7,11 +7,11 @@ from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
     PatientFindingClassificationNumericalDescriptorsPayload,
     PatientFindingClassificationSubcategoriesPayload,
 )
-from pydantic import BaseModel, ValidationError
 from lx_dtypes.models.contracts.subcategory_validation import (
     NumericalDescriptorContract,
     SubcategoryDictContract,
 )
+from pydantic import BaseModel, ValidationError
 
 
 def _dump_mapping_contract(

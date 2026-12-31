@@ -1,7 +1,9 @@
-from django.test import TestCase
-from rest_framework.test import APIRequestFactory
 import json
 from typing import Protocol, cast
+
+from django.test import TestCase
+from rest_framework.test import APIRequestFactory
+
 from endoreg_db.models import (
     Center,
     Frame,

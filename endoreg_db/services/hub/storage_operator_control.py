@@ -1,15 +1,13 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import StrEnum
-import json
 from uuid import UUID
-
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import IntegrityError, transaction
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.storage_balancing import (
     StorageBalanceWorkItem,
     StorageBalancingControlState,
@@ -22,6 +20,7 @@ from endoreg_db.models.hub.storage_placement import (
     StorageReservation,
     StorageRotation,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 
 STORAGE_OPERATOR_CONTROL_CONTRACT_VERSION = "hub-storage-operator-control-v1"
 STORAGE_RETRY_TARGET_SEMANTICS = "fresh_placement_required"

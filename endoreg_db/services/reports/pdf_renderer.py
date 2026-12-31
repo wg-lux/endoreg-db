@@ -9,15 +9,14 @@ from typing import Any
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import get_report_pdf_renderer_bin
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     atomic_write_file,
     ensure_directory,
     safe_unlink_file,
 )
-
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 
 
 class ReportPdfRendererError(RuntimeError):

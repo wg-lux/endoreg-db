@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Protocol, cast
 from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Protocol, cast
 
 from django.db import transaction
 from django.db.models import Q
@@ -11,14 +11,14 @@ from django.db.models import Q
 if TYPE_CHECKING:
     from django.db.models import QuerySet
 
-    from endoreg_db.models.other.information_source import InformationSource
     from endoreg_db.models.label.label import Label
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
     )
-    from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
     from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.media.video.video_file import VideoFile
+    from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
+    from endoreg_db.models.other.information_source import InformationSource
 
 logger = logging.getLogger(__name__)
 
@@ -30,30 +30,29 @@ class PredictionSegmentMaterializationError(RuntimeError):
 class _InformationSourceManagerLike(Protocol):
     def get_or_create_by_name(
         self, name: str, **defaults: object
-    ) -> tuple["InformationSource", bool]: ...
+    ) -> tuple[InformationSource, bool]: ...
 
 
 class _LabelManagerLike(Protocol):
     def resolve_by_name(
         self, name: str, *, case_insensitive: bool = False
-    ) -> "Label | None": ...
+    ) -> Label | None: ...
 
 
 def convert_sequences_to_db_segments(
-    video: "VideoFile",
+    video: VideoFile,
     sequences: Mapping[str, Sequence[tuple[int, int]]],
-    video_prediction_meta: "VideoPredictionMeta",
+    video_prediction_meta: VideoPredictionMeta,
 ) -> None:
     """
     Converts predicted sequences into LabelVideoSegment database objects
     and ensures their corresponding state objects are created.
     """
-    from endoreg_db.models.other.information_source import InformationSource
-
     from endoreg_db.models.label.label import Label
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
     )
+    from endoreg_db.models.other.information_source import InformationSource
 
     logger.info(
         "Converting sequences to LabelVideoSegments for video %s, prediction meta %s",
@@ -174,10 +173,10 @@ def convert_sequences_to_db_segments(
 
 
 def get_outside_segments(
-    video: "VideoFile",
+    video: VideoFile,
     outside_label_name: str = "outside",
     only_validated: bool = False,
-) -> "QuerySet[LabelVideoSegment]":
+) -> QuerySet[LabelVideoSegment]:
     """Gets LabelVideoSegments marked with the 'outside' label."""
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
@@ -191,10 +190,10 @@ def get_outside_segments(
 
 
 def get_outside_frames(
-    video: "VideoFile",
+    video: VideoFile,
     outside_label_name: str = "outside",
     only_validated: bool = False,
-) -> "QuerySet[Frame]":
+) -> QuerySet[Frame]:
     """
     Gets a QuerySet of all unique Frame objects that fall within any segment
     labeled with the specified 'outside_label_name'.

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
 import hashlib
 import hmac
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest

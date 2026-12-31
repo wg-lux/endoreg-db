@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from endoreg_db.config.env import get_ffmpeg_env_candidates
 
@@ -13,7 +13,7 @@ logger = logging.getLogger("ffmpeg_wrapper")
 
 
 @lru_cache(maxsize=1)
-def _resolve_ffmpeg_executable() -> Optional[str]:
+def _resolve_ffmpeg_executable() -> str | None:
     """Locate the ffmpeg executable using multiple discovery strategies."""
     # 1) Explicit overrides via env vars
     env_candidates = get_ffmpeg_env_candidates()
@@ -69,12 +69,12 @@ def _resolve_ffmpeg_executable() -> Optional[str]:
     return None
 
 
-def resolve_ffmpeg_executable() -> Optional[str]:
+def resolve_ffmpeg_executable() -> str | None:
     return _resolve_ffmpeg_executable()
 
 
 @lru_cache(maxsize=1)
-def _resolve_ffprobe_executable() -> Optional[str]:
+def _resolve_ffprobe_executable() -> str | None:
     """Locate ffprobe, preferring the same directory as the selected ffmpeg."""
     ffmpeg_executable = _resolve_ffmpeg_executable()
     if ffmpeg_executable:
@@ -93,7 +93,7 @@ def _resolve_ffprobe_executable() -> Optional[str]:
     return None
 
 
-def resolve_ffprobe_executable() -> Optional[str]:
+def resolve_ffprobe_executable() -> str | None:
     return _resolve_ffprobe_executable()
 
 

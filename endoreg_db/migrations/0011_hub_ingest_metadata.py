@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import django.db.models.deletion
 from django.db import migrations, models
 from django.utils.text import slugify
-import django.db.models.deletion
 
 
 def populate_center_keys(apps, schema_editor):

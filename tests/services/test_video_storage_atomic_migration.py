@@ -13,16 +13,15 @@ from endoreg_db.schemas.video_storage import (
     VideoTimelineContract,
 )
 from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.services.video_storage import normalization
-from endoreg_db.services.video_storage import canonical_timelines
-from tests.helpers.canonical_timestamps import decoded_test_timestamps
+from endoreg_db.services.video_storage import canonical_timelines, normalization
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageNormalizationError,
     VideoStorageProfile,
 )
 from endoreg_db.services.video_storage.validation import validate_normalized_output
-from endoreg_db.utils import file_operations as legacy_file_operations
 from endoreg_db.utils import file_operations as canonical_file_operations
+from endoreg_db.utils import file_operations as legacy_file_operations
+from tests.helpers.canonical_timestamps import decoded_test_timestamps
 
 pytestmark = pytest.mark.unit
 

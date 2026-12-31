@@ -81,7 +81,7 @@ def verify_processed_report_path(
 
 
 def verify_processed_report_artifact(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     *,
     expected_sha256: str | None = None,
     contains_identifier: Callable[[str], bool] | None = None,
@@ -115,7 +115,7 @@ def verify_processed_report_artifact(
 
 
 def verify_and_persist_processed_report_sha256(
-    report: "RawPdfFile", *, contains_identifier: Callable[[str], bool] | None = None
+    report: RawPdfFile, *, contains_identifier: Callable[[str], bool] | None = None
 ) -> str:
     """Verify the processed PDF and persist its digest on RawPdfState."""
     state = get_or_create_raw_pdf_state(report)
@@ -130,7 +130,7 @@ def verify_and_persist_processed_report_sha256(
     return actual_sha256
 
 
-def has_completed_report_record(report: "RawPdfFile") -> bool:
+def has_completed_report_record(report: RawPdfFile) -> bool:
     """Retained anonymized text and clinical identity survive PDF cleanup."""
     state = report.state
     meta = report.sensitive_meta
@@ -148,7 +148,7 @@ def has_completed_report_record(report: "RawPdfFile") -> bool:
 
 
 def require_usable_completed_report(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     *,
     source_sha256: str | None = None,
     require_artifact: bool = True,
@@ -195,9 +195,7 @@ def require_usable_completed_report(
     )
 
 
-def require_reusable_completed_report(
-    report: "RawPdfFile", *, source_sha256: str
-) -> str:
+def require_reusable_completed_report(report: RawPdfFile, *, source_sha256: str) -> str:
     """New import completion requires retained clinical evidence and usable bytes."""
     require_usable_completed_report(
         report, source_sha256=source_sha256, require_artifact=False

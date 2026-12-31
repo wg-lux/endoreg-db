@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-# pyright: reportUnknownMemberType=false
-
-from datetime import date, datetime
-from typing import Callable, cast
 import hashlib
+from collections.abc import Callable
+
+# pyright: reportUnknownMemberType=false
+from datetime import date, datetime
+from typing import cast
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
-from django.core.files.base import ContentFile
+import endoreg_db.services.video_files.segment_blackening as blackening
 from endoreg_db.models import (
     Center,
     Label,
@@ -25,22 +27,21 @@ from endoreg_db.models import (
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.state.audit_ledger import AuditLedger
-from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
 from endoreg_db.schemas.sensitive_meta_verification import (
     SensitiveMetaVerificationCommand,
-)
-from endoreg_db.services.patient_identity.verification import (
-    update_sensitive_meta_verification,
 )
 from endoreg_db.services.media.export_ready import (
     VideoReadyForExportCommitted,
     video_ready_for_export_committed,
 )
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.patient_identity.verification import (
+    update_sensitive_meta_verification,
+)
 from endoreg_db.services.privacy.quality_evaluation import (
     clear_sensitive_meta_direct_identifiers,
 )
-import endoreg_db.services.video_files.segment_blackening as blackening
+from tests.helpers.media_states import create_media_state
 
 
 class VideoReadyExportEndpointTests(TestCase):

@@ -10,12 +10,6 @@ from django.conf import settings  # Import settings
 from django.core.files.storage import default_storage  # Import default storage
 from django.db.models.fields.files import FieldFile
 
-from endoreg_db.services import raw_pdf_files as raw_pdf_file_services
-from endoreg_db.utils.file_operations import (
-    atomic_copy_file,
-    ensure_directory,
-    safe_unlink_file,
-)
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
@@ -27,6 +21,12 @@ from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProc
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.other.information_source import InformationSource
+from endoreg_db.services import raw_pdf_files as raw_pdf_file_services
+from endoreg_db.utils.file_operations import (
+    atomic_copy_file,
+    ensure_directory,
+    safe_unlink_file,
+)
 from endoreg_db.utils.names import create_mock_patient_name
 
 if TYPE_CHECKING:

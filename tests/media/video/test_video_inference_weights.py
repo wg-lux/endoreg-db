@@ -5,14 +5,14 @@ from typing import Protocol, cast
 
 import pytest
 from django.conf import settings
-from tests.helpers.model_weights import local_inference_model
-from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
 from endoreg_db.models import ModelMeta
 from endoreg_db.models.metadata import VideoPredictionMeta
 from endoreg_db.services.video_files._ai import _is_stub_weights_file
+from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 from tests.helpers.data_loader import load_ai_model_data, load_ai_model_label_data
 from tests.helpers.default_objects import get_default_video_file
+from tests.helpers.model_weights import local_inference_model
 
 SKIP_EXPENSIVE_TESTS = os.environ.get("SKIP_EXPENSIVE_TESTS", "true").lower() == "true"
 FFMPEG_AVAILABLE = is_ffmpeg_available()

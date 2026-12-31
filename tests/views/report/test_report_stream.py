@@ -139,8 +139,8 @@ def test_remote_processed_report_lifetime_ends_after_stream_consumption(
     monkeypatch: pytest.MonkeyPatch,
     async_mode: bool,
 ) -> None:
-    from endoreg_db.views.report import report_stream
     from endoreg_db.utils.storage_streaming import BoundedStreamingHttpResponse
+    from endoreg_db.views.report import report_stream
 
     path = tmp_path / "processed-report.pdf"
     payload = b"%PDF-1.4\nremote\n%%EOF\n"
@@ -446,6 +446,7 @@ class ReportStreamViewTests(TestCase):
 
     def test_pdf_stream_invalid_range_returns_416_with_content_range(self):
         from django.http import HttpResponse
+
         from endoreg_db.views.report import report_stream as view_module
 
         payload = (b"%PDF-1.4\n" * 4) + b"%%EOF\n"

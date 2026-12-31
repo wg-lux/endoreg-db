@@ -9,7 +9,7 @@ from endoreg_db.utils.translation import build_multilingual_response
 pytestmark = pytest.mark.no_db
 
 
-def _empty_choices() -> list["_Source"]:
+def _empty_choices() -> list[_Source]:
     return []
 
 
@@ -22,9 +22,9 @@ class _Source:
     description: str
     description_de: str
     description_en: str
-    choices: list["_Source"] = field(default_factory=_empty_choices)
+    choices: list[_Source] = field(default_factory=_empty_choices)
 
-    def get_choices(self) -> list["_Source"]:
+    def get_choices(self) -> list[_Source]:
         return self.choices
 
 

@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 MEDICAL_LEDGER_RECORD_IDS_SCHEMA_VERSION: Literal["1.0"] = "1.0"
 
 

@@ -4,27 +4,27 @@ import json
 import logging
 import os
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable
 from uuid import uuid4
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.exceptions import InsufficientStorageError
+from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     ensure_disk_capacity,
     safe_unlink_file,
 )
 from endoreg_db.utils.paths import (
-    get_runtime_paths,
     ANONYM_VIDEO_DIR_NAME,
     SENSITIVE_VIDEO_DIR_NAME,
     ensure_within_runtime_root,
+    get_runtime_paths,
 )
-from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
 
 logger = logging.getLogger(__name__)
@@ -69,11 +69,11 @@ def _new_str_list() -> list[str]:
     return []
 
 
-def _new_root_report_list() -> list["VideoFormatRootReport"]:
+def _new_root_report_list() -> list[VideoFormatRootReport]:
     return []
 
 
-def _new_file_report_list() -> list["VideoFormatFileReport"]:
+def _new_file_report_list() -> list[VideoFormatFileReport]:
     return []
 
 

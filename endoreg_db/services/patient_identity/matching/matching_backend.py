@@ -7,8 +7,8 @@ The backend creates protocol state there; this adapter creates no input files.
 
 from __future__ import annotations
 
-import ipaddress
 import fcntl
+import ipaddress
 import math
 import os
 import re

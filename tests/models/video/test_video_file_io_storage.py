@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any, Protocol, cast
-from collections.abc import Generator
 from unittest.mock import patch
 
 import pytest

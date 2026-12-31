@@ -8,22 +8,20 @@ future disk-backed cache can slot in without rewriting callers.
 
 from __future__ import annotations
 
-# pyright: reportConstantRedefinition=false
-
-from collections import defaultdict
-from dataclasses import dataclass
-from functools import wraps
-from threading import RLock
-from typing import Any, Optional
-from collections.abc import Callable, Hashable, Iterator
-
-from _pytest.config import Config
-from _pytest.terminal import TerminalReporter
-
 import logging
 import os
 
+# pyright: reportConstantRedefinition=false
+from collections import defaultdict
+from collections.abc import Callable, Hashable, Iterator
+from dataclasses import dataclass
+from functools import wraps
+from threading import RLock
+from typing import Any
+
 import pytest
+from _pytest.config import Config
+from _pytest.terminal import TerminalReporter
 
 LOGGER = logging.getLogger("tests.cache")
 
@@ -31,7 +29,7 @@ _HIT = "hit"
 _MISS = "miss"
 _SENTINEL = object()
 
-GLOBAL_CACHE_MANAGER: Optional["CacheManager"] = None
+GLOBAL_CACHE_MANAGER: CacheManager | None = None
 
 
 @dataclass(slots=True)
@@ -58,7 +56,7 @@ class CacheManager:
     # ------------------------------------------------------------------
     # Core operations
     # ------------------------------------------------------------------
-    def namespace(self, name: str) -> "CacheNamespace":
+    def namespace(self, name: str) -> CacheNamespace:
         """Return a helper object bound to the given namespace."""
 
         return CacheNamespace(self, name)
@@ -82,7 +80,7 @@ class CacheManager:
             if self._debug:
                 LOGGER.debug("cache %s store %r", namespace, key)
 
-    def invalidate(self, namespace: str, key: Optional[Hashable] = None) -> None:
+    def invalidate(self, namespace: str, key: Hashable | None = None) -> None:
         store = self._stores[namespace]
         with store.lock:
             if key is None:
@@ -111,7 +109,7 @@ class CacheManager:
     def memoize(
         self,
         namespace: str,
-        key_builder: Optional[Callable[..., Hashable]] = None,
+        key_builder: Callable[..., Hashable] | None = None,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Decorator to cache function results inside the given namespace."""
 
@@ -149,11 +147,11 @@ class CacheNamespace:
     def set(self, key: Hashable, value: Any) -> None:
         self._manager.set(self._name, key, value)
 
-    def invalidate(self, key: Optional[Hashable] = None) -> None:
+    def invalidate(self, key: Hashable | None = None) -> None:
         self._manager.invalidate(self._name, key)
 
     def memoize(
-        self, key_builder: Optional[Callable[..., Hashable]] = None
+        self, key_builder: Callable[..., Hashable] | None = None
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         return self._manager.memoize(self._name, key_builder=key_builder)
 
@@ -172,7 +170,7 @@ def cache() -> Iterator[CacheManager]:
         GLOBAL_CACHE_MANAGER = None
 
 
-def get_global_cache_manager() -> Optional[CacheManager]:
+def get_global_cache_manager() -> CacheManager | None:
     """Return the session-level cache manager if initialised."""
 
     return GLOBAL_CACHE_MANAGER

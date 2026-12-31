@@ -1,6 +1,7 @@
 from __future__ import annotations
-from typing import Any
+
 from abc import abstractmethod
+from typing import Any
 
 from django.db import models
 

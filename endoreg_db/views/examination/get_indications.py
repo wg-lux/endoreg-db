@@ -2,13 +2,13 @@ from typing import TypedDict
 
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
-from endoreg_db.openapi import api_view
 from rest_framework.response import Response
 
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
 )
+from endoreg_db.openapi import api_view
 
 
 class _IndicationChoiceRow(TypedDict):

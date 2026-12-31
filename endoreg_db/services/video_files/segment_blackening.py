@@ -6,15 +6,15 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
-from pydantic import ValidationError
-
-from endoreg_db.config.env import get_celery_ffmpeg_media_queue
 from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.video_segment_validation import (
     OutsideFrameBlackeningHistoryConfigData,
     OutsideFrameBlackeningHistoryConfigPayload,
     VideoSegmentValidationNull,
 )
+from pydantic import ValidationError
+
+from endoreg_db.config.env import get_celery_ffmpeg_media_queue
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_processing import VideoProcessingHistory

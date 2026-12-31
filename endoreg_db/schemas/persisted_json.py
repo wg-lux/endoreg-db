@@ -1,18 +1,6 @@
 from __future__ import annotations
 
-from lx_dtypes.models.contracts.video_provenance import VideoProvenanceRecovery
-from lx_dtypes.models.contracts.video_provenance import (
-    VideoProvenanceBundle,
-    RecordingSynchronization,
-)
-
 import math
-
-from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
-from endoreg_db.schemas.import_file import (
-    ImportCheckpoint,
-    decode_report_extraction_receipt,
-)
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
@@ -21,16 +9,22 @@ from lx_dtypes.models.contracts import CaseResolutionRequest, DocumentType
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     parse_dtypes_record_persistence_payload,
 )
+from lx_dtypes.models.contracts.finding_extraction import FindingExtractionEvidence
 from lx_dtypes.models.contracts.hub_transfer import (
-    HubTransferStudyResourceRowsPayload,
     HubTransferSegmentProvenancePayload,
     HubTransferSensitiveMetaPayload,
+    HubTransferStudyResourceRowsPayload,
     HubTransferVideoSegmentPayload,
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
-from lx_dtypes.models.contracts.media_recovery import VideoRevalidationRequest
-from lx_dtypes.models.contracts.finding_extraction import FindingExtractionEvidence
 from lx_dtypes.models.contracts.lab_value import LabValueNormalRangePayload
+from lx_dtypes.models.contracts.media_recovery import VideoRevalidationRequest
+from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
+from lx_dtypes.models.contracts.video_provenance import (
+    RecordingSynchronization,
+    VideoProvenanceBundle,
+    VideoProvenanceRecovery,
+)
 from lx_dtypes.serialization import serialize_path
 from pydantic import (
     BaseModel,
@@ -42,9 +36,14 @@ from pydantic import (
     model_validator,
 )
 
+from endoreg_db.schemas.import_file import (
+    ImportCheckpoint,
+    decode_report_extraction_receipt,
+)
+
 from .processed_video_cleanup import (
-    ProcessedGenerationCleanupReceipt,
     OutsideFrameBlackeningCheckpoint,
+    ProcessedGenerationCleanupReceipt,
 )
 from .video_storage import (
     CanonicalTimelineHistoryEntry,
@@ -620,7 +619,7 @@ class TransferVideoResourceRows(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _validate_video_segment_linkage(self) -> "TransferVideoResourceRows":
+    def _validate_video_segment_linkage(self) -> TransferVideoResourceRows:
         frame_count = self.video_file.frame_count
         identities: set[tuple[str, str]] = set()
         for segment in self.video_segments:

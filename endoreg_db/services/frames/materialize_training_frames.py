@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
+
 from endoreg_db.export.frames.export_frames_with_labels import (
     DEFAULT_TRANSCODE_FPS,
     _frame_pk_filename,

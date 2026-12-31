@@ -1,12 +1,10 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-import json
 from uuid import UUID
-
-from endoreg_db.utils.hashs import get_bytes_hash
 
 from django.db import transaction
 from django.db.models import Max
@@ -27,6 +25,7 @@ from endoreg_db.models.hub.storage_transfer import (
 )
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.utils.hashs import get_bytes_hash
 
 STORAGE_TRANSFER_EVIDENCE_CONTRACT_VERSION = "hub-storage-transfer-evidence-v1"
 STORAGE_CLEANUP_AUTHORIZATION_CONTRACT_VERSION = "hub-storage-cleanup-authorization-v1"

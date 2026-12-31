@@ -20,12 +20,13 @@ from endoreg_db.schemas.study_vocabulary_publication import (
 )
 from endoreg_db.services.studies.vocabulary import host_study_vocabulary
 from endoreg_db.services.studies.vocabulary_publication import VocabularyConflict
+
 from .catalog import (
     catalog_snapshot,
-    select_catalog,
-    plan_reference_catalog,
     import_reference_catalog_in_transaction,
+    plan_reference_catalog,
     reference_catalog_transaction,
+    select_catalog,
 )
 
 

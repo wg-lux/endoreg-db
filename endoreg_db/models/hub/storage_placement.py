@@ -34,7 +34,7 @@ class StorageArtifactKind(models.TextChoices):
 
 
 class StorageNodeState(models.Model):
-    node: models.OneToOneField["NetworkNode"] = models.OneToOneField(
+    node: models.OneToOneField[NetworkNode] = models.OneToOneField(
         "NetworkNode",
         on_delete=models.PROTECT,
         related_name="storage_state",
@@ -83,7 +83,7 @@ class StorageNodeState(models.Model):
 
     if TYPE_CHECKING:
         node_id: int
-        capability_rows: models.Manager["StorageNodeCapability"]
+        capability_rows: models.Manager[StorageNodeCapability]
 
     class Meta:
         ordering = ["node__node_key"]
@@ -134,7 +134,7 @@ class StorageNodeState(models.Model):
 
 
 class StorageNodeCapability(models.Model):
-    storage_node: models.ForeignKey["StorageNodeState"] = models.ForeignKey(
+    storage_node: models.ForeignKey[StorageNodeState] = models.ForeignKey(
         StorageNodeState,
         on_delete=models.CASCADE,
         related_name="capability_rows",
@@ -168,7 +168,7 @@ class StorageReservation(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
-    storage_node: models.ForeignKey["StorageNodeState"] = models.ForeignKey(
+    storage_node: models.ForeignKey[StorageNodeState] = models.ForeignKey(
         StorageNodeState,
         on_delete=models.PROTECT,
         related_name="reservations",
@@ -198,7 +198,7 @@ class StorageReservation(models.Model):
 
     if TYPE_CHECKING:
         storage_node_id: int
-        placement: "StorageArtifactPlacement"
+        placement: StorageArtifactPlacement
 
     class Meta:
         ordering = ["created_at", "pk"]
@@ -232,9 +232,7 @@ class StorageReservation(models.Model):
                 )
         super().save(*args, **kwargs)
 
-    def apply_lifecycle_status(
-        self, target_status: "StorageReservation.Status"
-    ) -> None:
+    def apply_lifecycle_status(self, target_status: StorageReservation.Status) -> None:
         self.status = target_status.value
         self._allow_status_transition = True
         try:
@@ -249,7 +247,7 @@ class StorageReservationTransition(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
-    reservation: models.ForeignKey["StorageReservation"] = models.ForeignKey(
+    reservation: models.ForeignKey[StorageReservation] = models.ForeignKey(
         StorageReservation,
         on_delete=models.PROTECT,
         related_name="transitions",
@@ -305,26 +303,24 @@ class StorageArtifactPlacement(models.Model):
         max_length=32,
         choices=StorageArtifactKind.choices,
     )
-    storage_node: models.ForeignKey["StorageNodeState"] = models.ForeignKey(
+    storage_node: models.ForeignKey[StorageNodeState] = models.ForeignKey(
         StorageNodeState,
         on_delete=models.PROTECT,
         related_name="placements",
     )
-    media_lease_video: models.ForeignKey["VideoFile | None"] = models.ForeignKey(
+    media_lease_video: models.ForeignKey[VideoFile | None] = models.ForeignKey(
         "VideoFile",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
         related_name="storage_artifact_placements",
     )
-    reservation: models.OneToOneField["StorageReservation | None"] = (
-        models.OneToOneField(
-            StorageReservation,
-            null=True,
-            blank=True,
-            on_delete=models.PROTECT,
-            related_name="placement",
-        )
+    reservation: models.OneToOneField[StorageReservation | None] = models.OneToOneField(
+        StorageReservation,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="placement",
     )
     role: models.CharField[Any, Any] = models.CharField(
         max_length=16,
@@ -401,9 +397,9 @@ class StorageArtifactPlacement(models.Model):
 
     def apply_lifecycle_state(
         self,
-        target_state: "StorageArtifactPlacement.State",
+        target_state: StorageArtifactPlacement.State,
         *,
-        role: "StorageArtifactPlacement.Role | None" = None,
+        role: StorageArtifactPlacement.Role | None = None,
         committed_at: datetime | None = None,
     ) -> None:
         self.state = target_state.value
@@ -444,12 +440,12 @@ class StorageRotation(models.Model):
         max_length=32,
         choices=StorageArtifactKind.choices,
     )
-    source_placement: models.ForeignKey["StorageArtifactPlacement"] = models.ForeignKey(
+    source_placement: models.ForeignKey[StorageArtifactPlacement] = models.ForeignKey(
         StorageArtifactPlacement,
         on_delete=models.PROTECT,
         related_name="outbound_rotations",
     )
-    target_placement: models.ForeignKey["StorageArtifactPlacement"] = models.ForeignKey(
+    target_placement: models.ForeignKey[StorageArtifactPlacement] = models.ForeignKey(
         StorageArtifactPlacement,
         on_delete=models.PROTECT,
         related_name="inbound_rotations",
@@ -532,7 +528,7 @@ class StorageRotation(models.Model):
 
     def apply_lifecycle_state(
         self,
-        target_state: "StorageRotation.State",
+        target_state: StorageRotation.State,
         *,
         transition_time: datetime,
         failure_reason: str = "",
@@ -564,17 +560,17 @@ class StorageRotationVerificationReceipt(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
-    rotation: models.OneToOneField["StorageRotation"] = models.OneToOneField(
+    rotation: models.OneToOneField[StorageRotation] = models.OneToOneField(
         StorageRotation,
         on_delete=models.PROTECT,
         related_name="verification_receipt",
     )
-    target_placement: models.ForeignKey["StorageArtifactPlacement"] = models.ForeignKey(
+    target_placement: models.ForeignKey[StorageArtifactPlacement] = models.ForeignKey(
         StorageArtifactPlacement,
         on_delete=models.PROTECT,
         related_name="verification_receipts",
     )
-    transfer_evidence: models.OneToOneField["StorageTransferEvidence | None"] = (
+    transfer_evidence: models.OneToOneField[StorageTransferEvidence | None] = (
         models.OneToOneField(
             "StorageTransferEvidence",
             on_delete=models.PROTECT,
@@ -624,19 +620,19 @@ class StorageRotationCleanupReceipt(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
-    rotation: models.OneToOneField["StorageRotation"] = models.OneToOneField(
+    rotation: models.OneToOneField[StorageRotation] = models.OneToOneField(
         StorageRotation,
         on_delete=models.PROTECT,
         related_name="cleanup_receipt",
     )
-    verification_receipt: models.ForeignKey["StorageRotationVerificationReceipt"] = (
+    verification_receipt: models.ForeignKey[StorageRotationVerificationReceipt] = (
         models.ForeignKey(
             StorageRotationVerificationReceipt,
             on_delete=models.PROTECT,
             related_name="cleanup_receipts",
         )
     )
-    source_transfer_evidence: models.OneToOneField["StorageTransferEvidence | None"] = (
+    source_transfer_evidence: models.OneToOneField[StorageTransferEvidence | None] = (
         models.OneToOneField(
             "StorageTransferEvidence",
             null=True,
@@ -690,7 +686,7 @@ class StorageRotationTransition(models.Model):
         default=uuid.uuid4,
         editable=False,
     )
-    rotation: models.ForeignKey["StorageRotation"] = models.ForeignKey(
+    rotation: models.ForeignKey[StorageRotation] = models.ForeignKey(
         StorageRotation,
         on_delete=models.PROTECT,
         related_name="transitions",
@@ -709,7 +705,7 @@ class StorageRotationTransition(models.Model):
     )
     request_fingerprint: models.CharField[Any, Any] = models.CharField(max_length=64)
     verification_receipt: models.ForeignKey[
-        "StorageRotationVerificationReceipt | None"
+        StorageRotationVerificationReceipt | None
     ] = models.ForeignKey(
         StorageRotationVerificationReceipt,
         null=True,
@@ -717,7 +713,7 @@ class StorageRotationTransition(models.Model):
         on_delete=models.PROTECT,
         related_name="transitions",
     )
-    cleanup_receipt: models.ForeignKey["StorageRotationCleanupReceipt | None"] = (
+    cleanup_receipt: models.ForeignKey[StorageRotationCleanupReceipt | None] = (
         models.ForeignKey(
             StorageRotationCleanupReceipt,
             null=True,

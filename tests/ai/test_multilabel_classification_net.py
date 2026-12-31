@@ -130,12 +130,11 @@ def test_checkpoint_rejects_vulnerable_runtime(monkeypatch: pytest.MonkeyPatch) 
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_gastronet_loads_named_weights(tmp_path: Path, wrapped: bool) -> None:
     import torch
+    from torchvision.models import resnet50  # pyright: ignore[reportMissingTypeStubs]
 
     from endoreg_db.utils.ai.model_training.model_backbones import (
         create_multilabel_model,
     )
-
-    from torchvision.models import resnet50  # pyright: ignore[reportMissingTypeStubs]
 
     path = tmp_path / "model.pth"
     original = resnet50(weights=None, num_classes=3)
@@ -305,6 +304,7 @@ def test_safetensors_rejects_missing_architecture_and_incomplete_state(
 ) -> None:
     import torch
     from safetensors.torch import save_file  # pyright: ignore[reportUnknownVariableType]
+
     from endoreg_db.utils.ai.multilabel_classification_net import (
         MultiLabelClassificationNet,
     )

@@ -4,41 +4,41 @@ import pytest
 from django.db import transaction
 from pydantic import ValidationError
 
+from endoreg_db.models import (
+    Center,
+    Frame,
+    ImageClassificationAnnotation,
+    Label,
+    LabelVideoSegment,
+    VideoFile,
+    VideoSegmentationAnnotation,
+    VideoSegmentationLabel,
+)
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
-    CanonicalTimestampTransformation,
     CanonicalTimelineHistoryEntry,
+    CanonicalTimestampTransformation,
+    NominalFrameRate,
     SegmentTimelineReference,
     VideoArtifactProbe,
     VideoTimelineContract,
-    NominalFrameRate,
 )
+from endoreg_db.services.media.export_downloads import timestamp_csv
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.canonical_timelines import (
     append_canonical_timeline_history,
 )
 from endoreg_db.services.video_storage.contracts import (
-    configured_video_storage_profile,
     VideoStorageNormalizationError,
+    configured_video_storage_profile,
 )
 from endoreg_db.services.video_storage.processed_timelines import (
     frame_boundaries,
-    publish_processed_coordinates,
     nearest_boundary,
+    publish_processed_coordinates,
 )
 from endoreg_db.services.video_storage.validation import validate_normalized_output
-from endoreg_db.models import (
-    VideoFile,
-    Center,
-    Frame,
-    Label,
-    LabelVideoSegment,
-    ImageClassificationAnnotation,
-    VideoSegmentationAnnotation,
-    VideoSegmentationLabel,
-)
-from endoreg_db.services.media.export_downloads import timestamp_csv
 
 
 def snapshot(ticks: list[int], content: str) -> CanonicalFrameTimeline:

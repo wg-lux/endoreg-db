@@ -1,35 +1,33 @@
 from __future__ import annotations
 
-# Modern Media Framework: Sensitive Metadata Management
+import logging
 
+# Modern Media Framework: Sensitive Metadata Management
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Literal, Protocol, cast
-import logging
 
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-
-from rest_framework import status
-from rest_framework import serializers as drf_serializers
-from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.request import Request
-from rest_framework.response import Response
-from pydantic import ValidationError as PydanticValidationError
+from lx_dtypes.models.contracts import (
+    CaseResolutionNewPatient,
+    CaseResolutionRequest,
+    CaseResolutionResponse,
+    ValidationError,
+)
 from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.media_recovery import (
     VideoIdentityState,
     VideoRevalidationConflict,
 )
-from lx_dtypes.models.contracts import (
-    CaseResolutionRequest,
-    CaseResolutionNewPatient,
-    CaseResolutionResponse,
-    ValidationError,
-)
+from pydantic import ValidationError as PydanticValidationError
+from rest_framework import serializers as drf_serializers
+from rest_framework import status
+from rest_framework.decorators import permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.administration.person.patient.patient import Patient
@@ -38,20 +36,24 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.views.access_control import (
-    assert_center_scope_allowed,
-    filter_center_scoped_queryset,
+from endoreg_db.openapi import api_view
+from endoreg_db.schemas.sensitive_meta_verification import (
+    SensitiveMetaVerificationCommand,
 )
+from endoreg_db.serializers.meta import (
+    SensitiveMetaDetailSerializer,
+    SensitiveMetaUpdateSerializer,
+)
+from endoreg_db.serializers.patient import PatientSerializer
+from endoreg_db.services.cases.auto_resolution import link_media_to_patient_examination
 from endoreg_db.services.cases.resolution_state import (
     get_case_resolution_meta,
     persist_case_resolution_state,
 )
-from endoreg_db.services.cases.auto_resolution import link_media_to_patient_examination
-from endoreg_db.services.reports.materialization import (
-    upsert_anonym_examination_report_from_pdf,
-)
-from endoreg_db.schemas.sensitive_meta_verification import (
-    SensitiveMetaVerificationCommand,
+from endoreg_db.services.patient_identity.update import (
+    SensitiveMetaUpdateCenterNotFoundError,
+    SensitiveMetaUpdateGenderNotFoundError,
+    update_sensitive_meta,
 )
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
@@ -60,17 +62,14 @@ from endoreg_db.services.privacy.video_revalidation import (
     has_erased_video_identity,
     video_revalidation_identity_state,
 )
-from endoreg_db.services.patient_identity.update import (
-    SensitiveMetaUpdateCenterNotFoundError,
-    SensitiveMetaUpdateGenderNotFoundError,
-    update_sensitive_meta,
+from endoreg_db.services.reports.materialization import (
+    upsert_anonym_examination_report_from_pdf,
 )
-from endoreg_db.serializers.meta import (
-    SensitiveMetaDetailSerializer,
-    SensitiveMetaUpdateSerializer,
-)
-from endoreg_db.serializers.patient import PatientSerializer
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.views.access_control import (
+    assert_center_scope_allowed,
+    filter_center_scoped_queryset,
+)
 
 logger = logging.getLogger(__name__)
 

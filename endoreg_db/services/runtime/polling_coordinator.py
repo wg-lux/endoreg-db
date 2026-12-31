@@ -2,9 +2,9 @@
 
 import logging
 import threading
-from datetime import datetime
 from collections.abc import Callable
-from typing import Any, Literal, Optional, cast
+from datetime import datetime
+from typing import Any, Literal, cast
 
 from django.core.cache import cache
 from django.core.cache.backends.locmem import LocMemCache
@@ -33,7 +33,7 @@ class PollingCoordinator:
         cls,
         file_id: int,
         file_type: str = "video",
-        timeout: Optional[int] = None,
+        timeout: int | None = None,
         *,
         owner: int | None = None,
     ) -> bool:
@@ -133,7 +133,7 @@ class PollingCoordinator:
         }
 
     @classmethod
-    def clear_all_locks(cls, file_type: Optional[str] = None) -> int:
+    def clear_all_locks(cls, file_type: str | None = None) -> int:
         """Clear only requested hints. Django does not report a deletion count."""
         with cls._lock:
             if file_type is None:
@@ -228,7 +228,7 @@ class ProcessingLockContext:
     """
 
     def __init__(
-        self, file_id: int, file_type: str = "video", timeout: Optional[int] = None
+        self, file_id: int, file_type: str = "video", timeout: int | None = None
     ):
         self.file_id = file_id
         self.file_type = file_type

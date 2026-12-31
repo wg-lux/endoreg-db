@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Protocol, cast
 from collections.abc import Sequence
+from typing import Protocol, cast
+
 from django.db.models import Q, QuerySet
 
 from endoreg_db import endoreg_rust_backend as native

@@ -5,7 +5,6 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-
 from rest_framework.test import APIRequestFactory
 
 from endoreg_db.serializers.video.video_file import VideoFileSerializer

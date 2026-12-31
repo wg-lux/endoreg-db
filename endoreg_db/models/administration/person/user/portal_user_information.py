@@ -1,16 +1,17 @@
 from __future__ import annotations
 
-from typing import Protocol, cast, Any, Unpack
+from typing import Any, Protocol, Unpack, cast
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from pydantic import ValidationError as SchemaError
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from lx_dtypes.models.contracts.application_settings import (
     ANNOTATION_PROFESSION_LABELS_DE,
-    validated_annotation_academic_titles,
     AnnotationProfession,
+    validated_annotation_academic_titles,
 )
+from pydantic import ValidationError as SchemaError
+
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 
 class _PortalUserSource(Protocol):

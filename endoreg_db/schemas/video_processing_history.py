@@ -11,7 +11,6 @@ from pydantic import ConfigDict, TypeAdapter
 
 from .temporal_inference import UploadPredictionOperation
 
-
 _JSON_OBJECT_ADAPTER: TypeAdapter[JsonObject] = TypeAdapter(
     JsonObject,
     config=ConfigDict(strict=True, allow_inf_nan=False),

@@ -1,28 +1,26 @@
 from __future__ import annotations
 
-from lx_dtypes.models.contracts.hub_transfer import (
-    HubTransferSensitiveMetaPayloadData as _SensitiveMetaPayload,
-    HubTransferStudyTransferPayload,
-)
-
 from typing import TypedDict, cast
 
+from lx_dtypes.models.contracts.hub_transfer import (
+    HubTransferSensitiveMetaPayloadData as _SensitiveMetaPayload,
+)
+from lx_dtypes.models.contracts.hub_transfer import HubTransferStudyTransferPayload
 from rest_framework import serializers
-
-from endoreg_db.services.hub.payloads import reject_transferred_identity_hashes
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.network_node import NetworkNode
 from endoreg_db.models.hub.transfer_job import TransferJob
 from endoreg_db.models.state.anonymization import (
     AnonymizationState,
-    derive_video_anonymization_state,
     derive_report_anonymization_state,
+    derive_video_anonymization_state,
 )
 from endoreg_db.schemas import (
     validate_transfer_processing_snapshot,
     validate_transfer_resource_rows,
 )
+from endoreg_db.services.hub.payloads import reject_transferred_identity_hashes
 
 
 class _VideoFilePayload(TypedDict):

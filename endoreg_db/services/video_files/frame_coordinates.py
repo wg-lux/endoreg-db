@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import CanonicalFrameTimeline
+from endoreg_db.services.video_files.source_hash import verified_video_source_hash
+from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMappingError,
     frame_number_to_seconds,
@@ -17,9 +20,6 @@ from endoreg_db.utils.video.timeline import (
     validate_display_frame_number,
     validate_presentation_timestamp_seconds,
 )
-from endoreg_db.services.video_files.source_hash import verified_video_source_hash
-from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.utils.hashs import get_file_hash
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

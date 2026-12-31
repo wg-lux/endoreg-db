@@ -4,22 +4,23 @@ from __future__ import annotations
 
 import logging
 import uuid as uuid_lib
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from datetime import date, datetime
 from pathlib import Path
 from typing import (
-    Any,
     TYPE_CHECKING,
+    Any,
     Protocol,
     Unpack,
     cast,
 )
-from collections.abc import Sequence
 
 import numpy as np
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
+from lx_dtypes.models.contracts.endoscopy_processor import RoiBoxCore
 from lx_dtypes.models.contracts.video_file import (
     FrameSourceMode,
     VideoFileMetaJsonObject,
@@ -29,7 +30,6 @@ from lx_dtypes.models.contracts.video_segments import (
     validate_video_segments_payload,
 )
 from lx_dtypes.models.contracts.video_text_metadata import VideoTextMetaPayload
-from lx_dtypes.models.contracts.endoscopy_processor import RoiBoxCore
 from numpy.typing import NDArray
 
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
@@ -39,10 +39,11 @@ from endoreg_db.models.media.video.storage_mode import (
     VideoStorageMode,
     get_default_video_storage_mode_value,
 )
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
-from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
 from endoreg_db.schemas import validate_video_file_meta_payload
+from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
+from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
+
 from .video_file_queries import VideoQuerySet
 
 # Configure logging
@@ -87,14 +88,14 @@ def get_default_joined_dataset_id() -> int:
 
 
 if TYPE_CHECKING:
-    from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
     from endoreg_db.models.label.label_video_segment.label_video_segment import (
         LabelVideoSegment,
     )
     from endoreg_db.models.media.frame.frame import Frame
-    from endoreg_db.models.metadata.video_meta import FFMpegMeta
+    from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
     from endoreg_db.models.metadata.model_meta import ModelMeta
     from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+    from endoreg_db.models.metadata.video_meta import FFMpegMeta
     from endoreg_db.models.state.video import VideoState
     from endoreg_db.services.video_files.imports import CreateVideoFileFromPathKwargs
 
@@ -330,7 +331,7 @@ class VideoFile(models.Model):
         ]
 
     @property
-    def ffmpeg_meta(self) -> "FFMpegMeta":
+    def ffmpeg_meta(self) -> FFMpegMeta:
         from endoreg_db.services.video_files.metadata import get_video_ffmpeg_meta
 
         return get_video_ffmpeg_meta(self)
@@ -349,7 +350,7 @@ class VideoFile(models.Model):
         return ensure_local_processed_video_file(self)
 
     @property
-    def active_raw_file(self) -> "VideoArtifactFieldFile":
+    def active_raw_file(self) -> VideoArtifactFieldFile:
         from endoreg_db.services.video_files.streaming import get_active_raw_video_file
 
         return get_active_raw_video_file(self)
@@ -375,7 +376,7 @@ class VideoFile(models.Model):
 
     def update_video_meta(
         self, save_instance: bool = True, raw_video_path: Path | None = None
-    ) -> "VideoFile | None":
+    ) -> VideoFile | None:
         from endoreg_db.services.video_files.metadata import update_video_meta
 
         return update_video_meta(
@@ -412,11 +413,12 @@ class VideoFile(models.Model):
         ocr_frame_fraction: float = 0.1,
         cap: int = 50,
         overwrite: bool = False,
-    ) -> "SensitiveMeta | None":
-        from endoreg_db.services.video_files.metadata import update_video_text_metadata
+    ) -> SensitiveMeta | None:
         from lx_dtypes.models.contracts.video_text_metadata import (
             VideoTextMetaPayload as LxVideoTextMetaPayload,
         )
+
+        from endoreg_db.services.video_files.metadata import update_video_text_metadata
 
         contract_payload = (
             LxVideoTextMetaPayload.model_validate(extracted_data_dict)
@@ -475,19 +477,19 @@ class VideoFile(models.Model):
 
         return get_video_frame_number(self)
 
-    def get_frames(self) -> models.QuerySet["Frame"]:
+    def get_frames(self) -> models.QuerySet[Frame]:
         from endoreg_db.services.video_files.frames import get_video_frames
 
         return get_video_frames(self)
 
-    def get_frame(self, frame_number: int) -> "Frame":
+    def get_frame(self, frame_number: int) -> Frame:
         from endoreg_db.services.video_files.frames import get_video_frame
 
         return get_video_frame(self, frame_number)
 
     def get_frame_range(
         self, start_frame_number: int, end_frame_number: int
-    ) -> models.QuerySet["Frame"]:
+    ) -> models.QuerySet[Frame]:
         from endoreg_db.services.video_files.frames import get_video_frame_range
 
         return get_video_frame_range(self, start_frame_number, end_frame_number)
@@ -499,7 +501,7 @@ class VideoFile(models.Model):
 
     def create_frame_object(
         self, frame_number: int, relative_path: str, extracted: bool = False
-    ) -> "Frame":
+    ) -> Frame:
         from endoreg_db.services.video_files.frames import create_video_frame_object
 
         return create_video_frame_object(
@@ -509,7 +511,7 @@ class VideoFile(models.Model):
             extracted=extracted,
         )
 
-    def bulk_create_frames(self, frames_to_create: list["Frame"]) -> None:
+    def bulk_create_frames(self, frames_to_create: list[Frame]) -> None:
         from endoreg_db.services.video_files.frames import bulk_create_video_frames
 
         return bulk_create_video_frames(self, frames_to_create)
@@ -628,16 +630,16 @@ class VideoFile(models.Model):
 
     def predict_video(
         self,
-        model_meta: "ModelMeta",
+        model_meta: ModelMeta,
         dataset_name: str = "inference_dataset",
         smooth_window_size_s: int = 1,
         binarize_threshold: float = 0.5,
         test_run: bool = False,
         n_test_frames: int = 10,
         return_frame_scores: bool = False,
-        frame_source_mode: "FrameSourceMode" = "stream",
+        frame_source_mode: FrameSourceMode = "stream",
         frame_source_file_type: str | None = None,
-    ) -> "dict[str, list[tuple[int, int]]] | VideoFrameScoreResult":
+    ) -> dict[str, list[tuple[int, int]]] | VideoFrameScoreResult:
         from endoreg_db.services.video_files.ai import predict_video
 
         return predict_video(
@@ -678,7 +680,7 @@ class VideoFile(models.Model):
         return bool(self.raw_file and self.raw_file.name)
 
     @property
-    def active_file(self) -> "VideoArtifactFieldFile":
+    def active_file(self) -> VideoArtifactFieldFile:
         from endoreg_db.services.video_files.streaming import get_active_video_file
 
         return get_active_video_file(self)
@@ -701,7 +703,7 @@ class VideoFile(models.Model):
         file_path: str | Path,
         center_name: str,
         **kwargs: Unpack[CreateVideoFileFromPathKwargs],
-    ) -> "VideoFile | None":
+    ) -> VideoFile | None:
         from endoreg_db.services.video_files.imports import create_video_file_from_path
 
         return create_video_file_from_path(
@@ -722,7 +724,7 @@ class VideoFile(models.Model):
         initialize: bool = True,
         *,
         center_key: str | None = None,
-    ) -> "VideoFile":
+    ) -> VideoFile:
         """
         Creates a VideoFile instance from a given video file path.
         Handles transcoding (if necessary), hashing, file storage, and database record creation.
@@ -759,7 +761,7 @@ class VideoFile(models.Model):
 
         return validate_video_metadata_annotation(self, extracted_data_dict)
 
-    def initialize(self) -> "VideoFile":
+    def initialize(self) -> VideoFile:
         from endoreg_db.services.video_files.imports import initialize_video_file
 
         return initialize_video_file(self)
@@ -780,7 +782,7 @@ class VideoFile(models.Model):
         return f"VideoFile ({state}): {file_name} (UUID: {self.raw_video_hash})"
 
     # --- Convenience state/meta helpers used in tests and admin workflows ---
-    def mark_sensitive_meta_processed(self, *, save: bool = True) -> "VideoFile":
+    def mark_sensitive_meta_processed(self, *, save: bool = True) -> VideoFile:
         """
         Mark this video's processing state as having its sensitive meta fully processed.
         This proxies to the related VideoState and persists by default.
@@ -794,7 +796,7 @@ class VideoFile(models.Model):
         state.mark_sensitive_meta_processed(save=save)
         return self
 
-    def mark_sensitive_meta_verified(self) -> "VideoFile":
+    def mark_sensitive_meta_verified(self) -> VideoFile:
         """
         Mark the associated SensitiveMeta as verified by setting both DOB and names as verified.
         Ensures the SensitiveMeta and its state exist.
@@ -859,14 +861,14 @@ class VideoFile(models.Model):
                         clear_outside_segments_removed=True
                     )
 
-    def get_or_create_state(self) -> "VideoState":
+    def get_or_create_state(self) -> VideoState:
         from endoreg_db.services.video_files.state import get_or_create_video_state
 
         return get_or_create_video_state(self)
 
     def get_outside_segments(
         self, only_validated: bool = False
-    ) -> models.QuerySet["LabelVideoSegment"]:
+    ) -> models.QuerySet[LabelVideoSegment]:
         """
         Return all video segments labeled as "outside" for this video.
 
@@ -883,7 +885,7 @@ class VideoFile(models.Model):
     @classmethod
     def create_video_without_outside_frames(
         cls,
-        instance: "VideoFile",
+        instance: VideoFile,
         only_validated: bool = False,
         outside_intervals: Sequence[tuple[int, int]] | None = None,
     ) -> bool:
@@ -944,7 +946,7 @@ class VideoFile(models.Model):
         file_type: str,
         *,
         materialize_if_missing: bool = False,
-    ) -> tuple["VideoArtifactFieldFile", Path | None]:
+    ) -> tuple[VideoArtifactFieldFile, Path | None]:
         from endoreg_db.services.video_files.streaming import (
             resolve_video_stream_source,
         )

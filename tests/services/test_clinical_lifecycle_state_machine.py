@@ -5,24 +5,26 @@ from enum import StrEnum
 
 import pytest
 
+from endoreg_db.services.clinical_lifecycle import AnnotationStage as A
+from endoreg_db.services.clinical_lifecycle import ClinicalLifecycleEvent as Event
 from endoreg_db.services.clinical_lifecycle import (
-    AnnotationStage as A,
-    ClinicalLifecycleEvent as Event,
     ClinicalLifecycleInvariantError,
     ClinicalLifecycleTransitionError,
     ClinicalRecordFacts,
     ClinicalRecordKind,
     ClinicalRecordState,
     ExportApproval,
-    LifecycleInvariantViolation as Violation,
-    PrivacyStage as P,
-    ReleaseStage as R,
-    TransitionRejection as Rejection,
     derive_clinical_record_state,
     evidence_rejection,
     transition_clinical_record,
     transition_tables,
 )
+from endoreg_db.services.clinical_lifecycle import (
+    LifecycleInvariantViolation as Violation,
+)
+from endoreg_db.services.clinical_lifecycle import PrivacyStage as P
+from endoreg_db.services.clinical_lifecycle import ReleaseStage as R
+from endoreg_db.services.clinical_lifecycle import TransitionRejection as Rejection
 from endoreg_db.services.clinical_lifecycle.state_machine import (
     require_clinical_transition,  # projection-only, tests only
 )

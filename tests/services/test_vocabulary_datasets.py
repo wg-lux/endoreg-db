@@ -31,10 +31,9 @@ from endoreg_db.services.studies.vocabulary import effective_vocabulary_digest
 from endoreg_db.services.studies.vocabulary_datasets import (
     apply_dataset_mode,
     current_dataset_id,
-    dataset_snapshot,
     dataset_preview,
+    dataset_snapshot,
 )
-
 from tests.services.test_clinical_lifecycle_facts import approved_dataset_video
 
 pytestmark = pytest.mark.django_db

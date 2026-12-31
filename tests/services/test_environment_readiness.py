@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from django.core.management import call_command

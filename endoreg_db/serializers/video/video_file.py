@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from rest_framework import serializers
 
 from endoreg_db.models.media.video.video_file import VideoFile
-
 from endoreg_db.services.video_files.metadata import video_frame_number_to_seconds
 from endoreg_db.services.video_files.streaming import get_active_video_file
 from endoreg_db.utils.media_urls import (

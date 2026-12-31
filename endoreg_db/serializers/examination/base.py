@@ -1,7 +1,7 @@
 # eendoreg_db/serializers/examination/base.py
 from __future__ import annotations
 
-from typing import Protocol, cast, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, cast
 
 from django.db.models.query import QuerySet
 from rest_framework import serializers

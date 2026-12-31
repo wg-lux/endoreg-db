@@ -1,27 +1,27 @@
 from __future__ import annotations
-# pyright: reportPrivateUsage=false
 
+# pyright: reportPrivateUsage=false
 import ast
-from pathlib import Path
 from datetime import timedelta
-from django.utils import timezone
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import User
+from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import Center, Frame, VideoFile
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.state.video import VideoState
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.video_files.frames import (
-    extract_video_frames,
     extract_video_frame_range,
+    extract_video_frames,
 )
 from endoreg_db.utils.frame_stream import EncodedFrameSample
-from endoreg_db.views.media.frame_media import FrameStreamView, DecodedFrameStreamView
+from endoreg_db.views.media.frame_media import DecodedFrameStreamView, FrameStreamView
 from tests.helpers.video_timeline import constant_rate_video_metadata
-from endoreg_db.services.media.state import update_media_state
 
 
 def test_frame_file_encoder_calls_are_export_owned() -> None:

@@ -4,12 +4,12 @@ Comprehensive video file validation script for debugging streaming issues.
 Tests file integrity, codec compatibility, and streaming capabilities.
 """
 
-import os
-import sys
-import subprocess
-from pathlib import Path
 import json
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 # Dynamically determine the Django project path
 project_path = os.environ.get(
@@ -23,6 +23,12 @@ import django
 
 django.setup()
 
+from lx_dtypes.models.contracts.frame_anonymization import (
+    FrameDjangoAccessResult,
+    FrameStreamingCompatibilityResult,
+    FrameVideoAnalysisResult,
+)
+
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.utils.storage import (
     ensure_local_file,
@@ -30,11 +36,6 @@ from endoreg_db.utils.storage import (
     file_exists,
 )
 from endoreg_db.utils.storage_streaming import field_file_size
-from lx_dtypes.models.contracts.frame_anonymization import (
-    FrameDjangoAccessResult,
-    FrameStreamingCompatibilityResult,
-    FrameVideoAnalysisResult,
-)
 
 logger = logging.getLogger(__name__)
 

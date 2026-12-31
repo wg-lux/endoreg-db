@@ -387,6 +387,7 @@ def test_native_erasure_returns_only_field_names_and_cleared_values(
     present: bool,
 ) -> None:
     from types import SimpleNamespace
+
     from endoreg_db import endoreg_rust_backend as native
 
     record = SimpleNamespace(**dict.fromkeys(DIRECT_IDENTIFIER_FIELDS))

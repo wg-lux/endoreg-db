@@ -1,9 +1,5 @@
-from endoreg_db.utils.hashs import get_bytes_hash
-
-from endoreg_db.utils.storage.files import canonical_media_name
 import json
 import logging
-from endoreg_db.services.hub.upload_job_files import record_working_file
 import math
 import os
 import uuid
@@ -11,37 +7,27 @@ from contextlib import nullcontext
 from fractions import Fraction
 from itertools import batched
 from pathlib import Path
-
-from django.db import DatabaseError
 from typing import TYPE_CHECKING, NoReturn, Protocol, cast, runtime_checkable
 
-from pydantic import ValidationError
-from endoreg_db.utils.ffmpeg_wrapper import (
-    get_stream_info,
-    resolve_ffmpeg_executable as _resolve_ffmpeg_executable,
-    resolve_ffprobe_executable as _resolve_ffprobe_executable,
-)
-from endoreg_db.services.video_storage.provenance_cleaner import (
-    create_frame_cleaner as FrameCleaner,
-)
-from lx_dtypes.models import SensitiveMeta
-from endoreg_db.utils.structured_logging import emit_structured_event
+from django.db import DatabaseError
 from lx_anonymizer.processing_contracts import (
     MetadataAnalysisCoverage,
     ModelExecutionSummary,
 )
+from lx_dtypes.models import SensitiveMeta
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 from lx_dtypes.models.contracts.media_streaming import (
     FfmpegStreamProbeEntry,
     validate_ffmpeg_stream_info,
 )
-from lx_dtypes.models.contracts.video_frame import VideoFrameDimensions
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
+from lx_dtypes.models.contracts.video_frame import VideoFrameDimensions
 from lx_dtypes.models.contracts.video_frame_box_annotations import (
     VideoPhiFrameObservationPayload,
     VideoPhiRegionPayload,
     validate_video_phi_frame_observations,
 )
+from pydantic import ValidationError
 
 from endoreg_db.import_files.context.import_context import (
     AnonymizerSourceSnapshot,
@@ -58,15 +44,29 @@ from endoreg_db.models.medical.hardware.endoscopy_processor import (
     EndoscopyProcessor,
 )
 from endoreg_db.models.other.information_source import InformationSource
+from endoreg_db.services.hub.upload_job_files import record_working_file
 from endoreg_db.services.video_files.io import ensure_local_raw_video_file
 from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.services.video_storage.provenance_cleaner import (
+    create_frame_cleaner as FrameCleaner,
+)
+from endoreg_db.utils.ffmpeg_wrapper import get_stream_info
+from endoreg_db.utils.ffmpeg_wrapper import (
+    resolve_ffmpeg_executable as _resolve_ffmpeg_executable,
+)
+from endoreg_db.utils.ffmpeg_wrapper import (
+    resolve_ffprobe_executable as _resolve_ffprobe_executable,
+)
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     ensure_directory,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
+from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)
 PHI_REGION_LABEL_NAME = "phi_region"

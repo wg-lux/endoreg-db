@@ -7,14 +7,16 @@ from typing import TYPE_CHECKING
 
 from django.db import OperationalError, transaction
 from tqdm import tqdm
+
 from endoreg_db.services.media.state import update_media_state
-from ._mark_frames_extracted_status import _mark_frames_extracted_status
 from endoreg_db.utils.rust_backend import (
     build_expected_frame_records as rust_build_expected_frame_records,
 )
 from endoreg_db.utils.rust_backend import (
     build_frame_records as rust_build_frame_records,
 )
+
+from ._mark_frames_extracted_status import _mark_frames_extracted_status
 
 __all__ = ["_initialize_frames"]
 

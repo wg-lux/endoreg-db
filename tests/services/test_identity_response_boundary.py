@@ -13,12 +13,9 @@ import pytest
 from django.conf import settings
 from django.db import connection
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
-
 from rest_framework.request import Request
 
 from endoreg_db.models import Center, Patient, PatientExamination
-from endoreg_db.services.privacy.patient_pseudonyms import generate_patient_pseudonym
-from endoreg_db.views.patient.patient import PatientViewSet
 from endoreg_db.serializers.patient.patient import PatientSerializer
 from endoreg_db.serializers.patient.patient_dropdown import PatientDropdownSerializer
 from endoreg_db.serializers.patient_examination.patient_examination import (
@@ -27,6 +24,7 @@ from endoreg_db.serializers.patient_examination.patient_examination import (
 from endoreg_db.services.interoperability.fhir_r4 import (
     _patient_resource,
 )
+from endoreg_db.services.privacy.patient_pseudonyms import generate_patient_pseudonym
 from endoreg_db.services.privacy.response_boundary import (
     HeaderValidatedCsvResponse,
     IdentityHashResponseMiddleware,
@@ -35,6 +33,7 @@ from endoreg_db.services.privacy.response_boundary import (
     reject_transferred_identity_hashes,
 )
 from endoreg_db.services.studies.revision_export import case_export_workbook
+from endoreg_db.views.patient.patient import PatientViewSet
 
 pytestmark = pytest.mark.no_db
 HASH = "a" * 64

@@ -1,9 +1,9 @@
 """Shared execution authority; ownership and renewal remain domain responsibilities."""
 
+import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-import re
 
 
 @dataclass(frozen=True)

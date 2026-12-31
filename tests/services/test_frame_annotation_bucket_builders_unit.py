@@ -539,6 +539,7 @@ class FrameAnnotationBucketBuilderUnitTests(TestCase):
     def test_sampler_evaluates_candidate_eligibility_once_per_batch(self) -> None:
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
+
         from endoreg_db.services.annotations.sampling import FrameQueueSampler
         from tests.models.state.test_frame_annotation import queue_spec
 

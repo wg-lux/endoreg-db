@@ -4,38 +4,37 @@ from __future__ import annotations
 import threading
 import traceback
 from collections import Counter
-from datetime import datetime
-from datetime import timezone as datetime_timezone
+from datetime import UTC, datetime
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
 from django.db import models
 from lx_dtypes.models.contracts.application_settings import (
-    ANNOTATION_PROFESSION_LABELS_DE,
     ANNOTATION_ACADEMIC_TITLE_LABELS_DE,
-    validated_annotation_academic_titles,
+    ANNOTATION_PROFESSION_LABELS_DE,
     ApplicationSettingsPayload,
+    validated_annotation_academic_titles,
 )
 from pydantic import ValidationError as SchemaError
 from rest_framework import serializers, status
+from rest_framework.decorators import permission_classes
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from endoreg_db.helpers.model_ids import model_pk
+from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.user.portal_user_information import (
     PortalUserInfo,
 )
-from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
 from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProcessor
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
+from endoreg_db.openapi import api_view
 from endoreg_db.services.hub.deployment import deployment_profile_payload
 from endoreg_db.services.video_storage.dimension_backfill import (
     VideoDimensionBackfillResult,
@@ -47,12 +46,6 @@ from endoreg_db.utils.set_default_center import (
     get_application_settings,
     update_application_defaults,
 )
-from endoreg_db.views.misc.application_settings_backup import (
-    _backup_status_payload,
-    _required_backup_sources as _backup_required_backup_sources,
-    application_settings_backup,
-    required_backup_sources as _backup_required_backup_sources_public,
-)
 from endoreg_db.views.misc.application_settings_ai_datasets import (
     _ai_dataset_name,
     _ai_dataset_type,
@@ -63,6 +56,16 @@ from endoreg_db.views.misc.application_settings_ai_datasets import (
     application_settings_ai_dataset_frame_bucket_distribution,
     application_settings_ai_dataset_training_manifest,
     application_settings_ai_datasets_dropdown,
+)
+from endoreg_db.views.misc.application_settings_backup import (
+    _backup_status_payload,
+    application_settings_backup,
+)
+from endoreg_db.views.misc.application_settings_backup import (
+    _required_backup_sources as _backup_required_backup_sources,
+)
+from endoreg_db.views.misc.application_settings_backup import (
+    required_backup_sources as _backup_required_backup_sources_public,
 )
 from endoreg_db.views.misc.application_settings_model_training import (
     _MODEL_TRAINING_SERVER_INSTANCE_ID,
@@ -204,7 +207,7 @@ def _application_settings_payload_data(
 
 
 def _utcnow_iso() -> str:
-    return datetime.now(datetime_timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _store_video_dimension_backfill_run(

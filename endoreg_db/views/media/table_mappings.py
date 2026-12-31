@@ -39,10 +39,10 @@ from endoreg_db.services.studies.table_mappings import (
     table_packages_from_metadata,
 )
 from endoreg_db.services.studies.table_parser import (
-    BlockValueColumn,
     MAX_INSPECTED_VALUE_COLUMNS,
     MAX_TABLE_BYTES,
     SUPPORTED_TABLE_SUFFIXES,
+    BlockValueColumn,
     TableInspection,
     inspect_table,
     load_table_mapping,

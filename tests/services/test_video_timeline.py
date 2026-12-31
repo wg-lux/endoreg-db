@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import math
 from datetime import UTC, datetime
-from typing import Literal
 from fractions import Fraction
+from typing import Literal
 from unittest.mock import patch
 
 import pytest
@@ -22,14 +22,14 @@ from endoreg_db.services.video_files.timeline_index import load_video_timeline_i
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMapping,
     VideoTimelineMappingError,
-    frame_number_to_seconds,
-    seconds_to_frame_number,
     frame_durations,
+    frame_number_to_seconds,
     presentation_timestamp_fraction,
     presentation_timestamp_seconds,
-    validate_presentation_timestamp_seconds,
-    validate_persisted_frame_timestamp,
+    seconds_to_frame_number,
     validate_display_frame_number,
+    validate_persisted_frame_timestamp,
+    validate_presentation_timestamp_seconds,
 )
 
 

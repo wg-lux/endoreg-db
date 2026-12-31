@@ -1,12 +1,13 @@
 """Model for date value distribution"""
 
 from __future__ import annotations
-from typing import Any
 
 from datetime import date, timedelta
+from typing import Any
 
 import numpy as np
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 from .base_value_distribution import BaseValueDistribution

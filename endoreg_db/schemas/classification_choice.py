@@ -10,19 +10,16 @@ from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
     PatientFindingClassificationSubcategoriesData,
     PatientFindingClassificationSubcategoriesPayload,
 )
+from lx_dtypes.models.contracts.reference_metadata import (
+    ClassificationNumericalDescriptorDefinition,
+    ClassificationSubcategoryDefinition,
+)
 from pydantic import (
     TypeAdapter,
     ValidationError,
 )
 
-
-from lx_dtypes.models.contracts.reference_metadata import (
-    ClassificationSubcategoryDefinition,
-    ClassificationNumericalDescriptorDefinition,
-)
-
 from endoreg_db import endoreg_rust_backend as native
-
 
 _Subcategories = TypeAdapter(dict[str, ClassificationSubcategoryDefinition])
 _NumericalDescriptors = TypeAdapter(

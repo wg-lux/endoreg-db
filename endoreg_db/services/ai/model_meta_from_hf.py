@@ -1,21 +1,21 @@
 # endoreg_db/services/ai/model_meta_from_hf.py
 
 from importlib import import_module
-from pathlib import Path
 from logging import getLogger
+from pathlib import Path
 from typing import Any, Protocol, cast
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import Storage
 from django.db import IntegrityError, transaction
-
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.models.administration.ai.ai_model import AiModel
-from endoreg_db.models.label.label_set import LabelSet
-from endoreg_db.models.metadata.model_meta import ModelMeta
 from lx_dtypes.models.contracts.huggingface_model_meta import (
     HuggingFaceModelMetaCommandPayload,
 )
+
+from endoreg_db.models.administration.ai.ai_model import AiModel
+from endoreg_db.models.label.label_set import LabelSet
+from endoreg_db.models.metadata.model_meta import ModelMeta
+from endoreg_db.utils.paths import get_runtime_paths
 
 logger = getLogger(__name__)
 

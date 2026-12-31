@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
-
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
-from endoreg_db.helpers.model_ids import model_pk, model_fk
 
+from endoreg_db.helpers.model_ids import model_fk, model_pk
 from endoreg_db.models import Center, Gender, Patient, PortalUserInfo
 
 

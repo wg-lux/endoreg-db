@@ -1,16 +1,17 @@
 """Patient-scoped CRUD for persisted examination alternatives."""
 
 from django.shortcuts import get_object_or_404
-from pydantic import ValidationError
-from rest_framework import status, viewsets
-from rest_framework.decorators import action
-from rest_framework.request import Request
-from rest_framework.response import Response
 from lx_dtypes.models.contracts.examination_revision import (
     ExaminationRevisionCreate,
     ExaminationRevisionUpdate,
     ExaminationRevisionVersion,
 )
+from pydantic import ValidationError
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.request import Request
+from rest_framework.response import Response
+
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.medical.patient.examination_revision import ExaminationRevision
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination

@@ -13,23 +13,23 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.secret_keyring import configured_master_keys
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
-from tests.helpers.legacy_encryption import legacy_v1_encrypted
 from endoreg_db.utils.encryption.encryption import (
     CHUNK_LENGTH_STRUCT,
     HEADER_LENGTH_STRUCT,
     MAGIC,
     MAX_HEADER_SIZE,
     EncryptedFileHeader,
-    build_file_header,
     build_chunk_index,
+    build_file_header,
     encrypt_stream,
-    iter_decrypted_chunks,
     iter_decrypted_byte_range,
+    iter_decrypted_chunks,
     read_header,
     unwrap_file_dek,
 )
 from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.utils.rust_backend import stable_file_identity, stable_file_identities
+from endoreg_db.utils.rust_backend import stable_file_identities, stable_file_identity
+from tests.helpers.legacy_encryption import legacy_v1_encrypted
 
 pytestmark = pytest.mark.no_db
 
@@ -265,6 +265,7 @@ def test_native_reader_never_loads_environment_keys(
 
 def test_empty_encrypted_file_size_still_authenticates_key(tmp_path: Path) -> None:
     from cryptography.exceptions import InvalidTag
+
     from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 
     key = b"k" * 32

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -28,7 +30,7 @@ class ModelType(models.Model):
     objects = NameNaturalKeyManager["ModelType"]()
 
     if TYPE_CHECKING:
-        ai_models: models.QuerySet["AiModel"]
+        ai_models: models.QuerySet[AiModel]
 
     def natural_key(self) -> tuple[str]:
         """Return the natural key for this model type"""

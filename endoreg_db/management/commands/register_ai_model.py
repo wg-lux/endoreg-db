@@ -19,8 +19,8 @@ from lx_dtypes.models.contracts.management_command import (
     RegisterAiModelMetaPayload,
 )
 
-from endoreg_db.models.administration.ai.model_type import ModelType
 from endoreg_db.models.administration.ai.ai_model import AiModel
+from endoreg_db.models.administration.ai.model_type import ModelType
 from endoreg_db.models.label.label_set import LabelSet
 from endoreg_db.models.metadata.model_meta import ModelMeta
 
@@ -82,7 +82,7 @@ class Command(BaseCommand):
                     description=model_meta.description,
                 )
                 print(f"Successfully registered model {model_meta_instance}")
-        except IOError:
+        except OSError:
             raise CommandError(
                 f"Failed to open weights file at {weights_path}. Make sure the file exists."
             )

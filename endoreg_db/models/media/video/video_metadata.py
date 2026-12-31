@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """Video metadata model for analysis results and correction UI metrics."""
 
-from typing import Protocol, cast, Any
+from typing import Any, Protocol, cast
 
 from django.db import models
 

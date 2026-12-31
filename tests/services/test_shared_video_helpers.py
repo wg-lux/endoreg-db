@@ -5,15 +5,15 @@ from importlib import import_module
 from typing import cast
 from unittest.mock import Mock
 
+import pytest
 from django.db import DatabaseError
 from django.db.models import QuerySet
-import pytest
 
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
-from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.models.media.frame.frame import Frame
+from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 
 pytestmark = pytest.mark.no_db
 

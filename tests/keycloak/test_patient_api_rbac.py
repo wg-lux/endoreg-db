@@ -29,11 +29,12 @@ These tests DO NOT require a real Keycloak server — they only check:
 If these fail → the API part of RBAC is broken and the frontend will not work properly.
 """
 
+from typing import Protocol, cast
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractUser, Group
 from django.test import TestCase
-from unittest.mock import patch
-from typing import Protocol, cast
 
 from endoreg_db.models import Patient
 

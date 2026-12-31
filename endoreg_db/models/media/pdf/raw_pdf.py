@@ -1,20 +1,20 @@
 from __future__ import annotations
 
 import uuid as uuid_lib
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
-from collections.abc import Callable
 
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
-from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas import validate_raw_pdf_meta_payload
 from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
 from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 from endoreg_db.utils.storage_profile import (
     PayloadKind,
     StoragePolicy,
@@ -45,26 +45,26 @@ class RawPdfFile(models.Model):
         default=uuid_lib.uuid4, unique=True, editable=False
     )
     pdf_hash: models.CharField[Any, Any] = models.CharField(max_length=255, unique=True)
-    pdf_type: models.ForeignKey["PdfType | None"] = models.ForeignKey(
+    pdf_type: models.ForeignKey[PdfType | None] = models.ForeignKey(
         "PdfType",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
     )
-    center: models.ForeignKey["Center | None"] = models.ForeignKey(
+    center: models.ForeignKey[Center | None] = models.ForeignKey(
         "Center",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
     )
-    examination: models.ForeignKey["PatientExamination | None"] = models.ForeignKey(
+    examination: models.ForeignKey[PatientExamination | None] = models.ForeignKey(
         "PatientExamination",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
         related_name="raw_pdf_files",
     )
-    examiner: models.ForeignKey["Examiner | None"] = models.ForeignKey(
+    examiner: models.ForeignKey[Examiner | None] = models.ForeignKey(
         "Examiner",
         on_delete=models.SET_NULL,
         blank=True,
@@ -97,21 +97,21 @@ class RawPdfFile(models.Model):
         file.attr_class = ReportArtifactFieldFile
         processed_file.attr_class = ReportArtifactFieldFile
 
-    state: models.OneToOneField["RawPdfState | None"] = models.OneToOneField(
+    state: models.OneToOneField[RawPdfState | None] = models.OneToOneField(
         "RawPdfState",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
         related_name="raw_pdf_file",
     )
-    patient: models.ForeignKey["Patient | None"] = models.ForeignKey(
+    patient: models.ForeignKey[Patient | None] = models.ForeignKey(
         "Patient",
         on_delete=models.SET_NULL,
         blank=True,
         null=True,
         related_name="raw_pdf_files",
     )
-    sensitive_meta: models.ForeignKey["SensitiveMeta | None"] = models.ForeignKey(
+    sensitive_meta: models.ForeignKey[SensitiveMeta | None] = models.ForeignKey(
         "SensitiveMeta",
         on_delete=models.SET_NULL,
         related_name="raw_pdf_files",
@@ -127,14 +127,14 @@ class RawPdfFile(models.Model):
     raw_meta: models.JSONField[
         PdfFileMetaJsonObject | None, PdfFileMetaJsonObject | None
     ] = models.JSONField(blank=True, null=True)
-    anonym_examination_report: models.OneToOneField[
-        "AnonymExaminationReport | None"
-    ] = models.OneToOneField(
-        "AnonymExaminationReport",
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
-        related_name="raw_pdf_file",
+    anonym_examination_report: models.OneToOneField[AnonymExaminationReport | None] = (
+        models.OneToOneField(
+            "AnonymExaminationReport",
+            on_delete=models.SET_NULL,
+            blank=True,
+            null=True,
+            related_name="raw_pdf_file",
+        )
     )
     anonymized_text: models.TextField[Any, Any] = models.TextField(
         blank=True, null=True
@@ -223,14 +223,14 @@ class RawPdfFile(models.Model):
 
     # --- Convenience state/meta helpers used in tests and admin workflows ---
 
-    def mark_sensitive_meta_processed(self, *, save: bool = True) -> "RawPdfFile":
+    def mark_sensitive_meta_processed(self, *, save: bool = True) -> RawPdfFile:
         from endoreg_db.services.raw_pdf_files import (
             mark_report_sensitive_meta_processed,
         )
 
         return mark_report_sensitive_meta_processed(self, save=save)
 
-    def mark_sensitive_meta_verified(self) -> "RawPdfFile":
+    def mark_sensitive_meta_verified(self) -> RawPdfFile:
         from endoreg_db.services.raw_pdf_files import (
             mark_report_sensitive_meta_verified,
         )
@@ -256,7 +256,7 @@ class RawPdfFile(models.Model):
         file_path: str | Path,
         center_name: str | None = None,
         **kwargs: Unpack[_RawPdfFileCreateKwargs],
-    ) -> "RawPdfFile":
+    ) -> RawPdfFile:
         from endoreg_db.services.raw_pdf_files import create_raw_pdf_file_from_path
 
         return create_raw_pdf_file_from_path(
@@ -272,7 +272,7 @@ class RawPdfFile(models.Model):
         file_path: str | Path,
         center_name: str | None = None,
         **kwargs: Unpack[_RawPdfFileCreateKwargs],
-    ) -> "RawPdfFile":
+    ) -> RawPdfFile:
         from endoreg_db.services.raw_pdf_files import (
             create_initialized_raw_pdf_file_from_path,
         )
@@ -284,7 +284,7 @@ class RawPdfFile(models.Model):
             **kwargs,
         )
 
-    def initialize(self) -> "RawPdfFile":
+    def initialize(self) -> RawPdfFile:
         from endoreg_db.services.raw_pdf_files import initialize_raw_pdf_file
 
         return initialize_raw_pdf_file(self)
@@ -305,7 +305,7 @@ class RawPdfFile(models.Model):
 
         super().save(*args, **kwargs)
 
-    def get_or_create_state(self) -> "RawPdfState":
+    def get_or_create_state(self) -> RawPdfState:
         from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
 
         return get_or_create_raw_pdf_state(self)

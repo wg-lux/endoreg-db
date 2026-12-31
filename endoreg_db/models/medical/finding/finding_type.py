@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
@@ -13,7 +15,7 @@ class FindingType(models.Model):
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
 
-    objects: models.Manager["FindingType"] = NameNaturalKeyManager["FindingType"]()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: models.Manager[FindingType] = NameNaturalKeyManager["FindingType"]()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     if TYPE_CHECKING:
         from endoreg_db.models import FindingClassification
@@ -21,7 +23,7 @@ class FindingType(models.Model):
         @property
         def finding_classifications(
             self,
-        ) -> "models.Manager[FindingClassification]": ...
+        ) -> models.Manager[FindingClassification]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

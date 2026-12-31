@@ -3,14 +3,15 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
-from endoreg_db.import_files.context.import_context import ImportContext
+
 from endoreg_db.import_files.context.ensure_center import ensure_center
+from endoreg_db.import_files.context.import_context import ImportContext
+from endoreg_db.import_files.file_storage.state_management import finalize_failure
 from endoreg_db.import_files.file_storage.storage import ensure_context_file_hash
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.processing_history.processing_history import (
     ProcessingHistory,
 )
-from endoreg_db.import_files.file_storage.state_management import finalize_failure
 from endoreg_db.services.hub.media_integrity import (
     check_video_media_integrity,
     require_reusable_video_raw_source,

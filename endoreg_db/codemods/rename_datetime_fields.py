@@ -8,10 +8,9 @@ from pathlib import Path
 from typing import NoReturn, Protocol, Self, cast
 
 import yaml
-from pydantic import ValidationError
-
 from lx_dtypes.models.contracts import validate_codemod_rename_map
 from lx_dtypes.models.contracts.json_types import JsonValue
+from pydantic import ValidationError
 
 # Paths
 BASE = Path(__file__).resolve().parents[1]  # .../endoreg_db

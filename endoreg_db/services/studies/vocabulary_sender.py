@@ -22,8 +22,8 @@ from endoreg_db.schemas.study_vocabulary_publication import (
 )
 from endoreg_db.services.studies.vocabulary import (
     MAX_VOCABULARY_BYTES,
-    has_published_vocabulary,
     effective_vocabulary_digest,
+    has_published_vocabulary,
 )
 
 type _DatabaseId = Annotated[int, Field(gt=0, lt=2**63)]

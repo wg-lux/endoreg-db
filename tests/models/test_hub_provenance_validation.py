@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from typing import cast
+
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from typing import cast
 
 from endoreg_db.models import Center, NetworkNode, TransferJob, UploadJob
 

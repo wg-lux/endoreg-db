@@ -9,21 +9,21 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from lx_dtypes.evaluation.electrical import recording_to_electrical_ticks
 from lx_dtypes.models.contracts.video_provenance import (
-    RecordingSynchronization,
     ElectricalTimestampSeries,
+    RecordingSynchronization,
     VideoFrameTimeline,
     VideoProvenanceBundle,
     VideoProvenanceRecovery,
 )
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.services.video_files.segment_coordinates import bundle_frame_ancestry
 from endoreg_db.services.video_storage.frame_provenance import (
     MissingFrameAncestry,
     resolve_video_provenance,
 )
+from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

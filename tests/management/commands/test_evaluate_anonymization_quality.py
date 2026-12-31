@@ -8,19 +8,19 @@ from pathlib import Path
 from typing import Protocol, cast
 from uuid import uuid4
 
+import pytest
 from django.core.files.base import ContentFile, File
 from django.core.management import call_command
 from django.utils import timezone
-import pytest
+from lx_dtypes.models.contracts.anonymization_quality import (
+    AnonymizationQualityPayload,
+)
 
 from endoreg_db.models import (
     AnonymizationValidationMetric,
     Center,
     SensitiveMeta,
     VideoFile,
-)
-from lx_dtypes.models.contracts.anonymization_quality import (
-    AnonymizationQualityPayload,
 )
 
 

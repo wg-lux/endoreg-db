@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
-from datetime import UTC, datetime
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol, cast
 
-import pytest
 import numpy as np
+import pytest
 import torch
-from pytest import MonkeyPatch
 from django.core.files.base import ContentFile, File
 from lx_dtypes.models.contracts.ai_prediction import AiPredictionConfigPayload
+from pytest import MonkeyPatch
 
 from endoreg_db.models import (
     AiModel,
@@ -23,13 +23,13 @@ from endoreg_db.models import (
     ModelMeta,
     VideoFile,
 )
-from endoreg_db.services.video_files import _ai as video_file_ai
-from endoreg_db.services.video_files._ai import VideoFrameScoreResult
 from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
+from endoreg_db.services.video_files import _ai as video_file_ai
+from endoreg_db.services.video_files._ai import VideoFrameScoreResult
 
 
 class _WritableFieldFile(Protocol):
@@ -39,10 +39,10 @@ class _WritableFieldFile(Protocol):
 class FakeModel:
     labels: list[str]
 
-    def to(self, device: object) -> "FakeModel":
+    def to(self, device: object) -> FakeModel:
         return self
 
-    def eval(self) -> "FakeModel":
+    def eval(self) -> FakeModel:
         return self
 
 

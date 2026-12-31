@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -29,16 +31,18 @@ class Examination(models.Model):
     name_de: models.CharField[Any, Any] = models.CharField(
         max_length=255, blank=True, null=True
     )
-    examination_types: "models.ManyToManyField[ExaminationType, ExaminationType]" = (
+    examination_types: models.ManyToManyField[ExaminationType, ExaminationType] = (
         models.ManyToManyField("ExaminationType", blank=True)
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
-    indications: "models.ManyToManyField[ExaminationIndication, ExaminationIndication]" = models.ManyToManyField(
+    indications: models.ManyToManyField[
+        ExaminationIndication, ExaminationIndication
+    ] = models.ManyToManyField(
         "ExaminationIndication",
         related_name="examinations",
         blank=True,
     )
-    examination_times: "models.ManyToManyField[ExaminationTime, ExaminationTime]" = (
+    examination_times: models.ManyToManyField[ExaminationTime, ExaminationTime] = (
         models.ManyToManyField(
             "ExaminationTime",
             related_name="examinations",
@@ -46,12 +50,14 @@ class Examination(models.Model):
         )
     )
 
-    findings: "models.ManyToManyField[Finding, Finding]" = models.ManyToManyField(
+    findings: models.ManyToManyField[Finding, Finding] = models.ManyToManyField(
         "Finding",
         blank=True,
         related_name="examinations",
     )
-    information_sources: "models.ManyToManyField[InformationSource, InformationSource]" = models.ManyToManyField(
+    information_sources: models.ManyToManyField[
+        InformationSource, InformationSource
+    ] = models.ManyToManyField(
         "InformationSource",
         related_name="examinations",
         blank=True,
@@ -65,10 +71,10 @@ class Examination(models.Model):
         @property
         def finding_classifications(
             self,
-        ) -> "models.Manager[FindingClassification]": ...
+        ) -> models.Manager[FindingClassification]: ...
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Returns a ModelLinks instance containing all models related to this examination.
         This should include:
@@ -102,7 +108,7 @@ class Examination(models.Model):
         """
         return (str(self.name),)
 
-    def get_available_findings(self) -> list["Finding"]:
+    def get_available_findings(self) -> list[Finding]:
         """
         Retrieves all findings associated with the examination.
 

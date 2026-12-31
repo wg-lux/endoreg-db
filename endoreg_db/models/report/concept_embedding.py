@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Unpack
 from datetime import datetime
+from typing import TYPE_CHECKING, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from lx_dtypes.models.contracts.text_embedding import TextEmbedding
 from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.text_embedding import TextEmbedding
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 

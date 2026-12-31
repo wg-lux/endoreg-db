@@ -9,13 +9,15 @@ Tests cover:
 - Context manager usage
 """
 
-import pytest
-import time
 import threading
-from datetime import datetime, timedelta, timezone
+import time
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import patch
+
+import pytest
 from django.core.cache import cache
+
 from endoreg_db.services.runtime.polling_coordinator import (
     PollingCoordinator,
     ProcessingLockContext,
@@ -220,7 +222,7 @@ class TestPollingCoordinator:
         )
         cache_key = f"{coordinator.LAST_CHECK_PREFIX}pdf:1401"
         cache.set(cache_key, recorded_at + cached_suffix)
-        now = datetime(2026, 1, 2, tzinfo=timezone.utc) + timedelta(
+        now = datetime(2026, 1, 2, tzinfo=UTC) + timedelta(
             seconds=coordinator.CHECK_COOLDOWN, microseconds=offset
         )
 

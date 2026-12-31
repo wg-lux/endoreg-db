@@ -1,6 +1,7 @@
 from __future__ import annotations
-from .finding_feedback import FindingFeedback
+
 from .concept_embedding import ReportConceptEmbedding
+from .finding_feedback import FindingFeedback
 from .patient_examination_report import PatientExaminationReport
 
 __all__ = [

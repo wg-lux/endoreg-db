@@ -7,14 +7,12 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from pydantic import ConfigDict, TypeAdapter, ValidationError
-
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.contracts.management_command import (
     TrainPhiRegionDetectorCommandOptionsPayload,
     validate_model_training_result,
 )
-
+from pydantic import ConfigDict, TypeAdapter, ValidationError
 
 _RESULT_JSON_ADAPTER: TypeAdapter[JsonObject] = TypeAdapter(
     JsonObject, config=ConfigDict(strict=True, allow_inf_nan=False)

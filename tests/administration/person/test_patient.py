@@ -1,15 +1,15 @@
-from django.core.files.storage import Storage
-from typing import Protocol, cast
 import random
 from datetime import date
 from logging import getLogger
+from typing import Protocol, cast
 
+from django.core.files.storage import Storage
 from django.test import TestCase
 
 from endoreg_db.models import (
     Center,  # Import Center
-    Patient,
     Examination,
+    Patient,
     PatientExamination,
     PatientLabSample,
 )

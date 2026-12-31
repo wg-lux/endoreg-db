@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-# pyright: reportPrivateUsage=false
+from contextlib import nullcontext
 
+# pyright: reportPrivateUsage=false
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from contextlib import nullcontext
-from endoreg_db.services.imports.execution import ImportExecutionFence
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
 
 from endoreg_db.import_files.context.import_context import ImportContext
@@ -25,7 +24,6 @@ from endoreg_db.models import (
     VideoFile,
 )
 from endoreg_db.models.state.processing_history import ProcessingHistory
-from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
 from endoreg_db.services.hub.media_integrity import (
     MediaIntegrityError,
     has_verified_processed_video_transfer,
@@ -34,6 +32,9 @@ from endoreg_db.services.hub.transfers import (
     _record_media_upload,
     get_media_envelope_receipt,
 )
+from endoreg_db.services.imports.execution import ImportExecutionFence
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
@@ -42,7 +43,6 @@ from endoreg_db.utils.file_operations import (
 )
 from endoreg_db.utils.paths import EndoregPathsModel
 from endoreg_db.utils.storage import save_local_file
-from endoreg_db.services.media.state import update_media_state
 
 pytestmark = pytest.mark.django_db
 

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,8 +27,8 @@ from endoreg_db.services.streaming.streamable_media_types import (
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     ensure_directory,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
 from endoreg_db.utils.paths import (
     ensure_within_storage_root,
@@ -38,8 +36,9 @@ from endoreg_db.utils.paths import (
     resolve_existing_protected_media_path,
     to_storage_relative,
 )
-from endoreg_db.utils.storage_profile import resolve_storage_policy
 from endoreg_db.utils.storage import save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.storage_profile import resolve_storage_policy
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +107,7 @@ def _field_file_has_name(field_file: object) -> bool:
     )
 
 
-def _materialize_processed_hls(video: "VideoFile", *, force: bool) -> None:
+def _materialize_processed_hls(video: VideoFile, *, force: bool) -> None:
     processed_file = getattr(video, "processed_file", None)
     if not _field_file_has_name(processed_file):
         return
@@ -165,7 +164,7 @@ def _streamable_path_from_relative(relative_path: str) -> Path | None:
 
 
 def _canonical_storage_name_for_legacy_streamable(
-    video: "VideoFile",
+    video: VideoFile,
     decision: StreamableArtifactDecision,
     source_path: Path,
 ) -> str:
@@ -205,7 +204,7 @@ def _storage_path_for_name(field_file: FieldFile | Any, name: str) -> Path | Non
 
 def _rehome_referenced_streamable_field_file(
     *,
-    video: "VideoFile",
+    video: VideoFile,
     decision: StreamableArtifactDecision,
     streamable_path: Path,
 ) -> bool:
@@ -280,7 +279,7 @@ def _streamable_root_for_kind(kind: StreamableArtifactKind) -> Path:
 
 
 def _video_streamable_target(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     spec: StreamableArtifactSpec,
 ) -> Path:
@@ -295,7 +294,7 @@ def _video_streamable_target(
 
 
 def resolve_streamable_media_state(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     include_raw: bool = True,
     include_processed: bool = True,
@@ -310,7 +309,7 @@ def resolve_streamable_media_state(
 
 
 def sync_video_streamable_artifacts(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     include_raw: bool = True,
     include_processed: bool = True,

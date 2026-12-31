@@ -4,11 +4,10 @@ import subprocess
 from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
+
+import cv2
 import numpy as np
 from PIL import Image
-
-from ..transcode_execution import get_stream_info
-import cv2
 from tqdm import tqdm
 
 from endoreg_db import endoreg_rust_backend as native
@@ -19,6 +18,7 @@ from endoreg_db.utils.file_operations import (
     safe_unlink_file,
 )
 
+from ..transcode_execution import get_stream_info
 from .command_construction import (
     _build_extract_frame_range_command,
     _build_extract_frames_command,

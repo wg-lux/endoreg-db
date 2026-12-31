@@ -1,12 +1,14 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
 class EndoscopeManager(models.Manager["Endoscope"]):
-    def get_by_natural_key(self, name: str, sn: str) -> "Endoscope":
+    def get_by_natural_key(self, name: str, sn: str) -> Endoscope:
         return self.get(name=name, sn=sn)
 
 
@@ -49,7 +51,7 @@ class Endoscope(models.Model):
         verbose_name_plural = "Endoscopes"
 
     @property
-    def center_safe(self) -> "Center":
+    def center_safe(self) -> Center:
         if self.center is None:
             raise ValueError("Endoscope has no associated center.")
         return self.center
@@ -65,7 +67,7 @@ class EndoscopeType(models.Model):
     )
 
     if TYPE_CHECKING:
-        endoscopes: models.QuerySet["Endoscope"]
+        endoscopes: models.QuerySet[Endoscope]
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

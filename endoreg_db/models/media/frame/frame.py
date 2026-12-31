@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeAlias, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast
 
 import cv2
 import numpy as np
@@ -45,9 +45,7 @@ class Frame(models.Model):
     is_extracted: models.BooleanField[Any, Any] = models.BooleanField(default=False)
 
     if TYPE_CHECKING:
-        image_classification_annotations: models.QuerySet[
-            "ImageClassificationAnnotation"
-        ]
+        image_classification_annotations: models.QuerySet[ImageClassificationAnnotation]
 
     class Meta:
         unique_together = ("video", "frame_number")
@@ -73,7 +71,7 @@ class Frame(models.Model):
         return base_dir / self.relative_path
 
     @property
-    def predictions(self) -> models.QuerySet["ImageClassificationAnnotation"]:
+    def predictions(self) -> models.QuerySet[ImageClassificationAnnotation]:
         """
         Return all image classification annotations for this frame that are linked to an information source of type "prediction".
 
@@ -89,7 +87,7 @@ class Frame(models.Model):
         )
 
     @property
-    def manual_annotations(self) -> models.QuerySet["ImageClassificationAnnotation"]:
+    def manual_annotations(self) -> models.QuerySet[ImageClassificationAnnotation]:
         """
         Return all manual image classification annotations associated with this frame.
 
@@ -164,5 +162,5 @@ class Frame(models.Model):
 
     def get_classification_annotations(
         self,
-    ) -> models.QuerySet["ImageClassificationAnnotation"]:
+    ) -> models.QuerySet[ImageClassificationAnnotation]:
         return self.image_classification_annotations.all()

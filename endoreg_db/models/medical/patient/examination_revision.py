@@ -15,6 +15,7 @@ from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 if TYPE_CHECKING:
     from endoreg_db.models.administration.case.case import Case
+
     from .patient_examination import PatientExamination
 
 

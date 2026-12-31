@@ -6,7 +6,7 @@ Created as part of Phase 1.1: Video Correction API Endpoints.
 """
 
 from collections.abc import Callable, Mapping
-from typing import Protocol, cast, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, cast
 
 from rest_framework import serializers
 

@@ -1,6 +1,5 @@
 from django.db import migrations, models
 
-
 # Existing READY rows intentionally remain blank. The application rejects those
 # rows at playlist, key, and segment lookup and queues bounded rematerialization;
 # a schema migration must not decrypt and hash production videos.

@@ -4,29 +4,29 @@ from datetime import UTC, datetime
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
+    CanonicalTimestampTransformation,
     SegmentTimelineReference,
     VideoArtifactProbe,
     VideoFpsResamplingEvidence,
     VideoStorageNormalizationEvidence,
     VideoTimelineContract,
-    CanonicalTimestampTransformation,
 )
-from endoreg_db.services.video_storage.contracts import (
-    VideoBitrateExceeded,
-    VideoStorageNormalizationError,
-    VideoStorageProfile,
-    MeasuredAverageFrameRateDriftError,
-)
+from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.canonical_timelines import (
     assert_canonical_timeline_equivalence,
 )
-from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
-from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.contracts import (
+    MeasuredAverageFrameRateDriftError,
+    VideoBitrateExceeded,
+    VideoStorageNormalizationError,
+    VideoStorageProfile,
+)
 from endoreg_db.services.video_storage.processed_timelines import (
-    validate_processed_coordinates,
     frame_boundaries,
     map_segment_boundary,
+    validate_processed_coordinates,
 )
+from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
 
 
 def _timeline_metadata(

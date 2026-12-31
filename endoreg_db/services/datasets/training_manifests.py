@@ -4,26 +4,25 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.datasets.training_selection import (
-    ANNOTATION_SOURCE_SCOPE_ALL,
-    frames_for_training_segments,
-    infer_training_labelset,
-    normalize_annotation_source_scope,
-    training_annotation_querysets,
-)
-
 from endoreg_db.schemas import (
     AIFrameFormatManifest,
     AIFrameFormatStrategy,
     AITrainingDatasetManifest,
     AITrainingLabel,
     AITrainingSample,
+)
+from endoreg_db.services.datasets.training_selection import (
+    ANNOTATION_SOURCE_SCOPE_ALL,
+    frames_for_training_segments,
+    infer_training_labelset,
+    normalize_annotation_source_scope,
+    training_annotation_querysets,
 )
 
 if TYPE_CHECKING:

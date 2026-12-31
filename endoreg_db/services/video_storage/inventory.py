@@ -1,19 +1,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from endoreg_db import endoreg_rust_backend as native
 from typing import TYPE_CHECKING, Protocol, cast
 
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.schemas.video_storage import (
     ClinicalFrameQualityEvidence,
     VideoSourceTimelineEvidence,
     VideoStorageNormalizationEvidence,
 )
+from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.contracts import (
     VideoStorageInventoryReport,
     VideoStorageNormalizationError,
 )
-from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.timelines import segment_timeline_references
 
 if TYPE_CHECKING:
@@ -135,7 +135,7 @@ def _hls_artifact_size(artifact: object) -> tuple[int, bool]:
     return sum(path.stat().st_size for path in paths), scan_incomplete
 
 
-def inventory_video_storage(video: "VideoFile") -> VideoStorageInventoryReport:
+def inventory_video_storage(video: VideoFile) -> VideoStorageInventoryReport:
     from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 
     raw_hls_bytes = 0
@@ -216,7 +216,7 @@ def video_normalization_evidence(
         return None
 
 
-def raw_cleanup_blockers(video: "VideoFile") -> list[str]:
+def raw_cleanup_blockers(video: VideoFile) -> list[str]:
     """Return every unmet fail-closed prerequisite for destructive raw cleanup."""
     from endoreg_db.services.media.operation_gate import (
         video_has_active_media_operation_leases,

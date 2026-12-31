@@ -2,9 +2,10 @@ from __future__ import annotations
 
 """Model for medication indication."""
 
-from typing import TYPE_CHECKING, ClassVar, TypedDict, Any
+from typing import TYPE_CHECKING, Any, ClassVar, TypedDict
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -18,10 +19,10 @@ if TYPE_CHECKING:
 
 
 class MedicationIndicationLinks(TypedDict):
-    medication_schedules: list["MedicationSchedule"]
-    diseases: list["Disease"]
-    events: list["Event"]
-    disease_classification_choices: list["DiseaseClassificationChoice"]
+    medication_schedules: list[MedicationSchedule]
+    diseases: list[Disease]
+    events: list[Event]
+    disease_classification_choices: list[DiseaseClassificationChoice]
 
 
 class MedicationIndication(models.Model):
@@ -38,29 +39,29 @@ class MedicationIndication(models.Model):
         related_name="medication_indications",
     )
     medication_schedules: models.ManyToManyField[
-        "MedicationSchedule",
-        "MedicationSchedule",
+        MedicationSchedule,
+        MedicationSchedule,
     ] = models.ManyToManyField(
         "MedicationSchedule",
     )
-    diseases: models.ManyToManyField["Disease", "Disease"] = models.ManyToManyField(
+    diseases: models.ManyToManyField[Disease, Disease] = models.ManyToManyField(
         "Disease"
     )
-    events: models.ManyToManyField["Event", "Event"] = models.ManyToManyField("Event")
+    events: models.ManyToManyField[Event, Event] = models.ManyToManyField("Event")
     disease_classification_choices: models.ManyToManyField[
-        "DiseaseClassificationChoice",
-        "DiseaseClassificationChoice",
+        DiseaseClassificationChoice,
+        DiseaseClassificationChoice,
     ] = models.ManyToManyField("DiseaseClassificationChoice")
     sources: models.ManyToManyField[
-        "InformationSource",
-        "InformationSource",
+        InformationSource,
+        InformationSource,
     ] = models.ManyToManyField("InformationSource")
 
     if TYPE_CHECKING:
         from endoreg_db.models import MedicationIndicationType
 
         @property
-        def medication_indication_type(self) -> "MedicationIndicationType": ...
+        def medication_indication_type(self) -> MedicationIndicationType: ...
 
     def get_indication_links(self) -> MedicationIndicationLinks:
         """Return a dictionary of all linked objects for this medication indication."""
@@ -74,7 +75,7 @@ class MedicationIndication(models.Model):
         }
         return links
 
-    objects: ClassVar[NameNaturalKeyManager["MedicationIndication"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[MedicationIndication]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["MedicationIndication"]()
     )
 

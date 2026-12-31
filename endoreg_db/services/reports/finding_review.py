@@ -1,12 +1,11 @@
 """Resolve reviewable evidence without creating clinical findings."""
 
-from uuid import NAMESPACE_URL, uuid5
 from typing import Literal, Protocol, cast, runtime_checkable
+from uuid import NAMESPACE_URL, uuid5
 
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordFindingPayload,
 )
-
 from lx_dtypes.models.contracts.finding_extraction import FindingExtractionEvidence
 from lx_dtypes.models.contracts.finding_review import (
     AnnotationFindingMappings,
@@ -18,15 +17,16 @@ from lx_dtypes.terminology.terminology_loader import (
     resolve_module_path,
 )
 from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.label.label_video_segment.label_video_segment import (
-    LabelVideoSegment,
-)
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
+from endoreg_db.models.label.label_video_segment.label_video_segment import (
+    LabelVideoSegment,
+)
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding

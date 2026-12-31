@@ -5,6 +5,15 @@ from datetime import date, datetime, time
 from typing import Protocol, cast
 
 from django.db.models import Prefetch, Q
+from lx_dtypes.models.contracts.patient_examination_report import (
+    PatientExaminationHistoryContextData,
+    PatientFindingClassificationHistoryData,
+    PatientFindingHistoryData,
+    PatientFindingInterventionHistoryData,
+    PreviousPatientExaminationHistoryData,
+    ReportJsonObject,
+    report_json_safe,
+)
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.model_ids import model_pk
@@ -15,15 +24,6 @@ from endoreg_db.models.medical.patient.patient_finding_classification import (
 )
 from endoreg_db.models.medical.patient.patient_finding_intervention import (
     PatientFindingIntervention,
-)
-from lx_dtypes.models.contracts.patient_examination_report import (
-    PatientExaminationHistoryContextData,
-    PatientFindingClassificationHistoryData,
-    PatientFindingHistoryData,
-    PatientFindingInterventionHistoryData,
-    PreviousPatientExaminationHistoryData,
-    ReportJsonObject,
-    report_json_safe,
 )
 
 

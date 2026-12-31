@@ -1,12 +1,10 @@
 # pyright: reportUnusedClass=false
 from __future__ import annotations
 
-from pathlib import Path
-from datetime import datetime
-from typing import Literal, Protocol, TypedDict, cast
 from collections.abc import Iterable
-
-from rest_framework import serializers
+from datetime import datetime
+from pathlib import Path
+from typing import Literal, Protocol, TypedDict, cast
 
 from lx_dtypes.models.contracts import DocumentType as DocumentTypeContract
 from lx_dtypes.models.contracts.anonymization_overview import (
@@ -17,29 +15,30 @@ from lx_dtypes.models.contracts.anonymization_overview import (
     OverviewUploadJobMonitoringPayload,
 )
 from lx_dtypes.models.contracts.json_types import JsonObject
+from rest_framework import serializers
 
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.services.raw_pdf_files.integrity import has_completed_report_record
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
-from endoreg_db.services.streaming.hls_media import (
-    hls_artifact_matches_current_source_metadata,
-)
-from endoreg_db.models.state.anonymization import AnonymizationState
-from endoreg_db.services.hub.import_monitoring import safe_import_error_detail
-from endoreg_db.services.hub.import_monitoring import (
-    STORAGE_RETRY_MAX_RETRIES,
-    is_retryable_storage_failure,
-    video_import_monitoring_status,
-)
 from endoreg_db.models.hub.upload_job import UploadJob
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.state.anonymization import AnonymizationState
+from endoreg_db.models.state.frame_annotation import (
+    FrameAnnotationStatus,
+    resolve_frame_annotation_status,
+)
 from endoreg_db.services.annotations.segment_validation_workflow import (
     SegmentAnnotationStatus,
     resolve_segment_annotation_status,
 )
-from endoreg_db.models.state.frame_annotation import (
-    FrameAnnotationStatus,
-    resolve_frame_annotation_status,
+from endoreg_db.services.hub.import_monitoring import (
+    STORAGE_RETRY_MAX_RETRIES,
+    is_retryable_storage_failure,
+    safe_import_error_detail,
+    video_import_monitoring_status,
+)
+from endoreg_db.services.raw_pdf_files.integrity import has_completed_report_record
+from endoreg_db.services.streaming.hls_media import (
+    hls_artifact_matches_current_source_metadata,
 )
 
 DOCUMENT_TYPE_VALUES = {document_type.value for document_type in DocumentTypeContract}
@@ -422,9 +421,9 @@ class FileOverviewSerializer(serializers.Serializer[_FileOverviewPayload]):
             )
 
         from endoreg_db.services.imports.checkpoints import (
-            media_import_checkpoint,
             checkpoint_retry_media,
             has_pending_import_checkpoint,
+            media_import_checkpoint,
         )
 
         checkpoint = media_import_checkpoint(instance)

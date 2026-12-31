@@ -5,13 +5,13 @@ from typing import Any, cast
 
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.network_node import NetworkNode
+from endoreg_db.openapi import api_view
 from endoreg_db.schemas import (
     NetworkNodeResponsePayload,
     NetworkNodeRole,

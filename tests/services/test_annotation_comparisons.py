@@ -6,24 +6,24 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import User
-from rest_framework.test import APIRequestFactory, force_authenticate
 from lx_dtypes.models.contracts.finding_review import AnnotationFindingMappings
 from pydantic import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import (
+    AiModel,
     Center,
     Frame,
     ImageClassificationAnnotation,
     InformationSource,
     Label,
+    LabelSet,
+    LabelVideoSegment,
+    ModelMeta,
     Patient,
     PatientExamination,
     VideoFile,
-    AiModel,
-    LabelSet,
-    ModelMeta,
     VideoPredictionMeta,
-    LabelVideoSegment,
 )
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.schemas.video_storage import VideoSourceTimelineEvidence

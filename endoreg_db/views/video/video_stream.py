@@ -15,10 +15,10 @@ import logging
 
 from django.http import HttpResponse, HttpResponseRedirect
 from rest_framework.request import Request
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.utils.cors import resolve_response_origin
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,
@@ -26,8 +26,8 @@ from endoreg_db.utils.media_urls import (
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 from endoreg_db.utils.storage_streaming import add_cors_headers
-from endoreg_db.views.video.lookups import get_video_or_404
 from endoreg_db.views.access_control import assert_anonymized_center_scope_allowed
+from endoreg_db.views.video.lookups import get_video_or_404
 
 logger = logging.getLogger(__name__)
 

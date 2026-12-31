@@ -1,10 +1,10 @@
 from django.test import SimpleTestCase
-
-from endoreg_db.models import UploadJob
-from endoreg_db.services.hub.ingest import record_active_learning_selection_provenance
 from lx_dtypes.models.contracts.hub_active_learning import (
     ActiveLearningSelectionProvenancePayload,
 )
+
+from endoreg_db.models import UploadJob
+from endoreg_db.services.hub.ingest import record_active_learning_selection_provenance
 
 
 class HubIngestActiveLearningProvenanceTests(SimpleTestCase):

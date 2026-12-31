@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import cProfile
 import io
-import marshal
 import logging
+import marshal
 import pstats
 import time
 from collections.abc import Callable, Generator
@@ -12,8 +12,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
 from pathlib import Path
-from uuid import uuid4
 from typing import cast
+from uuid import uuid4
 
 from endoreg_db.utils.file_operations import atomic_write_file
 
@@ -114,7 +114,7 @@ def _write_profile_summary(
         f"profile_sort: {config.sort_by}\n"
         f"profile_limit: {config.limit}\n\n"
         f"{stream.getvalue()}"
-    ).encode("utf-8")
+    ).encode()
     atomic_write_file(
         destination=destination,
         content=(content,),

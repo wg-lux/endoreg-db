@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -16,14 +18,14 @@ class FindingIntervention(models.Model):
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
     intervention_types: models.ManyToManyField[
-        "FindingInterventionType",
-        "FindingInterventionType",
+        FindingInterventionType,
+        FindingInterventionType,
     ] = models.ManyToManyField(
         "FindingInterventionType", blank=True, related_name="interventions"
     )
     information_sources: models.ManyToManyField[
-        "InformationSource",
-        "InformationSource",
+        InformationSource,
+        InformationSource,
     ] = models.ManyToManyField(
         "InformationSource",
         related_name="finding_interventions",
@@ -56,7 +58,7 @@ class FindingInterventionType(models.Model):
         @property
         def interventions(
             self,
-        ) -> "models.Manager[FindingIntervention]": ...
+        ) -> models.Manager[FindingIntervention]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

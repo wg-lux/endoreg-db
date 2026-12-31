@@ -22,6 +22,7 @@ from endoreg_db.models import (
     StorageReservation,
     StorageRotation,
 )
+from endoreg_db.services.hub import storage_balancing as storage_balancing_module
 from endoreg_db.services.hub.storage_balancing import (
     BalancingError,
     BalancingErrorCode,
@@ -31,15 +32,14 @@ from endoreg_db.services.hub.storage_balancing import (
     plan_storage_balancing,
     reconcile_storage_balancing,
 )
-from endoreg_db.services.hub import storage_balancing as storage_balancing_module
+from endoreg_db.services.hub.storage_operator_control import (
+    StorageBalanceRetryRequest,
+    request_storage_balance_retry,
+)
 from endoreg_db.services.hub.storage_placement import (
     PlacementPolicy,
     ReservationTransitionRequest,
     transition_storage_reservation,
-)
-from endoreg_db.services.hub.storage_operator_control import (
-    StorageBalanceRetryRequest,
-    request_storage_balance_retry,
 )
 from endoreg_db.services.hub.storage_rotation import advance_storage_rotation
 

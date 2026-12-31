@@ -10,17 +10,17 @@ from django.utils import timezone
 
 from endoreg_db.models import Center, UploadJob
 from endoreg_db.services.hub.upload_job_import_lease import (
-    UploadJobImportInterrupted,
-    reconcile_expired_upload_job_import_leases,
-    recover_interrupted_upload_jobs,
     UploadJobCleanupInProgress,
-    UploadJobImportLeaseBusy,
-    UploadJobImportLeaseLost,
+    UploadJobImportInterrupted,
     UploadJobImportLease,
+    UploadJobImportLeaseBusy,
     UploadJobImportLeaseHeartbeat,
+    UploadJobImportLeaseLost,
     acquire_upload_job_import_lease,
     heartbeat_upload_job_import_lease,
     locked_upload_job_import_lease,
+    reconcile_expired_upload_job_import_leases,
+    recover_interrupted_upload_jobs,
     release_upload_job_import_lease,
 )
 
@@ -104,6 +104,7 @@ def test_periodic_recovery_retries_retained_import_and_keeps_old_worker_fenced()
     None
 ):
     from unittest.mock import Mock
+
     from endoreg_db.services.hub.import_monitoring import (
         dispatch_due_upload_job_retries,
     )
@@ -260,6 +261,7 @@ def test_recovery_fences_snapshots_of_the_terminal_interruption_too() -> None:
 def test_concurrent_recovery_admits_only_one_retry() -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from django.db import connections
 
     job, old_lease = _recoverable_import()
@@ -288,6 +290,7 @@ def test_concurrent_recovery_admits_only_one_retry() -> None:
 @pytest.mark.django_db
 def test_serial_video_backlog_preserves_reservations_and_execution_budget() -> None:
     from django.test import TestCase
+
     from endoreg_db.services.hub.ingest import _reserve_video_upload_import_handoff
 
     center = Center.objects.create(name="serial-backlog")
@@ -496,13 +499,13 @@ def test_expired_attempt_is_fenced_and_retained(
     with pytest.raises(UploadJobImportInterrupted):
         acquire_upload_job_import_lease(upload_job_id=str(job.pk), owner="redelivered")
     from endoreg_db.services.hub.ingest import process_upload_job
-    from endoreg_db.tasks import run_video_upload_import_task
     from endoreg_db.services.hub.upload_job_state_machine import (
+        mark_upload_job_error,
         mark_upload_job_processing,
         schedule_upload_job_retry,
         transition_reimport_upload_jobs,
-        mark_upload_job_error,
     )
+    from endoreg_db.tasks import run_video_upload_import_task
 
     for consumer in (process_upload_job, run_video_upload_import_task.run):
         with pytest.raises(UploadJobImportInterrupted):
@@ -524,8 +527,9 @@ def test_expired_attempt_is_fenced_and_retained(
     job.refresh_from_db()
     assert job.error_code == UploadJob.ErrorCode.IMPORT_INTERRUPTED
     assert not job.retryable and job.next_retry_at is None
-    from endoreg_db.services.hub import ingest
     from pathlib import Path
+
+    from endoreg_db.services.hub import ingest
 
     source_path = Path(job.file.path)
     assert (
@@ -553,6 +557,7 @@ def test_expired_attempt_is_fenced_and_retained(
 @pytest.mark.django_db
 def test_retry_dispatch_reconciles_only_expired_owned_attempts() -> None:
     from unittest.mock import Mock
+
     from endoreg_db.services.hub.import_monitoring import (
         dispatch_due_upload_job_retries,
     )

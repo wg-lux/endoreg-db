@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 # pyright: reportPrivateUsage=false
-
 from pathlib import Path
 from typing import NoReturn
 
 import pytest
 
 from endoreg_db.utils import rust_backend as backend
+from tests.helpers.pdf import render_single_page_pdf
 
 
 def raise_bad_frame_count(*args: object, **kwargs: object) -> NoReturn:

@@ -8,6 +8,17 @@ from typing import Protocol, cast
 from django.contrib.auth.models import User as AuthUser
 from django.db import transaction
 from django.utils import timezone
+from lx_dtypes.models.contracts.patient_examination_report import (
+    PatientFindingClassificationSyncData,
+    PatientFindingInterventionSyncData,
+)
+from lx_dtypes.models.contracts.patient_finding import PatientFindingIdentityPayload
+from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
+    PatientFindingClassificationNumericalDescriptorsData,
+    PatientFindingClassificationNumericalDescriptorsPayload,
+    PatientFindingClassificationSubcategoriesData,
+    PatientFindingClassificationSubcategoriesPayload,
+)
 from pydantic import ValidationError as PayloadValidationError
 from rest_framework.exceptions import ValidationError
 
@@ -24,17 +35,6 @@ from endoreg_db.models.medical.patient.patient_finding_classification import (
 )
 from endoreg_db.models.medical.patient.patient_finding_intervention import (
     PatientFindingIntervention,
-)
-from lx_dtypes.models.contracts.patient_examination_report import (
-    PatientFindingClassificationSyncData,
-    PatientFindingInterventionSyncData,
-)
-from lx_dtypes.models.contracts.patient_finding import PatientFindingIdentityPayload
-from lx_dtypes.models.contracts.patient_finding_classification_runtime import (
-    PatientFindingClassificationNumericalDescriptorsData,
-    PatientFindingClassificationNumericalDescriptorsPayload,
-    PatientFindingClassificationSubcategoriesData,
-    PatientFindingClassificationSubcategoriesPayload,
 )
 
 

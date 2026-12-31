@@ -1,4 +1,4 @@
-from .keycloak import keycloak_login, keycloak_callback, public_home
+from .keycloak import keycloak_callback, keycloak_login, public_home
 
 __all__ = [
     "keycloak_login",

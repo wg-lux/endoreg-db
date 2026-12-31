@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.secret_rotation.identity import identity_rotation_transaction
 
@@ -17,16 +18,16 @@ logger = logging.getLogger(__name__)
 
 @identity_rotation_transaction
 def validate_video_metadata_annotation(
-    video: "VideoFile",
+    video: VideoFile,
     extracted_data_dict: VideoTextMetaPayload | None = None,
 ) -> bool:
     from endoreg_db.services.cases.auto_resolution import correct_inferred_case_identity
-
-    from .metadata import update_video_text_metadata
-    from .state import get_or_create_video_state
     from endoreg_db.services.video_storage.generation_cleanup import (
         cleanup_validated_raw_video,
     )
+
+    from .metadata import update_video_text_metadata
+    from .state import get_or_create_video_state
 
     state = get_or_create_video_state(video)
     meta = video.meta if video.meta is not None else {}

@@ -1,33 +1,31 @@
 from __future__ import annotations
 
 # pyright: reportUnknownVariableType=false
-
 import threading
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 from celery.result import AsyncResult
-from typing import Any, cast
-
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connections
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
+from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.models import (
     Center,
     EndoscopyProcessor,
     RawPdfFile,
     UploadJob,
 )
-from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.services.hub.ingest import (
-    run_video_upload_import_job,
     create_or_reuse_upload_job,
     process_preanonymized_watcher_file,
     process_watcher_file,
+    run_video_upload_import_job,
 )
 from endoreg_db.utils.file_operations import (
     atomic_write_file,

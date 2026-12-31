@@ -1,7 +1,8 @@
 from __future__ import annotations
+
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Unpack, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, Unpack, cast
 
 # import endoreg_center_id from django settings
 from django.conf import settings
@@ -12,13 +13,14 @@ from django.db import models
 ENDOREG_CENTER_ID = int(getattr(settings, "ENDOREG_CENTER_ID", 9999))
 
 # Import the new utility function
-import endoreg_db.utils.ffmpeg_wrapper as ffmpeg_wrapper
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from lx_dtypes.models.contracts.ffmpeg_metadata import (
     FfmpegMetaPayload,
     FfmpegProbeDataPayload,
 )
 from pydantic import ValidationError as PydanticValidationError
+
+import endoreg_db.utils.ffmpeg_wrapper as ffmpeg_wrapper
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 logger = logging.getLogger(__name__)
 
@@ -57,28 +59,28 @@ class VideoMeta(models.Model):
     Links to hardware (processor, endoscope), center, import details, and FFmpeg technical specs.
     """
 
-    processor: models.ForeignKey["EndoscopyProcessor | None"] = models.ForeignKey(
+    processor: models.ForeignKey[EndoscopyProcessor | None] = models.ForeignKey(
         "EndoscopyProcessor", on_delete=models.CASCADE, blank=True, null=True
     )
-    endoscope: models.ForeignKey["Endoscope | None"] = models.ForeignKey(
+    endoscope: models.ForeignKey[Endoscope | None] = models.ForeignKey(
         "Endoscope", on_delete=models.CASCADE, blank=True, null=True
     )
-    center: models.ForeignKey["Center"] = models.ForeignKey(
+    center: models.ForeignKey[Center] = models.ForeignKey(
         "Center", on_delete=models.CASCADE
     )
-    import_meta: models.OneToOneField["VideoImportMeta | None"] = models.OneToOneField(
+    import_meta: models.OneToOneField[VideoImportMeta | None] = models.OneToOneField(
         "VideoImportMeta", on_delete=models.CASCADE, blank=True, null=True
     )
-    ffmpeg_meta: models.OneToOneField["FFMpegMeta | None"] = models.OneToOneField(
+    ffmpeg_meta: models.OneToOneField[FFMpegMeta | None] = models.OneToOneField(
         "FFMpegMeta", on_delete=models.CASCADE, blank=True, null=True
     )
 
     @property
-    def center_safe(self) -> "Center":
+    def center_safe(self) -> Center:
         return self.center
 
     @property
-    def processor_safe(self) -> "EndoscopyProcessor":
+    def processor_safe(self) -> EndoscopyProcessor:
         processor = self.processor
         if processor is None:
             raise EndoscopyProcessor.DoesNotExist(
@@ -87,7 +89,7 @@ class VideoMeta(models.Model):
         return processor
 
     @property
-    def ffmpeg_meta_safe(self) -> "FFMpegMeta":
+    def ffmpeg_meta_safe(self) -> FFMpegMeta:
         ffmpeg_meta = self.ffmpeg_meta
         if ffmpeg_meta is None:
             raise FFMpegMeta.DoesNotExist(
@@ -99,11 +101,11 @@ class VideoMeta(models.Model):
     def create_from_file(
         cls,
         video_path: Path,
-        center: "Center",
-        processor: "EndoscopyProcessor | None" = None,
-        endoscope: "Endoscope | None" = None,
+        center: Center,
+        processor: EndoscopyProcessor | None = None,
+        endoscope: Endoscope | None = None,
         save_instance: bool = True,
-    ) -> "VideoMeta":
+    ) -> VideoMeta:
         """
         Create a new VideoMeta from a video file path, initializing FFMpegMeta.
         Raises FileNotFoundError, TypeError, or RuntimeError on failure.
@@ -338,7 +340,7 @@ class FFMpegMeta(models.Model):
         return None
 
     @classmethod
-    def create_from_file(cls, file_path: Path) -> "FFMpegMeta":
+    def create_from_file(cls, file_path: Path) -> FFMpegMeta:
         """
         Creates an FFMpegMeta instance by running ffprobe on the given file path.
         Raises RuntimeError on failure.

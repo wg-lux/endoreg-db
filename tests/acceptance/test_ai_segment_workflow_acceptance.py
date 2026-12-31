@@ -31,7 +31,6 @@ from endoreg_db.views.video.segments_crud import (
     video_segments_validate_bulk,
 )
 
-
 pytestmark = pytest.mark.django_db
 
 

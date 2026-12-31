@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from contextvars import ContextVar
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 from endoreg_db.config.secret_keyring import (
     SecretKeyring,
     configured_identity_keyring,
     read_secret_line,
 )
-
-from django.core.exceptions import ImproperlyConfigured
 
 identity_keyring_snapshot: ContextVar[SecretKeyring | None] = ContextVar(
     "identity_keyring_snapshot"

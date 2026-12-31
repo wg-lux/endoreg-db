@@ -9,7 +9,6 @@ from endoreg_db.exceptions import (
     describe_interoperability_error,
 )
 
-
 _HTTP_STATUS_BY_CODE: dict[InteroperabilityErrorCode, int] = {
     InteroperabilityErrorCode.DICOM_MANIFEST_INVALID: status.HTTP_422_UNPROCESSABLE_ENTITY,
     InteroperabilityErrorCode.DICOM_ARTIFACT_INTEGRITY_FAILED: status.HTTP_422_UNPROCESSABLE_ENTITY,

@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import cast
 
 import pytest
-
 from lx_dtypes.models.contracts import CaseResolutionRequest
 
 from endoreg_db.models import Center, RawPdfFile

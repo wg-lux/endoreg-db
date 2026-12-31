@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 class EmployeeTypeManager(models.Manager["EmployeeType"]):
-    def get_queryset(self) -> models.QuerySet["EmployeeType"]:
+    def get_queryset(self) -> models.QuerySet[EmployeeType]:
         """
         Returns a queryset of active employee types.
 
@@ -38,7 +38,7 @@ class EmployeeType(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def employees(self) -> models.QuerySet["Employee"]: ...
+        def employees(self) -> models.QuerySet[Employee]: ...
 
     objects = EmployeeTypeManager()
 

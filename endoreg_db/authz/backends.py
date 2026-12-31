@@ -29,13 +29,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any, Protocol, cast, overload
 
-from mozilla_django_oidc.auth import OIDCAuthenticationBackend  # pyright: ignore[reportMissingTypeStubs]
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractUser, Group
 from django.db import transaction
 from django.db.models.query import QuerySet
 from lx_dtypes.models.contracts import KeycloakClaimsPayload, validate_keycloak_claims
 from lx_dtypes.models.contracts.json_types import JsonValue
+from mozilla_django_oidc.auth import OIDCAuthenticationBackend  # pyright: ignore[reportMissingTypeStubs]
+
 from endoreg_db.services.centers.access import (
     CenterAccessConfigurationError,
     synchronize_user_center_groups,

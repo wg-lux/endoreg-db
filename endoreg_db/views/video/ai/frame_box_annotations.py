@@ -6,47 +6,47 @@ from typing import Any, Protocol, cast
 
 from django.db import transaction
 from django.db.models import Q
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.video_frame_annotations import (
+    FrameBoxAnnotationBulkEnvelopePayload,
+)
 from lx_dtypes.models.contracts.video_frame_box_annotations import (
     VideoFrameBoxAnnotationListResponsePayload,
     VideoFrameBoxAnnotationMutationResponsePayload,
     VideoFrameBoxJsonObject,
     video_frame_box_json_safe_dict,
 )
-from lx_dtypes.models.contracts.video_frame_annotations import (
-    FrameBoxAnnotationBulkEnvelopePayload,
-)
-from lx_dtypes.models.contracts.json_types import JsonObject
 from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
+from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.helpers.model_ids import model_pk
-from endoreg_db.schemas.frame_annotation_ingress import (
-    validate_frame_box_annotation_bulk_ingress,
-)
 from endoreg_db.models.label.annotation.frame_box import FrameBoxAnnotation
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.other.information_source import InformationSource
-from endoreg_db.services.annotations.workflow import (
-    DEFAULT_FRAME_INFORMATION_SOURCE_NAME,
-    resolve_frame_information_source_name,
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.schemas.frame_annotation_ingress import (
+    validate_frame_box_annotation_bulk_ingress,
+)
+from endoreg_db.serializers.label_video_segment.frame_box_annotation import (
+    FrameBoxAnnotationBulkItemSerializer,
+    FrameBoxAnnotationSerializer,
 )
 from endoreg_db.services.annotations.annotation_access import (
     resolve_trusted_annotation_principal,
     validate_interactive_annotation_source,
 )
 from endoreg_db.services.annotations.label_presentation import require_study_labels
-from endoreg_db.serializers.label_video_segment.frame_box_annotation import (
-    FrameBoxAnnotationBulkItemSerializer,
-    FrameBoxAnnotationSerializer,
+from endoreg_db.services.annotations.workflow import (
+    DEFAULT_FRAME_INFORMATION_SOURCE_NAME,
+    resolve_frame_information_source_name,
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
-from endoreg_db.authz.permissions import PolicyPermission
 
 logger = logging.getLogger(__name__)
 

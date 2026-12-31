@@ -22,38 +22,38 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from lx_dtypes.evaluation import assess_examination
 from lx_dtypes.language import DEFAULT_LANGUAGE, LanguageCode
-from lx_dtypes.models.contracts.dtypes_record_persistence import (
-    DtypesRecordPersistencePayload,
-)
 from lx_dtypes.models.contracts.application_settings import (
     AnnotationAcademicTitle,
     AnnotationProfession,
 )
+from lx_dtypes.models.contracts.cohort_definition import (
+    CohortDefinition,
+    CohortDefinitionFields,
+)
+from lx_dtypes.models.contracts.dtypes_record_persistence import (
+    DtypesRecordPersistencePayload,
+)
+from lx_dtypes.models.contracts.study import StudyDefinition
 from lx_dtypes.models.contracts.study_collection import (
     StudyCollectionRecord,
     StudyReportSource,
 )
 from lx_dtypes.models.contracts.study_metadata import StudyMetadata
-from lx_dtypes.models.contracts.study import StudyDefinition
-from lx_dtypes.models.contracts.cohort_definition import (
-    CohortDefinition,
-    CohortDefinitionFields,
-)
-from lx_dtypes.evaluation import assess_examination
 
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
-from endoreg_db.services.reference_data.clinical_projection import (
-    require_clinical_package,
-)
-from endoreg_db.services.reference_data.clinical_projection import load_imported_package
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
-from endoreg_db.services.reports.persistence import authored_final_reports
 from endoreg_db.models.other.study import Study
 from endoreg_db.models.other.study_cohort import StudyCohort
 from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
+from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
+from endoreg_db.services.reference_data.clinical_projection import (
+    load_imported_package,
+    require_clinical_package,
+)
+from endoreg_db.services.reports.persistence import authored_final_reports
 
 
 def capture_definition(cohort: StudyCohort) -> CohortDefinitionFields:

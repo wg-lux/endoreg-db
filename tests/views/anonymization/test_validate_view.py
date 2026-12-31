@@ -9,22 +9,21 @@ Tests cover:
 - Center name handling
 """
 
-from endoreg_db.services.media.state import update_media_state
 import json
 import logging
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from pathlib import Path
-from collections.abc import Callable, Mapping
 from typing import Any, Literal, Protocol, TypedDict, cast
 from unittest.mock import patch
-from lx_dtypes.models.contracts.video_text_metadata import VideoTextMetaPayload
 
 import pytest
 from django.contrib.auth.models import Group, User
-from django.test import Client
 from django.core.handlers.wsgi import WSGIRequest
+from django.test import Client
 from django.utils import timezone
 from django.utils.translation import override
+from lx_dtypes.models.contracts.video_text_metadata import VideoTextMetaPayload
 from rest_framework import status
 from rest_framework.response import Response as DRFResponse
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -43,9 +42,10 @@ from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.tag import Tag
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.raw_pdf_files import ProcessedReportIntegrityError
-from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.services.reports.materialization import DOCUMENT_TYPE_VALUES
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
 
 logger = logging.getLogger(__name__)

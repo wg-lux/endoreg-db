@@ -1,9 +1,11 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any, Unpack
 
 from django.db import models
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+
 from .abstract import AbstractState
 
 
@@ -17,7 +19,7 @@ class LabelVideoSegmentState(AbstractState):
     )
     is_validated: models.BooleanField[bool, Any] = models.BooleanField(default=False)
 
-    origin: models.OneToOneField["LabelVideoSegment | None"] = models.OneToOneField(
+    origin: models.OneToOneField[LabelVideoSegment | None] = models.OneToOneField(
         "LabelVideoSegment",
         on_delete=models.CASCADE,
         related_name="state",

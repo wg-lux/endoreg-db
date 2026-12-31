@@ -8,7 +8,6 @@ import pytest
 
 from endoreg_db.services.runtime.runtime_wheel_staging import reap_runtime_wheel_staging
 
-
 pytestmark = pytest.mark.no_db
 
 

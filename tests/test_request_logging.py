@@ -22,7 +22,6 @@ from endoreg_db.utils.structured_logging import (
     emit_structured_event,
 )
 
-
 pytestmark = pytest.mark.no_db
 logger = logging.getLogger("endoreg_db.requests.tests")
 

@@ -14,7 +14,6 @@ from endoreg_db.services.runtime.lifecycle_state_machine import (
 )
 from endoreg_db.utils.rust_backend import has_native_capability
 
-
 SERVICE_TRANSITIONS = {
     (
         ServiceLifecycleState.STOPPED,

@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock, patch
 
 import pytest
-from contextlib import nullcontext
-from endoreg_db.services.imports.execution import ImportExecutionFence
 from _pytest.logging import LogCaptureFixture
 
 from endoreg_db.import_files import video_import_service as video_import_module
 from endoreg_db.import_files.video_import_service import VideoImportService
+from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.utils.workload_timing import WorkloadOutcome
 
 

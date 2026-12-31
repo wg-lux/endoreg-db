@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from enum import StrEnum
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, Literal
-
 
 TimelineVersion = Literal["pts_v1", "legacy_cfr_v1"]
 TimestampMapping = Literal["ffprobe_pts", "rational_cfr"]

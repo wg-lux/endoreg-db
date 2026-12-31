@@ -1,13 +1,12 @@
 """Atomic revision editing and explicit case selection over the canonical graph."""
 
 from typing import cast
-from pydantic import BaseModel
 
 from django.db import transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts.application_settings import (
-    AnnotationProfession,
     AnnotationAcademicTitle,
+    AnnotationProfession,
 )
 from lx_dtypes.models.contracts.examination_revision import (
     CaseExaminationSelection,
@@ -27,8 +26,10 @@ from lx_dtypes.models.ledger.medical.Write import (
     PatientLabValueCreate,
     PatientMedicationCreate,
 )
+from pydantic import BaseModel
 
 from endoreg_db.models.administration.case.case import Case
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.patient.examination_revision import (
     CaseExaminationRecord,
     ExaminationRevision,
@@ -36,7 +37,6 @@ from endoreg_db.models.medical.patient.examination_revision import (
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_lab_value import PatientLabValue
 from endoreg_db.models.medical.patient.patient_medication import PatientMedication
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.other.study_table_import import StudyTableImport
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.services.media.export_downloads import validate_video_download
@@ -133,11 +133,12 @@ def _capture_video_evidence(
         evidence.processed_sha256 = video.processed_video_hash or None
         if selection.annotator is not None:
             validate_video_download(video)
-            from endoreg_db.export.frames.export_frames_with_labels import (
-                video_annotation_download_rows,
-            )
             from lx_dtypes.models.contracts.examination_revision import (
                 ExaminationAnnotationSnapshot,
+            )
+
+            from endoreg_db.export.frames.export_frames_with_labels import (
+                video_annotation_download_rows,
             )
 
             evidence.annotations = [
@@ -325,8 +326,8 @@ def finalize_examination_revision(
     )
     clinical = snapshot.content.examination
     if clinical.knowledge_base_module and clinical.knowledge_base_version:
-        from lx_dtypes.terminology.terminology_loader import load_module_kb
         from lx_dtypes.models.ledger.p_examination.Pydantic import PExamination
+        from lx_dtypes.terminology.terminology_loader import load_module_kb
 
         knowledge_base = load_module_kb(
             clinical.knowledge_base_module, version=clinical.knowledge_base_version

@@ -8,12 +8,12 @@ from typing import Unpack
 from django.core.exceptions import ValidationError
 from django.db import models
 from lx_dtypes.models.contracts.json_types import JsonObject
-from pydantic import ValidationError as SchemaValidationError
-
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from lx_dtypes.models.contracts.reference_catalog_snapshot import (
     ReferenceCatalogReceipt,
 )
+from pydantic import ValidationError as SchemaValidationError
+
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 
 class ReferenceCatalogImport(models.Model):

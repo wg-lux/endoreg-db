@@ -8,7 +8,7 @@ from .qualification_type import QualificationType
 
 
 class QualificationManager(models.Manager["Qualification"]):
-    def get_queryset(self) -> models.QuerySet["Qualification"]:
+    def get_queryset(self) -> models.QuerySet[Qualification]:
         """
         Returns a queryset of qualifications filtered to include only active entries.
         """

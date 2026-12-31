@@ -1,5 +1,5 @@
-from unittest.mock import patch
 from collections.abc import Callable
+from unittest.mock import patch
 
 import pytest
 from django.core.files.storage import FileSystemStorage

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import logging  # Added import
-
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 
@@ -21,7 +20,7 @@ logger = logging.getLogger(__name__)  # Added logger
 
 
 class ShiftTypeManager(models.Manager["ShiftType"]):
-    def get_queryset(self) -> models.QuerySet["ShiftType"]:
+    def get_queryset(self) -> models.QuerySet[ShiftType]:
         """
         Returns a queryset containing only active shift types.
         """
@@ -44,7 +43,7 @@ class ShiftType(models.Model):
     objects = ShiftTypeManager()
 
     if TYPE_CHECKING:
-        shift: models.QuerySet["Shift"]
+        shift: models.QuerySet[Shift]
 
     def __str__(self) -> str:
         """

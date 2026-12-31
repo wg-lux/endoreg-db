@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, TypeAlias, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast
 
 from django.db import models
 
@@ -14,7 +14,7 @@ ProductMaterialEmission: TypeAlias = tuple[float, "Unit"]
 
 
 class _ProductMaterialEmissionFactorSource(Protocol):
-    unit: "Unit | None"
+    unit: Unit | None
     value: float
 
 
@@ -24,7 +24,7 @@ class _ProductMaterialUnitSource(Protocol):
 
 class _ProductMaterialSource(Protocol):
     name: str
-    emission_factor: "EmissionFactor | None"
+    emission_factor: EmissionFactor | None
 
 
 class _ProductMaterialProductSource(Protocol):

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
 import logging
 from enum import StrEnum
 
@@ -38,8 +36,8 @@ from endoreg_db.schemas.fhir_r4 import (
     FhirProcedure,
     FhirReference,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
-
 
 FHIR_BASE_URL = "https://wg-lux.de/fhir"
 ENDOREG_IDENTIFIER_SYSTEM = f"{FHIR_BASE_URL}/sid/endoreg-db"

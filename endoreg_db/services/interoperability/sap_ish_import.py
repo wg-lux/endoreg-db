@@ -9,13 +9,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
+
 import yaml
+from lx_dtypes.models.contracts.sap_ish_import import (
+    SapIshDropFilePayload,
+    SapIshImportPayload,
+    SapIshImportPayloadValue,
+    dump_sap_ish_drop_file_payload,
+    validate_sap_ish_drop_file_payload,
+)
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.services.imports.tabular_import_formats import (
     build_preanonymized_payload,
-    normalize_patient_gender,
     normalize_document_row,
+    normalize_patient_gender,
     resolve_document_template,
 )
 from endoreg_db.utils.file_operations import (
@@ -26,13 +34,6 @@ from endoreg_db.utils.file_operations import (
     protected_temporary_directory,
 )
 from endoreg_db.utils.paths import ensure_within_runtime_root
-from lx_dtypes.models.contracts.sap_ish_import import (
-    SapIshImportPayload,
-    SapIshImportPayloadValue,
-    SapIshDropFilePayload,
-    dump_sap_ish_drop_file_payload,
-    validate_sap_ish_drop_file_payload,
-)
 
 _validate_sap_ish_drop_file_payload: Callable[
     [SapIshImportPayload],
@@ -513,7 +514,7 @@ def _write_drop_file(
         )
     atomic_write_file(
         destination=carrier_path,
-        content=[f"{carrier_text.strip()}\n".encode("utf-8")],
+        content=[f"{carrier_text.strip()}\n".encode()],
     )
     atomic_write_file(
         destination=sidecar_path,

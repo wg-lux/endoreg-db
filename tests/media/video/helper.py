@@ -1,17 +1,14 @@
-from pathlib import Path
 import random
 import re
-from typing import Optional
-
 from logging import getLogger
+from pathlib import Path
 
 logger = getLogger(__name__)
 
 
-from endoreg_db.utils.video_names import get_video_key_regex_by_examination_alias
-
 from django.conf import settings
 
+from endoreg_db.utils.video_names import get_video_key_regex_by_examination_alias
 
 ASSET_DIR: Path = settings.ASSET_DIR
 assert ASSET_DIR.exists(), f"ASSET_DIR does not exist: {ASSET_DIR}"
@@ -35,9 +32,9 @@ def get_video_path(video_key: str) -> Path:
 
 
 def get_video_keys(
-    examination_alias: Optional[str] = None,
-    content: Optional[str] = None,
-    is_anonymous: Optional[bool] = None,
+    examination_alias: str | None = None,
+    content: str | None = None,
+    is_anonymous: bool | None = None,
 ):
     """
     Retrieves video keys that match the provided regex pattern based on examination alias, content, and anonymity status.
@@ -94,9 +91,9 @@ def get_video_keys(
 
 
 def get_random_video_path_by_examination_alias(
-    examination_alias: Optional[str] = None,
-    content: Optional[str] = None,
-    is_anonymous: Optional[bool] = None,
+    examination_alias: str | None = None,
+    content: str | None = None,
+    is_anonymous: bool | None = None,
 ):
     """
     Retrieves a random video key that matches the provided regex pattern based on examination alias, content, and anonymity status.

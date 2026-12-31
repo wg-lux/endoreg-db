@@ -17,9 +17,9 @@ from endoreg_db.endoreg_rust_backend import (
     watcher_in_progress_name,
     watcher_snapshots_match,
 )
-from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 from endoreg_db.utils.file_operations import atomic_move_path, safe_unlink_file
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 
 logger = logging.getLogger(__name__)
 

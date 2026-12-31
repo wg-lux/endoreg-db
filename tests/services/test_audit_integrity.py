@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from unittest.mock import patch
-from django.db import OperationalError, connection, transaction
-from django.utils import timezone
 from typing import Any, cast
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
+from django.db import OperationalError, connection, transaction
+from django.utils import timezone
 
 from endoreg_db.models.state.audit_ledger import (
     AuditIntegrityStatus,

@@ -1,18 +1,19 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Any, Unpack
-
 from datetime import datetime as dt
+from typing import TYPE_CHECKING, Any, ClassVar, Unpack
 
-from django.db import models
 from django.core.exceptions import ValidationError
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from django.db import models
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.ledger.medical.Write import PatientMedicationScheduleCreate
 from pydantic import ValidationError as PydanticValidationError
 
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 if TYPE_CHECKING:
+    from ....utils.links import ModelLinks
+    from ...administration.person.patient.patient import Patient
     from ..medication import (
         Medication,
         MedicationIndication,
@@ -20,8 +21,6 @@ if TYPE_CHECKING:
         MedicationSchedule,
     )
     from .patient_medication import PatientMedication
-    from ...administration.person.patient.patient import Patient
-    from ....utils.links import ModelLinks
 
 
 class PatientMedicationSchedule(models.Model):
@@ -33,8 +32,8 @@ class PatientMedicationSchedule(models.Model):
         "Patient", on_delete=models.CASCADE
     )
     medication: models.ManyToManyField[
-        "PatientMedication",
-        "PatientMedication",
+        PatientMedication,
+        PatientMedication,
     ] = models.ManyToManyField(
         "PatientMedication", related_name="patient_medication_schedules", blank=True
     )
@@ -61,24 +60,22 @@ class PatientMedicationSchedule(models.Model):
     created_at: models.DateTimeField[Any, Any] = models.DateTimeField(auto_now_add=True)
     updated_at: models.DateTimeField[Any, Any] = models.DateTimeField(auto_now=True)
 
-    objects: ClassVar[models.Manager["PatientMedicationSchedule"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[PatientMedicationSchedule]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         models.Manager()
     )
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Aggregates ModelLinks from all PatientMedication instances in this schedule.
         """
         from ....utils.links import ModelLinks
 
-        aggregated_medications: list["Medication"] = []
-        aggregated_medication_indications: list["MedicationIndication"] = []
-        aggregated_medication_intake_times: list["MedicationIntakeTime"] = []
+        aggregated_medications: list[Medication] = []
+        aggregated_medication_indications: list[MedicationIndication] = []
+        aggregated_medication_intake_times: list[MedicationIntakeTime] = []
 
-        patient_meds_in_schedule: list["PatientMedication"] = list(
-            self.medication.all()
-        )
+        patient_meds_in_schedule: list[PatientMedication] = list(self.medication.all())
 
         for pm_instance in patient_meds_in_schedule:
             pm_links_obj = pm_instance.links
@@ -105,11 +102,11 @@ class PatientMedicationSchedule(models.Model):
 
     @classmethod
     def create_by_patient_and_indication_type(
-        cls, patient: "Patient", indication_type: str
-    ) -> "PatientMedicationSchedule":
+        cls, patient: Patient, indication_type: str
+    ) -> PatientMedicationSchedule:
         """Creates a schedule and adds a medication based on a random indication of a given type."""
-        from .patient_medication import PatientMedication
         from ..medication.medication_indication_type import MedicationIndicationType
+        from .patient_medication import PatientMedication
 
         medication_indication = MedicationIndicationType.get_random_indication_by_type(
             name=indication_type
@@ -129,9 +126,9 @@ class PatientMedicationSchedule(models.Model):
     @classmethod
     def create_by_patient_and_indication(
         cls,
-        patient: "Patient",
-        medication_indication: "MedicationIndication",
-    ) -> "PatientMedicationSchedule":
+        patient: Patient,
+        medication_indication: MedicationIndication,
+    ) -> PatientMedicationSchedule:
         """Creates a schedule and adds a medication based on a specific indication."""
         from .patient_medication import PatientMedication
 
@@ -148,10 +145,10 @@ class PatientMedicationSchedule(models.Model):
 
     def create_patient_medication_from_medication_schedule(
         self,
-        medication_schedule: "MedicationSchedule",
-        medication_indication: "MedicationIndication | None" = None,
+        medication_schedule: MedicationSchedule,
+        medication_indication: MedicationIndication | None = None,
         start_date: dt | None = None,
-    ) -> "PatientMedication":
+    ) -> PatientMedication:
         """Creates and adds a PatientMedication based on a generic MedicationSchedule template."""
 
         from .patient_medication import PatientMedication
@@ -177,6 +174,6 @@ class PatientMedicationSchedule(models.Model):
 
         return patient_medication
 
-    def get_patient_medication(self) -> models.QuerySet["PatientMedication"]:
+    def get_patient_medication(self) -> models.QuerySet[PatientMedication]:
         """Returns all PatientMedication instances associated with this schedule."""
         return self.medication.all()

@@ -4,27 +4,28 @@ from typing import cast
 
 from django.db import models
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
-from lx_dtypes.serialization import parse_str_list
 from lx_dtypes.models.knowledge_base.study_preset import (
     PresetLabel,
     PresetLabelSet,
     PresetLabelType,
 )
+from lx_dtypes.serialization import parse_str_list
+
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.helpers.typing import ReferenceRelation
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_set import LabelSet
 from endoreg_db.models.label.label_type import LabelType
 from endoreg_db.models.medical.examination.examination import Examination
-from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
 )
+from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.centers.employees import import_center_employees
 from endoreg_db.services.reference_data.catalog import reference_catalog_transaction
-from endoreg_db.helpers.typing import ReferenceRelation
 
 
 def _reuse_or_create[T: models.Model](

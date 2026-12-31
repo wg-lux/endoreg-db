@@ -8,11 +8,11 @@ from uuid import UUID
 
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from endoreg_db.models.aidataset.aidataset import AIDataSet, AIModelTrainingRun
+from endoreg_db.openapi import api_view
 from endoreg_db.services.jobs.model_training_jobs import (
     MODEL_TRAINING_SERVER_INSTANCE_ID as _MODEL_TRAINING_SERVER_INSTANCE_ID,
 )

@@ -373,6 +373,7 @@ def test_model_training_dispatch_failure_respects_retry_budget(
 @override_settings(MODEL_TRAINING_JOB_MODE="celery")
 def test_training_dispatch_requires_commit(monkeypatch: MonkeyPatch) -> None:
     from unittest.mock import Mock
+
     from endoreg_db import tasks
 
     publish = Mock()

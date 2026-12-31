@@ -1,14 +1,13 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-import logging
 from typing import Protocol
 
 from django.db import IntegrityError, transaction
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.runtime.status_writers import set_dicom_export_job_status
 from endoreg_db.exceptions import (
     DicomArtifactIntegrityError,
     DicomConcurrentImportConflictError,
@@ -29,8 +28,8 @@ from endoreg_db.schemas.dicom_export import (
     dicom_export_manifest_sha256,
     validate_dicom_export_manifest_v2,
 )
+from endoreg_db.services.runtime.status_writers import set_dicom_export_job_status
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
-
 
 logger = logging.getLogger("endoreg_db.interoperability.dicom")
 

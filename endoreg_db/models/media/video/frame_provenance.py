@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Unpack
 from datetime import datetime
+from typing import Unpack
 
 from django.db import models
 from lx_dtypes.models.contracts.json_types import JsonObject

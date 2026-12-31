@@ -1,7 +1,7 @@
 from django.apps.registry import Apps
+from django.core.validators import RegexValidator
 from django.db import migrations, models
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
-from django.core.validators import RegexValidator
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
 
 

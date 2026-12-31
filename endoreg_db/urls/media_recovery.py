@@ -3,17 +3,16 @@
 from django.urls import URLPattern, path
 
 from endoreg_db.urls.media_recovery_quarantine import quarantine_urlpatterns
-from endoreg_db.views.media.recovery_notice import (
-    dismiss_recovery_notice,
-    recovery_display_label,
-)
-
 from endoreg_db.views.media.recovery import (
     RecoveryRunApplyView,
     RecoveryRunCancelView,
     RecoveryRunDecisionsView,
     RecoveryRunDetailView,
     RecoveryRunListView,
+)
+from endoreg_db.views.media.recovery_notice import (
+    dismiss_recovery_notice,
+    recovery_display_label,
 )
 
 recovery_urlpatterns: list[URLPattern] = [

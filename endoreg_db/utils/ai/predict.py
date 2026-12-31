@@ -7,16 +7,16 @@ from typing import cast
 
 import torch
 from icecream import ic
-from torch import nn
-from torch.utils.data import DataLoader, Dataset
-from tqdm import tqdm
-
-from endoreg_db.utils.file_operations import atomic_write_file
 from lx_dtypes.models.contracts.ai_prediction import (
     AiPredictionConfigPayload,
     AiPredictionResultPayload,
     to_json_path,
 )
+from torch import nn
+from torch.utils.data import DataLoader, Dataset
+from tqdm import tqdm
+
+from endoreg_db.utils.file_operations import atomic_write_file
 
 from .inference_dataset import InferenceDataset
 

@@ -15,8 +15,8 @@ type VideoPredictionSequenceMap = dict[str, list[tuple[int, int]]]
 
 
 def predict_video(
-    video: "VideoFile",
-    model_meta: "ModelMeta",
+    video: VideoFile,
+    model_meta: ModelMeta,
     dataset_name: str = "inference_dataset",
     smooth_window_size_s: int = 1,
     binarize_threshold: float = 0.5,
@@ -25,7 +25,7 @@ def predict_video(
     return_frame_scores: bool = False,
     frame_source_mode: FrameSourceMode = "stream",
     frame_source_file_type: str | None = None,
-) -> "VideoPredictionSequenceMap | VideoFrameScoreResult":
+) -> VideoPredictionSequenceMap | VideoFrameScoreResult:
     from ._ai import _predict_video_pipeline
 
     return _predict_video_pipeline(
@@ -43,7 +43,7 @@ def predict_video(
 
 
 def extract_text_from_video_frames(
-    video: "VideoFile",
+    video: VideoFile,
     frame_fraction: float = 0.001,
     cap: int = 15,
 ) -> dict[str, str | None] | None:

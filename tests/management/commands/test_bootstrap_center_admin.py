@@ -14,7 +14,6 @@ from endoreg_db.management.commands.bootstrap_center_admin import (
 )
 from endoreg_db.models.state.audit_ledger import AuditLedger
 
-
 pytestmark = pytest.mark.django_db
 
 

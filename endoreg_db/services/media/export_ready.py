@@ -7,14 +7,19 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from django.db import transaction
-from django.dispatch import Signal
-from django.db.utils import OperationalError, ProgrammingError
 from django.db.models.fields.files import FieldFile
+from django.db.utils import OperationalError, ProgrammingError
+from django.dispatch import Signal
+from lx_dtypes.models.contracts.export_ready import ReadyForExportResult
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.audit_ledger import AuditLedger
 from endoreg_db.models.state.video import VideoState
+from endoreg_db.services.annotations.segment_validation_workflow import (
+    resolve_segment_annotation_status,
+    segment_annotations_are_final,
+)
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.services.clinical_lifecycle import (
     ClinicalLifecycleEvent,
@@ -29,13 +34,8 @@ from endoreg_db.services.clinical_lifecycle.persistence import (
 )
 from endoreg_db.services.hub.audit import emit_hub_audit_event
 from endoreg_db.services.video_files.state import get_or_create_video_state
-from endoreg_db.services.annotations.segment_validation_workflow import (
-    resolve_segment_annotation_status,
-    segment_annotations_are_final,
-)
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.paths import ensure_within_protected_media_root
-from lx_dtypes.models.contracts.export_ready import ReadyForExportResult
 
 logger = logging.getLogger(__name__)
 

@@ -1,8 +1,10 @@
+import json
 from unittest.mock import patch
+
 from django.http.response import HttpResponse
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory
-import json
+
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.views.video.video_fps import VideoFpsView
 

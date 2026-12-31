@@ -1,11 +1,13 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, ClassVar, cast, Any
+
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
-def get_prediction_information_source() -> "InformationSource":
+def get_prediction_information_source() -> InformationSource:
     """
     Returns the InformationSource instance with the name "prediction".
 
@@ -22,14 +24,14 @@ def get_prediction_information_source() -> "InformationSource":
 
 
 class InformationSourceManager(models.Manager["InformationSource"]):
-    def resolve_by_name(self, name: str) -> "InformationSource | None":
+    def resolve_by_name(self, name: str) -> InformationSource | None:
         """Return the deterministic first source for a natural name."""
         normalized_name = str(name).strip()
         return self.filter(name=normalized_name).order_by("pk").first()
 
     def get_or_create_by_name(
         self, name: str, **defaults: object
-    ) -> tuple["InformationSource", bool]:
+    ) -> tuple[InformationSource, bool]:
         """Return an existing source by name before creating a new row."""
         normalized_name = str(name).strip()
         source = self.resolve_by_name(normalized_name)
@@ -37,7 +39,7 @@ class InformationSourceManager(models.Manager["InformationSource"]):
             return source, False
         return self.get_or_create(name=normalized_name, defaults=defaults)
 
-    def get_by_natural_key(self, name: str) -> "InformationSource":
+    def get_by_natural_key(self, name: str) -> InformationSource:
         """
         Retrieves a model instance using its natural key.
 
@@ -56,7 +58,7 @@ class InformationSourceManager(models.Manager["InformationSource"]):
 
 
 class InformationSource(models.Model):
-    objects: ClassVar[models.Manager["InformationSource"]] = InformationSourceManager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[InformationSource]] = InformationSourceManager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     name: models.CharField[Any, Any] = models.CharField(max_length=100)
     # German display name; NULL when the catalogue carries none.
@@ -85,30 +87,30 @@ class InformationSource(models.Model):
         )
 
         @property
-        def examinations(self) -> "models.Manager[Examination]": ...
+        def examinations(self) -> models.Manager[Examination]: ...
 
         @property
         def examination_indications(
             self,
-        ) -> "models.Manager[ExaminationIndication]": ...
+        ) -> models.Manager[ExaminationIndication]: ...
 
         @property
         def examination_times(
             self,
-        ) -> "models.Manager[ExaminationTime]": ...
+        ) -> models.Manager[ExaminationTime]: ...
 
         @property
-        def findings(self) -> "models.Manager[Finding]": ...
+        def findings(self) -> models.Manager[Finding]: ...
 
         @property
         def finding_interventions(
             self,
-        ) -> "models.Manager[FindingIntervention]": ...
+        ) -> models.Manager[FindingIntervention]: ...
 
         @property
         def finding_classifications(
             self,
-        ) -> "models.Manager[FindingClassification]": ...
+        ) -> models.Manager[FindingClassification]: ...
 
     class Meta:
         verbose_name = "Information Source"
@@ -162,7 +164,7 @@ class InformationSourceType(models.Model):
     # information_sources: models.QuerySet["InformationSource"]
 
     @classmethod
-    def get_prediction_type(cls) -> "InformationSourceType":
+    def get_prediction_type(cls) -> InformationSourceType:
         """
         Return the InformationSourceType instance with the name "prediction".
 
@@ -181,7 +183,7 @@ class InformationSourceType(models.Model):
             ) from e
 
     @classmethod
-    def get_manual_annotation_type(cls) -> "InformationSourceType":
+    def get_manual_annotation_type(cls) -> InformationSourceType:
         """
 
         Return the InformationSourceType instance representing manual annotation.

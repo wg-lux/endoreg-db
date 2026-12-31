@@ -6,6 +6,7 @@ from django.contrib.auth.models import AbstractUser, Group, User
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
+from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.models import (
     Center,
     Examiner,
@@ -16,7 +17,6 @@ from endoreg_db.models import (
     PortalUserInfo,
     VideoFile,
 )
-from endoreg_db.helpers.model_ids import model_pk
 from endoreg_db.views.video.ai import (
     FrameAnnotationBulkUpsertView,
     FrameAnnotationRandomTaskView,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -134,8 +134,8 @@ def _scalar_template(value_type: str) -> TemplateMatch:
         ("datetime", date(2024, 2, 29), datetime(2024, 2, 29)),
         (
             "datetime",
-            datetime(2024, 2, 29, tzinfo=timezone.utc),
-            datetime(2024, 2, 29, tzinfo=timezone.utc),
+            datetime(2024, 2, 29, tzinfo=UTC),
+            datetime(2024, 2, 29, tzinfo=UTC),
         ),
         ("custom", " preserve whitespace ", " preserve whitespace "),
     ],
@@ -197,7 +197,7 @@ def test_normalize_document_row_builds_preanonymized_payload_for_cwd() -> None:
 
 def test_preanonymized_payload_preserves_field_precedence_and_order() -> None:
     raw_columns = {"sample": "source"}
-    preferred_time = datetime(2026, 1, 21, 12, 34, 56, 999999, tzinfo=timezone.utc)
+    preferred_time = datetime(2026, 1, 21, 12, 34, 56, 999999, tzinfo=UTC)
     canonical: dict[str, object] = {
         "patient_nr": "",
         "source_patient_id": "sample-person",

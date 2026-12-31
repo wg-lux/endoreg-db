@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from endoreg_db.helpers.model_ids import optional_model_pk
 from endoreg_db.services.video_files._time import resolve_video_timeline_mapping
-from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.utils.rust_backend import NativeTimelineIndex, build_timeline_index
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

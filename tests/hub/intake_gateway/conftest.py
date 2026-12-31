@@ -16,8 +16,8 @@ import pytest
 from tests.hub.intake_gateway.gateway_harness import (
     FakeReceiver,
     GatewayConfig,
-    GatewayProcess,
     GatewayPki,
+    GatewayProcess,
     free_port,
     gateway_binary,
 )

@@ -1,6 +1,6 @@
 # pyright: reportPrivateUsage=false
-from collections.abc import Callable
 import errno
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -59,7 +59,6 @@ def test_reimport_disk_exhaustion_preserves_usable_generation_or_fails(
     from endoreg_db.models.state.anonymization import AnonymizationState
     from endoreg_db.models.state.video import VideoState
     from endoreg_db.services.jobs import video_reimport_jobs as jobs
-
     from endoreg_db.services.media.state import update_media_state
 
     state = VideoState.objects.create()
@@ -158,6 +157,7 @@ def test_inline_reimport_uses_shared_storage_failure_recovery(
     monkeypatch: MonkeyPatch, phase: str
 ) -> None:
     from unittest.mock import Mock
+
     from endoreg_db.models import VideoFile
     from endoreg_db.services.video_files import reimport_orchestrator as module
 
@@ -480,8 +480,8 @@ def test_prediction_failure_has_same_outcome_inline_and_worker(
 )
 def test_reimport_requires_ready_hls(monkeypatch: MonkeyPatch, hls_status: str) -> None:
     from endoreg_db.models.media.video.video_file import VideoFile
-    from endoreg_db.services.streaming import hls_media as hls_media
     from endoreg_db.services.jobs import video_reimport_jobs as jobs
+    from endoreg_db.services.streaming import hls_media as hls_media
 
     result = hls_media.HlsMaterializationResult(
         video_id=17,
@@ -514,7 +514,9 @@ def test_reimport_timeout_persists_safe_failure_without_hls_or_retry(
     wrapped: bool,
 ) -> None:
     from unittest.mock import Mock
+
     from billiard.exceptions import SoftTimeLimitExceeded
+
     import endoreg_db.services.jobs.video_reimport_jobs as jobs
 
     video = VideoFile(pk=15, raw_file="raw.mp4")
@@ -562,6 +564,7 @@ def test_dispatch_supplies_bounded_limits_or_rejects(
     expected_status: str,
 ) -> None:
     from unittest.mock import Mock
+
     import endoreg_db.services.jobs.video_reimport_jobs as jobs
     from endoreg_db.tasks import run_video_reimport_task
 

@@ -13,7 +13,6 @@ from endoreg_db.utils.structured_logging import (
     request_log_context,
 )
 
-
 logger = logging.getLogger("endoreg_db.requests")
 _HTTP_METHODS = frozenset(
     {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"}

@@ -33,7 +33,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.app_settings import ApplicationSettings
 from endoreg_db.models.administration.center.center import Center
-from endoreg_db.services.reference_data.clinical_projection import clinical_snapshot
 from endoreg_db.services.reference_data.catalog import (
     CatalogPlan,
     catalog_snapshot,
@@ -41,6 +40,7 @@ from endoreg_db.services.reference_data.catalog import (
     plan_reference_catalog,
     reference_catalog_transaction,
 )
+from endoreg_db.services.reference_data.clinical_projection import clinical_snapshot
 from endoreg_db.utils.file_operations import advisory_file_lock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event

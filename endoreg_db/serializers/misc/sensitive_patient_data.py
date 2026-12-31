@@ -3,14 +3,14 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Protocol, cast
 
+from lx_dtypes.models.contracts.sensitive_patient_data import (
+    SensitiveMetaReportData,
+)
 from rest_framework import serializers
 
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.utils.media_urls import build_pdf_stream_path
-from lx_dtypes.models.contracts.sensitive_patient_data import (
-    SensitiveMetaReportData,
-)
 
 
 class _CenterLike(Protocol):
@@ -18,7 +18,7 @@ class _CenterLike(Protocol):
 
 
 class _TagRelationLike(Protocol):
-    def order_by(self, *fields: str) -> "_TagRelationLike": ...
+    def order_by(self, *fields: str) -> _TagRelationLike: ...
 
     def values_list(self, field_name: str, flat: bool) -> list[str]: ...
 

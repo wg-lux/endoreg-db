@@ -3,22 +3,22 @@ from __future__ import annotations
 import io
 import os
 import struct
+from collections.abc import Buffer, Iterable, Iterator
 from dataclasses import dataclass
 from functools import partial
 from typing import BinaryIO
-from collections.abc import Iterable, Iterator
-from collections.abc import Buffer
+
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.config.secret_keyring import (
+    configured_master_keys,
+)
 from endoreg_db.utils.rust_backend import (
     parse_encrypted_header_metadata,
     require_encrypted_chunk_reader,
     require_encrypted_chunk_writer,
-)
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-from endoreg_db.config.secret_keyring import (
-    configured_master_keys,
 )
 
 MAGIC = b"LXENC01\n"
@@ -200,7 +200,7 @@ class EncryptedFileHeader:
         )
 
     @classmethod
-    def from_bytes(cls, data: bytes) -> "EncryptedFileHeader":
+    def from_bytes(cls, data: bytes) -> EncryptedFileHeader:
         (
             version,
             algorithm,

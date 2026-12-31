@@ -1,8 +1,10 @@
-from django.test import TestCase
+from pathlib import Path
+
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.loader import MigrationLoader
-from pathlib import Path
+from django.test import TestCase
+
 from endoreg_db.models import Center, FirstName, LastName
 
 

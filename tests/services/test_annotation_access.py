@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any, cast
+
 import pytest
 from rest_framework.exceptions import PermissionDenied
 

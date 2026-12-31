@@ -6,7 +6,6 @@ from typing import Protocol, cast
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 
-
 INTERACTIVE_ANNOTATION_SOURCE_NAMES = frozenset(
     {
         "annotation",

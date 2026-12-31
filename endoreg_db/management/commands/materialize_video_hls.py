@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import dataclass
-import json
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
@@ -23,7 +23,12 @@ from django.db.models import (
 from endoreg_db.config.env import get_protected_media_url, nginx_offload_enabled
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.jobs.error_handling import database_recovery_reason
+from endoreg_db.services.jobs.heavy_jobs import (
+    HeavyJobKind,
+    ensure_secure_transport_for_job_kind,
+    queue_for_job_kind,
+)
 from endoreg_db.services.streaming.hls_media import (
     HLS_IN_FLIGHT_STATUSES,
     check_hls_source_readable,
@@ -32,17 +37,11 @@ from endoreg_db.services.streaming.hls_media import (
     hls_result_is_ready,
     materialize_video_hls,
 )
-from endoreg_db.services.jobs.heavy_jobs import (
-    HeavyJobKind,
-    ensure_secure_transport_for_job_kind,
-    queue_for_job_kind,
-)
-from endoreg_db.services.jobs.error_handling import database_recovery_reason
+from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.encryption.encryption import load_master_key
 
 from ._video_command_base import BaseVideoCommand
-
 
 _HLS_STATUS_VALUES = VideoHlsArtifact.Status.values
 _BOTH_ARTIFACT_KINDS = "both"

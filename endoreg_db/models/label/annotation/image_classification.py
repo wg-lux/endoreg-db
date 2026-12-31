@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 
 if TYPE_CHECKING:
     from ...media.frame import Frame
-    from ..label import Label
     from ...metadata import ModelMeta
     from ...other.information_source import InformationSource
+    from ..label import Label
 
 ImageClassificationAnnotationModelMeta: TypeAlias = "ModelMeta | None"
 ImageClassificationAnnotationInformationSource: TypeAlias = "InformationSource | None"
@@ -34,7 +34,7 @@ class ImageClassificationAnnotation(models.Model):
     """
 
     # Single ForeignKey to the unified Frame model
-    frame: models.ForeignKey["Frame"] = models.ForeignKey(
+    frame: models.ForeignKey[Frame] = models.ForeignKey(
         "Frame",  # Points to the unified Frame model
         on_delete=models.CASCADE,
         related_name="image_classification_annotations",
@@ -42,7 +42,7 @@ class ImageClassificationAnnotation(models.Model):
         null=False,
     )
 
-    label: models.ForeignKey["Label"] = models.ForeignKey(
+    label: models.ForeignKey[Label] = models.ForeignKey(
         "Label",
         on_delete=models.CASCADE,
         related_name="image_classification_annotations",
@@ -58,7 +58,7 @@ class ImageClassificationAnnotation(models.Model):
         null=True,
         db_index=True,
     )
-    model_meta: models.ForeignKey["ModelMeta | None"] = models.ForeignKey(
+    model_meta: models.ForeignKey[ModelMeta | None] = models.ForeignKey(
         "ModelMeta",
         on_delete=models.SET_NULL,
         related_name="image_classification_annotations",

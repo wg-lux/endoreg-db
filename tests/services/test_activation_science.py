@@ -5,6 +5,7 @@ import pytest
 from lx_dtypes.models.contracts.electrosurgical_activations import (
     parse_electrosurgical_activation_csv,
 )
+
 from endoreg_db.services.electrical.activation_science import analyze_activations
 from endoreg_db.utils.file_operations import atomic_create_file, staged_output_directory
 
@@ -103,6 +104,7 @@ def test_undefined_shares_and_unsupported_precision_fail(energy: bytes) -> None:
 def test_recording_date_boundaries(name: str, day: int, expected: str) -> None:
     from datetime import UTC, date, datetime
     from zoneinfo import ZoneInfo
+
     from endoreg_db.models import VideoFile
     from endoreg_db.services.electrical.activation_matching import match_recording_date
     from endoreg_db.services.video_storage.recording_time import recording_time_evidence

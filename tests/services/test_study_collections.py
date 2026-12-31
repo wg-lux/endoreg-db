@@ -1,7 +1,7 @@
 """Study snapshots retain typed values and refuse unauthorized or invalid capture."""
 
-from uuid import uuid4
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
@@ -17,12 +17,12 @@ from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
-from endoreg_db.services.reference_data.clinical_projection import (
-    import_clinical_package,
-)
 from endoreg_db.models.other.study import Study
 from endoreg_db.models.other.study_cohort import StudyCohort
 from endoreg_db.models.other.study_collection_entry import StudyCollectionEntry
+from endoreg_db.services.reference_data.clinical_projection import (
+    import_clinical_package,
+)
 from endoreg_db.services.studies.collections import collect_study_examination
 
 pytestmark = pytest.mark.django_db
@@ -234,8 +234,10 @@ def test_command_collects_stdin_and_rejects_unscoped_owner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import io
+
     from django.core.management import call_command
     from django.core.management.base import CommandError
+
     from endoreg_db.management.commands import collect_study_examination as command
 
     owner, study, examination, _package_import, record = context

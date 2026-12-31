@@ -372,6 +372,7 @@ def test_video_temporal_inference_task_delegates_with_bounded_defaults() -> None
 @pytest.mark.parametrize("shared", [True, False])
 def test_training_recovery_respects_artifact_visibility(shared: bool) -> None:
     from django.test import override_settings
+
     from endoreg_db.services.jobs import model_training_jobs as jobs
 
     with (
@@ -434,6 +435,7 @@ def test_hls_worker_failure_hides_media_details(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     import traceback
+
     from endoreg_db.utils.structured_logging import hash_identifier
 
     invalid_kind = "private.mp4 /path/to/secret token=private"

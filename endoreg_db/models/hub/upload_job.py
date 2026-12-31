@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, TYPE_CHECKING, Protocol, TypeAlias, Unpack, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, Unpack, cast
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -15,14 +15,13 @@ from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas import validate_upload_provenance_payload
 from endoreg_db.schemas.import_processing import ImportProcessingStack
 from endoreg_db.utils.paths import (
-    get_runtime_paths,
     build_upload_job_relative_path,
+    get_runtime_paths,
 )
 from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     safe_log_value,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +50,7 @@ def _set_storage_location(storage: object, target_location: str) -> None:
         cast(Callable[[str], None], clear_cached_properties)("MEDIA_ROOT")
 
 
-def _sync_upload_job_storage_location(instance: "UploadJob") -> None:
+def _sync_upload_job_storage_location(instance: UploadJob) -> None:
     file_field = cast(_UploadJobFileField, instance._meta.get_field("file"))
     storage = file_field.storage
     target_location = str(get_runtime_paths().storage.resolve())
@@ -60,7 +59,7 @@ def _sync_upload_job_storage_location(instance: "UploadJob") -> None:
     _set_storage_location(storage, target_location)
 
 
-def upload_job_upload_to(instance: "UploadJob", filename: str) -> str:
+def upload_job_upload_to(instance: UploadJob, filename: str) -> str:
     _sync_upload_job_storage_location(instance)
     tier = getattr(instance, "storage_tier", UploadJob.StorageTier.UPLOAD_API)
     key = str(getattr(instance, "id", "") or uuid.uuid4())

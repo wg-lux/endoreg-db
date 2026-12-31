@@ -16,9 +16,9 @@ from typing import Literal, cast
 from unittest.mock import patch
 
 import pytest
+from django.core.files.base import ContentFile
 from django.db import OperationalError, close_old_connections, connection, transaction
 from django.db.models import QuerySet
-from django.core.files.base import ContentFile
 from django.test.utils import override_settings
 from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonValue
 from lx_dtypes.models.contracts.video_provenance import (
@@ -52,14 +52,14 @@ from endoreg_db.schemas.video_storage import (
 )
 from endoreg_db.services.media import export_policy
 from endoreg_db.services.media.csv_export import csv_lines
-from endoreg_db.services.video_storage.contracts import evidence_as_json
 from endoreg_db.services.video_storage.canonical_timelines import (
     capture_canonical_timeline,
 )
+from endoreg_db.services.video_storage.contracts import evidence_as_json
 from endoreg_db.services.video_storage.probes import probe_video_artifact
-from endoreg_db.utils.video.executable_discovery import _resolve_ffmpeg_executable
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.video.executable_discovery import _resolve_ffmpeg_executable
 from tests.helpers.media_states import create_media_state
 
 
@@ -67,7 +67,7 @@ class _FakeValuesList:
     def __init__(self, values: list[int]) -> None:
         self._values = values
 
-    def distinct(self) -> "_FakeValuesList":
+    def distinct(self) -> _FakeValuesList:
         return self
 
     def order_by(self, *fields: str) -> list[int]:
@@ -83,18 +83,18 @@ class _FakeAnnotations:
 
 
 class _FakeFrameAnnotations:
-    def __init__(self, annotation: "_AnnotationDouble") -> None:
+    def __init__(self, annotation: _AnnotationDouble) -> None:
         self._annotation = annotation
 
-    def __iter__(self) -> Iterator["_AnnotationDouble"]:
+    def __iter__(self) -> Iterator[_AnnotationDouble]:
         yield self._annotation
 
 
 class _FakeFrameRows:
-    def __init__(self, frames: list["_FrameDouble"]) -> None:
+    def __init__(self, frames: list[_FrameDouble]) -> None:
         self._frames = frames
 
-    def only(self, *fields: str) -> list["_FrameDouble"]:
+    def only(self, *fields: str) -> list[_FrameDouble]:
         assert fields in {
             ("pk", "frame_number"),
             ("pk", "frame_number", "presentation_timestamp"),

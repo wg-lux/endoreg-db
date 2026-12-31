@@ -12,7 +12,6 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from endoreg_db.models import Center, VideoFile, VideoState
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.state.audit_ledger import AuditLedger
@@ -28,15 +27,16 @@ from endoreg_db.services.clinical_lifecycle import (
     derive_clinical_record_state,
 )
 from endoreg_db.services.clinical_lifecycle.facts import video_record_facts
-from endoreg_db.services.clinical_lifecycle.state_machine import (
-    require_clinical_transition,  # projection-only, tests only
-)
 from endoreg_db.services.clinical_lifecycle.legacy_exemption import (
     LEGACY_IDENTITY_EXEMPTION_ACTION,
     has_legacy_identity_exemption,
     legacy_identity_candidates,
     record_legacy_identity_exemptions,
 )
+from endoreg_db.services.clinical_lifecycle.state_machine import (
+    require_clinical_transition,  # projection-only, tests only
+)
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
 )

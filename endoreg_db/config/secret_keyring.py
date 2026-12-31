@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
-from collections.abc import Callable
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from django.views.decorators.debug import sensitive_variables
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from endoreg_db import endoreg_rust_backend as native
 

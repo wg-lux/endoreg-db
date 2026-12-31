@@ -29,8 +29,8 @@ from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_move_file,
     ensure_directory,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage import file_exists, save_local_file
