@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux'",
@@ -3743,14 +3743,14 @@ wheels = [
 
 [[package]]
 name = "types-django-filter"
-version = "25.2.0.20260508"
+version = "26.2.0.20261220"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django-stubs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/ec/ca3494b2bcda8f16ceae401fd784e47d7ad68b7f6eb64a67a9e284d4af9b/types_django_filter-25.2.0.20260508.tar.gz", hash = "sha256:7798d6bf8c953d888cb846c5041ffa012f770bb335e6ddb3ac76d1fc01e03a20", size = 15868, upload-time = "2026-05-08T04:52:09.333Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a1/66/e7cffeba73f70cb897f47fa1a6a384dc25a880f462977d07868f753eef02/types_django_filter-26.2.0.20261220.tar.gz", hash = "sha256:93eea7e74b7546a3040a76adc6160383e89ea21b1def2a67a431982f38f23b2d", size = 17266, upload-time = "2026-12-20T07:18:13.295Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/1d/be62b89749e3e399875f84683774eb21eb932c67178878df7b47b19ea832/types_django_filter-25.2.0.20260508-py3-none-any.whl", hash = "sha256:8f76ec516a10b8e8d2d363015b95a474899001664718b6ebf51c929f3514016e", size = 19330, upload-time = "2026-05-08T04:52:08.458Z" },
+    { url = "https://files.pythonhosted.org/packages/70/9a/e95d0cc6e0ecb3f6e5b9323639fcbe4fd04c68e21dbb11004a9780bf0b95/types_django_filter-26.2.0.20261220-py3-none-any.whl", hash = "sha256:01bc96ec01291f45eede50dfdf4853ab52f3fda67d02064bfa60236814c53f20", size = 19720, upload-time = "2026-12-20T07:18:12.509Z" },
 ]
 
 [[package]]
