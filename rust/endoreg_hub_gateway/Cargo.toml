@@ -6,7 +6,7 @@ license = "GPL-3.0-only"
 publish = false
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 endoreg-atomic-stage = { path = "../endoreg_atomic_stage" }
 endoreg-crypto = { path = "../endoreg_crypto" }
 endoreg-platform = { path = "../endoreg_platform" }
