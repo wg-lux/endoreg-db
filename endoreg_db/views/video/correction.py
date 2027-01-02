@@ -793,7 +793,7 @@ class VideoApplyMaskView(APIView):
                     status=status.HTTP_200_OK,
                 )
             else:
-                raise Exception("Masking failed - check FFmpeg logs")
+                raise RuntimeError("Masking failed - check FFmpeg logs")
 
         except Exception as e:
             logger.exception(f"Video masking failed for {pk}: {str(e)}", exc_info=True)
@@ -1000,7 +1000,7 @@ class VideoRemoveFramesView(APIView):
                     status=status.HTTP_200_OK,
                 )
             else:
-                raise Exception("Frame removal failed - check FFmpeg logs")
+                raise RuntimeError("Frame removal failed - check FFmpeg logs")
 
         except Exception as e:
             logger.exception(f"Frame removal failed for {pk}: {str(e)}", exc_info=True)

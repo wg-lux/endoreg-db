@@ -73,7 +73,7 @@ class Cropper:
         if crop is not None:
             img = crop_img(img, crop)
         else:
-            raise Exception("Automatic crop detection not implemented yet")
+            raise NotImplementedError("Automatic crop detection not implemented yet")
 
         if scale is not None:
             img = img.resize(scale, resample=scale_method)

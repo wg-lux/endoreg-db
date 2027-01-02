@@ -1796,8 +1796,11 @@ def _run_ffmpeg_hls(
                 finally:
                     try:
                         process.wait(timeout=5.0)
-                    except Exception:
-                        pass
+                    except subprocess.TimeoutExpired:
+                        logger.warning(
+                            "HLS transcoder did not exit within 5 s after kill",
+                            extra={"pid": process.pid},
+                        )
                 raise
             finally:
                 if stderr_thread is not None:

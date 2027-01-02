@@ -114,8 +114,22 @@ def render_pdf_with_rust_renderer(
     except subprocess.TimeoutExpired as exc:
         raise ReportPdfRendererError("renderer timed out") from exc
     finally:
+        _remove_renderer_temp_files(input_path, temp_output_path)
+
+
+def _remove_renderer_temp_files(*paths: Path) -> None:
+    """Remove the renderer's temporary input and output, failing closed.
+
+    Both files can hold report content. ``safe_unlink_file`` logs each
+    failure; a file that cannot be removed is an error, not a warning.
+    """
+    failures: list[OSError] = []
+    for path in paths:
         try:
-            safe_unlink_file(input_path, missing_ok=True)
-            safe_unlink_file(temp_output_path, missing_ok=True)
-        except Exception:
-            pass
+            safe_unlink_file(path, missing_ok=True)
+        except OSError as exc:
+            failures.append(exc)
+    if failures:
+        raise ReportPdfRendererError(
+            "renderer temporary files could not be removed"
+        ) from failures[0]

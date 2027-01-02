@@ -392,10 +392,10 @@ def get_random_default_examination_indication() -> ExaminationIndication:
             name=examination_indication
         )
 
-    except Exception as e:
+    except Exception:
         logger.info(f"examination_indication: {examination_indication}")
         logger.info(f"all_examination_indications: {all_examination_indications}")
-        raise e
+        raise
     return examination_indication
 
 
@@ -462,11 +462,11 @@ def get_default_egd_pdf() -> RawPdfFile:
         )
         # process_file calls sensitive_meta.save() and self.save() (for RawPdfFile)
 
-    except Exception as e:
+    except Exception:
         # Clean up temp file in case of error before deletion could occur
         if temp_file_path.exists():
             safe_unlink_file(temp_file_path)
-        raise e  # Re-raise the exception
+        raise  # Re-raise the exception
 
     logger.info("report file created: %s", file_field.name)
 

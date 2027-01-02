@@ -7,6 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from django.core.exceptions import ImproperlyConfigured
+
 from endoreg_db.config.env import get_ffmpeg_env_candidates
 
 logger = logging.getLogger("ffmpeg_wrapper")
@@ -27,7 +29,7 @@ def _resolve_ffmpeg_executable() -> str | None:
             for attr in ("FFMPEG_EXECUTABLE", "FFMPEG_BINARY", "FFMPEG_PATH")
             if hasattr(settings, attr)
         )
-    except Exception:
+    except ImproperlyConfigured:
         # Django might not be configured for every consumer
         pass
 

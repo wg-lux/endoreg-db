@@ -329,10 +329,10 @@ def get_random_default_examination_indication() -> ExaminationIndication:
             name=examination_indication_name
         )
 
-    except Exception as e:
+    except Exception:
         logger.info("examination_indication: %s", examination_indication_name)
         logger.info("all_examination_indications: %s", all_examination_indications)
-        raise e
+        raise
     return examination_indication
 
 
@@ -393,10 +393,10 @@ def get_default_egd_pdf() -> RawPdfFile:
             verbose=False,
         )
 
-    except Exception as e:
+    except Exception:
         if temp_file_path.exists():
             safe_unlink_file(temp_file_path)
-        raise e
+        raise
 
     try:
         logger.info(

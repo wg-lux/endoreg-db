@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import traceback
 from collections import defaultdict
@@ -68,6 +69,8 @@ from endoreg_db.utils.file_operations import (
 )
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.rust_backend import decide_model_training_dispatch_retry
+
+logger = logging.getLogger(__name__)
 
 MODEL_TRAINING_TARGET_IMAGE_MULTILABEL = "image_multilabel"
 MODEL_TRAINING_TARGET_PHI_REGION_DETECTOR = "phi_region_detector"
@@ -880,6 +883,12 @@ def dispatch_due_model_training_retries(*, limit: int = 25) -> int:
         try:
             _launch_model_training_run(run.run_key, command_kwargs=command_kwargs)
         except Exception:
+            # The dispatcher has already scheduled the next retry for this run.
+            logger.warning(
+                "Model training retry dispatch failed; next retry scheduled",
+                extra={"run_id": str(run_uuid)},
+                exc_info=True,
+            )
             continue
         dispatched += 1
     return dispatched

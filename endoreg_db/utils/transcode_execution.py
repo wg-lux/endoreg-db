@@ -135,7 +135,7 @@ def _run_ffmpeg_process(command: list[str]) -> tuple[int, str]:
                 process.kill()
             _stdout, stderr_output = process.communicate()
         cast(Any, exc).stderr = stderr_output
-        raise exc
+        raise
 
     return process.returncode, stderr_output or ""
 

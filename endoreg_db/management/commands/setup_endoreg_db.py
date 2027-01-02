@@ -489,4 +489,6 @@ class Command(BaseCommand):
                 self.stdout.write(f"  ✅ {model.name}: {latest}")
             except Exception as exc:
                 self.stdout.write(f"  ❌ {model.name}: {exc}")
-                raise Exception(f"Model {model.name} still has metadata issues: {exc}")
+                raise CommandError(
+                    f"Model {model.name} still has metadata issues: {exc}"
+                ) from exc
