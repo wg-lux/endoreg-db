@@ -88,7 +88,8 @@ Repository = "https://github.com/wg-lux/endoreg-db"
 [project.optional-dependencies]
 # The default installation is the hub. Workers opt into their execution stack.
 processing = [
-  # 3.10 defaults to an unsupported Latin PP-OCRv4 recognition model.
+  # 3.9 and later default recognition to "small", which has no Latin PP-OCRv4 model.
+  # lx-anonymizer 1.1.7 relies on the "mobile" default; raise this once it sets Rec.model_type.
   "rapidocr==3.8.3",
   # RapidOCR requires this distribution too. Both expose cv2.
   "opencv-python==4.13.0.92",

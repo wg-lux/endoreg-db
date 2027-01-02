@@ -214,6 +214,8 @@ files:
   role: Timeline backfill command dry-run, apply, idempotence, blocked-media reporting and hash-mismatch rejection.
 - file: helpers/pdf.py
   role: Independent single-page synthetic PDF fixture/reference shared by report tests and native-renderer parity; no clinical renderer fallback.
+- file: services/test_rapidocr_model_catalogue.py
+  role: Check offline that the pinned RapidOCR offers every detection, classification and recognition model lx-anonymizer requests.
 - file: services/test_shared_video_helpers.py
   role: Shared half-open interval and processing-history task-ID contracts through existing caller aliases.
 - file: services/test_report_pdf_artifact.py
@@ -226,6 +228,8 @@ files:
   role: Logger configuration preserves wrapper auditing, path redaction and visible directory failures.
 - file: administration/center/test_center_shift.py
   role: Presence-fraction model/database bounds, atomic migration rejection and explicit scheduling refusal.
+- file: helpers/model_loads.py
+  role: Record instances loaded from database rows through a real from_db classmethod that Django 6.1 accepts.
 - file: helpers/video_timeline.py
   role: Explicit typed constant-frame-rate timeline contracts for synthetic segment and inference fixtures.
 - file: import_files/test_storage_state_management.py
