@@ -489,6 +489,7 @@ class Command(BaseCommand):
                 self.stdout.write(f"  ✅ {model.name}: {latest}")
             except Exception as exc:
                 self.stdout.write(f"  ❌ {model.name}: {exc}")
+                # Keep the implicit __context__ only: tests pin __cause__ is None.
                 raise CommandError(
                     f"Model {model.name} still has metadata issues: {exc}"
-                ) from exc
+                )
