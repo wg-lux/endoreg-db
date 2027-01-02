@@ -1174,8 +1174,9 @@ def _clear_cuda_cache() -> None:
 
         torch.cuda.empty_cache()
         gc.collect()
-    except Exception:
-        pass
+    except (ImportError, RuntimeError) as exc:
+        # CUDA is optional: without torch or a GPU there is no cache to clear.
+        logger.debug("CUDA cache not cleared: %s", exc)
 
 
 def _cpu_inference_fallback(

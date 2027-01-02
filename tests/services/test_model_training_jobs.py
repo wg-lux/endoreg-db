@@ -151,6 +151,33 @@ def test_dispatch_only_releases_due_training_retries() -> None:
 
 
 @pytest.mark.django_db
+def test_failed_retry_launch_does_not_leave_run_queued(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    run = _phi_training_run({})
+    run.status = AIModelTrainingRun.STATUS_RETRY_WAIT
+    run.next_retry_at = model_training_jobs._model_training_database_now(
+        run.run_id
+    ) - timedelta(minutes=1)
+    run.save()
+
+    def fail_launch(run_id: str, *, command_kwargs: dict[str, object]) -> None:
+        raise RuntimeError("launch failed before the dispatcher ran")
+
+    monkeypatch.setattr(model_training_jobs, "_launch_model_training_run", fail_launch)
+
+    assert model_training_jobs.dispatch_due_model_training_retries() == 0
+
+    run.refresh_from_db()
+    assert run.status != AIModelTrainingRun.STATUS_QUEUED
+    assert run.status in {
+        AIModelTrainingRun.STATUS_RETRY_WAIT,
+        AIModelTrainingRun.STATUS_FAILED,
+    }
+    assert run.dispatch_error == "launch failed before the dispatcher ran"
+
+
+@pytest.mark.django_db
 def test_lost_training_with_exhausted_budget_stays_lost() -> None:
     run = _phi_training_run({"_command_name": "train_phi_region_detector"})
     run.status = AIModelTrainingRun.STATUS_LOST

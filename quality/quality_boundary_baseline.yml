@@ -7,8 +7,8 @@ scan:
     - migrations
     - __pycache__
 broad_exception:
-  count: 316
-  fingerprint: 7c67a60db4b9303e2b510bcf233c10c729c361db0ca76ea2df7d21852ab35e00
+  count: 312
+  fingerprint: 37cd5fd9c976b6a821adb3164e48c2c8b9dc51917d8f6e5c17d6bd8304b2e99e
   owner: endoreg_db maintainers
   reason: >-
     Reviewed inventory after the exception-reduction cohort, the extraction of
@@ -18,7 +18,9 @@ broad_exception:
     fail-closed role resolution at the lx-dtypes authorization boundary, and
     atomic cleanup with structured error logging in the filesystem wrapper.
     They replace three removed legacy findings, leave the total unchanged, and
-    do not permit broad handlers in inner domain logic.
+    do not permit broad handlers in inner domain logic. The ruff S110/S112
+    batch narrowed four more handlers (HLS kill wait, CUDA cache clear, FFmpeg
+    settings lookup, report renderer cleanup), which now catch specific errors.
     The reproducible API route checker catches only specific file, Unicode,
     JSON, and contract errors; its former broad command-line handler was
     removed.

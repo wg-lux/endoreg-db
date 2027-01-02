@@ -57,7 +57,7 @@ class ProductMaterial(models.Model):
         material = cast(_ProductMaterialSource, self.material)
         emission_factor = material.emission_factor
         if emission_factor is None:
-            raise Exception(
+            raise ValueError(
                 "No emission factor for material " + material.name + " found."
             )
         emission_factor_source = cast(
@@ -72,7 +72,7 @@ class ProductMaterial(models.Model):
         )
         if emission_unit_source is not None:
             if self.unit != emission_factor_source.unit:
-                raise Exception(
+                raise ValueError(
                     "Unit mismatch: " + unit.name + " != " + emission_unit_source.name
                 )
 

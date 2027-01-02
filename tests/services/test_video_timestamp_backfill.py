@@ -9,6 +9,7 @@ from threading import Barrier, Event
 from unittest.mock import Mock
 
 import pytest
+from cryptography.exceptions import InvalidTag
 from django.core.files.base import ContentFile
 from django.db import OperationalError, close_old_connections, connection, transaction
 from django.test.utils import CaptureQueriesContext
@@ -558,7 +559,7 @@ def test_timestamp_only_recovery_still_rejects_tampered_ciphertext(
         file_mode=0o600,
     )
     temporary_before = set(get_runtime_paths().transcoding.iterdir())
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidTag):
         service.backfill_missing_video_timestamps(video)
     video.refresh_from_db()
     assert not video.frames.exists()
