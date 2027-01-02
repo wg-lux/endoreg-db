@@ -19,12 +19,12 @@ from pydantic import ValidationError
 
 from endoreg_db.models.media.video.frame_provenance import VideoFrameProvenance
 from endoreg_db.services.hub.video_provenance import electrical_sample_indices
+from endoreg_db.services.video_storage import frame_provenance, probes
 from endoreg_db.services.video_storage.frame_provenance import (
     persist_frame_provenance,
     provenance_chain,
     read_encoder_provenance,
 )
-from endoreg_db.services.video_storage import frame_provenance, probes
 from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.transcode_execution import (
     _run_ffmpeg_command,

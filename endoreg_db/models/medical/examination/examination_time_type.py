@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -23,7 +25,7 @@ class ExaminationTimeType(models.Model):
     name_de: models.CharField[Any, Any] = models.CharField(
         max_length=255, blank=True, null=True
     )
-    examinations: "models.ManyToManyField[Examination, Examination]" = (
+    examinations: models.ManyToManyField[Examination, Examination] = (
         models.ManyToManyField("Examination", blank=True)
     )
 

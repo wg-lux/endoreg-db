@@ -6,12 +6,11 @@ including versioning, configuration, and associated weights files.
 Logic is primarily handled in model_meta_logic.py.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Unpack, cast, Any
 from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, ClassVar, Unpack, cast
 
 from django.core.validators import FileExtensionValidator
 from django.db import models
-
 from lx_dtypes.models.contracts.model_meta import (
     ModelMetaConfigPayload,
     ModelMetaInferenceDatasetConfigPayload,
@@ -21,8 +20,9 @@ from lx_dtypes.models.contracts.model_meta_logic import (
     ModelMetaCreateFromFilePayload,
 )
 
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
+from endoreg_db.utils.paths import get_runtime_paths
+
 from . import model_meta_logic
 
 if TYPE_CHECKING:
@@ -36,9 +36,7 @@ class ModelMetaManager(models.Manager["ModelMeta"]):
     Provides methods for retrieving ModelMeta instances using natural keys.
     """
 
-    def get_by_natural_key(
-        self, name: str, version: str, model_name: str
-    ) -> "ModelMeta":
+    def get_by_natural_key(self, name: str, version: str, model_name: str) -> ModelMeta:
         """
         Retrieves a ModelMeta instance using its natural key.
 
@@ -136,7 +134,7 @@ class ModelMeta(models.Model):
         auto_now_add=True
     )
 
-    objects: ClassVar[models.Manager["ModelMeta"]] = ModelMetaManager()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[ModelMeta]] = ModelMetaManager()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     if TYPE_CHECKING:
 
@@ -156,14 +154,14 @@ class ModelMeta(models.Model):
 
     @classmethod
     def get_by_natural_key(
-        cls: type["ModelMeta"], name: str, version: str, model_name: str
-    ) -> "ModelMeta":
+        cls: type[ModelMeta], name: str, version: str, model_name: str
+    ) -> ModelMeta:
         manager = cast(ModelMetaManager, cls.objects)
         return manager.get_by_natural_key(name, version, model_name)
 
     @classmethod
     def create_from_file(
-        cls: type["ModelMeta"],
+        cls: type[ModelMeta],
         meta_name: str,
         model_name: str,
         labelset_name: str,
@@ -172,7 +170,7 @@ class ModelMeta(models.Model):
         requested_version: str | None = None,
         bump_if_exists: bool = False,
         **kwargs: Unpack[ModelMetaCreateFromFileKwargsData],
-    ) -> "ModelMeta":
+    ) -> ModelMeta:
         """
         Creates or updates a ModelMeta instance using external logic.
         """
@@ -194,11 +192,11 @@ class ModelMeta(models.Model):
 
     @classmethod
     def setup_default_from_huggingface(
-        cls: type["ModelMeta"],
+        cls: type[ModelMeta],
         model_id: str = "wg-lux/colo_segmentation_RegNetX800MF_base",
         labelset_name: str | None = None,
         labelset_version: int | str | None = None,
-    ) -> "ModelMeta":
+    ) -> ModelMeta:
         """
         Downloads a pretrained model from Hugging Face and initializes ModelMeta automatically.
         """
@@ -215,7 +213,7 @@ class ModelMeta(models.Model):
 
     @classmethod
     def get_latest_version_number(
-        cls: type["ModelMeta"], meta_name: str, model_name: str
+        cls: type[ModelMeta], meta_name: str, model_name: str
     ) -> int:
         """
         Gets the latest version *number* using external logic.
@@ -267,9 +265,7 @@ class ModelMeta(models.Model):
         )
 
     @classmethod
-    def get_latest(
-        cls: type["ModelMeta"], meta_name: str, model_name: str
-    ) -> "ModelMeta":
+    def get_latest(cls: type[ModelMeta], meta_name: str, model_name: str) -> ModelMeta:
         """
         Retrieves the latest ModelMeta instance using external logic.
         """
@@ -281,8 +277,8 @@ class ModelMeta(models.Model):
 
     @classmethod
     def get_by_name_version(
-        cls: type["ModelMeta"], meta_name: str, model_name: str, version: str
-    ) -> "ModelMeta":
+        cls: type[ModelMeta], meta_name: str, model_name: str, version: str
+    ) -> ModelMeta:
         """
         Retrieves a ModelMeta instance using external logic.
         """

@@ -1,21 +1,20 @@
 from __future__ import annotations
-from endoreg_db.utils.paths import get_runtime_paths
 
 # pyright: reportPrivateUsage=false
-
 from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import NoReturn, Protocol
 from unittest.mock import Mock
+
 import pytest
-from pytest import MonkeyPatch
+from django.core.files.base import ContentFile
 from lx_dtypes.models.contracts.endoscopy_processor import (
     RoiBoxCore,
     roi_box_to_legacy_dict,
 )
+from pytest import MonkeyPatch
 
-from django.core.files.base import ContentFile
 from endoreg_db.models import (
     Center,
     Label,
@@ -24,12 +23,13 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.video_files import _anonymization as anonymize_module
 from endoreg_db.services.video_storage import canonical_timelines
 from endoreg_db.utils.hashs import get_file_hash
-from tests.helpers.media_states import create_media_state
+from endoreg_db.utils.paths import get_runtime_paths
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
-from endoreg_db.services.media.state import update_media_state
+from tests.helpers.media_states import create_media_state
 
 
 class _NameWritableField(Protocol):

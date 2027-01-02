@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
+from datetime import datetime
 from typing import TYPE_CHECKING, Unpack
 from uuid import UUID, uuid4
 
@@ -17,10 +17,10 @@ from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas.clinical_reference import ClinicalReferenceReceipt
 
 if TYPE_CHECKING:
+    from endoreg_db.models.medical.patient.patient_examination import PatientExamination
     from endoreg_db.models.other.clinical_reference_import import (
         ClinicalReferenceImport,
     )
-    from endoreg_db.models.medical.patient.patient_examination import PatientExamination
     from endoreg_db.models.other.study import Study
     from endoreg_db.models.other.study_cohort import StudyCohort
 

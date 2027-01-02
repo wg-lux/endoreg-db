@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.services.privacy.response_boundary import (
-    reject_transferred_identity_hashes,
-)
-
 from endoreg_db.schemas.hub_payloads import (
     LocalStudyServerPreanonymizedIngestPayload,
     PreanonymizedIngestPayload,
@@ -13,6 +9,9 @@ from endoreg_db.schemas.hub_payloads import (
     UploadProvenancePayload,
     validate_transfer_provenance_payload,
     validate_upload_provenance_payload,
+)
+from endoreg_db.services.privacy.response_boundary import (
+    reject_transferred_identity_hashes,
 )
 
 __all__ = [

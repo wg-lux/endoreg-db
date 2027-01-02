@@ -8,13 +8,13 @@ from typing import cast
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-
-from endoreg_db.management.commands import storage_management as command_module
-from endoreg_db.models.media.video.video_file import VideoFile
 from lx_dtypes.models.contracts.management_command import (
     StorageManagementCommandOptionsPayload,
     StorageManagementInfoPayload,
 )
+
+from endoreg_db.management.commands import storage_management as command_module
+from endoreg_db.models.media.video.video_file import VideoFile
 
 pytestmark = pytest.mark.no_db
 

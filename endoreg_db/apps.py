@@ -1,5 +1,6 @@
 from importlib import import_module
 from logging import getLogger
+
 from django.apps import AppConfig
 from django.core.exceptions import ImproperlyConfigured
 from django.db.backends.signals import connection_created
@@ -78,9 +79,9 @@ class EndoregDbConfig(AppConfig):
         register_celery_timing_signals()
 
         from endoreg_db.utils.paths import (
-            validate_runtime_storage_contract,
             EndoregPathsModel,
             get_runtime_paths,
+            validate_runtime_storage_contract,
         )
 
         EndoregPathsModel.model_rebuild()

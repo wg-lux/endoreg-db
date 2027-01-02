@@ -16,11 +16,11 @@ from typing import NamedTuple, Protocol, TypeGuard, cast
 from asgiref.sync import sync_to_async
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils.http import content_disposition_header
-
 from lx_dtypes.models.contracts.media_streaming import (
     ByteRange,
     MediaStreamDisposition,
 )
+
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.paths import (
     ensure_within_storage_root,
@@ -354,9 +354,9 @@ def build_planned_content_response(
     return response
 
 
-def add_cors_headers[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT, frontend_origin: str
-) -> _ResponseT:
+def add_cors_headers[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT, frontend_origin: str
+) -> ResponseT:
     response["Access-Control-Allow-Origin"] = frontend_origin
     response["Access-Control-Allow-Credentials"] = "true"
     return response

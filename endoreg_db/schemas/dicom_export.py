@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
-from collections.abc import Mapping
 import json
+from collections.abc import Mapping
 from typing import cast
 
 from lx_dtypes.models.contracts import dicom_export as shared
@@ -13,6 +11,8 @@ from lx_dtypes.models.contracts.dicom_export import (
     DicomValidationResult as DicomValidationResult,
 )
 from pydantic import Field, TypeAdapter, ValidationError, field_validator
+
+from endoreg_db.utils.hashs import get_bytes_hash
 
 DICOM_EXPORT_MANIFEST_SCHEMA_VERSION = 2
 

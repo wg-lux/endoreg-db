@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
-from typing import Optional
 
 import torch
 
@@ -72,7 +71,7 @@ def focal_loss_with_mask(
     logits: torch.Tensor,
     targets: torch.Tensor,
     masks: torch.Tensor,
-    class_weights: Optional[torch.Tensor] = None,
+    class_weights: torch.Tensor | None = None,
     alpha: float = 0.25,
     gamma: float = 2.0,
     eps: float = 1e-6,

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 import torch
 from torch import nn
-
 
 from .model_backbones import create_multilabel_model
 
@@ -23,7 +21,7 @@ class GastroNetResNet50MultiLabel(nn.Module):
     def __init__(
         self,
         num_labels: int,
-        backbone_checkpoint: Optional[Path] = None,
+        backbone_checkpoint: Path | None = None,
         freeze_backbone: bool = True,
     ) -> None:
         super().__init__()  # pyright: ignore[reportUnknownMemberType]

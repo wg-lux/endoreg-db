@@ -1,15 +1,16 @@
 from collections.abc import Callable
 from typing import Protocol, cast
 
+from django.http import HttpResponse
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+from rest_framework.viewsets import ViewSetMixin
+
 from endoreg_db.views import (
-    GenderViewSet,
     CenterViewSet,
+    GenderViewSet,
     PatientViewSet,
 )
-from rest_framework.routers import DefaultRouter
-from django.urls import path, include
-from django.http import HttpResponse
-from rest_framework.viewsets import ViewSetMixin
 from endoreg_db.views.case import CaseViewSet
 from endoreg_db.views.examination_revision import ExaminationRevisionViewSet
 

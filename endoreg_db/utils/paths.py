@@ -159,7 +159,7 @@ class EndoregPathsModel(FilesAndDirsModel):
     locks: Path
 
     @classmethod
-    def from_root(cls, runtime_root: Path) -> "EndoregPathsModel":
+    def from_root(cls, runtime_root: Path) -> EndoregPathsModel:
         root = runtime_root.expanduser()
 
         if not root.is_absolute():
@@ -249,7 +249,7 @@ class EndoregPathsModel(FilesAndDirsModel):
         )
 
     @classmethod
-    def from_environment(cls) -> "EndoregPathsModel":
+    def from_environment(cls) -> EndoregPathsModel:
         return cls.from_root(get_runtime_root())
 
     def ensure_directories(self) -> None:

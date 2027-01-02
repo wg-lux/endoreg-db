@@ -3,14 +3,16 @@ from __future__ import annotations
 from typing import Protocol, cast
 
 from rest_framework import serializers
+
+from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.medical.finding.finding_classification import (
+    FindingClassification,
+)
+
 from ..finding_classification import (
     FindingClassificationSerializer,
     # FindingClassificationChoiceSerializer,
 )
-from endoreg_db.models.medical.finding.finding_classification import (
-    FindingClassification,
-)
-from endoreg_db.models.medical.finding.finding import Finding
 
 
 class _SerializerDataLike(Protocol):

@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, ClassVar, Any
+
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
 
@@ -32,7 +33,7 @@ class PatientFindingIntervention(models.Model):
     )
     date: models.DateField[Any, Any] = models.DateField(blank=True, null=True)
 
-    objects: ClassVar[models.Manager["PatientFindingIntervention"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[PatientFindingIntervention]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         models.Manager()
     )
 

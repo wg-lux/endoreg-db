@@ -10,9 +10,9 @@ from lx_dtypes.models.contracts.patient_examination_report import (
     ReportJsonObject,
     report_json_safe,
 )
+from lx_dtypes.models.ledger.p_examination.Pydantic import PExamination
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from lx_dtypes.terminology.terminology_service import TerminologyError
-from lx_dtypes.models.ledger.p_examination.Pydantic import PExamination
 from pydantic import ValidationError as PydanticValidationError
 
 from endoreg_db import endoreg_rust_backend as native

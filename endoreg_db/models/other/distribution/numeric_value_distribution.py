@@ -2,18 +2,20 @@ from __future__ import annotations
 
 """Model for numeric value distribution"""
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
+
 import numpy as np
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
-from typing import TYPE_CHECKING, cast, Any
-from collections.abc import Callable
-
-from .base_value_distribution import BaseValueDistribution
 from lx_dtypes.models.contracts.numeric_value_distribution import (
     NumericValueDescriptorOperator,
     NumericValueDistributionPayload,
     NumericValueDistributionType,
 )
+
+from endoreg_db.models.utils import NameNaturalKeyManager
+
+from .base_value_distribution import BaseValueDistribution
 
 if TYPE_CHECKING:
     from endoreg_db.models import LabValue, Patient

@@ -6,18 +6,17 @@ import random
 import pytest
 
 from endoreg_db import endoreg_rust_backend as native
-
+from endoreg_db.utils.rust_backend import (
+    NativeTimelineIndex,
+    build_timeline_index,
+    compose_frame_ancestry,
+)
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMapping,
     VideoTimelineMappingError,
     frame_number_to_seconds,
     seconds_to_frame_number,
     validate_display_frame_number,
-)
-from endoreg_db.utils.rust_backend import (
-    NativeTimelineIndex,
-    build_timeline_index,
-    compose_frame_ancestry,
 )
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import patch
 from uuid import UUID, uuid4

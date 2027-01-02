@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ..hub import NetworkNode
+
 # AI
 from .ai import (
     ActiveModel,
@@ -7,7 +9,6 @@ from .ai import (
     ModelType,
 )
 from .app_settings import ApplicationSettings
-from ..hub import NetworkNode
 
 # Case
 from .case import (

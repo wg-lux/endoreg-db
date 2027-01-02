@@ -15,24 +15,6 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
-
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.imports.lease import (
-    LeaseHeartbeat,
-    LeaseVerdict,
-    database_now,
-    lease_phase,
-    heartbeat_interval,
-)
-from endoreg_db.config.env import (
-    get_media_operation_segment_update_grace_seconds,
-    get_media_operation_stream_lease_seconds,
-)
-from endoreg_db.exceptions import MediaOperationDeferred
-from endoreg_db.models.media.operation_lease import MediaOperationLease
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
-from endoreg_db.utils.structured_logging import emit_structured_event
 from lx_dtypes.models.contracts.media_streaming import (
     FfmpegActiveStreamThrottleState,
     FfmpegStreamThrottleState,
@@ -43,6 +25,24 @@ from lx_dtypes.models.contracts.media_streaming import (
     dump_ffmpeg_stream_throttle_state,
     dump_media_operation_lease_summary,
 )
+
+from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.config.env import (
+    get_media_operation_segment_update_grace_seconds,
+    get_media_operation_stream_lease_seconds,
+)
+from endoreg_db.exceptions import MediaOperationDeferred
+from endoreg_db.models.media.operation_lease import MediaOperationLease
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    LeaseVerdict,
+    database_now,
+    heartbeat_interval,
+    lease_phase,
+)
+from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)
 

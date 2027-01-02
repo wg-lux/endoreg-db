@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -20,7 +21,6 @@ from endoreg_db.models.medical.patient.patient_medication_schedule import (
     PatientMedicationSchedule,
 )
 from endoreg_db.utils.links import ModelLinks
-from types import SimpleNamespace
 
 pytestmark = pytest.mark.no_db
 

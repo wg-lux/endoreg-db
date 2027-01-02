@@ -5,14 +5,13 @@ from collections.abc import Mapping
 from typing import cast
 from urllib.parse import urlencode
 
+import requests
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from lx_dtypes.models.contracts import JsonValue
 from lx_dtypes.models.contracts.authz import validate_keycloak_token_response
 from pydantic import ValidationError as PydanticValidationError
-import requests
-
 
 logger = logging.getLogger(__name__)
 

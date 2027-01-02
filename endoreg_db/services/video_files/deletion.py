@@ -6,16 +6,16 @@ from pathlib import Path
 from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 
-from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.storage_placement import StorageArtifactPlacement
+from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
 from endoreg_db.services.media.source_deletion import (
     check_original,
-    recorded_upload_sources,
     complete_source_deletion,
+    recorded_upload_sources,
 )
-from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
 from endoreg_db.services.video_storage.generation_cleanup import (
     _old_master,
     _owned_path,
@@ -75,7 +75,6 @@ def delete_recorded_video_copies(video: VideoFile) -> None:
     identities still block it. Database ownership survives a filesystem failure.
     """
     from endoreg_db.services.media.operation_gate import defer_if_video_media_busy
-
     from endoreg_db.services.video_files.io import (
         get_temp_anonymized_video_frame_dir,
         get_video_frame_dir_path,

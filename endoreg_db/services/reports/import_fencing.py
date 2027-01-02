@@ -10,17 +10,16 @@ from typing import Final
 from django.db import transaction
 from django.db.models.functions import Now
 
+from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.services.imports.lease import (
     ImportLeaseHeartbeat,
-    database_now,
-    owns_live_lease,
     LeaseVerdict,
-    lease_phase,
-    propose_lease_claim,
+    database_now,
     heartbeat_interval,
+    lease_phase,
+    owns_live_lease,
+    propose_lease_claim,
 )
-
-from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.services.reports.import_state_machine import (
     validate_report_import_claim,
     validate_report_import_failure,

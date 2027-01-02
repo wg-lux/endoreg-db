@@ -1,18 +1,17 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 from typing import NoReturn
-
-from contextlib import nullcontext
 
 import pytest
 
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage import state_management
 from endoreg_db.models import Center, VideoFile
-from endoreg_db.utils import paths as paths_module
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.utils import paths as paths_module
 
 
 def _deny_artifact_cleanup(*args: object, **kwargs: object) -> NoReturn:
@@ -248,6 +247,7 @@ def test_import_failure_and_owned_retry_share_state_contract(
     tmp_path: Path, report: bool
 ) -> None:
     from django.core.files.base import ContentFile
+
     from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
     from endoreg_db.models.state.anonymization import AnonymizationState
     from endoreg_db.utils.file_operations import atomic_write_file
@@ -302,10 +302,10 @@ def test_import_failure_and_owned_retry_share_state_contract(
 def test_failure_state_save_error_propagates_before_cleanup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from endoreg_db.models.state.video import VideoState
     from endoreg_db.models.state.processing_history.processing_history import (
         ProcessingHistory,
     )
+    from endoreg_db.models.state.video import VideoState
 
     video = VideoFile.objects.create(
         center=Center.objects.create(name="failure-save"), raw_video_hash="b" * 64
@@ -459,6 +459,7 @@ def test_staging_cleanup_waits_for_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rollback: bool
 ) -> None:
     from django.db import transaction
+
     from endoreg_db.import_files.file_storage import cleanup
     from endoreg_db.utils.file_operations import atomic_write_file
 

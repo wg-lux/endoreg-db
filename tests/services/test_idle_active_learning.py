@@ -11,7 +11,6 @@ import pytest
 from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
-from tests.helpers.media_states import create_media_state
 
 from endoreg_db.models import (
     AIDataSet,
@@ -36,7 +35,7 @@ from endoreg_db.services.jobs.idle_active_learning import (
     IdleRetrainingDecision,
     SystemSignals,
 )
-
+from tests.helpers.media_states import create_media_state
 
 IDLE_SYSTEM = SystemSignals(
     busy_queue_jobs=0,

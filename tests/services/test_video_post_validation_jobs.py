@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from importlib import import_module
-
 import types
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from types import TracebackType
 from unittest.mock import Mock
@@ -26,14 +25,14 @@ from endoreg_db.models import (
 from endoreg_db.utils.frame_stream import FrameSample
 
 temporal_jobs = import_module("endoreg_db.services.video_files.temporal_inference")
+import endoreg_db.services.video_files.segment_blackening as blackening
+from endoreg_db.services.annotations.segment_validation_workflow import (
+    resolve_segment_annotation_status,
+)
 from endoreg_db.services.jobs import video_post_validation_jobs as jobs
 from endoreg_db.services.media.operation_gate import (
     MediaOperationDeferred,
     create_video_stream_lease,
-)
-import endoreg_db.services.video_files.segment_blackening as blackening
-from endoreg_db.services.annotations.segment_validation_workflow import (
-    resolve_segment_annotation_status,
 )
 from endoreg_db.services.media.state import update_media_state
 

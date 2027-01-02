@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import date, datetime
-from uuid import UUID
 from typing import Any, cast
+from uuid import UUID
 
 from lx_dtypes.models.contracts.patient_examination_report import (
     PatientExaminationHistoryContextData,

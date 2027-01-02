@@ -1,12 +1,28 @@
 from pathlib import Path
-from endoreg_db.config.identity_hashing import load_identity_salt
-from endoreg_db.utils.paths import get_runtime_paths
 
 import django_stubs_ext
 from kombu import Exchange, Queue
+from lx_dtypes.models.contracts.django_settings import (
+    DjangoBeatScheduleEntryPayload,
+    DjangoBeatScheduleOptionsPayload,
+    DjangoCacheConfigPayload,
+    DjangoCacheSettingsPayload,
+    DjangoRestFrameworkSettingsPayload,
+    DjangoTemplateConfigPayload,
+    DjangoTemplateOptionsPayload,
+    DjangoThrottleRatesPayload,
+)
 
 from endoreg_db.config.env import (
     ENDOREG_DEPLOYMENT_ROLE_VALUES,
+    celery_audit_ledger_integrity_beat_enabled,
+    celery_requires_secure_transport,
+    celery_runtime_config_strict,
+    env_bool,
+    env_int,
+    env_path,
+    env_str,
+    get_celery_audit_ledger_integrity_interval_seconds,
     get_celery_broker_url,
     get_celery_default_queue,
     get_celery_ffmpeg_media_queue,
@@ -15,39 +31,23 @@ from endoreg_db.config.env import (
     get_celery_maintenance_queue,
     get_celery_pipeline_queue,
     get_celery_training_queue,
-    get_celery_audit_ledger_integrity_interval_seconds,
-    env_bool,
-    env_int,
-    env_path,
-    env_str,
-    celery_audit_ledger_integrity_beat_enabled,
-    get_hub_transfer_require_root_owned_private_keys,
-    get_model_training_job_mode,
-    get_model_training_staging_root,
-    watcher_celery_inline_fallback_enabled,
     get_endoreg_deployment_role,
     get_ffmpeg_transcode_quality_mode,
     get_hub_transfer_recipient_private_key_files,
     get_hub_transfer_require_mtls,
+    get_hub_transfer_require_root_owned_private_keys,
     get_media_root,
     get_media_url,
+    get_model_training_job_mode,
+    get_model_training_staging_root,
     get_protected_media_root,
     get_protected_media_url,
     get_video_default_fps,
     get_video_temporal_inference_frame_source_mode,
-    celery_requires_secure_transport,
-    celery_runtime_config_strict,
+    watcher_celery_inline_fallback_enabled,
 )
-from lx_dtypes.models.contracts.django_settings import (
-    DjangoBeatScheduleEntryPayload,
-    DjangoBeatScheduleOptionsPayload,
-    DjangoCacheConfigPayload,
-    DjangoCacheSettingsPayload,
-    DjangoRestFrameworkSettingsPayload,
-    DjangoThrottleRatesPayload,
-    DjangoTemplateConfigPayload,
-    DjangoTemplateOptionsPayload,
-)
+from endoreg_db.config.identity_hashing import load_identity_salt
+from endoreg_db.utils.paths import get_runtime_paths
 
 DJANGO_SALT = load_identity_salt()
 DEFAULT_EXCEPTION_REPORTER_FILTER = (

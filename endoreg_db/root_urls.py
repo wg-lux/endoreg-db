@@ -1,19 +1,19 @@
 # endoreg_db/root_urls.py
+from django.conf import settings
+from django.http import HttpRequest, HttpResponse
 from django.urls import include, path
 from django.urls.resolvers import URLPattern, URLResolver
-from django.http import HttpRequest, HttpResponse
-from django.conf import settings
-from endoreg_db.utils.django_static import static
+from lx_dtypes.django.api.main import api as dtypes_api
+
+# Import raw API urlpatterns (no prefix) from your API urls package
+from endoreg_db.urls import urlpatterns as api_urlpatterns
 from endoreg_db.utils.api_urls import (
     DTYPES_API_PREFIX,
     ENDOREG_API_COMPATIBILITY_PREFIX,
     ENDOREG_API_PREFIX,
     django_path_prefix,
 )
-from lx_dtypes.django.api.main import api as dtypes_api
-
-# Import raw API urlpatterns (no prefix) from your API urls package
-from endoreg_db.urls import urlpatterns as api_urlpatterns
+from endoreg_db.utils.django_static import static
 
 
 def public_home(_request: HttpRequest) -> HttpResponse:

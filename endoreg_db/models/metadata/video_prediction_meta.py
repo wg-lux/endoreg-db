@@ -1,24 +1,23 @@
 from __future__ import annotations
+
 import json
 import logging
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Protocol, cast, Any
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
 import numpy.typing as npt
 from django.db import models
 
-from endoreg_db.utils.hashs import new_streaming_file_digest
 from endoreg_db.models.label.label_set import LabelSet
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.services.video_files.frame_coordinates import (
-    smooth_prediction_confidences,
     prediction_segments,
+    smooth_prediction_confidences,
 )
-
+from endoreg_db.utils.hashs import new_streaming_file_digest
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +95,7 @@ class VideoPredictionMeta(models.Model):
     )
 
     if TYPE_CHECKING:
-        label_video_segments: "models.Manager[LabelVideoSegment]"
+        label_video_segments: models.Manager[LabelVideoSegment]
 
     class Meta:
         constraints = [
@@ -110,14 +109,14 @@ class VideoPredictionMeta(models.Model):
         ]
 
     @property
-    def video_file_safe(self) -> "VideoFile":
+    def video_file_safe(self) -> VideoFile:
         """Returns the associated VideoFile instance."""
         video_file = self.video_file
         if not video_file:
             raise ValueError("VideoPredictionMeta is not associated with a VideoFile.")
         return video_file
 
-    def get_video(self) -> "VideoFile":
+    def get_video(self) -> VideoFile:
         """Returns the associated VideoFile instance."""
         if self.video_file:
             return self.video_file
@@ -141,18 +140,18 @@ class VideoPredictionMeta(models.Model):
             )
             return f"Prediction Meta {self.pk} (Error: {e})"
 
-    def get_labelset(self) -> Optional["LabelSet"]:
+    def get_labelset(self) -> LabelSet | None:
         """Get the labelset associated with the model."""
         return self.model_meta.labelset
 
-    def get_label_list(self) -> list["Label"]:
+    def get_label_list(self) -> list[Label]:
         """Get the ordered list of labels from the model's labelset."""
         labelset = self.get_labelset()
         if labelset:
             return labelset.get_labels_in_order()
         return []
 
-    def _prediction_dimensions(self) -> tuple[int, list["Label"]]:
+    def _prediction_dimensions(self) -> tuple[int, list[Label]]:
         count = self.get_video().frame_count
         labels = self.get_label_list()
         if not count or count < 0 or not labels or count * len(labels) > _MAX_CELLS:
@@ -160,7 +159,7 @@ class VideoPredictionMeta(models.Model):
         return count, labels
 
     def _prediction_checksum(
-        self, count: int, labels: list["Label"], values: bytes | memoryview
+        self, count: int, labels: list[Label], values: bytes | memoryview
     ) -> bytes:
         video = self.get_video()
         identity = (
@@ -217,7 +216,7 @@ class VideoPredictionMeta(models.Model):
         return decisions.reshape(count, len(labels)).astype(np.float64)
 
     def calculate_prediction_array(
-        self, window_size_in_seconds: Optional[int] = None
+        self, window_size_in_seconds: int | None = None
     ) -> None:
         """
         Fetches all predictions for the associated video, labelset, and model meta,
@@ -267,7 +266,7 @@ class VideoPredictionMeta(models.Model):
     def apply_running_mean(
         self,
         confidence_array: ConfidenceArray,
-        window_size_in_seconds: Optional[float] = None,
+        window_size_in_seconds: float | None = None,
     ) -> ConfidenceArray:
         return smooth_prediction_confidences(
             self.get_video(),
@@ -278,7 +277,7 @@ class VideoPredictionMeta(models.Model):
         )
 
     def create_video_segments_for_label(
-        self, segments: list[tuple[int, int]], label: "Label"
+        self, segments: list[tuple[int, int]], label: Label
     ):
         """
         Creates LabelVideoSegment instances for the given label and segments.
@@ -336,7 +335,7 @@ class VideoPredictionMeta(models.Model):
         return prediction_array
 
     def create_video_segments(
-        self, segment_length_threshold_in_s: Optional[float] = None
+        self, segment_length_threshold_in_s: float | None = None
     ) -> None:
         """
         Generates LabelVideoSegments based on the stored prediction array.

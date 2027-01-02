@@ -7,8 +7,9 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import cast
 
-from endoreg_db.helpers.typing import DjangoFile, BinaryFieldFileSaver
 from django.db.models.fields.files import FieldFile
+
+from endoreg_db.helpers.typing import BinaryFieldFileSaver, DjangoFile
 
 
 @contextmanager

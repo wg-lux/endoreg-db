@@ -5,22 +5,22 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from django.core.files.base import ContentFile
 from django.db import connection
 
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
 from endoreg_db.services.streaming import hls_media
 from endoreg_db.services.video_files import post_validation_blackening as service
+from endoreg_db.services.video_storage import canonical_timelines
 from endoreg_db.services.video_storage import generation_cleanup as cleanup
 from endoreg_db.utils.encryption.encrypted import MAGIC, EncryptedStorage
 from endoreg_db.utils.file_operations import atomic_write_file, get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
-from tests.services.test_video_processed_transcode_encryption import probe, ready_hls
-from endoreg_db.services.video_storage import canonical_timelines
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
+from tests.services.test_video_processed_transcode_encryption import probe, ready_hls
 
 pytestmark = pytest.mark.django_db(transaction=True)
 

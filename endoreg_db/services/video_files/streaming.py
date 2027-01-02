@@ -3,8 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeGuard
 
-from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
-
 from endoreg_db.models.media.video.storage_mode import (
     VideoStorageMode,
     coerce_video_storage_mode,
@@ -15,6 +13,7 @@ from endoreg_db.services.streaming.streamable_media import (
 from endoreg_db.utils.media_urls import build_video_stream_path
 from endoreg_db.utils.paths import normalize_protected_media_relative_path
 from endoreg_db.utils.rust_backend import is_lx_encrypted_file
+from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
 
 from .io import (
     get_processed_video_file_path,
@@ -32,7 +31,7 @@ def _field_has_name(field_file: object) -> TypeGuard[VideoArtifactFieldFile]:
     return isinstance(field_file, VideoArtifactFieldFile) and bool(field_file.name)
 
 
-def get_active_raw_video_file(video: "VideoFile") -> VideoArtifactFieldFile:
+def get_active_raw_video_file(video: VideoFile) -> VideoArtifactFieldFile:
     raw_file = getattr(video, "raw_file", None)
     if _field_has_name(raw_file):
         return raw_file
@@ -40,7 +39,7 @@ def get_active_raw_video_file(video: "VideoFile") -> VideoArtifactFieldFile:
     raise ValueError(getattr(video, "NO_ACTIVE_FILE", "Has no raw file"))
 
 
-def get_active_video_file(video: "VideoFile") -> VideoArtifactFieldFile:
+def get_active_video_file(video: VideoFile) -> VideoArtifactFieldFile:
     processed_file = getattr(video, "processed_file", None)
     if _field_has_name(processed_file):
         return processed_file
@@ -54,7 +53,7 @@ def get_active_video_file(video: "VideoFile") -> VideoArtifactFieldFile:
     )
 
 
-def get_active_video_file_path(video: "VideoFile") -> Path:
+def get_active_video_file_path(video: VideoFile) -> Path:
     processed_file = getattr(video, "processed_file", None)
     if _field_has_name(processed_file):
         path = get_processed_video_stream_path(video)
@@ -73,7 +72,7 @@ def get_active_video_file_path(video: "VideoFile") -> Path:
 
 
 def get_protected_video_stream_url(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     artifact_kind: VideoArtifactKind,
 ) -> str | None:
@@ -89,11 +88,11 @@ def get_protected_video_stream_url(
     return build_video_stream_path(int(video.pk), file_type="processed")
 
 
-def get_active_raw_video_file_url(video: "VideoFile") -> str | None:
+def get_active_raw_video_file_url(video: VideoFile) -> str | None:
     return get_protected_video_stream_url(video, artifact_kind=VideoArtifactKind.RAW)
 
 
-def get_active_video_file_url(video: "VideoFile") -> str | None:
+def get_active_video_file_url(video: VideoFile) -> str | None:
     if _field_has_name(getattr(video, "processed_file", None)):
         processed_url = get_protected_video_stream_url(
             video,
@@ -108,7 +107,7 @@ def get_active_video_file_url(video: "VideoFile") -> str | None:
     return None
 
 
-def get_raw_video_stream_relative_path(video: "VideoFile") -> str | None:
+def get_raw_video_stream_relative_path(video: VideoFile) -> str | None:
     relative_path = getattr(video, "raw_streamable_relative_path", "")
     try:
         return normalize_protected_media_relative_path(relative_path)
@@ -116,7 +115,7 @@ def get_raw_video_stream_relative_path(video: "VideoFile") -> str | None:
         return None
 
 
-def get_processed_video_stream_relative_path(video: "VideoFile") -> str | None:
+def get_processed_video_stream_relative_path(video: VideoFile) -> str | None:
     relative_path = getattr(video, "processed_streamable_relative_path", "")
     try:
         return normalize_protected_media_relative_path(relative_path)
@@ -125,7 +124,7 @@ def get_processed_video_stream_relative_path(video: "VideoFile") -> str | None:
 
 
 def get_video_stream_relative_path(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> str | None:
     if artifact_kind == VideoArtifactKind.PROCESSED:
@@ -134,7 +133,7 @@ def get_video_stream_relative_path(
 
 
 def _artifact_field_file(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> VideoArtifactFieldFile:
     if artifact_kind == VideoArtifactKind.RAW:
@@ -146,7 +145,7 @@ def _artifact_field_file(
 
 
 def _artifact_stream_path(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> Path | None:
     if artifact_kind == VideoArtifactKind.PROCESSED:
@@ -155,7 +154,7 @@ def _artifact_stream_path(
 
 
 def _materialize_streamable_artifact(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> None:
     sync_video_streamable_artifacts(
@@ -167,7 +166,7 @@ def _materialize_streamable_artifact(
 
 
 def _existing_artifact_stream_path(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> Path | None:
     stream_path = _artifact_stream_path(video, artifact_kind)
@@ -177,7 +176,7 @@ def _existing_artifact_stream_path(
 
 
 def _resolve_streamable_artifact_path(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
     *,
     materialize_if_missing: bool,
@@ -200,7 +199,7 @@ def _missing_artifact_message(artifact_kind: VideoArtifactKind) -> str:
 
 
 def resolve_video_stream_source(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
     *,
     materialize_if_missing: bool = False,
@@ -222,7 +221,7 @@ def resolve_video_stream_source(
 
 
 def can_offload_video_stream(
-    video: "VideoFile",
+    video: VideoFile,
     artifact_kind: VideoArtifactKind,
 ) -> bool:
     try:

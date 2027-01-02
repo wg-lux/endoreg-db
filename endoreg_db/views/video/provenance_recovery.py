@@ -3,10 +3,10 @@
 from lx_dtypes.models.contracts.video_provenance import RecordingTimeRange
 from pydantic import StrictBool, ValidationError
 from rest_framework import serializers
-from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.hub.video_provenance_recovery import (

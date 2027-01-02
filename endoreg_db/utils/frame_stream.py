@@ -1,13 +1,13 @@
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
-import math
 import io
+import math
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, TypedDict, cast
-from collections.abc import Iterator
 
 import numpy as np
 from PIL import Image
@@ -26,8 +26,8 @@ from endoreg_db.utils.storage_streaming import (
 )
 
 if TYPE_CHECKING:
-    from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.models.media.frame.frame import Frame
+    from endoreg_db.models.media.video.video_file import VideoFile
 
 from endoreg_db.services.video_storage.probes import probe_video_frame_pts
 

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-from math import isclose
 from io import StringIO
+from math import isclose
 from pathlib import Path
 from typing import cast
 
@@ -14,8 +14,8 @@ from endoreg_db.management.commands._profiling import positive_int_option
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.frame.frame import Frame
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 
 pytestmark = pytest.mark.django_db

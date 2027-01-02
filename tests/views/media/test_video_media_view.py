@@ -6,9 +6,10 @@ from uuid import uuid4
 
 from django.contrib.auth.models import Group, User
 from django.core.files.base import ContentFile
-from django.test import TestCase, override_settings
 from django.db import connection
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+
 from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.models import (
     Center,
@@ -19,9 +20,9 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
-from tests.helpers.video_timeline import constant_rate_video_metadata
 from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state, grant_cross_center_read
+from tests.helpers.video_timeline import constant_rate_video_metadata
 
 
 class VideoMediaViewTests(TestCase):

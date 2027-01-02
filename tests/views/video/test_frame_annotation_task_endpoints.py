@@ -1,9 +1,11 @@
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 
+import json
+from unittest.mock import patch
+
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory
-from unittest.mock import patch
-import json
+
 from endoreg_db.models import (
     AIDataSet,
     Center,
@@ -11,8 +13,8 @@ from endoreg_db.models import (
     ImageClassificationAnnotation,
     InformationSource,
     Label,
-    LabelVideoSegment,
     LabelSet,
+    LabelVideoSegment,
     VideoFile,
 )
 from endoreg_db.views.video.ai import (

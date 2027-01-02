@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 import uuid
-from dataclasses import replace
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -13,17 +12,23 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from lx_dtypes.models.contracts.video_temporal_inference import (
+    TemporalInferenceDispatchResult,
+)
 
 from endoreg_db import tasks
-from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.models import AiModel, Center, LabelSet, ModelMeta, UploadJob
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.report_llm import ReportLlmDispatchResult
 from endoreg_db.services.hub.ingest import (
-    _VideoUploadImportAttempt,
     _execute_video_upload_import_attempt,
     _import_fenced_video_upload,
+    _VideoUploadImportAttempt,
     process_upload_job,
+)
+from endoreg_db.services.hub.media_integrity import (
+    MediaIntegrityResult,
+    MediaIntegrityStatus,
 )
 from endoreg_db.services.hub.upload_job_import_lease import (
     UploadJobImportLease,
@@ -31,14 +36,8 @@ from endoreg_db.services.hub.upload_job_import_lease import (
     UploadJobImportLeaseLost,
     acquire_upload_job_import_lease,
 )
-from endoreg_db.services.hub.media_integrity import (
-    MediaIntegrityResult,
-    MediaIntegrityStatus,
-)
+from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.utils.file_operations import atomic_write_file
-from lx_dtypes.models.contracts.video_temporal_inference import (
-    TemporalInferenceDispatchResult,
-)
 from tests.helpers.model_weights import ensure_managed_stub_weights
 
 
@@ -331,6 +330,7 @@ class TestVideoImportJobHandoff:
         ingest_center: Center,
     ) -> None:
         from django.db import OperationalError
+
         from endoreg_db.services.hub.ingest import run_video_upload_import_job
 
         job = _create_upload_job(

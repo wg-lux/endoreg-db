@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from rest_framework import serializers
 

@@ -5,11 +5,11 @@ from io import StringIO
 from typing import Any, cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.core.management import call_command
 from lx_dtypes.models.contracts.management_command import (
     ReconcileMediaIntegrityCommandOptionsPayload,
 )
+from pytest import MonkeyPatch
 
 from endoreg_db.services.media.integrity import MediaIntegritySummary
 

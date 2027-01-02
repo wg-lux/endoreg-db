@@ -1,12 +1,14 @@
 from __future__ import annotations
-from typing import ClassVar, Any
+
+from typing import Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
 class Resource(models.Model):
-    objects: ClassVar[NameNaturalKeyManager["Resource"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[Resource]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["Resource"]()
     )
 

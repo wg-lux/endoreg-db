@@ -11,7 +11,6 @@ import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 from lx_dtypes.django.api.findings_routes import clear_findings_route_caches
-
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordPersistencePayload,
     parse_dtypes_record_persistence_payload,
@@ -20,7 +19,6 @@ from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.interface.KnowledgeBaseResolver import (
     clear_knowledge_base_resolver_caches,
 )
-
 from rest_framework.exceptions import AuthenticationFailed
 
 from endoreg_db import endoreg_rust_backend as native
@@ -46,11 +44,11 @@ from endoreg_db.models.medical.patient.patient_finding_classification import (
     PatientFindingClassification,
 )
 from endoreg_db.models.other.gender import Gender
+from endoreg_db.services.reports.persistence import save_report_submission
 from endoreg_db.services.reports.structured_records import (
     persist_patient_examination_dtypes_record,
     persist_patient_examination_dtypes_record_from_ledger,
 )
-from endoreg_db.services.reports.persistence import save_report_submission
 
 pytestmark = pytest.mark.django_db
 

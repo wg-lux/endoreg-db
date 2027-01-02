@@ -1,8 +1,10 @@
-from .choice import FindingClassificationChoiceSerializer
+from rest_framework import serializers
+
 from endoreg_db.models.medical.finding.finding_classification import (
     FindingClassification,
 )
-from rest_framework import serializers
+
+from .choice import FindingClassificationChoiceSerializer
 
 
 class FindingClassificationSerializer(

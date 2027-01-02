@@ -15,32 +15,34 @@ from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+
+from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.exceptions import FhirExportError
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.authz.permissions import PolicyPermission
-from endoreg_db.exceptions import FhirExportError
 from endoreg_db.schemas.fhir_r4 import dump_fhir_r4_bundle
-from endoreg_db.services.interoperability.fhir_r4 import (
-    build_patient_examination_fhir_bundle,
-)
+from endoreg_db.serializers.examination import ExaminationDropdownSerializer
 from endoreg_db.serializers.patient.patient_dropdown import PatientDropdownSerializer
 from endoreg_db.serializers.patient_examination import (
     PatientExaminationDraftResponseSerializer,
     PatientExaminationDraftSerializer,
     PatientExaminationSerializer,
 )
-from endoreg_db.serializers.examination import ExaminationDropdownSerializer
+from endoreg_db.serializers.patient_examination.patient_examination import (
+    PatientExaminationDetailsSerializer,
+)
+from endoreg_db.services.interoperability.fhir_r4 import (
+    build_patient_examination_fhir_bundle,
+)
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 from endoreg_db.views.access_control import (
     assert_center_scope_allowed,
     filter_center_scoped_queryset,
 )
-from .patient_examination_list import scoped_examinations
-from endoreg_db.serializers.patient_examination.patient_examination import (
-    PatientExaminationDetailsSerializer,
-)
 from endoreg_db.views.interoperability_errors import interoperability_error_response
+
+from .patient_examination_list import scoped_examinations
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +189,7 @@ class PatientExaminationViewSet(viewsets.ModelViewSet[PatientExamination]):
         from django.contrib.auth.models import User
         from lx_dtypes.models.contracts.finding_extraction import FindingReview
         from lx_dtypes.terminology.terminology_service import TerminologyError
+
         from endoreg_db.services.reports.finding_recommendations import review_findings
 
         examination = self.get_object()

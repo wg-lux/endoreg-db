@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 import importlib
 import json
 import shutil
@@ -15,8 +14,8 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.models import Center, Frame, VideoFile
-from endoreg_db.utils.paths import protected_media_root
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.utils.paths import protected_media_root
 from tests.helpers.media_states import grant_cross_center_read
 
 

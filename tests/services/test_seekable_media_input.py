@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
-import threading
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 

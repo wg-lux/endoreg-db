@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field
 from typing import Literal, Protocol, cast
 
 from django.db import models, transaction
@@ -44,7 +44,7 @@ class _FrameLike(Protocol):
 class _AnnotationInformationSourceTypeQuerySetLike(Protocol):
     def filter(
         self, *args: object, **kwargs: object
-    ) -> "_AnnotationInformationSourceTypeQuerySetLike": ...
+    ) -> _AnnotationInformationSourceTypeQuerySetLike: ...
 
     def exists(self) -> bool: ...
 
@@ -66,7 +66,7 @@ class _SegmentLike(Protocol):
 
     def get_model_meta(self) -> _ModelMetaLike | None: ...
 
-    def get_frames(self) -> "_FrameQuerySetLike": ...
+    def get_frames(self) -> _FrameQuerySetLike: ...
 
 
 class _FrameQuerySetLike(Protocol):

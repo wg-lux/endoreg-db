@@ -9,16 +9,14 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import models
-from pydantic import BaseModel, ConfigDict, Field
-
 from lx_dtypes.models.contracts.media_recovery import (
     MediaRecoveryCheck,
     MediaRecoveryPlannedFinding,
 )
+from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
-
     from lx_dtypes.models.contracts.json_types import JsonObject
 
 

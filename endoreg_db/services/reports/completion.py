@@ -4,12 +4,11 @@ import json
 from typing import cast
 
 from django.db import transaction
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-
-from pydantic import ValidationError
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
+from pydantic import ValidationError
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_llm_job import ReportLlmInferenceJob
 from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.schemas.report_llm import (

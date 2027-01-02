@@ -1,6 +1,7 @@
-import endoreg_db.utils.encryption.encrypted
 from django.core.validators import FileExtensionValidator
 from django.db import migrations, models
+
+import endoreg_db.utils.encryption.encrypted
 
 
 class Migration(migrations.Migration):

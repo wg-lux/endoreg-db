@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
-
-from lx_dtypes.models.contracts.video_provenance import VideoProvenanceRecovery
-from lx_dtypes.models.contracts.video_provenance import VideoProvenanceBundle
 from typing import Any, Self
 
+from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
+from lx_dtypes.models.contracts.video_provenance import (
+    VideoProvenanceBundle,
+    VideoProvenanceRecovery,
+)
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -15,7 +17,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
 
 
 class PreanonymizedIngestPayload(BaseModel):

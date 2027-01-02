@@ -1,7 +1,4 @@
 import logging
-from endoreg_db.services.media.state import update_media_state
-from endoreg_db.utils.profiling import profiled_function
-from endoreg_db.utils.storage.files import canonical_media_name
 import time
 import uuid
 from collections.abc import Callable
@@ -11,12 +8,12 @@ from typing import Literal
 from django.db import transaction
 from django.db.models.fields.files import FieldFile
 from lx_dtypes.models.contracts.media_streaming import validate_ffmpeg_stream_info
-from endoreg_db.config.env import get_ffmpeg_transcode_timeout_seconds
 
+from endoreg_db.config.env import get_ffmpeg_transcode_timeout_seconds
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage.cleanup import (
-    cleanup_staging_files,
     cleanup_staging_after_commit,
+    cleanup_staging_files,
 )
 from endoreg_db.import_files.file_storage.storage import ensure_context_file_hash
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
@@ -26,33 +23,29 @@ from endoreg_db.models.state.processing_history.processing_history import (
 )
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.state.video import VideoState
-from endoreg_db.services.streaming.hls_media import (
-    hls_materialization_is_active,
-    hls_result_is_ready,
-    materialize_video_hls,
-)
 from endoreg_db.services.hub.media_integrity import (
     has_verified_processed_video_transfer,
     require_reusable_video_raw_source,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.raw_pdf_files.integrity import (
     verify_processed_report_artifact,
     verify_processed_report_path,
 )
 from endoreg_db.services.raw_pdf_files.state import get_or_create_raw_pdf_state
+from endoreg_db.services.streaming.hls_media import (
+    hls_materialization_is_active,
+    hls_result_is_ready,
+    materialize_video_hls,
+)
 from endoreg_db.services.video_storage.canonical_timelines import (
     append_canonical_timeline_history,
 )
 from endoreg_db.services.video_storage.generation_cleanup import (
-    reconcile_previous_processed_cleanup,
     commit_processed_replacements,
+    reconcile_previous_processed_cleanup,
     record_processed_replacement,
     schedule_processed_generation_cleanup,
-)
-from endoreg_db.utils.paths import (
-    resolve_existing_protected_media_path,
-    get_runtime_paths,
-    to_storage_relative,
 )
 from endoreg_db.utils.ffmpeg_wrapper import get_stream_info
 from endoreg_db.utils.file_operations import (
@@ -60,7 +53,14 @@ from endoreg_db.utils.file_operations import (
     safe_unlink_file,
 )
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import (
+    get_runtime_paths,
+    resolve_existing_protected_media_path,
+    to_storage_relative,
+)
+from endoreg_db.utils.profiling import profiled_function
 from endoreg_db.utils.storage import save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
 
 logger = logging.getLogger(__name__)
 

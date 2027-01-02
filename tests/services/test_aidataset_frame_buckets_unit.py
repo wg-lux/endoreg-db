@@ -1,8 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from importlib import import_module
-
-from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -27,7 +26,7 @@ bucket_service = import_module("endoreg_db.services.datasets.frame_buckets")
 class AIDataSetFrameBucketPureUnitTests(SimpleTestCase):
     def test_model_value_helpers_normalize_supported_values(self) -> None:
         # Arrange
-        timestamp = datetime(2026, 8, 28, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 8, 28, tzinfo=UTC)
         instance = SimpleNamespace(
             text="value",
             empty="",

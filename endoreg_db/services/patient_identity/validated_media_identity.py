@@ -1,27 +1,26 @@
 from __future__ import annotations
 
-from typing import Literal, Protocol, cast
 import json
-from endoreg_db.utils.hashs import get_bytes_hash
+from typing import Literal, Protocol, cast
 
 from django.db import models, transaction
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.validated_identity import (
+    ValidatedIdentityPayload,
+    dump_validated_identity_payload,
+)
 from pydantic import ValidationError
 
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.state.audit_ledger import AuditLedger
 from endoreg_db.services.cases.auto_resolution import (
     AutoCaseResolutionResult,
     auto_resolve_media_case,
 )
-from lx_dtypes.models.contracts.validated_identity import (
-    ValidatedIdentityPayload,
-    dump_validated_identity_payload,
-)
-from lx_dtypes.models.contracts.json_types import JsonObject
-
+from endoreg_db.utils.hashs import get_bytes_hash
 
 MediaType = Literal["video", "pdf"]
 

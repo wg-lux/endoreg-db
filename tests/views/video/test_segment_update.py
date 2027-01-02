@@ -7,12 +7,13 @@ Tests the update_segments_after_frame_removal() function from Phase 1.4.
 """
 
 from django.test import TestCase
+
 from endoreg_db.models import (
     Center,
     EndoscopyProcessor,
-    VideoFile,
-    LabelVideoSegment,
     Label,
+    LabelVideoSegment,
+    VideoFile,
     VideoState,
 )
 from endoreg_db.views.video.correction import update_segments_after_frame_removal

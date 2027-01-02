@@ -3,12 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import timedelta
 
-from django.db import transaction, IntegrityError
-from django.db.models import F, Q, Field, UniqueConstraint
+from django.db import IntegrityError, transaction
+from django.db.models import F, Field, Q, UniqueConstraint
 from django.utils import timezone
 
-from endoreg_db.services.imports.lease import fence_matches
 from endoreg_db.models.hub.upload_job import UploadJob, UploadJobSensitiveMeta
+from endoreg_db.services.imports.lease import fence_matches
 from endoreg_db.services.runtime.status_writers import (
     StatusMachine,
     validate_status_transition,
@@ -39,8 +39,8 @@ def _guard_interrupted_upload_job(
     upload_job: UploadJob, *, allow_interrupted: bool = False
 ) -> UploadJob:
     from endoreg_db.services.hub.upload_job_import_lease import (
-        raise_if_upload_job_import_interrupted,
         UploadJobImportLeaseLost,
+        raise_if_upload_job_import_interrupted,
     )
 
     # Callers hold this lock through their transition; a stale in-memory object

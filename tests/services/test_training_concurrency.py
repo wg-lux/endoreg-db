@@ -11,15 +11,15 @@ from uuid import uuid4
 
 import pytest
 from django.db import OperationalError, connection, connections, transaction
-from django.test import override_settings
 from django.db.models.functions import Now
+from django.test import override_settings
 
 from endoreg_db.models import AIModelTrainingRun as Run
 from endoreg_db.services.jobs import model_training_jobs as jobs
 from endoreg_db.services.jobs.model_training_jobs import ModelTrainingFence
 from tests.services.test_model_training_jobs import (
-    _phi_training_run,
     _phi_training_command_kwargs,
+    _phi_training_run,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)

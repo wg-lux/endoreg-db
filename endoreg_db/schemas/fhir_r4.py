@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from datetime import date
 import re
+from datetime import date
 from typing import Annotated, Literal, Self
 
 from lx_dtypes.models.contracts import fhir_clinical as shared
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
 
 _FHIR_ID_PATTERN = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
 

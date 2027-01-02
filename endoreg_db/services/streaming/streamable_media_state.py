@@ -26,7 +26,7 @@ StoragePolicyResolver = Callable[[PayloadKind], StoragePolicy]
 
 
 class StreamableTargetResolver(Protocol):
-    def __call__(self, video: "VideoFile", *, spec: StreamableArtifactSpec) -> Path: ...
+    def __call__(self, video: VideoFile, *, spec: StreamableArtifactSpec) -> Path: ...
 
 
 def _include_streamable_kind(
@@ -43,7 +43,7 @@ def _include_streamable_kind(
 
 
 def _resolve_streamable_artifact_decision(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     spec: StreamableArtifactSpec,
     include: bool,
@@ -86,7 +86,7 @@ def _resolve_streamable_artifact_decision(
 
 
 def build_streamable_media_state(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     include_raw: bool = True,
     include_processed: bool = True,

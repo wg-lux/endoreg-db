@@ -6,7 +6,6 @@ from typing import cast
 from django.core.management.base import BaseCommand
 from django.urls import URLPattern, URLResolver, get_resolver
 
-
 type UrlPatternNode = URLPattern | URLResolver
 
 

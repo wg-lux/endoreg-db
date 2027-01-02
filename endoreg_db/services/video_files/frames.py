@@ -18,7 +18,7 @@ FrameRangeOption = bool | int | str
 
 
 def extract_video_frames(
-    video: "VideoFile",
+    video: VideoFile,
     quality: int = 2,
     overwrite: bool = False,
     ext: str = "jpg",
@@ -38,21 +38,21 @@ def extract_video_frames(
 
 
 def initialize_video_frames(
-    video: "VideoFile", frame_paths: list[Path] | None = None
+    video: VideoFile, frame_paths: list[Path] | None = None
 ) -> None:
     from ._frames import _initialize_frames
 
     return _initialize_frames(video, frame_paths=frame_paths)
 
 
-def delete_video_frames(video: "VideoFile") -> str:
+def delete_video_frames(video: VideoFile) -> str:
     from ._frames import _delete_frames
 
     return _delete_frames(video)
 
 
 def extract_video_frame_range(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     start_frame: int,
     end_frame: int,
@@ -89,7 +89,7 @@ def extract_video_frame_range(
 
 
 def extract_video_frame_range_by_timestamps(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     start_timestamp: float,
     end_timestamp: float,
@@ -131,7 +131,7 @@ def extract_video_frame_range_by_timestamps(
 
 
 def delete_video_frame_range(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     start_frame: int,
     end_frame: int,
@@ -141,7 +141,7 @@ def delete_video_frame_range(
     _delete_frame_range(video=video, start_frame=start_frame, end_frame=end_frame)
 
 
-def get_video_frame_path(video: "VideoFile", frame_number: int) -> Path | None:
+def get_video_frame_path(video: VideoFile, frame_number: int) -> Path | None:
     """Constructs the expected path for a given frame number."""
     target_dir = video.get_frame_dir_path()
     if not target_dir:
@@ -154,7 +154,7 @@ def get_video_frame_path(video: "VideoFile", frame_number: int) -> Path | None:
     return target_dir / f"frame_{frame_number:07d}.jpg"
 
 
-def get_video_frame_paths(video: "VideoFile") -> list[Path]:
+def get_video_frame_paths(video: VideoFile) -> list[Path]:
     """Returns a sorted list of Path objects for extracted frame image files."""
     from .io import get_video_frame_dir_path
 
@@ -186,24 +186,24 @@ def get_video_frame_paths(video: "VideoFile") -> list[Path]:
     return frame_paths
 
 
-def get_video_frame_number(video: "VideoFile") -> int:
+def get_video_frame_number(video: VideoFile) -> int:
     """Counts the number of associated Frame objects in the database."""
     return video.frames.count()
 
 
-def get_video_frames(video: "VideoFile") -> "QuerySet[Frame]":
+def get_video_frames(video: VideoFile) -> QuerySet[Frame]:
     """Gets a QuerySet of all associated Frame objects, ordered by frame number."""
     return video.frames.order_by("frame_number")
 
 
-def get_video_frame(video: "VideoFile", frame_number: int) -> "Frame":
+def get_video_frame(video: VideoFile, frame_number: int) -> Frame:
     """Get one frame, propagating missing and ambiguous matches."""
     return video.frames.get(frame_number=frame_number)
 
 
 def get_video_frame_range(
-    video: "VideoFile", start_frame_number: int, end_frame_number: int
-) -> "QuerySet[Frame]":
+    video: VideoFile, start_frame_number: int, end_frame_number: int
+) -> QuerySet[Frame]:
     """Read an inclusive frame range in source order."""
     return get_video_frames(video).filter(
         frame_number__gte=start_frame_number,
@@ -212,11 +212,11 @@ def get_video_frame_range(
 
 
 def create_video_frame_object(
-    video: "VideoFile",
+    video: VideoFile,
     frame_number: int,
     relative_path: str,
     extracted: bool = False,
-) -> "Frame":
+) -> Frame:
     from ._frames import _create_frame_object
 
     return _create_frame_object(
@@ -227,9 +227,7 @@ def create_video_frame_object(
     )
 
 
-def bulk_create_video_frames(
-    video: "VideoFile", frames_to_create: list["Frame"]
-) -> None:
+def bulk_create_video_frames(video: VideoFile, frames_to_create: list[Frame]) -> None:
     from ._frames import _bulk_create_frames
 
     return _bulk_create_frames(video, frames_to_create)

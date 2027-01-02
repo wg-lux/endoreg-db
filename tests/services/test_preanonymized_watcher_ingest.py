@@ -1,20 +1,20 @@
 from __future__ import annotations
 
+import hashlib
+
 # pyright: reportUnknownMemberType=false
 # pyright: reportPrivateUsage=false
-
 import json
-import hashlib
 import tempfile
-from types import SimpleNamespace
-from typing import cast
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 
 import pytest
-from django.test import TestCase, override_settings
 from django.db import transaction
+from django.test import TestCase, override_settings
 
 from endoreg_db.models import (
     Center,
@@ -24,16 +24,16 @@ from endoreg_db.models import (
     SensitiveMeta,
     UploadJob,
 )
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.services.hub.ingest import process_preanonymized_watcher_file
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.hub import ingest
+from endoreg_db.services.hub.ingest import process_preanonymized_watcher_file
 from endoreg_db.services.hub.payloads import PreanonymizedIngestPayload
 from endoreg_db.services.hub.watcher_handoff import WatcherFileNotReadyError
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.services.raw_pdf_files.validation import (
     validate_report_metadata_annotation,
 )
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import get_runtime_paths
 from tests.helpers.pdf import render_single_page_pdf
 
 

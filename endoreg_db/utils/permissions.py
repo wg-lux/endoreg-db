@@ -15,13 +15,12 @@ from typing import TYPE_CHECKING, ParamSpec, Protocol, TypeAlias, cast
 
 from django.conf import settings
 from django.http import HttpResponse, StreamingHttpResponse
-from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
-from rest_framework.request import Request
-
 from lx_dtypes.models.contracts.permission_runtime import (
     DynamicPermissionConfigPayload,
     PermissionMode,
 )
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
+from rest_framework.request import Request
 
 if TYPE_CHECKING:
     from rest_framework.views import APIView

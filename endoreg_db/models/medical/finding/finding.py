@@ -6,11 +6,13 @@ from typing import TYPE_CHECKING, Any
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+
 from endoreg_db.models.other.tag import Tag
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models import (
         FindingClassification,
         FindingIntervention,
@@ -26,21 +28,27 @@ class Finding(models.Model):
         max_length=255, blank=True, null=True
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
-    finding_types: "models.ManyToManyField[FindingType, FindingType]" = (
+    finding_types: models.ManyToManyField[FindingType, FindingType] = (
         models.ManyToManyField("FindingType", blank=True, related_name="findings")
     )
-    finding_interventions: "models.ManyToManyField[FindingIntervention, FindingIntervention]" = models.ManyToManyField(
+    finding_interventions: models.ManyToManyField[
+        FindingIntervention, FindingIntervention
+    ] = models.ManyToManyField(
         "FindingIntervention", blank=True, related_name="findings"
     )
-    caused_by_interventions: "models.ManyToManyField[FindingIntervention, FindingIntervention]" = models.ManyToManyField(
+    caused_by_interventions: models.ManyToManyField[
+        FindingIntervention, FindingIntervention
+    ] = models.ManyToManyField(
         "FindingIntervention", blank=True, related_name="causes_findings"
     )
-    finding_classifications: "models.ManyToManyField[FindingClassification, FindingClassification]" = models.ManyToManyField(
+    finding_classifications: models.ManyToManyField[
+        FindingClassification, FindingClassification
+    ] = models.ManyToManyField(
         "FindingClassification", blank=True, related_name="findings"
     )
-    information_sources: "models.ManyToManyField[InformationSource, InformationSource]" = models.ManyToManyField(
-        "InformationSource", blank=True, related_name="findings"
-    )
+    information_sources: models.ManyToManyField[
+        InformationSource, InformationSource
+    ] = models.ManyToManyField("InformationSource", blank=True, related_name="findings")
     objects = NameNaturalKeyManager["Finding"]()
 
     if TYPE_CHECKING:
@@ -58,7 +66,7 @@ class Finding(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def get_finding_types(self) -> models.QuerySet["FindingType"]:
+    def get_finding_types(self) -> models.QuerySet[FindingType]:
         """
         Return all finding types associated with this finding.
 
@@ -69,7 +77,7 @@ class Finding(models.Model):
 
     def get_classifications(
         self, classification_type: str = ""
-    ) -> models.QuerySet["FindingClassification"]:
+    ) -> models.QuerySet[FindingClassification]:
         """
         Retrieve all classifications associated with this finding, optionally filtered by classification type.
 
@@ -85,7 +93,7 @@ class Finding(models.Model):
             )
         return self.finding_classifications.all()
 
-    def get_location_classifications(self) -> models.QuerySet["FindingClassification"]:
+    def get_location_classifications(self) -> models.QuerySet[FindingClassification]:
         """
         Retrieve all related FindingClassification objects with classification type 'location'.
 
@@ -98,7 +106,7 @@ class Finding(models.Model):
 
     def get_morphology_classifications(
         self,
-    ) -> models.QuerySet["FindingClassification"]:
+    ) -> models.QuerySet[FindingClassification]:
         """
         Retrieve all related FindingClassification objects with classification type 'morphology'.
 
@@ -150,7 +158,7 @@ class FindingTagAssignment(models.Model):
     @transaction.atomic
     def assign(
         cls, finding: Finding, name: str, *, actor_id: int | None = None
-    ) -> "FindingTagAssignment":
+    ) -> FindingTagAssignment:
         name = name.strip()
         if not name or len(name) > Tag.NAME_MAX_LENGTH:
             raise ValidationError("A finding tag must contain 1 to 100 characters.")

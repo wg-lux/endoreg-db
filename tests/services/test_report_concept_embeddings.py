@@ -2,40 +2,40 @@ from __future__ import annotations
 
 import json
 from io import StringIO
-from typing import TYPE_CHECKING, Literal, cast
 from math import isclose
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal, cast
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
-from unittest.mock import Mock
-from pydantic import ValidationError
 from lx_dtypes.models.contracts.text_embedding import (
     EmbeddingSpace,
     ReportConceptSpan,
     TextEmbedding,
 )
+from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from pydantic import ValidationError
 
 from endoreg_db.models import (
     Center,
-    Patient,
     Examination,
-    PatientExamination,
     Finding,
-    PatientFinding,
     FindingClassification,
     FindingClassificationChoice,
+    Patient,
+    PatientExamination,
+    PatientFinding,
     PatientFindingClassification,
 )
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.medical.finding.finding import FindingTagAssignment
 from endoreg_db.models.report.concept_embedding import ReportConceptEmbedding
-from endoreg_db.utils.paths import get_report_embedding_model_path
+from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.reports.concept_embeddings import (
     SpacyReportTextEmbedder,
     anonymized_report_hash,
@@ -43,9 +43,8 @@ from endoreg_db.services.reports.concept_embeddings import (
     default_report_text_embedder,
     similarity_rows,
 )
-from endoreg_db.services.media.state import update_media_state
+from endoreg_db.utils.paths import get_report_embedding_model_path
 from tests.helpers.media_states import create_media_state
-
 
 if TYPE_CHECKING:
     import spacy
@@ -362,6 +361,7 @@ def test_stored_vectors_are_immutable(report: RawPdfFile) -> None:
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_retries_create_one_vector(report: RawPdfFile) -> None:
     from concurrent.futures import ThreadPoolExecutor
+
     from django.db import close_old_connections
 
     request, provider = span(report), RecordingEmbedder()
@@ -416,6 +416,7 @@ def test_default_embedder_is_the_pinned_large_model(
 
 def test_provisioned_model_inventory() -> None:
     import yaml
+
     from endoreg_db.utils.hashs import get_file_hash
 
     root = get_report_embedding_model_path()

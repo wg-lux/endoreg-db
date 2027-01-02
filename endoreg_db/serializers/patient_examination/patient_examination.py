@@ -4,14 +4,6 @@ from __future__ import annotations
 from datetime import date
 from typing import Protocol, TypedDict, cast
 
-from rest_framework import serializers
-from rest_framework.request import Request
-
-from endoreg_db.models.administration.person.patient.patient import Patient
-from endoreg_db.models.medical.examination.examination import Examination
-from endoreg_db.models.medical.finding.finding import Finding
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     parse_dtypes_record_persistence_payload,
 )
@@ -21,6 +13,14 @@ from lx_dtypes.models.contracts.patient_examination import (
 )
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from lx_dtypes.terminology.terminology_service import TerminologyError
+from rest_framework import serializers
+from rest_framework.request import Request
+
+from endoreg_db.models.administration.person.patient.patient import Patient
+from endoreg_db.models.medical.examination.examination import Examination
+from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.services.centers.access import resolve_allowed_center_ids
 
 
 class _PatientExaminationOutputLike(Protocol):

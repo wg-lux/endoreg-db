@@ -12,8 +12,8 @@ from django.core.files.base import ContentFile
 from pytest import MonkeyPatch
 
 import endoreg_db.utils.frame_stream as frame_stream
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.schemas.video_storage import CanonicalFrameTimeline
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 
 
 @pytest.mark.no_db
@@ -556,7 +556,6 @@ def test_real_irregular_decode_preserves_pixels_and_nonzero_origin(
     ] == frame_stream.probe_video_frame_pts(path)
     assert [sample.frame_number for sample in samples] == [0, 1, 2, 3]
     from endoreg_db.services.video_files import frame_coordinates
-
     from endoreg_db.services.video_storage.canonical_timelines import (
         capture_canonical_timeline,
     )

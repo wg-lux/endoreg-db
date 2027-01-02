@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 from pathlib import Path
 
 import pytest
@@ -93,7 +92,7 @@ def test_performance_csv_escapes_text(tmp_path: Path, prefix: str) -> None:
     run.error = f"{prefix}test"
     output = tmp_path / "performance.csv"
     Command()._write_csv(output, [run])
-    assert output.read_bytes().endswith(f",'{prefix}test\r\n".encode("utf-8"))
+    assert output.read_bytes().endswith(f",'{prefix}test\r\n".encode())
 
 
 def test_performance_csv_preserves_numbers(tmp_path: Path) -> None:

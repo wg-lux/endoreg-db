@@ -27,7 +27,7 @@ NetworkNodeCenter: TypeAlias = "Center | None"
 
 
 class NetworkNodeManager(models.Manager["NetworkNode"]):
-    def get_by_node_key(self, node_key: str) -> "NetworkNode":
+    def get_by_node_key(self, node_key: str) -> NetworkNode:
         return self.get(node_key=node_key)
 
 
@@ -54,7 +54,7 @@ class NetworkNode(models.Model):
     shared_secret_hash: models.CharField[Any, Any] = models.CharField(
         max_length=255, blank=True, default=""
     )
-    owning_center: models.ForeignKey["NetworkNodeCenter"] = models.ForeignKey(
+    owning_center: models.ForeignKey[NetworkNodeCenter] = models.ForeignKey(
         "Center",
         null=True,
         blank=True,

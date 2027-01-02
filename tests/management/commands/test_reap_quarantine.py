@@ -10,8 +10,8 @@ from typing import Any, cast
 
 import pytest
 from django.contrib.auth.models import User
-from django.core.management.base import CommandError
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from lx_dtypes.models.contracts.management_command import (
     ReapQuarantineCommandOptionsPayload,
 )
@@ -19,9 +19,9 @@ from pydantic import ValidationError
 from pytest import MonkeyPatch
 
 from endoreg_db.config.env import RUNTIME_ROOT_ENV
-from endoreg_db.utils.paths import clear_runtime_paths_cache
 from endoreg_db.management.commands import reap_quarantine as reap_command
 from endoreg_db.models.hub.quarantine_item import QuarantineItem
+from endoreg_db.utils.paths import clear_runtime_paths_cache
 
 pytestmark = pytest.mark.django_db
 

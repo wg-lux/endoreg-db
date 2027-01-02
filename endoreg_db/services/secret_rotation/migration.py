@@ -9,11 +9,11 @@ from django.db import transaction
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import current_identity_keyring
-from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.administration.person.examiner.examiner import Examiner
+from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.services.secret_rotation.identity import (
-    ReviewedIdentity,
     ReviewedExaminer,
+    ReviewedIdentity,
     identity_rotation_transaction,
     migrate_identity_group,
     migrate_reviewed_examiner,

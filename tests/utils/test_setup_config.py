@@ -3,9 +3,9 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 from lx_dtypes.models.contracts.setup_config import SetupConfigDataPayload
 from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+from pydantic import ValidationError
 
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.paths import get_runtime_paths

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from endoreg_db.models.media.video.video_file import VideoFile
-
-
 from typing import TYPE_CHECKING
 
 from rest_framework import serializers
+
+from endoreg_db.models.media.video.video_file import VideoFile
 
 if TYPE_CHECKING:
     _ModelSerializerMeta = serializers.ModelSerializer.Meta

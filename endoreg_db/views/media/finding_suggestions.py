@@ -1,16 +1,18 @@
 from typing import cast
+
 from django.contrib.auth.models import Group, User
-from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
+from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist
 from django.shortcuts import get_object_or_404
+from lx_dtypes.terminology.terminology_service import TerminologyError
 from pydantic import ValidationError
-from rest_framework.permissions import IsAuthenticated, BasePermission
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView
-from lx_dtypes.terminology.terminology_service import TerminologyError
+
 from endoreg_db.authz.policy import satisfies
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView
 from endoreg_db.services.centers.access import resolve_allowed_center_ids
 from endoreg_db.services.reports.finding_review import finding_suggestions
 

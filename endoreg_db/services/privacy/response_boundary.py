@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import csv
-from itertools import chain
+import json
 from collections.abc import Callable, Iterable, Mapping
+from itertools import chain
 from sys import getrecursionlimit
 from typing import BinaryIO, cast
 
@@ -16,6 +16,7 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
+
 from endoreg_db import endoreg_rust_backend as native
 
 _IDENTITY_ERROR = "Patient identity hashes must remain on the source node"

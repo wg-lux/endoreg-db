@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime
 from collections.abc import Callable
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
-from lx_dtypes.models.contracts.media_workflow_api import StateSource
 from django.db import transaction
 from django.utils import timezone
+from lx_dtypes.models.contracts.media_workflow_api import StateSource
 
 from endoreg_db.models import Center, VideoFile, VideoState
-from tests.helpers.media_states import create_media_state
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.state.audit_ledger import AuditLedger
@@ -48,6 +47,7 @@ from endoreg_db.services.media.state import (
 from endoreg_db.services.patient_identity.verification import (
     update_sensitive_meta_verification,
 )
+from tests.helpers.media_states import create_media_state
 
 pytestmark = pytest.mark.django_db
 

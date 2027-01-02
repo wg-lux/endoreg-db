@@ -26,7 +26,6 @@ def _patient() -> Patient:
 
 
 def _select_complete_examination(case: Case) -> None:
-    from endoreg_db.models import Examination, PatientExamination
     from lx_dtypes.models.contracts.dtypes_record_persistence import (
         DtypesRecordPersistencePayload,
     )
@@ -34,6 +33,8 @@ def _select_complete_examination(case: Case) -> None:
         CaseExaminationSelection,
         ExaminationRevisionCreate,
     )
+
+    from endoreg_db.models import Examination, PatientExamination
     from endoreg_db.services.cases.examination_revisions import (
         capture_examination_revision,
         finalize_examination_revision,

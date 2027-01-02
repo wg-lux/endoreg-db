@@ -1,13 +1,11 @@
 from __future__ import annotations
-from endoreg_db.utils.paths import get_runtime_paths
 
 import json
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
-from collections.abc import Callable
 
 import pytest
 from django.core.files.base import ContentFile
@@ -17,16 +15,16 @@ from django.db.models.fields.files import FieldFile
 from pytest import MonkeyPatch
 
 from endoreg_db.models import Center, VideoFile
-from endoreg_db.services.video_storage import processed_transcode as service
-from endoreg_db.services.video_storage import generation_cleanup as cleanup
-from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
-from endoreg_db.utils.paths import to_protected_media_relative
-from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
 from endoreg_db.schemas.video_storage import VideoArtifactProbe, VideoTimelineContract
+from endoreg_db.services.streaming import hls_media as hls_media
+from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
+from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.services.video_storage import generation_cleanup as cleanup
+from endoreg_db.services.video_storage import processed_transcode as service
 from endoreg_db.utils.encryption.encrypted import MAGIC
 from endoreg_db.utils.file_operations import get_file_hash
-from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.utils.paths import get_runtime_paths, to_protected_media_relative
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
 
 pytestmark = pytest.mark.django_db

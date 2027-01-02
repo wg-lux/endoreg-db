@@ -7,8 +7,13 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
-from endoreg_db.models import Center, Examiner, PortalUserInfo, RawPdfFile
-from endoreg_db.models import ReportLlmInferenceJob
+from endoreg_db.models import (
+    Center,
+    Examiner,
+    PortalUserInfo,
+    RawPdfFile,
+    ReportLlmInferenceJob,
+)
 from endoreg_db.schemas.report_llm import ReportLlmDispatchResult
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"

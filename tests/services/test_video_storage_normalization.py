@@ -11,10 +11,10 @@ from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import (
     Center,
     Frame,
-    VideoFile,
-    LabelVideoSegment,
-    Label,
     ImageClassificationAnnotation,
+    Label,
+    LabelVideoSegment,
+    VideoFile,
 )
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.video_storage import (
@@ -25,15 +25,15 @@ from endoreg_db.schemas.video_storage import (
     VideoSourceTimelineEvidence,
     VideoTimelineContract,
 )
-from endoreg_db.services.video_storage import workflow as normalization
+from endoreg_db.services.video_storage import canonical_timelines
 from endoreg_db.services.video_storage import contracts as storage_contracts
+from endoreg_db.services.video_storage import workflow as normalization
 from endoreg_db.services.video_storage.validation import (
     assert_normalization_source_supported,
 )
-from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
-from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
 from tests.helpers.video_timeline import constant_rate_video_metadata
 

@@ -1,35 +1,35 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Protocol, cast
 from collections.abc import Callable
+from typing import Any, Protocol, cast
 
 from django.contrib.admin.views.decorators import staff_member_required  # pyright: ignore[reportUnknownVariableType]
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
-from django.db import transaction
-
-from rest_framework import serializers, status, viewsets
-from rest_framework.exceptions import APIException
-from rest_framework.fields import get_error_detail
-from rest_framework.decorators import action
-from rest_framework.request import Request
-from rest_framework.response import Response
-from pydantic import BaseModel, ValidationError as PydanticValidationError
-
-from endoreg_db.authz.permissions import PolicyPermission
-from endoreg_db.models.administration.person.patient.patient import Patient
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.models.medical.patient.patient_finding import PatientFinding
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.serializers.patient import PatientSerializer
 from lx_dtypes.models.contracts.patient_view import (
     PatientDeletionRelatedObjectsPayload,
     PatientDeletionSafetyPayload,
     PatientPseudonymPayload,
 )
+from pydantic import BaseModel
+from pydantic import ValidationError as PydanticValidationError
+from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
+from rest_framework.fields import get_error_detail
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.models.administration.person.patient.patient import Patient
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.medical.patient.patient_finding import PatientFinding
+from endoreg_db.serializers.patient import PatientSerializer
 from endoreg_db.views.access_control import (
     assert_center_id_allowed,
     filter_center_scoped_queryset,
@@ -197,6 +197,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
                 from lx_dtypes.models.ledger.medical.Write import (
                     PatientMedicalLedgerCreate,
                 )
+
                 from endoreg_db.services.interoperability.medical_ledger import (
                     MedicalLedgerIdempotencyConflict,
                     MedicalLedgerIdempotencyKeyInvalid,
@@ -258,6 +259,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
         del pk
         try:
             from lx_dtypes.models.ledger.medical.Write import PatientMedicationCreate
+
             from endoreg_db.services.interoperability.medical_ledger import (
                 MedicalLedgerReferenceConflict,
                 create_patient_medication,
@@ -301,6 +303,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
             return _medical_resource_not_found_response()
         try:
             from lx_dtypes.models.ledger.medical.Write import PatientMedicationUpdate
+
             from endoreg_db.services.interoperability.medical_ledger import (
                 MedicalLedgerPatientResourceNotFound,
                 MedicalLedgerReferenceConflict,
@@ -341,6 +344,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
             from lx_dtypes.models.ledger.medical.Write import (
                 PatientMedicationScheduleCreate,
             )
+
             from endoreg_db.services.interoperability.medical_ledger import (
                 MedicalLedgerPatientResourceNotFound,
                 create_patient_medication_schedule,
@@ -386,6 +390,7 @@ class PatientViewSet(viewsets.ModelViewSet[Patient]):
             from lx_dtypes.models.ledger.medical.Write import (
                 PatientMedicationScheduleUpdate,
             )
+
             from endoreg_db.services.interoperability.medical_ledger import (
                 MedicalLedgerPatientResourceNotFound,
                 update_patient_medication_schedule,

@@ -9,11 +9,12 @@ if TYPE_CHECKING:
     from endoreg_db.models.administration.qualification.qualification import (
         Qualification,
     )
+
     from .shift_type import ShiftType
 
 
 class ShiftManager(models.Manager["Shift"]):
-    def get_queryset(self) -> models.QuerySet["Shift"]:
+    def get_queryset(self) -> models.QuerySet[Shift]:
         """
         Returns a queryset of active shifts.
 
@@ -50,7 +51,7 @@ class Shift(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def center_shifts(self) -> models.QuerySet["CenterShift"]: ...
+        def center_shifts(self) -> models.QuerySet[CenterShift]: ...
 
     objects = ShiftManager()
 

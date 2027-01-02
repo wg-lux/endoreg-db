@@ -4,6 +4,7 @@ from typing import Protocol, cast
 import pytest
 from django.core.exceptions import ObjectDoesNotExist
 from django.test import TestCase
+from lx_dtypes.models.contracts.video_segments import SegmentCrudPayload
 
 from endoreg_db.models import (
     Frame,
@@ -17,7 +18,6 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.serializers import LabelVideoSegmentSerializer
 from endoreg_db.services.video_storage.workflow import persist_video_source_timeline
 from endoreg_db.utils.file_operations import safe_rmtree
-from lx_dtypes.models.contracts.video_segments import SegmentCrudPayload
 
 from ..helpers.data_loader import load_data
 from ..helpers.default_objects import (

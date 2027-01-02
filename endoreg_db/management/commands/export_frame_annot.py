@@ -16,8 +16,8 @@ from pydantic import ValidationError
 
 from endoreg_db.export.frames.export_frames_with_labels import (
     AnnotationExporterClient,
-    export_config,
     ExportJobFailedError,
+    export_config,
 )
 
 # Usage Example:
@@ -271,7 +271,7 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                "Exported %s rows to %s" % (result.row_count, result.output_path)
+                f"Exported {result.row_count} rows to {result.output_path}"
             )
         )
 

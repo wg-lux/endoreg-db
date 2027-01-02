@@ -3,29 +3,28 @@
 # pyright: reportPrivateUsage=false
 from pathlib import Path
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from django.db import transaction
-
-from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.hub.cleanup import (
-    additional_source_paths,
     UploadSourceCleanupBlocker,
+    additional_source_paths,
 )
-from endoreg_db.services.video_storage.generation_cleanup import _owned_path
-from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.services.hub.upload_job_files import (
     DISPOSABLE_ROLES,
     has_other_file_owner,
     mark_inventory_file_removed,
 )
+from endoreg_db.services.imports.lease import LeaseVerdict, database_now, lease_phase
+from endoreg_db.services.runtime.status_writers import set_upload_job_cleanup_status
+from endoreg_db.services.video_storage.generation_cleanup import _owned_path
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import get_runtime_paths
 
 
 def check_original(source: Path, digest: str) -> None:

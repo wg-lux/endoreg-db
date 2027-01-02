@@ -9,10 +9,27 @@ from typing import Literal, cast
 
 from django.db.models import Q
 from django.db.models.fields.files import FieldFile
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryAction,
+    MediaRecoveryCheck,
+    MediaRecoveryDeletionBlocker,
+    MediaRecoveryInventoryObservation,
+    MediaRecoveryInventoryRole,
+)
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryArtifactFacts as FileFact,
+)
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryFactsPayload as VideoRecoveryFacts,
+)
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryInventoryFacts as InventoryFact,
+)
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryInventoryRoots as InventoryRoots,
+)
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.media.operation_gate import blocking_media_leases
-from endoreg_db.services.imports.lease import LeaseVerdict, lease_phase, database_now
 from endoreg_db.config.secret_keyring import configured_master_keys
 from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.hub.upload_job import UploadJob
@@ -38,27 +55,18 @@ from endoreg_db.services.hub.upload_job_files import (
     has_other_file_owner,
     inventory_path,
 )
+from endoreg_db.services.imports.lease import LeaseVerdict, database_now, lease_phase
+from endoreg_db.services.media.operation_gate import blocking_media_leases
 from endoreg_db.services.media.recovery.video_actions import (
     recovery_video_reprocessing_permitted,
-)
-from endoreg_db.services.privacy.quality_evaluation import (
-    direct_identifier_erasure_complete,
 )
 from endoreg_db.services.patient_identity.validated_media_identity import (
     committed_video_examination,
 )
-from endoreg_db.utils.paths import EndoregPathsModel, get_runtime_paths
-from lx_dtypes.models.contracts.media_recovery import (
-    MediaRecoveryAction,
-    MediaRecoveryArtifactFacts as FileFact,
-    MediaRecoveryCheck,
-    MediaRecoveryDeletionBlocker,
-    MediaRecoveryFactsPayload as VideoRecoveryFacts,
-    MediaRecoveryInventoryFacts as InventoryFact,
-    MediaRecoveryInventoryObservation,
-    MediaRecoveryInventoryRole,
-    MediaRecoveryInventoryRoots as InventoryRoots,
+from endoreg_db.services.privacy.quality_evaluation import (
+    direct_identifier_erasure_complete,
 )
+from endoreg_db.utils.paths import EndoregPathsModel, get_runtime_paths
 
 
 def _field_path(field: FieldFile) -> Path | None:

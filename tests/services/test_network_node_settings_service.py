@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from endoreg_db.models import Center
-from endoreg_db.models import NetworkNode
+from endoreg_db.models import Center, NetworkNode
 from endoreg_db.services.hub.network_nodes import (
     NetworkNodeValidationError,
     create_network_node,

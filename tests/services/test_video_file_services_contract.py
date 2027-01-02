@@ -1,37 +1,35 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.core.files.base import ContentFile
+from pytest import MonkeyPatch
 
 import endoreg_db.services.video_files as video_file_services
 import endoreg_db.services.video_files.queries as video_query_services
-from endoreg_db.services.video_files._imports import check_storage_capacity
-from endoreg_db.utils import file_operations
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.video.storage_mode import VideoStorageMode
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.services.video_files._imports import check_storage_capacity
 from endoreg_db.services.video_files.anonymization import (
     anonymize_video_file,
     rebuild_processed_video_without_outside_frames,
 )
 from endoreg_db.services.video_files.frames import (
-    get_video_frame,
-    get_video_frames,
-    get_video_frame_number,
-    get_video_frame_range,
-    get_video_frame_path,
-    get_video_frame_paths,
     delete_video_frame_range,
     extract_video_frame_range,
     extract_video_frames,
+    get_video_frame,
+    get_video_frame_number,
+    get_video_frame_path,
+    get_video_frame_paths,
+    get_video_frame_range,
+    get_video_frames,
 )
 from endoreg_db.services.video_files.metadata import get_video_fps
 from endoreg_db.services.video_files.queries import (
@@ -49,6 +47,7 @@ from endoreg_db.services.video_files.types import (
     VideoArtifactKind,
     parse_video_artifact_kind,
 )
+from endoreg_db.utils import file_operations
 
 
 @pytest.fixture
@@ -287,10 +286,10 @@ def test_video_pipeline_and_anonymization_services_preserve_wrappers(
     monkeypatch: MonkeyPatch,
 ) -> None:
     from endoreg_db.services.video_files import (
-        post_validation_blackening as video_post_validation_blackening,
+        _anonymization as video_file_anonymize,
     )
     from endoreg_db.services.video_files import (
-        _anonymization as video_file_anonymize,
+        post_validation_blackening as video_post_validation_blackening,
     )
 
     anonymize_calls: list[tuple[VideoFile, bool]] = []

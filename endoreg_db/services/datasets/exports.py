@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
 from collections.abc import Sequence
+from typing import TYPE_CHECKING, cast
 
 from django.db.models import QuerySet
 from lx_dtypes.models.contracts.aidataset_export import (
@@ -13,17 +13,15 @@ from lx_dtypes.models.contracts.aidataset_export import (
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.ledger.p_video.Pydantic import PatientVideoFile
 
-from endoreg_db.utils.model_fields import (
-    model_bool as _model_bool,
-    model_datetime as _model_datetime,
-    model_int as _model_int,
-    model_optional_int as _model_optional_int,
-    model_optional_text as _model_optional_text,
-    model_text as _model_text,
-    model_value as _model_value,
-)
 from endoreg_db.services.hub.deployment import local_study_server_mode_enabled
 from endoreg_db.services.media.export_policy import validated_export_video_filter
+from endoreg_db.utils.model_fields import model_bool as _model_bool
+from endoreg_db.utils.model_fields import model_datetime as _model_datetime
+from endoreg_db.utils.model_fields import model_int as _model_int
+from endoreg_db.utils.model_fields import model_optional_int as _model_optional_int
+from endoreg_db.utils.model_fields import model_optional_text as _model_optional_text
+from endoreg_db.utils.model_fields import model_text as _model_text
+from endoreg_db.utils.model_fields import model_value as _model_value
 
 if TYPE_CHECKING:
     from endoreg_db.models.aidataset.aidataset import AIDataSet

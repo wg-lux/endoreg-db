@@ -1,18 +1,19 @@
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import time
-import json
 from io import StringIO
 from threading import Barrier
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection
+from lx_dtypes.models.ledger.medical.Write import PatientMedicalLedgerCreate
 
 from endoreg_db.models import (
     Disease,
@@ -37,7 +38,6 @@ from endoreg_db.services.interoperability import medical_ledger as medical_ledge
 from endoreg_db.services.interoperability.medical_ledger import (
     create_patient_medical_ledger,
 )
-from lx_dtypes.models.ledger.medical.Write import PatientMedicalLedgerCreate
 
 
 def _pk(instance: object) -> int:
@@ -490,6 +490,7 @@ def test_parallel_identical_requests_create_one_graph_and_one_receipt() -> None:
 
 def test_completed_case_import_replays_after_closure_without_new_writes() -> None:
     from django.utils import timezone
+
     from endoreg_db.models import Case
 
     patient = _patient("Closed replay")

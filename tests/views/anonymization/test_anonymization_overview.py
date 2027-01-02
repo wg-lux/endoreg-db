@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from typing import Any, cast
 from uuid import NAMESPACE_URL, uuid5
@@ -6,44 +7,43 @@ import pytest
 from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.core.files.base import ContentFile
-from django.db.models.fields.files import FieldFile
-from django.utils import timezone
-from django.test import override_settings
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
-from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
-from rest_framework import status
 from django.core.files.uploadedfile import SimpleUploadedFile  # <--- Import this
-import json
+from django.db import connection
+from django.db.models.fields.files import FieldFile
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from endoreg_db.helpers.typing import m2m_add_relation
-from endoreg_db.schemas.import_processing import ImportProcessingEvent
-from endoreg_db.services.imports.processing import update_import_processing_stack
 
 # Import your models
 from endoreg_db.models import (
-    VideoFile,
-    RawPdfFile,
-    VideoState,
-    RawPdfState,
     Center,
-    UploadJob,
-    VideoHlsArtifact,
     PortalUserInfo,
+    RawPdfFile,
+    RawPdfState,
     SensitiveMeta,
+    UploadJob,
+    VideoFile,
+    VideoHlsArtifact,
+    VideoState,
 )
 from endoreg_db.models.state.anonymization import AnonymizationState
 from endoreg_db.models.state.video_segment_validation import SegmentAnnotationStatus
+from endoreg_db.schemas.import_processing import ImportProcessingEvent
+from endoreg_db.serializers.misc.file_overview import current_overview_hls_artifacts
+from endoreg_db.services.imports.processing import update_import_processing_stack
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.privacy.workflow import AnonymizationService
+from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.views.anonymization.overview import (
     AnonymizationOverviewView,
     UploadJobRetryView,
     anonymization_status,
     start_anonymization,
 )
-from endoreg_db.services.privacy.workflow import AnonymizationService
-from endoreg_db.serializers.misc.file_overview import current_overview_hls_artifacts
-from endoreg_db.services.streaming import hls_media as hls_media
-from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 
@@ -1340,6 +1340,7 @@ def test_start_reset_video_reprocesses_existing_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from unittest.mock import Mock
+
     from endoreg_db.services.privacy import workflow
 
     def file_exists(field: FieldFile) -> bool:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -23,23 +24,23 @@ class ReportReaderFlag(models.Model):
         @property
         def report_reader_configs_patient_info_line(
             self,
-        ) -> models.QuerySet["ReportReaderConfig"]: ...
+        ) -> models.QuerySet[ReportReaderConfig]: ...
         @property
         def report_reader_configs_endoscope_info_line(
             self,
-        ) -> models.QuerySet["ReportReaderConfig"]: ...
+        ) -> models.QuerySet[ReportReaderConfig]: ...
         @property
         def report_reader_configs_examiner_info_line(
             self,
-        ) -> models.QuerySet["ReportReaderConfig"]: ...
+        ) -> models.QuerySet[ReportReaderConfig]: ...
         @property
         def report_reader_configs_cut_off_below(
             self,
-        ) -> models.QuerySet["ReportReaderConfig"]: ...
+        ) -> models.QuerySet[ReportReaderConfig]: ...
         @property
         def report_reader_configs_cut_off_above(
             self,
-        ) -> models.QuerySet["ReportReaderConfig"]: ...
+        ) -> models.QuerySet[ReportReaderConfig]: ...
 
     def natural_key(self) -> tuple[str]:
         return (self.name,)

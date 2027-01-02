@@ -51,41 +51,38 @@ from endoreg_db.services.media.export_policy import (
     validated_export_video_filter,
 )
 from endoreg_db.services.media.operation_gate import create_video_stream_lease
-from endoreg_db.services.video_files.segment_coordinates import (
-    SegmentCoordinateError,
-    bundle_frame_ancestry,
+from endoreg_db.services.streaming.seekable_media_input import (
+    SeekableFieldFile,
+    serve_seekable_media_input,
 )
 from endoreg_db.services.video_files._time import video_source_timeline
 from endoreg_db.services.video_files.frame_coordinates import (
     artifact_frame_timeline,
     validate_frame_timeline_coordinate,
 )
-from endoreg_db.utils.video.timeline import (
-    validate_presentation_timestamp_seconds,
-    validate_stream_time_base,
+from endoreg_db.services.video_files.io import get_video_frame_dir_path
+from endoreg_db.services.video_files.segment_coordinates import (
+    SegmentCoordinateError,
+    bundle_frame_ancestry,
 )
 from endoreg_db.services.video_storage.frame_provenance import (
     VideoProvenanceBundle,
     presentation_timestamp_identity,
     resolve_video_provenance,
 )
-from endoreg_db.services.streaming.seekable_media_input import (
-    SeekableFieldFile,
-    serve_seekable_media_input,
-)
-from endoreg_db.services.video_files.io import get_video_frame_dir_path
-from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.encryption.storage_materialization import (
     materialized_plaintext_field_file,
 )
+from endoreg_db.utils.ffmpeg_wrapper import extract_frames as ffmpeg_extract_frames
 from endoreg_db.utils.ffmpeg_wrapper import (
-    extract_frames as ffmpeg_extract_frames,
     extract_frames_by_presentation_timestamp as ffmpeg_extract_frames_by_pts,
+)
+from endoreg_db.utils.ffmpeg_wrapper import (
     extract_selected_frames as ffmpeg_extract_selected_frames,
+)
+from endoreg_db.utils.ffmpeg_wrapper import (
     extract_selected_frames_streamed as ffmpeg_extract_selected_frames_streamed,
 )
-from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_move_file,
@@ -94,17 +91,23 @@ from endoreg_db.utils.file_operations import (
     safe_rmtree,
     safe_unlink_file,
 )
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import (
     ensure_within_protected_media_root,
     normalize_protected_media_relative_path,
     resolve_existing_protected_media_path,
 )
+from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.storage_streaming import (
     field_file_has_decrypted_range_storage,
     local_plaintext_path_from_name,
     maybe_local_plaintext_path,
 )
-
+from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.utils.video.timeline import (
+    validate_presentation_timestamp_seconds,
+    validate_stream_time_base,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -923,7 +926,7 @@ def _export_videos_from_annotations(
                 strict_media_validation=strict_media_validation,
             ):
                 exported_ids.add(int(video.pk))
-        except (ValueError, FileNotFoundError, IOError) as exc:
+        except (OSError, ValueError, FileNotFoundError) as exc:
             if strict_media_validation:
                 raise
             logger.warning("Skipping video %s: %s", video.pk, exc)
@@ -1296,7 +1299,7 @@ def _transcode_video_to_frame_dir(
             ext=ext,
             overwrite=overwrite,
         )
-    except (ValueError, FileNotFoundError, IOError) as exc:
+    except (OSError, ValueError, FileNotFoundError) as exc:
         raise ValueError(f"processed video path missing for {video.pk}: {exc}") from exc
 
 

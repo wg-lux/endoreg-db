@@ -125,10 +125,10 @@ def test_changed_name_requires_explicit_reverification(
 def test_failed_verification_rolls_back_identity_update(
     sensitive_meta: SensitiveMeta, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from endoreg_db.services.patient_identity import verification
     from endoreg_db.schemas.sensitive_meta_verification import (
         SensitiveMetaVerificationCommand,
     )
+    from endoreg_db.services.patient_identity import verification
     from endoreg_db.services.patient_identity.verification import (
         SensitiveMetaVerificationResult,
     )

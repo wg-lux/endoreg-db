@@ -10,10 +10,8 @@ from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.media.pdf.report_file import (
-    AnonymExaminationReport,
-    DocumentType as DocumentTypeModel,
-)
+from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
+from endoreg_db.models.media.pdf.report_file import DocumentType as DocumentTypeModel
 
 DOCUMENT_TYPE_VALUES = tuple(
     DocumentTypeContract(option.value).value

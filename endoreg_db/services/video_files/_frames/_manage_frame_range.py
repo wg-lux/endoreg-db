@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-
 # Assuming ffmpeg_wrapper has or will have this function
 from endoreg_db.utils.file_operations import (
     safe_unlink_file,

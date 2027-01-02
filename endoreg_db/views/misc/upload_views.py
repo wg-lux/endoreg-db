@@ -9,17 +9,18 @@ from typing import TYPE_CHECKING, Protocol, TypeAlias, cast
 from django.core.files.uploadedfile import UploadedFile
 from django.db import DatabaseError
 from django.http import Http404
-from django.views.decorators.csrf import csrf_exempt
-from rest_framework.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils.decorators import method_decorator
-from rest_framework import status
-from rest_framework.request import Request
-from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
+from django.views.decorators.csrf import csrf_exempt
 from kombu.exceptions import OperationalError as KombuOperationalError
 from lx_dtypes.models.contracts.json_types import JsonScalar
+from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from endoreg_db.openapi import OpenApiAPIView as APIView
 
 
 class _MagicModule(Protocol):
@@ -35,15 +36,16 @@ def _mime_detector() -> _MagicModule | None:
         return None
 
 
-from endoreg_db.models.administration.center.center import Center
-from endoreg_db.models.hub.upload_job import UploadJob
-from endoreg_db.serializers.hub import UploadJobStatusSerializer
 from lx_dtypes.models.contracts import (
     UploadApiRequestPayload,
     validate_upload_api_request_payload,
 )
-from endoreg_db.services.hub import ingest
+
 from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.hub.upload_job import UploadJob
+from endoreg_db.serializers.hub import UploadJobStatusSerializer
+from endoreg_db.services.hub import ingest
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 
 if TYPE_CHECKING:
@@ -79,7 +81,7 @@ class _UploadJobFactoryWithoutCenter(Protocol):
         retention_policy: str,
         source_file_persisted: bool,
         cleanup_status: str,
-        processing_provenance: "UploadProvenance",
+        processing_provenance: UploadProvenance,
         allow_completed_reuse_without_media: bool,
     ) -> tuple[UploadJob, bool]: ...
 
@@ -101,7 +103,7 @@ class _UploadJobFactoryWithCenter(Protocol):
         retention_policy: str,
         source_file_persisted: bool,
         cleanup_status: str,
-        processing_provenance: "UploadProvenance",
+        processing_provenance: UploadProvenance,
         allow_completed_reuse_without_media: bool,
     ) -> tuple[UploadJob, bool]: ...
 
@@ -143,7 +145,7 @@ def _celery_upload_task_available() -> bool:
         return False
 
 
-def _celery_upload_task_dispatcher() -> "CeleryTaskDispatcher":
+def _celery_upload_task_dispatcher() -> CeleryTaskDispatcher:
     from endoreg_db.tasks import process_upload_job as process_upload_job_task
 
     return cast("CeleryTaskDispatcher", process_upload_job_task)
@@ -251,7 +253,7 @@ def _detected_content_type(
 
 
 def _prepare_api_upload(
-    view: "UploadFileView",
+    view: UploadFileView,
     request: Request,
     *,
     detect_mime_type: Callable[[UploadedFile[bytes]], str],
@@ -304,7 +306,7 @@ def _create_or_reuse_api_upload_job(
     prepared: _PreparedApiUpload,
     *,
     source_center: Center | None,
-    processing_provenance: "UploadProvenance",
+    processing_provenance: UploadProvenance,
 ) -> tuple[UploadJob, bool]:
     payload = prepared.request_payload
     idempotency_key = (

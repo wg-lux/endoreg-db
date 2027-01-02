@@ -23,7 +23,7 @@ class MedicalLedgerWriteReceipt(models.Model):
     record_ids: models.JSONField[dict[str, object], Any] = models.JSONField()
     created_at: models.DateTimeField[Any, Any] = models.DateTimeField(auto_now_add=True)
 
-    objects: ClassVar[models.Manager["MedicalLedgerWriteReceipt"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[models.Manager[MedicalLedgerWriteReceipt]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         models.Manager()
     )
 

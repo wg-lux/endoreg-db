@@ -1,18 +1,18 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeVar, cast
-from collections.abc import Callable
 
 from django.db import models, transaction
 from django.db.models import QuerySet
 from django.http import FileResponse
 from lx_dtypes.models.contracts.ai_dataset import (
-    AIModelType,
     AIDataSetAttachmentResultContract,
     AIDataSetAttachVideoContract,
     AIDataSetCreateContract,
+    AIModelType,
     DatasetType,
 )
 from lx_dtypes.models.contracts.application_settings import (
@@ -21,7 +21,6 @@ from lx_dtypes.models.contracts.application_settings import (
 from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -36,17 +35,18 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import api_view
 from endoreg_db.services.application_settings.ai_dataset_export import (
     create_ai_dataset_export,
     prepare_ai_dataset_export_download,
 )
-from endoreg_db.services.datasets.training_selection import AnnotationSourceScope
 from endoreg_db.services.datasets.frame_buckets import (
     build_frame_bucket_distribution,
 )
 from endoreg_db.services.datasets.training_manifests import (
     build_frame_multilabel_training_manifest,
 )
+from endoreg_db.services.datasets.training_selection import AnnotationSourceScope
 from endoreg_db.services.privacy.response_boundary import (
     IdentityValidatedJsonFileResponse,
 )

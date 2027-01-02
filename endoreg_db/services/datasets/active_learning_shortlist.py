@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.aidataset.aidataset import AIDataSet
-from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.label.label_set import LabelSet
+from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.services.annotations.segment_identity import (
     non_segment_derived_annotation_filter,

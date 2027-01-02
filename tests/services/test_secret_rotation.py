@@ -10,11 +10,11 @@ import yaml
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.core.files.base import ContentFile
-from django.core.management import call_command, CommandError
+from django.core.management import CommandError, call_command
 from django.core.signing import BadSignature, Signer
 from django.test import override_settings
 
-from endoreg_db.config.secret_keyring import load_keyring, configured_signing_keys
+from endoreg_db.config.secret_keyring import configured_signing_keys, load_keyring
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.encryption.encryption import (
     encrypt_stream,
@@ -330,14 +330,15 @@ def test_online_storage_rotation_defers_playback_and_preserves_video_hash(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import hashlib
+
     from endoreg_db.models.administration.center.center import Center
-    from endoreg_db.models.metadata.model_meta import ModelMeta
     from endoreg_db.models.media.video.video_file import VideoFile
-    from endoreg_db.services.secret_rotation import storage as service
+    from endoreg_db.models.metadata.model_meta import ModelMeta
     from endoreg_db.services.media.operation_gate import (
         create_video_stream_lease,
         release_media_operation_lease,
     )
+    from endoreg_db.services.secret_rotation import storage as service
 
     old, new = b"o" * 32, b"n" * 32
     # Session-seeded weights belong to a different fixture's storage boundary.

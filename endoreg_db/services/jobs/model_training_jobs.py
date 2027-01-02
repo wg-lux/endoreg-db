@@ -21,33 +21,11 @@ from django.db.models import F, Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from endoreg_db.services.runtime.native_state_vocabulary import choice_tokens
-from endoreg_db.services.imports.lease import (
-    LeaseHeartbeat,
-    LeaseVerdict,
-    owns_live_lease,
-    lease_phase,
-    propose_lease_claim,
-    heartbeat_interval,
-)
 from endoreg_db.models.aidataset.aidataset import AIDataSet, AIModelTrainingRun
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.services.jobs import training_metrics
-from endoreg_db.services.jobs.heavy_jobs import (
-    HeavyJobKind,
-    ensure_secure_transport_for_job_kind,
-)
-from endoreg_db.services.media.frame_intervals import (
-    merge_half_open_frame_intervals as _merge_frame_intervals,
-)
-from endoreg_db.services.runtime.status_writers import (
-    StatusMachine,
-    validate_status_transition,
-)
-from endoreg_db.services.frames.training_images import validate_processed_training_frame
 from endoreg_db.schemas import (
     validate_ai_model_training_artifact_paths,
     validate_ai_model_training_command_kwargs,
@@ -56,6 +34,28 @@ from endoreg_db.schemas import (
 )
 from endoreg_db.services.datasets.training_selection import (
     training_annotation_querysets,
+)
+from endoreg_db.services.frames.training_images import validate_processed_training_frame
+from endoreg_db.services.imports.lease import (
+    LeaseHeartbeat,
+    LeaseVerdict,
+    heartbeat_interval,
+    lease_phase,
+    owns_live_lease,
+    propose_lease_claim,
+)
+from endoreg_db.services.jobs import training_metrics
+from endoreg_db.services.jobs.heavy_jobs import (
+    HeavyJobKind,
+    ensure_secure_transport_for_job_kind,
+)
+from endoreg_db.services.media.frame_intervals import (
+    merge_half_open_frame_intervals as _merge_frame_intervals,
+)
+from endoreg_db.services.runtime.native_state_vocabulary import choice_tokens
+from endoreg_db.services.runtime.status_writers import (
+    StatusMachine,
+    validate_status_transition,
 )
 from endoreg_db.utils.ai.multilabel_dataset_builder import (
     ANNOTATION_SOURCE_SCOPE_ALL,

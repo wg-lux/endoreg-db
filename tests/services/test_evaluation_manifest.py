@@ -8,6 +8,7 @@ from sys import getrecursionlimit
 from typing import Any, cast
 from uuid import uuid4
 
+import pytest
 from django.core.files.base import ContentFile
 from django.utils import timezone
 from lx_dtypes.models.contracts import (
@@ -16,7 +17,6 @@ from lx_dtypes.models.contracts import (
     LxAnonymizerPerformanceRunPayload,
     LxAnonymizerPerformanceSummaryPayload,
 )
-import pytest
 
 from endoreg_db.models import (
     AnonymizationFieldMetric,
@@ -29,14 +29,14 @@ from endoreg_db.models import (
     SensitiveMeta,
     VideoFile,
 )
-from endoreg_db.services.privacy.quality_evaluation import (
-    SensitiveMetaHandlingPolicy,
-    evaluate_anonymization_quality,
-)
 from endoreg_db.services.privacy.evaluation_manifest import (
     _assert_manifest_is_phi_safe,  # pyright: ignore[reportPrivateUsage]
     write_performance_evaluation_manifest,
     write_quality_evaluation_manifest,
+)
+from endoreg_db.services.privacy.quality_evaluation import (
+    SensitiveMetaHandlingPolicy,
+    evaluate_anonymization_quality,
 )
 
 

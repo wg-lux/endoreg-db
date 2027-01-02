@@ -24,9 +24,9 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
 
 

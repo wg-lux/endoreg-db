@@ -1,6 +1,6 @@
 from __future__ import annotations
-# pyright: reportUnknownVariableType=false
 
+# pyright: reportUnknownVariableType=false
 from endoreg_db.utils.translation import build_multilingual_response
 
 from .anonymization import (
@@ -11,7 +11,6 @@ from .anonymization import (
     start_anonymization,
 )
 from .auth import keycloak_callback, keycloak_login, public_home
-
 from .media import (
     get_sensitive_metadata_pk,
     label_list,
@@ -39,9 +38,9 @@ from .misc import (
     application_settings_ai_dataset_training_manifest,
     application_settings_ai_datasets_dropdown,
     application_settings_annotators_dropdown,
+    application_settings_backup,
     application_settings_centers_dropdown,
     application_settings_detail,
-    application_settings_backup,
     application_settings_model_training_options,
     application_settings_model_training_run_detail,
     application_settings_model_training_runs,

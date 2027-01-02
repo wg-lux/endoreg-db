@@ -1,46 +1,55 @@
 """Real encrypted checkpoint persistence and retry boundaries for both media kinds."""
 # pyright: reportPrivateUsage=false
 
-from collections.abc import Callable
 import json
-from contextlib import nullcontext, AbstractContextManager
+import logging
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
+from functools import partial
 from pathlib import Path
-from uuid import uuid4
 from typing import cast
 from unittest.mock import Mock
-from functools import partial
-import logging
+from uuid import uuid4
 
+import pytest
+from cryptography.exceptions import InvalidTag
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import models, transaction
-import pytest
-from cryptography.exceptions import InvalidTag
-from rest_framework.test import APIRequestFactory, force_authenticate
 from lx_dtypes.models.contracts.report_anonymization import (
     ReportAnonymizationErrorCode,
     ReportExtractionEvidence,
     ReportExtractionReceipt,
 )
+from pydantic import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
 
+from endoreg_db.import_files import report_import_service, video_import_service
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.models import (
     Center,
     PortalUserInfo,
     RawPdfFile,
+    RawPdfState,
     SensitiveMeta,
     UploadJob,
     VideoFile,
     VideoState,
-    RawPdfState,
 )
 from endoreg_db.schemas.import_file import ImportCheckpoint
+from endoreg_db.serializers.misc.file_overview import FileOverviewSerializer
 from endoreg_db.services.imports.checkpoints import (
     checkpoint_retry_media,
     clear_import_checkpoint,
+    has_pending_import_checkpoint,
     media_import_checkpoint,
     prepared_import_artifact,
-    has_pending_import_checkpoint,
+)
+from endoreg_db.services.imports.execution import ImportExecutionFence
+from endoreg_db.services.reports.import_fencing import (
+    acquire_report_import_fence,
+    mark_report_import_fence_failed,
+    report_import_mutation_guard,
 )
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.file_operations import atomic_write_file, safe_unlink_file
@@ -48,15 +57,6 @@ from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage import save_local_file
 from endoreg_db.views.anonymization.overview import UploadJobRetryView
-from endoreg_db.serializers.misc.file_overview import FileOverviewSerializer
-from endoreg_db.import_files import video_import_service, report_import_service
-from endoreg_db.services.imports.execution import ImportExecutionFence
-from endoreg_db.services.reports.import_fencing import (
-    acquire_report_import_fence,
-    mark_report_import_fence_failed,
-    report_import_mutation_guard,
-)
-from pydantic import ValidationError
 from tests.helpers.media_states import create_media_state
 from tests.import_files.test_video_finalize_success import build_normalization_evidence
 

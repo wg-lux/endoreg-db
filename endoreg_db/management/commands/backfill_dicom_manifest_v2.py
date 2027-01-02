@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 import json
+from dataclasses import asdict
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 

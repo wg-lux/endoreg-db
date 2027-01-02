@@ -5,10 +5,10 @@ from uuid import UUID
 
 import pytest
 
+from endoreg_db.utils.encryption import storage_materialization
 from endoreg_db.utils.encryption.storage_materialization import (
     materialized_plaintext_field_file,
 )
-from endoreg_db.utils.encryption import storage_materialization
 from endoreg_db.utils.paths import get_runtime_paths
 
 pytestmark = pytest.mark.django_db

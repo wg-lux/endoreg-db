@@ -10,20 +10,20 @@ from endoreg_db.schemas.video_storage import (
     CanonicalFrameTimeline,
     CanonicalTimestampTransformation,
     FramePresentationTimestamp,
-    VideoArtifactProbe,
     MeasuredAverageFrameRate,
     NominalFrameRate,
+    VideoArtifactProbe,
 )
 from endoreg_db.services.video_storage import canonical_timelines as service
 from endoreg_db.services.video_storage import workflow
 from endoreg_db.services.video_storage.contracts import VideoStorageNormalizationError
 from endoreg_db.services.video_storage.validation import validate_normalized_output
 from endoreg_db.services.video_storage.workflow import configured_video_storage_profile
-from tests.services.test_video_processed_transcode_encryption import probe
 from tests.helpers.canonical_timestamps import (
     decoded_test_timestamps,
     normalization_evidence_fixture,
 )
+from tests.services.test_video_processed_transcode_encryption import probe
 
 
 def snapshot(ticks: list[int], *, denominator: int = 1000) -> CanonicalFrameTimeline:

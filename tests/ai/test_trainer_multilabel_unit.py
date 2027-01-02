@@ -16,11 +16,10 @@ from endoreg_db.utils.ai.model_training.losses import (
 from endoreg_db.utils.ai.model_training.metrics import compute_metrics
 from endoreg_db.utils.ai.model_training.model_backbones import create_multilabel_model
 from endoreg_db.utils.ai.model_training.trainer_gastronet_multilabel import (
-    yield_to_foreground,
     filter_labels_by_labelset_version,
     groupwise_split_indices_by_video,
+    yield_to_foreground,
 )
-
 
 pytestmark = pytest.mark.no_db
 
@@ -29,7 +28,7 @@ class _LabelSetQuery:
     def __init__(self, versions: set[int]) -> None:
         self._versions = versions
 
-    def filter(self, **kwargs: Any) -> "_LabelSetVersionQuery":
+    def filter(self, **kwargs: Any) -> _LabelSetVersionQuery:
         return _LabelSetVersionQuery(
             version=kwargs.get("version"),
             versions=self._versions,

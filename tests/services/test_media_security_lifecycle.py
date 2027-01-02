@@ -6,7 +6,6 @@ from uuid import uuid4
 import pytest
 from django.core.files.base import ContentFile
 from django.test import TestCase
-from tests.helpers.default_objects import media_client
 
 from endoreg_db.models import RawPdfFile, UploadJob
 from endoreg_db.services.raw_pdf_files import validate_report_metadata_annotation
@@ -17,6 +16,7 @@ from endoreg_db.utils.encryption.storage_materialization import (
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
+from tests.helpers.default_objects import media_client
 from tests.services.test_report_artifact_integrity import PDF_BYTES, completed_report
 
 

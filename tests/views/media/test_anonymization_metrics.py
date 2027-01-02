@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 import re
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date, timedelta
 from typing import Any
-from collections.abc import Generator
 from unittest.mock import patch
 from uuid import uuid4
 

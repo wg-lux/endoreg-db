@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional, cast
+from typing import cast
 
 import torch
 from torch import nn
@@ -64,8 +64,8 @@ def validate_model_state(model: nn.Module, state: object) -> None:
 
 
 def _build_resnet50_backbone(
-    weights: Optional[str],
-    checkpoint: Optional[Path],
+    weights: str | None,
+    checkpoint: Path | None,
 ) -> tuple[nn.Module, int]:
     """
     Helper that returns:
@@ -151,7 +151,7 @@ def _build_efficientnet_b0_backbone() -> tuple[nn.Module, int]:
 def create_multilabel_model(
     backbone_name: str,
     num_labels: int,
-    backbone_checkpoint: Optional[Path],
+    backbone_checkpoint: Path | None,
     freeze_backbone: bool = True,
 ) -> MultiLabelBackboneHead:
     """

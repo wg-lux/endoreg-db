@@ -1,25 +1,23 @@
 from __future__ import annotations
 
-from tests.helpers.default_objects import media_client
-from tests.helpers.media_states import create_media_state
-
-
 from datetime import timedelta
-from uuid import uuid4
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+from django.core.files.base import ContentFile
 from django.test import TestCase
 from django.utils import timezone
-from endoreg_db.models.state.video import VideoState
-from endoreg_db.models.state.raw_pdf import RawPdfState
-from django.core.files.base import ContentFile
 
 from endoreg_db.models import Center, RawPdfFile, UploadJob, VideoFile
+from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.models.state.video import VideoState
 from endoreg_db.services.media.operation_gate import create_video_stream_lease
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
+from tests.helpers.default_objects import media_client
+from tests.helpers.media_states import create_media_state
 
 
 class MediaManagementEndpointTests(TestCase):

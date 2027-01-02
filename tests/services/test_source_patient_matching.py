@@ -1,7 +1,7 @@
 """Real source-generated identity hashes must not enter central patient matching."""
 
-from datetime import date
 import secrets
+from datetime import date
 
 import pytest
 from django.test import override_settings

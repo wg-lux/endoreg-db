@@ -1,22 +1,22 @@
 from typing import Protocol, cast, runtime_checkable
 
 from django.shortcuts import get_object_or_404
-from rest_framework import status
-from rest_framework.request import Request
-from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 from lx_dtypes.models.meta.VideoMeta import (
     VideoMetadataAnonymizationState,
     VideoMetadataStatsPayload,
     VideoMetadataStatus,
 )
+from rest_framework import status
+from rest_framework.request import Request
+from rest_framework.response import Response
 
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.services.video_files.anonymization import merge_outside_frame_intervals
 from endoreg_db.services.video_files.clinical_contracts import (
     resolve_lx_anonymization_state,
 )
-from endoreg_db.services.video_files.anonymization import merge_outside_frame_intervals
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 
 

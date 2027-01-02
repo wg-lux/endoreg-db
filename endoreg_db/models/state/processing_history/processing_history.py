@@ -1,6 +1,8 @@
 from __future__ import annotations
-from typing import Optional, cast, Any
+
 from logging import getLogger
+from typing import Any, cast
+
 from django.db import models
 
 logger = getLogger(__name__)
@@ -44,9 +46,9 @@ class ProcessingHistory(models.Model):
         cls,
         *,
         file_hash: str,
-        obj: Optional[models.Model] = None,
-        success: Optional[bool] = None,
-    ) -> "ProcessingHistory":
+        obj: models.Model | None = None,
+        success: bool | None = None,
+    ) -> ProcessingHistory:
         """
         Get or create history row for a given *file hash*.
 
@@ -92,7 +94,7 @@ class ProcessingHistory(models.Model):
         cls,
         *,
         file_hash: str,
-        success: Optional[bool] = None,
+        success: bool | None = None,
     ) -> bool:
         qs = cls.objects.filter(file_hash=file_hash)
         if success is not None:
@@ -108,8 +110,8 @@ class ProcessingHistory(models.Model):
         *,
         file_hash: str,
         success: bool,
-        obj: Optional[models.Model] = None,
-    ) -> "ProcessingHistory":
+        obj: models.Model | None = None,
+    ) -> ProcessingHistory:
         return cls.get_or_create_for_hash(
             file_hash=file_hash,
             obj=obj,
@@ -121,8 +123,8 @@ class ProcessingHistory(models.Model):
         cls,
         *,
         file_hash: str,
-        obj: Optional[models.Model] = None,
-    ) -> "ProcessingHistory":
+        obj: models.Model | None = None,
+    ) -> ProcessingHistory:
         return cls.update_status(file_hash=file_hash, success=True, obj=obj)
 
     @classmethod
@@ -130,6 +132,6 @@ class ProcessingHistory(models.Model):
         cls,
         *,
         file_hash: str,
-        obj: Optional[models.Model] = None,
-    ) -> "ProcessingHistory":
+        obj: models.Model | None = None,
+    ) -> ProcessingHistory:
         return cls.update_status(file_hash=file_hash, success=False, obj=obj)

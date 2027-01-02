@@ -2,7 +2,6 @@ from __future__ import annotations
 
 # Direct private-helper coverage is intentional for the row-lock regression.
 # pyright: reportPrivateUsage=false
-
 import uuid
 from unittest.mock import Mock
 

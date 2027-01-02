@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, TypedDict, cast
-from collections.abc import Iterator
 from unittest.mock import Mock
 
 import pytest
@@ -53,15 +53,15 @@ from endoreg_db.models import (
 from endoreg_db.models.administration.person.user.portal_user_information import (
     PortalUserInfo,
 )
-from endoreg_db.utils.file_operations import atomic_write_file, safe_rmtree
-from endoreg_db.utils.paths import protected_media_root
-from endoreg_db.services.reports.runtime_validation import ReportRuntimeValidationError
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.reports.persistence import save_report_submission
+from endoreg_db.services.reports.runtime_validation import ReportRuntimeValidationError
 from endoreg_db.services.studies.cohort import (
     StudyCohortFilters,
     build_study_cohort_payload,
 )
-from endoreg_db.services.media.state import update_media_state
+from endoreg_db.utils.file_operations import atomic_write_file, safe_rmtree
+from endoreg_db.utils.paths import protected_media_root
 from tests.helpers.media_states import create_media_state
 
 REPORT_API_MODULE = "endoreg_db.views.patient_report.patient_examination_report"

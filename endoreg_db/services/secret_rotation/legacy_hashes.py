@@ -34,12 +34,16 @@ from endoreg_db.services.secret_rotation.identity import (
     ReviewedExaminer,
     ReviewedIdentity,
     calculate_legacy_hash,
-    calculate_modern_examination_hash as _examination_hash,
-    calculate_modern_patient_hash as _patient_hash,
+    examiner_reader_candidates,
+    identity_rotation_transaction,
     matches_patient_fingerprint,
     patient_reader_candidates,
-    identity_rotation_transaction,
-    examiner_reader_candidates,
+)
+from endoreg_db.services.secret_rotation.identity import (
+    calculate_modern_examination_hash as _examination_hash,
+)
+from endoreg_db.services.secret_rotation.identity import (
+    calculate_modern_patient_hash as _patient_hash,
 )
 from endoreg_db.utils.hashs import (
     get_examiner_hash,

@@ -12,10 +12,10 @@ if TYPE_CHECKING:
 
 
 def get_video_outside_segments(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     only_validated: bool = False,
-) -> models.QuerySet["LabelVideoSegment"]:
+) -> models.QuerySet[LabelVideoSegment]:
     segments = video.label_video_segments.filter(label__name__iexact="outside")
     if only_validated:
         segments = segments.filter(state__is_validated=True)

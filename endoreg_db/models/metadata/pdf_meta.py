@@ -1,9 +1,8 @@
 from __future__ import annotations
+
 from typing import Any
 
-
 from django.db import models
-
 from lx_dtypes.models.contracts.pdf_meta import PdfMetaPayload, PdfTypeSummaryPayload
 
 from ..media.pdf.report_reader.report_reader_flag import ReportReaderFlag
@@ -62,7 +61,7 @@ class PdfType(models.Model):
         return summary
 
     @classmethod
-    def default_pdf_type(cls) -> "PdfType":
+    def default_pdf_type(cls) -> PdfType:
         return cls.objects.get(name="ukw-endoscopy-examination-report-generic")
 
     def to_summary_payload(self) -> PdfTypeSummaryPayload:
@@ -88,7 +87,7 @@ class PdfMeta(models.Model):
         return str(self.pdf_hash)
 
     @classmethod
-    def create_from_file(cls, pdf_file: object) -> "PdfMeta":
+    def create_from_file(cls, pdf_file: object) -> PdfMeta:
         raise NotImplementedError("PdfMeta.create_from_file is not implemented.")
 
     def to_payload(self) -> PdfMetaPayload:

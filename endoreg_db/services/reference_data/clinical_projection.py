@@ -5,9 +5,19 @@ from typing import Literal, cast
 
 from django.db import connection, models, transaction
 from lx_dtypes.factories import normalize_missing_text
-
 from lx_dtypes.models.contracts.core_concepts import CoreConceptBase
 from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
+from lx_dtypes.models.contracts.knowledge_base_graph import (
+    GraphNodeKind,
+    KnowledgeBaseGraphSnapshot,
+    build_knowledge_base_graph_snapshot,
+)
+from lx_dtypes.models.contracts.package_snapshot import (
+    PackageSnapshot,
+    build_package_snapshot,
+    restore_package_snapshot,
+)
 from lx_dtypes.models.contracts.reference_catalog import CatalogIdentity
 from lx_dtypes.models.contracts.reference_migration import (
     DISPLAY_FIELDS,
@@ -18,38 +28,28 @@ from lx_dtypes.models.contracts.reference_migration import (
     load_reference_migrations,
     plan_reference_row_migration,
 )
-from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
-from lx_dtypes.models.contracts.package_snapshot import (
-    PackageSnapshot,
-    build_package_snapshot,
-    restore_package_snapshot,
-)
-from lx_dtypes.models.contracts.knowledge_base_graph import (
-    GraphNodeKind,
-    KnowledgeBaseGraphSnapshot,
-    build_knowledge_base_graph_snapshot,
-)
-from pydantic import BaseModel
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from pydantic import BaseModel
 
+from endoreg_db.helpers.typing import ReferenceRelation, m2m_add_relation
 from endoreg_db.models.medical.examination.examination import Examination
-from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
     ExaminationIndicationClassification,
     ExaminationIndicationClassificationChoice,
 )
+from endoreg_db.models.medical.examination.examination_type import ExaminationType
 from endoreg_db.models.medical.finding.finding import Finding, FindingTagAssignment
-from endoreg_db.models.medical.finding.finding_type import FindingType
-from endoreg_db.models.medical.finding.finding_intervention import (
-    FindingIntervention,
-    FindingInterventionType,
-)
 from endoreg_db.models.medical.finding.finding_classification import (
     FindingClassification,
     FindingClassificationChoice,
     FindingClassificationType,
 )
+from endoreg_db.models.medical.finding.finding_intervention import (
+    FindingIntervention,
+    FindingInterventionType,
+)
+from endoreg_db.models.medical.finding.finding_type import FindingType
 from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceImport
 from endoreg_db.models.other.information_source import InformationSource
 from endoreg_db.models.other.unit import Unit
@@ -69,8 +69,6 @@ from endoreg_db.services.reference_data.catalog_models import (
 from endoreg_db.utils.file_operations import advisory_file_lock
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import emit_structured_event
-
-from endoreg_db.helpers.typing import ReferenceRelation, m2m_add_relation
 
 logger = logging.getLogger(__name__)
 

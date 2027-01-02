@@ -4,10 +4,11 @@ import pkgutil
 import unittest
 from pathlib import Path
 
-import endoreg_db  # replace with top-level package name
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory
+
+import endoreg_db  # replace with top-level package name
 
 
 class TestRetiredVideoImports(TestCase):

@@ -1,14 +1,14 @@
 """Run one staged review request when the configured workers and frontend are idle."""
 
+from importlib import import_module
 from pathlib import Path
 from typing import Annotated, Literal, cast
-from importlib import import_module
 
 from celery import current_app
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.core.exceptions import ObjectDoesNotExist
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from endoreg_db.management.commands.select_active_learning_candidates import (
@@ -88,6 +88,7 @@ def _idle(workers: list[str], wait_seconds: int) -> bool:
 
 def _rank_ner(request: Ner) -> bytes:
     import json
+
     import spacy
 
     scope = RawPdfFile.objects.filter(pk=request.report_id, center_id=request.center_id)

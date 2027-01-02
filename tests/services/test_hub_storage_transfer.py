@@ -31,9 +31,9 @@ from endoreg_db.services.hub.storage_transfer import (
     VerifiedTransferEvidenceRequest,
     commit_verified_storage_placement,
     get_verified_transfer_evidence_for_placement,
-    record_stored_transfer_evidence,
-    record_failed_transfer_evidence,
     record_deleted_transfer_evidence,
+    record_failed_transfer_evidence,
+    record_stored_transfer_evidence,
     record_verified_transfer_evidence,
     replace_verified_transfer_evidence,
 )

@@ -11,8 +11,8 @@ conditional update. See ``docs/state_mutation_ownership.md``.
 
 from __future__ import annotations
 
-from enum import StrEnum
 import re
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from django.db import models, router, transaction
@@ -23,7 +23,6 @@ from lx_dtypes.models.contracts.video_processing_history import (
 from endoreg_db.utils.rust_backend import decide_status_transition
 
 if TYPE_CHECKING:
-    from endoreg_db.models.media.pdf.report_llm_job import ReportLlmJobStatus
     from endoreg_db.models import (
         AIDataSetExportArtifact,
         DicomExportJob,
@@ -35,6 +34,7 @@ if TYPE_CHECKING:
         UploadJob,
         VideoProcessingHistory,
     )
+    from endoreg_db.models.media.pdf.report_llm_job import ReportLlmJobStatus
 
 
 class StatusMachine(StrEnum):

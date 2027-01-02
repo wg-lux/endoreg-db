@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import threading
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 from collections.abc import Callable
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Unpack, cast
 
 import pytest
@@ -16,6 +15,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.utils import timezone
 
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.models import (
     Center,
     MediaOperationLease,
@@ -23,7 +23,7 @@ from endoreg_db.models import (
     UploadJob,
     VideoFile,
 )
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.services.hub import cleanup as cleanup_service
 from endoreg_db.services.hub.cleanup import (
     UploadSourceCleanupBlocker,
@@ -39,13 +39,12 @@ from endoreg_db.services.hub.media_integrity import (
     MediaIntegrityResult,
     MediaIntegrityStatus,
 )
-from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.models.hub.upload_job_file import UploadJobFile
 from endoreg_db.services.hub.upload_job_files import (
     register_upload_job_file,
     register_upload_job_sources,
 )
+from endoreg_db.utils.file_operations import atomic_write_file
+from endoreg_db.utils.paths import get_runtime_paths
 
 
 @pytest.mark.django_db

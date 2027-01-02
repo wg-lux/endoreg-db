@@ -8,7 +8,6 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from endoreg_db.services.video_files import video_masks
 from endoreg_db.views.video.masks import VideoMasksView
 
-
 pytestmark = pytest.mark.no_db
 
 

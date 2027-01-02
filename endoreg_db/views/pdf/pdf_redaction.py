@@ -1,7 +1,4 @@
 from __future__ import annotations
-from endoreg_db.services.media.state import update_media_state
-from endoreg_db.utils.storage.files import canonical_media_name
-
 
 import logging
 from collections.abc import Mapping
@@ -21,24 +18,26 @@ from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.media.pdf.pdf_processing_history import PdfProcessingHistory
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.state.raw_pdf import RawPdfState
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.serializers.pdf.pdf_processing_history import (
     PdfProcessingHistorySerializer,
 )
-from endoreg_db.services.runtime.polling_coordinator import ProcessingLockContext
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.raw_pdf_files import get_or_create_raw_pdf_state
 from endoreg_db.services.raw_pdf_files.integrity import (
     verify_and_persist_processed_report_sha256,
 )
-from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
+from endoreg_db.services.runtime.polling_coordinator import ProcessingLockContext
 from endoreg_db.utils.media_urls import build_pdf_stream_path
 from endoreg_db.utils.operation_log import record_operation
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 
 logger = logging.getLogger(__name__)
 

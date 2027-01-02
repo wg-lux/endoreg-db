@@ -1,7 +1,7 @@
 """A failed identity correction must not approve media or schedule deletion."""
 
-from unittest.mock import patch
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.core.files.base import ContentFile
@@ -10,17 +10,16 @@ from django.test import RequestFactory
 from django.utils import timezone
 from lx_dtypes.models.contracts.video_text_metadata import VideoTextMetaPayload
 
+from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
-from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.operation_log import OperationLog
-from endoreg_db.services.video_storage import generation_cleanup
-from endoreg_db.utils.operation_log import record_operation
 from endoreg_db.services.video_files.validation import (
     validate_video_metadata_annotation,
 )
+from endoreg_db.services.video_storage import generation_cleanup
+from endoreg_db.utils.operation_log import record_operation
 from tests.helpers.default_objects import get_default_center
-
 
 pytestmark = pytest.mark.django_db
 
@@ -175,6 +174,7 @@ def test_raw_cleanup_runs_after_validation_and_audit_commit(
 @pytest.mark.parametrize("failed", [False, True])
 def test_lost_or_failed_video_cannot_release_validated_raw_source(failed: bool) -> None:
     from uuid import uuid4
+
     from endoreg_db.models import Center, VideoState
     from tests.helpers.media_states import create_media_state
 

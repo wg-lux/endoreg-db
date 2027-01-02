@@ -1,9 +1,9 @@
 import logging
-from pathlib import Path
 from collections.abc import Iterable
+from pathlib import Path
+
 from endoreg_db.utils.file_operations import ensure_directory
 from endoreg_db.utils.paths import get_runtime_paths
-
 
 logger = logging.getLogger(__name__)
 

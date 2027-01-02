@@ -1,5 +1,7 @@
-from django.test import TestCase
 from typing import Protocol, cast
+
+from django.test import TestCase
+
 from endoreg_db.models import AiModel, ModelType
 
 

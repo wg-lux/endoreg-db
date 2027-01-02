@@ -16,12 +16,12 @@ from endoreg_db.models import (
     ModelMeta,
     VideoFile,
 )
-from tests.helpers.video_timeline import constant_rate_video_metadata
 from endoreg_db.models.metadata import video_prediction_meta as prediction_module
 from endoreg_db.models.metadata.video_prediction_meta import (
     VideoPredictionMeta,
     _confidence_array_from_predictions,
 )
+from tests.helpers.video_timeline import constant_rate_video_metadata
 
 
 def _prediction_str(prediction_meta: VideoPredictionMeta) -> str:

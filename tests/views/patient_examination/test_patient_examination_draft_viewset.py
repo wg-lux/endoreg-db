@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 import math
 from typing import Any, cast
 from uuid import uuid4

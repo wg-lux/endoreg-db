@@ -1,15 +1,8 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-from endoreg_db.utils.storage.report_fields import (
-    ReportArtifactFieldFile,
-    report_staging_path,
-)
-from endoreg_db.utils.hashs import get_file_hash
-
 import json
-from dataclasses import dataclass
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol, cast
 
@@ -19,32 +12,33 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
-from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.models.contracts.json_types import JsonValue
-from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
+from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.models.contracts.patient_examination_report import (
     report_json_safe,
+    report_json_safe_dict,
     validate_segment_selection_map,
 )
+from lx_dtypes.models.contracts.pdf_file import PdfFileMetaJsonObject
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from lx_dtypes.terminology.terminology_service import TerminologyError
 
-from endoreg_db.models.administration.person.user.portal_user_information import (
-    PortalUserInfo,
-)
+from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient_hash_alias import (
     PatientHashAlias,
 )
-from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.user.portal_user_information import (
+    PortalUserInfo,
+)
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
-from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.models.medical.patient.patient_examination_indication import (
-    PatientExaminationIndication,
-)
 from endoreg_db.models.medical.examination.examination_indication import (
     ExaminationIndication,
     ExaminationIndicationClassificationChoice,
+)
+from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.medical.patient.patient_examination_indication import (
+    PatientExaminationIndication,
 )
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
@@ -57,21 +51,24 @@ from endoreg_db.services.raw_pdf_files.integrity import (
     ProcessedReportIntegrityError,
     require_usable_completed_report,
 )
-from endoreg_db.services.runtime.status_writers import (
-    set_patient_examination_report_status,
-)
-from endoreg_db.services.reports.structured_records import (
-    persist_patient_examination_dtypes_record_from_ledger,
-)
-from endoreg_db.services.reports.frame_selection import SEGMENT_FRAME_SELECTIONS_KEY
 from endoreg_db.services.reports.finding_sync import sync_report_findings
+from endoreg_db.services.reports.frame_selection import SEGMENT_FRAME_SELECTIONS_KEY
 from endoreg_db.services.reports.history import get_patient_examination_history_context
 from endoreg_db.services.reports.patient_context import update_report_patient_context
 from endoreg_db.services.reports.runtime_validation import (
     validate_final_report_submission,
 )
-from lx_dtypes.models.contracts.patient_examination_report import (
-    report_json_safe_dict,
+from endoreg_db.services.reports.structured_records import (
+    persist_patient_examination_dtypes_record_from_ledger,
+)
+from endoreg_db.services.runtime.status_writers import (
+    set_patient_examination_report_status,
+)
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.storage.report_fields import (
+    ReportArtifactFieldFile,
+    report_staging_path,
 )
 
 User = get_user_model()
@@ -283,7 +280,7 @@ def persist_report_pdf_artifact(
                 pdf_hash = ReportArtifactFieldFile.hash_content(
                     ContentFile(
                         pdf_bytes
-                        + f"|report:{report_id}|v:{report_ref.version}".encode("utf-8")
+                        + f"|report:{report_id}|v:{report_ref.version}".encode()
                     )
                 )
             raw_pdf.pdf_hash = pdf_hash
@@ -292,8 +289,7 @@ def persist_report_pdf_artifact(
     if raw_pdf_is_new and RawPdfFile.objects.filter(pdf_hash=raw_pdf.pdf_hash).exists():
         raw_pdf.pdf_hash = ReportArtifactFieldFile.hash_content(
             ContentFile(
-                pdf_bytes
-                + f"|report:{report_id}|v:{report_ref.version}".encode("utf-8")
+                pdf_bytes + f"|report:{report_id}|v:{report_ref.version}".encode()
             )
         )
 

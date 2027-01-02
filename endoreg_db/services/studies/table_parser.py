@@ -9,6 +9,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Never
 from uuid import UUID, uuid5
+
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     DtypesRecordClassificationChoiceDescriptorPayload,
     DtypesRecordClassificationChoicePayload,

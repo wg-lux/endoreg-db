@@ -1,9 +1,10 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
+from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
     from lx_dtypes.models.contracts.contraindication import ContraindicationCore
@@ -28,9 +29,9 @@ class Contraindication(models.Model):
         @property
         def contraindicating_finding_interventions(
             self,
-        ) -> "models.Manager[FindingIntervention]": ...
+        ) -> models.Manager[FindingIntervention]: ...
 
-        def to_core_concept(self) -> "ContraindicationCore": ...
+        def to_core_concept(self) -> ContraindicationCore: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

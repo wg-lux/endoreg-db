@@ -18,7 +18,6 @@ from endoreg_db.schemas.video_storage import (
     VideoSourceTimelineEvidence,
 )
 from endoreg_db.services.media.operation_gate import create_video_stream_lease
-from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.canonical_timelines import (
     capture_canonical_timeline,
@@ -26,14 +25,15 @@ from endoreg_db.services.video_storage.canonical_timelines import (
 )
 from endoreg_db.services.video_storage.probes import probe_video_artifact
 from endoreg_db.services.video_storage.processed_timelines import frame_boundaries
-from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 
 if TYPE_CHECKING:
+    from endoreg_db.models.media.frame.frame import Frame
     from endoreg_db.models.media.operation_lease import MediaOperationLease
     from endoreg_db.models.media.video.video_file import VideoFile
-    from endoreg_db.models.media.frame.frame import Frame
 
 logger = logging.getLogger(__name__)
 

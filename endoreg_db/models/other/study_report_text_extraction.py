@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
+from datetime import datetime
 from typing import TYPE_CHECKING, Unpack
 from uuid import UUID, uuid4
 

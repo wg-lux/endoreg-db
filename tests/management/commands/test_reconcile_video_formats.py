@@ -3,14 +3,14 @@ from __future__ import annotations
 from io import StringIO
 
 import pytest
-from pytest import MonkeyPatch
-from django.core.management.base import CommandError
 from django.core.management import call_command
-
-from endoreg_db.management.commands import reconcile_video_formats as command_module
+from django.core.management.base import CommandError
 from lx_dtypes.models.contracts.management_command import (
     ReconcileVideoFormatsCommandOptionsPayload,
 )
+from pytest import MonkeyPatch
+
+from endoreg_db.management.commands import reconcile_video_formats as command_module
 from endoreg_db.services.video_storage.format_reconciliation import VideoFormatSummary
 
 

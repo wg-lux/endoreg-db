@@ -15,7 +15,7 @@ def _video_file_model() -> type[VideoFile]:
 
 
 def video_hash_exists(
-    raw_video_hash: str, *, model_cls: type["VideoFile"] | None = None
+    raw_video_hash: str, *, model_cls: type[VideoFile] | None = None
 ) -> bool:
     model = model_cls or _video_file_model()
     return (
@@ -24,9 +24,9 @@ def video_hash_exists(
     )
 
 
-def get_video_by_pk(pk: int) -> "VideoFile":
+def get_video_by_pk(pk: int) -> VideoFile:
     return _video_file_model().objects.get(pk=pk)
 
 
-def get_video_by_content_hash(content_hash: str) -> "VideoFile":
+def get_video_by_content_hash(content_hash: str) -> VideoFile:
     return _video_file_model().objects.get(raw_video_hash=content_hash)

@@ -10,10 +10,10 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.hub.quarantine_item import QuarantineItem
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.serializers.hub import (
     QuarantineDecisionRequestSerializer,
     QuarantineItemSerializer,

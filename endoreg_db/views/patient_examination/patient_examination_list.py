@@ -2,11 +2,11 @@ from collections.abc import Mapping
 from typing import cast
 
 from django.db.models import QuerySet
-from rest_framework.views import APIView
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination

@@ -14,7 +14,6 @@ from endoreg_db.schemas.runtime_wheel_staging import (
 from endoreg_db.utils.file_operations import safe_unlink_file
 from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 
-
 logger = logging.getLogger(__name__)
 
 LX_ANNOTATE_DISTRIBUTION = "lx-annotate"

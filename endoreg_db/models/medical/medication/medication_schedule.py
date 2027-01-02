@@ -2,9 +2,10 @@ from __future__ import annotations
 
 """Model for the medication schedule."""
 
-from typing import TYPE_CHECKING, ClassVar, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -30,11 +31,11 @@ class MedicationSchedule(models.Model):
         blank=True, null=True
     )
     dose: models.FloatField[Any, Any] = models.FloatField()
-    intake_times: models.ManyToManyField[
-        "MedicationIntakeTime", "MedicationIntakeTime"
-    ] = models.ManyToManyField("MedicationIntakeTime")
+    intake_times: models.ManyToManyField[MedicationIntakeTime, MedicationIntakeTime] = (
+        models.ManyToManyField("MedicationIntakeTime")
+    )
 
-    objects: ClassVar[NameNaturalKeyManager["MedicationSchedule"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[MedicationSchedule]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["MedicationSchedule"]()
     )
 
@@ -45,6 +46,6 @@ class MedicationSchedule(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def get_intake_times(self) -> list["MedicationIntakeTime"]:
+    def get_intake_times(self) -> list[MedicationIntakeTime]:
         """Return a list of all intake times for this medication schedule."""
         return list(self.intake_times.all())

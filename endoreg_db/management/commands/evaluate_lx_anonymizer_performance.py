@@ -13,8 +13,8 @@ from typing import (
     ParamSpec,
     Protocol,
     TypeAlias,
-    TypeVar,
     TypedDict,
+    TypeVar,
     Unpack,
     cast,
 )
@@ -37,23 +37,23 @@ from lx_dtypes.models.contracts.endoscopy_processor import (
 from pydantic import ValidationError
 
 from endoreg_db.import_files.context.import_context import ImportContext
-from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProcessor
+from endoreg_db.import_files.report_import_service import ReportImportService
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.import_files.report_import_service import ReportImportService
+from endoreg_db.models.medical.hardware.endoscopy_processor import EndoscopyProcessor
 from endoreg_db.services.media.csv_export import csv_lines
 from endoreg_db.services.privacy.evaluation_manifest import (
     write_performance_evaluation_manifest,
 )
 from endoreg_db.services.video_files.direct_import import VideoImportService
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_write_file,
     ensure_directory,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
+from endoreg_db.utils.paths import get_runtime_paths
 
 logger = logging.getLogger(__name__)
 
@@ -904,25 +904,12 @@ class Command(BaseCommand):
         summary = payload.summary
         self.stdout.write(self.style.SUCCESS("lx_anonymizer evaluation complete"))
         self.stdout.write(
-            "runs={total_runs} ok={ok_runs} failed={failed_runs} "
-            "short_circuited={short_circuited_runs}".format(
-                total_runs=summary.total_runs,
-                ok_runs=summary.ok_runs,
-                failed_runs=summary.failed_runs,
-                short_circuited_runs=summary.short_circuited_runs,
-            )
+            f"runs={summary.total_runs} ok={summary.ok_runs} failed={summary.failed_runs} "
+            f"short_circuited={summary.short_circuited_runs}"
         )
         self.stdout.write(
-            "anonymizer_seconds: mean={mean:.3f} p95={p95:.3f} max={max:.3f}".format(
-                mean=summary.anonymizer_seconds.mean,
-                p95=summary.anonymizer_seconds.p95,
-                max=summary.anonymizer_seconds.max,
-            )
+            f"anonymizer_seconds: mean={summary.anonymizer_seconds.mean:.3f} p95={summary.anonymizer_seconds.p95:.3f} max={summary.anonymizer_seconds.max:.3f}"
         )
         self.stdout.write(
-            "import_seconds: mean={mean:.3f} p95={p95:.3f} max={max:.3f}".format(
-                mean=summary.import_seconds.mean,
-                p95=summary.import_seconds.p95,
-                max=summary.import_seconds.max,
-            )
+            f"import_seconds: mean={summary.import_seconds.mean:.3f} p95={summary.import_seconds.p95:.3f} max={summary.import_seconds.max:.3f}"
         )

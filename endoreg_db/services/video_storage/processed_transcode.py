@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -15,70 +13,71 @@ from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
 from endoreg_db.schemas.video_storage import (
+    CanonicalFrameTimeline,
     SegmentTimelineReference,
     VideoArtifactProbe,
     VideoFpsResamplingEvidence,
     VideoStorageNormalizationEvidence,
-    CanonicalFrameTimeline,
-)
-from endoreg_db.services.streaming.hls_media import (
-    hls_result_is_ready,
-    materialize_video_hls,
 )
 from endoreg_db.services.media.operation_gate import (
     TranscodeLeaseClaim,
     video_transcode_lease,
     video_transcode_publication,
 )
+from endoreg_db.services.streaming.hls_media import (
+    hls_result_is_ready,
+    materialize_video_hls,
+)
+from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.canonical_timelines import (
+    append_canonical_timeline_history,
+    capture_canonical_timeline,
+    validate_canonical_output,
+    with_canonical_timestamps,
+)
 from endoreg_db.services.video_storage.generation_cleanup import (
     cleanup_processed_video_generations,
     commit_processed_replacements,
     record_processed_replacement,
 )
-from endoreg_db.services.video_storage.canonical_timelines import (
-    append_canonical_timeline_history,
-    capture_canonical_timeline,
-    with_canonical_timestamps,
-    validate_canonical_output,
-)
-from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
-from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.services.video_storage.processed_timelines import (
     publish_processed_coordinates,
 )
 from endoreg_db.services.video_storage.workflow import (
     configured_video_storage_profile,
     evidence_as_json,
-    probe_video_artifact,
     persist_video_source_timeline,
+    probe_video_artifact,
     segment_timeline_references,
     validate_annotation_fps_resample,
     validate_normalized_output,
 )
-from endoreg_db.utils.paths import (
-    get_runtime_paths,
-    resolve_protected_media_path,
-    to_storage_relative,
+from endoreg_db.utils.encryption.storage_materialization import (
+    materialized_plaintext_field_file,
 )
 from endoreg_db.utils.file_operations import (
-    ensure_directory,
     atomic_create_file,
+    ensure_directory,
     ensure_disk_capacity,
     safe_delete_field_file,
     safe_rmtree,
     set_path_mode,
 )
-from endoreg_db.utils.encryption.storage_materialization import (
-    materialized_plaintext_field_file,
-)
 from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.utils.paths import (
+    get_runtime_paths,
+    resolve_protected_media_path,
+    to_storage_relative,
+)
 from endoreg_db.utils.storage import save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.transcode_execution import transcode_video
 
 logger = logging.getLogger(__name__)

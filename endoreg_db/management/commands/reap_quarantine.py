@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from collections.abc import Sequence
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.management_command import (
+    ReapQuarantineCommandOptionsPayload,
+)
 from pydantic import ValidationError
 
 from endoreg_db.services.hub.quarantine import (
@@ -17,10 +21,6 @@ from endoreg_db.services.hub.quarantine import (
     reap_approved_quarantine_items,
     stale_pending_review_items,
     sync_quarantine_inventory,
-)
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.contracts.management_command import (
-    ReapQuarantineCommandOptionsPayload,
 )
 
 if TYPE_CHECKING:

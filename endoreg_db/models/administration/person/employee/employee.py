@@ -16,7 +16,7 @@ class Employee(Person):
     Model representing an employee.
     """
 
-    employee_type: models.ForeignKey["EmployeeType"] = models.ForeignKey(
+    employee_type: models.ForeignKey[EmployeeType] = models.ForeignKey(
         "EmployeeType",
         on_delete=models.CASCADE,
         related_name="employees",

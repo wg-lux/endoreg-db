@@ -5,8 +5,8 @@ from pathlib import Path
 
 from django.core.management.base import CommandError, CommandParser
 
+from endoreg_db.utils.profiling import ProfilingConfig as CommandProfilingConfig
 from endoreg_db.utils.profiling import (
-    ProfilingConfig as CommandProfilingConfig,
     run_with_optional_profile as run_with_optional_profile,
 )
 

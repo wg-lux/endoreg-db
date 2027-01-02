@@ -8,9 +8,9 @@ import cv2
 import pytest
 from pytest import MonkeyPatch
 
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.video_files._metadata import get_fps as get_fps_module
 from endoreg_db.services.video_files._metadata.get_fps import _get_fps
-from endoreg_db.models.media.video.video_file import VideoFile
 
 
 def _build_video(

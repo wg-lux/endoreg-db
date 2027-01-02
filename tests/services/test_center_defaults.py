@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 # pyright: reportPrivateUsage=false
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +19,7 @@ from endoreg_db.services.centers.defaults import (
     resolve_local_center,
 )
 from endoreg_db.services.hub.ingest import resolve_default_center
+from tests.helpers.pdf import render_single_page_pdf
 
 pytestmark = pytest.mark.django_db
 

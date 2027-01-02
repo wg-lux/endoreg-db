@@ -11,16 +11,16 @@ from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
+from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.services.media.export_ready import (
     ReadyForExportError,
     mark_video_ready_for_export,
 )
-from endoreg_db.utils.pydantic_drf import drf_validation_error_detail
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
-from endoreg_db.authz.permissions import PolicyPermission
+from endoreg_db.utils.pydantic_drf import drf_validation_error_detail
 from endoreg_db.views.access_control import (
     CenterScopedVideoPermission,
     assert_center_scope_allowed,

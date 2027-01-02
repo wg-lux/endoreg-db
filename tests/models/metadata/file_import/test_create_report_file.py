@@ -1,4 +1,3 @@
-from tests.helpers.pdf import render_single_page_pdf
 from pathlib import Path
 from typing import Protocol
 from unittest.mock import Mock
@@ -16,9 +15,10 @@ from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_write_file,
     ensure_directory,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
+from tests.helpers.pdf import render_single_page_pdf
 
 
 class _MockStorageLayout(Protocol):

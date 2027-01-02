@@ -1,18 +1,18 @@
+import logging
 import os
 import shutil
-import logging
 from pathlib import Path
 from typing import NoReturn
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from pydantic import ValidationError
-
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.utils.paths import get_runtime_paths
 from lx_dtypes.models.contracts.management_command import (
     StorageManagementCommandOptionsPayload,
     StorageManagementInfoPayload,
 )
+from pydantic import ValidationError
+
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.utils.paths import get_runtime_paths
 
 logger = logging.getLogger(__name__)
 

@@ -5,13 +5,13 @@ import os
 import signal
 import subprocess
 from pathlib import Path
-from typing import Any, Optional, TypedDict, Unpack, cast
+from typing import Any, TypedDict, Unpack, cast
 
+from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.contracts.media_streaming import (
     FfmpegStreamProbeEntry,
     validate_ffmpeg_stream_info,
 )
-from lx_dtypes.models.contracts.json_types import JsonObject
 from pydantic import ValidationError
 
 from endoreg_db import endoreg_rust_backend as native
@@ -23,9 +23,9 @@ from endoreg_db.utils.file_operations import (
 )
 
 from .video.command_construction import (
+    _TIMESTAMP_REPAIR_SEQUENCE,
     FFprobeInputPolicy,
     TimestampRepairMode,
-    _TIMESTAMP_REPAIR_SEQUENCE,
     _build_ffprobe_stream_info_command,
     _build_transcode_command,
     _update_or_append_ffmpeg_arg,
@@ -202,14 +202,14 @@ def transcode_video(
     input_path: Path,
     output_path: Path,
     codec: str = "auto",  # Changed default to "auto" for automatic selection
-    crf: Optional[int] = None,  # Will be determined automatically if None
+    crf: int | None = None,  # Will be determined automatically if None
     preset: str = "auto",  # Changed default to "auto" for automatic selection
     audio_codec: str = "aac",
     audio_bitrate: str = "128k",
-    extra_args: Optional[list[str]] = None,
+    extra_args: list[str] | None = None,
     quality_mode: str = "balanced",  # New parameter: 'fast', 'balanced', 'quality'
     force_cpu: bool = False,  # New parameter to force CPU encoding
-) -> Optional[Path]:
+) -> Path | None:
     """
     Transcodes a video file using FFmpeg with automatic hardware acceleration.
 
@@ -387,11 +387,11 @@ def _transcode_video_with_timestamp_repair(
     encoder_type: str,
     audio_codec: str,
     audio_bitrate: str,
-    extra_args: Optional[list[str]],
+    extra_args: list[str] | None,
     quality_mode: str,
-    custom_crf: Optional[int],
+    custom_crf: int | None,
     force_cpu: bool,
-) -> Optional[Path]:
+) -> Path | None:
     retry_encoder_args = encoder_args
     for retry_with_software in native.ffmpeg_timestamp_repair_passes(
         encoder_type, force_cpu
@@ -481,10 +481,10 @@ def _transcode_video_fallback(
     output_path: Path,
     audio_codec: str,
     audio_bitrate: str,
-    extra_args: Optional[list[str]],
+    extra_args: list[str] | None,
     quality_mode: str,
-    custom_crf: Optional[int],
-) -> Optional[Path]:
+    custom_crf: int | None,
+) -> Path | None:
     """
     Fallback transcoding using CPU encoding.
 
@@ -567,7 +567,7 @@ def transcode_videofile_if_required(
     **transcode_options: Unpack[
         _TranscodeOptions
     ],  # Pass other options to transcode_video
-) -> Optional[Path]:
+) -> Path | None:
     """
     Checks if a video needs transcoding based on codec and pixel format,
     and transcodes it using transcode_video if necessary.

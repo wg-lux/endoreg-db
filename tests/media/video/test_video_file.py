@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.test import TestCase
-from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 
 from endoreg_db.models import Center, VideoFile
+from endoreg_db.utils.ffmpeg_wrapper import is_ffmpeg_available
 from tests.helpers.default_objects import DEFAULT_ENDOSCOPY_PROCESSOR_NAME
 
 from ._video_create_from_file import _test_video_create_from_file

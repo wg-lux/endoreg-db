@@ -8,6 +8,12 @@ from typing import Protocol, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Prefetch
+from lx_dtypes.models.contracts.json_types import JsonObject
+from lx_dtypes.models.contracts.label_video_segment_serializer import (
+    LabelVideoSegmentFrameClassificationPayload,
+    LabelVideoSegmentTimeSegmentPayload,
+)
+from lx_dtypes.models.contracts.video_segments import SegmentAnnotationInput
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 
@@ -28,17 +34,11 @@ from endoreg_db.services.video_files.timeline_index import (
     VideoTimelineIndex,
     VideoTimelineIndexCache,
 )
-from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,
     build_video_frame_stream_path,
 )
-from lx_dtypes.models.contracts.label_video_segment_serializer import (
-    LabelVideoSegmentFrameClassificationPayload,
-    LabelVideoSegmentTimeSegmentPayload,
-)
-from lx_dtypes.models.contracts.json_types import JsonObject
-from lx_dtypes.models.contracts.video_segments import SegmentAnnotationInput
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,6 @@ from itertools import combinations
 from typing import Protocol, cast
 
 from django.db.models import QuerySet
-
 from lx_dtypes.models.contracts.pseudonymization import (
     KAnonymityResult,
     QuasiIdentifierField,

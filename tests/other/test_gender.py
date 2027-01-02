@@ -1,5 +1,6 @@
-from django.test import TestCase
 from django.core.management import call_command
+from django.test import TestCase
+
 from endoreg_db.models import Gender
 
 required_gender_names = [
@@ -30,7 +31,7 @@ class GenderModelTest(TestCase):
 
         for name in required_gender_names:
             g = Gender.objects.get(name=name)
-            self.assertIsNotNone(g, "Gender with name '{}' not found".format(name))
+            self.assertIsNotNone(g, f"Gender with name '{name}' not found")
 
     def test_gender_creation(self):
         """Test if the unit is created correctly."""

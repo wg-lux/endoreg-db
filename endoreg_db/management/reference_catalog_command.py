@@ -2,15 +2,16 @@
 
 from typing import ClassVar
 
+import yaml
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandParser
 from lx_dtypes.models.contracts.reference_catalog import (
-    ReferenceKind,
     TERMINOLOGY_REFERENCE_MODELS,
+    ReferenceKind,
 )
 from lx_dtypes.terminology.terminology_loader import hydrate_shipped_terminology
 from pydantic import BaseModel
-import yaml
+
 from endoreg_db.config.settings.dataloader import APPLICATION_PACKAGE
 
 

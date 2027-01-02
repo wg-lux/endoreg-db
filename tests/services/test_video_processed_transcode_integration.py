@@ -1,35 +1,35 @@
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import pytest
 from django.core.files import File
 
 from endoreg_db.models import (
     Center,
-    VideoFile,
+    ImageClassificationAnnotation,
     Label,
     LabelVideoSegment,
-    ImageClassificationAnnotation,
+    VideoFile,
 )
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.services.streaming import hls_media as hls_media
-from endoreg_db.services.video_storage import processed_transcode as service
+from endoreg_db.services.video_files.frames import initialize_video_frames
 from endoreg_db.services.video_files.queries import (
     get_video_by_content_hash,
     video_hash_exists,
 )
-from endoreg_db.services.video_files.frames import initialize_video_frames
+from endoreg_db.services.video_storage import processed_transcode as service
+from endoreg_db.services.video_storage.probes import probe_video_frame_timestamps
 from endoreg_db.services.video_storage.workflow import (
     persist_video_source_timeline,
 )
 from endoreg_db.utils import ffmpeg_wrapper, transcode_execution
-from endoreg_db.utils.transcode_execution import get_stream_info as real_stream_info
+from endoreg_db.utils.encryption.encrypted import MAGIC
 from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.storage import save_local_file
-from endoreg_db.utils.encryption.encrypted import MAGIC
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-from endoreg_db.services.video_storage.probes import probe_video_frame_timestamps
+from endoreg_db.utils.transcode_execution import get_stream_info as real_stream_info
 
 
 @pytest.mark.django_db(transaction=True)

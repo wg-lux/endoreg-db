@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import escape_pdf_text, render_single_page_pdf
-
 # Direct private-method coverage is intentional in this focused unit suite.
 # pyright: reportPrivateUsage=false, reportMissingTypeStubs=false
-from collections.abc import Generator, Callable
+from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import cast
@@ -32,6 +30,7 @@ from endoreg_db.services.reports.import_fencing import (
     StaleReportImportAttemptError,
 )
 from endoreg_db.utils.paths import get_runtime_paths
+from tests.helpers.pdf import escape_pdf_text, render_single_page_pdf
 
 CONTENT_HASH = "a" * 64
 CENTER_NAME = "test-center"
@@ -321,6 +320,7 @@ class TestImportContextValidation:
         center_name: str,
     ) -> None:
         from django.test import override_settings
+
         from endoreg_db.models import Center
 
         with override_settings(

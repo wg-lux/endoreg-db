@@ -1,13 +1,13 @@
 """Checkpointed imports must not execute a completed stage or admission twice."""
 
 from collections.abc import Callable, Generator
-from contextlib import contextmanager, AbstractContextManager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
 from django.contrib.auth.models import User
 from django.db.models.fields.files import FieldFile
-import pytest
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from endoreg_db.import_files.context.import_context import ImportContext
@@ -20,13 +20,13 @@ from endoreg_db.services.hub.upload_job_import_lease import (
 from endoreg_db.services.hub.upload_job_state_machine import (
     validate_upload_job_status_transition,
 )
+from endoreg_db.services.imports import checkpoints
 from endoreg_db.services.imports.checkpoints import (
     checkpoint_retry_media,
     clear_import_checkpoint,
     media_import_checkpoint,
     prepared_import_artifact,
 )
-from endoreg_db.services.imports import checkpoints
 from endoreg_db.services.runtime.lifecycle_state_machine import (
     OperationLifecycleEvent,
     OperationLifecycleState,
@@ -39,9 +39,9 @@ from endoreg_db.views.anonymization.overview import UploadJobRetryView
 from tests.import_files.test_import_checkpoints import (
     checkpoint,
     context,
+    failed_job,
     must_not_prepare,
     prepare,
-    failed_job,
 )
 
 pytestmark = pytest.mark.django_db

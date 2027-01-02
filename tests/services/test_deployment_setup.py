@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 from io import StringIO
 from pathlib import Path
-import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
@@ -25,6 +25,7 @@ from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.administration.app_settings import ApplicationSettings
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
+from endoreg_db.services.reference_data.catalog_export import export_reference_catalog
 from endoreg_db.services.runtime.deployment_setup import (
     DeploymentActivationError,
     DeploymentPackageKindError,
@@ -33,7 +34,6 @@ from endoreg_db.services.runtime.deployment_setup import (
     plan_deployment,
     validate_deployment,
 )
-from endoreg_db.services.reference_data.catalog_export import export_reference_catalog
 from endoreg_db.utils.file_operations import atomic_write_file
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -503,8 +503,8 @@ def test_unclassified_reference_package_is_rejected_in_v2(
 def test_v1_migration_moves_study_selection_by_kind(
     registry: TerminologyService,
 ) -> None:
-    from lx_dtypes.utils.deployment_setup import parse_any_deployment_setup
     from lx_dtypes.models.contracts.deployment_setup import DeploymentSetupV1
+    from lx_dtypes.utils.deployment_setup import parse_any_deployment_setup
 
     original = parse_any_deployment_setup(V1_COLOREG)
     assert isinstance(original, DeploymentSetupV1)
@@ -522,8 +522,8 @@ def test_v1_migration_moves_study_selection_by_kind(
 def test_v1_migration_rejects_activate_on_terminology(
     registry: TerminologyService,
 ) -> None:
-    from lx_dtypes.utils.deployment_setup import parse_any_deployment_setup
     from lx_dtypes.models.contracts.deployment_setup import DeploymentSetupV1
+    from lx_dtypes.utils.deployment_setup import parse_any_deployment_setup
 
     original = parse_any_deployment_setup(
         V1_COLOREG.replace(
@@ -599,6 +599,7 @@ def test_coloreg_setup_uses_terminology_owned_references(
     registry: TerminologyService,
 ) -> None:
     from lx_dtypes.packages import load_registered_package
+
     from endoreg_db.services.reference_data.clinical_projection import (
         import_clinical_package,
     )

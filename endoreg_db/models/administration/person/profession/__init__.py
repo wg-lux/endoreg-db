@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -21,7 +22,7 @@ class Profession(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def portal_user_infos(self) -> models.QuerySet["PortalUserInfo"]: ...
+        def portal_user_infos(self) -> models.QuerySet[PortalUserInfo]: ...
 
     def __str__(self) -> str:
         """

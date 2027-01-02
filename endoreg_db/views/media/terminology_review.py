@@ -15,6 +15,7 @@ from endoreg_db.services.reference_data.terminology_review import (
     edit_terminology_entry,
     terminology_entries,
 )
+
 from .study_vocabulary_entries import VocabularyCorrection, optional_cohort_id
 from .table_mappings import TableImportPermission
 

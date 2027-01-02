@@ -1,7 +1,6 @@
 """Host persistence for immutable masks validated and loaded by lx-dtypes."""
 
 import yaml
-
 from lx_dtypes.models.contracts.video_masks import VideoMaskProfile
 from lx_dtypes.models.interface.video_masks import load_video_mask, load_video_masks
 

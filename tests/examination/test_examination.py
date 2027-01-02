@@ -1,9 +1,11 @@
 from collections.abc import Mapping, Sequence
 from typing import Protocol, cast
 
+from django.test import TestCase
+
 from endoreg_db.models import Examination, Finding
 from endoreg_db.serializers.examination.base import ExaminationSerializer
-from django.test import TestCase
+
 from ..helpers.data_loader import load_examination_data
 
 EXAMINATION_COLONOSCOPY_NAME = "colonoscopy"

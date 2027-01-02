@@ -1,11 +1,12 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas.classification_choice import (
     ClassificationChoiceJSONValidationError,
     validate_classification_choice_json_fields,
@@ -40,19 +41,25 @@ class ExaminationIndication(models.Model):
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
 
-    classifications: "models.ManyToManyField[ExaminationIndicationClassification, ExaminationIndicationClassification]" = models.ManyToManyField(
+    classifications: models.ManyToManyField[
+        ExaminationIndicationClassification, ExaminationIndicationClassification
+    ] = models.ManyToManyField(
         "ExaminationIndicationClassification",
         related_name="indications",
         blank=True,
     )
 
-    expected_interventions: "models.ManyToManyField[FindingIntervention, FindingIntervention]" = models.ManyToManyField(
+    expected_interventions: models.ManyToManyField[
+        FindingIntervention, FindingIntervention
+    ] = models.ManyToManyField(
         "FindingIntervention",
         related_name="indications",
         blank=True,
     )
 
-    information_sources: "models.ManyToManyField[InformationSource, InformationSource]" = models.ManyToManyField(
+    information_sources: models.ManyToManyField[
+        InformationSource, InformationSource
+    ] = models.ManyToManyField(
         "InformationSource",
         related_name="examination_indications",
         blank=True,
@@ -63,10 +70,10 @@ class ExaminationIndication(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def examinations(self) -> "models.Manager[Examination]": ...
+        def examinations(self) -> models.Manager[Examination]: ...
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Aggregates related classifications, examinations, and interventions into a ModelLinks object.
 
@@ -113,7 +120,10 @@ class ExaminationIndicationClassification(models.Model):
         max_length=255, blank=True, null=True
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
-    choices: "models.ManyToManyField[ExaminationIndicationClassificationChoice, ExaminationIndicationClassificationChoice]" = models.ManyToManyField(
+    choices: models.ManyToManyField[
+        ExaminationIndicationClassificationChoice,
+        ExaminationIndicationClassificationChoice,
+    ] = models.ManyToManyField(
         "ExaminationIndicationClassificationChoice",
         related_name="classifications",
         blank=True,

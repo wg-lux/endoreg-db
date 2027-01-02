@@ -10,7 +10,6 @@ from django.db.models.query import QuerySet
 
 from endoreg_db.models.state.audit_ledger import AuditLedger
 
-
 CENTER_SCOPE_ADMIN_GROUP = "center_scope:admin"
 AUDIT_ACTION = "center_admin_bootstrapped"
 User = get_user_model()

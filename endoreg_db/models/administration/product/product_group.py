@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -22,8 +23,8 @@ class ProductGroup(models.Model):
     )
 
     if TYPE_CHECKING:
-        reference_product: "ReferenceProduct"
-        products: models.QuerySet["Product"]
+        reference_product: ReferenceProduct
+        products: models.QuerySet[Product]
 
     def natural_key(self) -> tuple[str]:
         return (self.name,)
@@ -31,7 +32,7 @@ class ProductGroup(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def get_products(self) -> models.QuerySet["Product"]:
+    def get_products(self) -> models.QuerySet[Product]:
         from .product import Product
 
         products = self.products.all()

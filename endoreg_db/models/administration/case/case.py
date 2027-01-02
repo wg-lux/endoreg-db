@@ -12,11 +12,11 @@ if TYPE_CHECKING:
     from ...medical.patient.patient_examination import PatientExamination
     from ...medical.patient.patient_lab_sample import PatientLabSample
     from ...medical.patient.patient_lab_value import PatientLabValue
-    from ...report.patient_examination_report import PatientExaminationReport
     from ...medical.patient.patient_medication import PatientMedication
     from ...medical.patient.patient_medication_schedule import (
         PatientMedicationSchedule,
     )
+    from ...report.patient_examination_report import PatientExaminationReport
 
 
 class Case(models.Model):
@@ -50,7 +50,9 @@ class Case(models.Model):
         help_text="The patient associated with this case.",
         db_index=True,
     )
-    patient_examinations: "models.ManyToManyField[PatientExamination, PatientExamination]" = models.ManyToManyField(
+    patient_examinations: models.ManyToManyField[
+        PatientExamination, PatientExamination
+    ] = models.ManyToManyField(
         "PatientExamination",
         related_name="cases",
         help_text="The examinations included in this case.",
@@ -58,16 +60,18 @@ class Case(models.Model):
     # Case media/report access is intentionally derived via case -> patient_examinations.
     # This avoids duplicate case-level links and keeps attachment ownership anchored
     # at PatientExamination for videos, reports, PDFs, and frames.
-    patient_medications: "models.ManyToManyField[PatientMedication, PatientMedication]" = models.ManyToManyField(
-        "PatientMedication", related_name="cases", blank=True
-    )
-    patient_medication_schedules: "models.ManyToManyField[PatientMedicationSchedule, PatientMedicationSchedule]" = models.ManyToManyField(
+    patient_medications: models.ManyToManyField[
+        PatientMedication, PatientMedication
+    ] = models.ManyToManyField("PatientMedication", related_name="cases", blank=True)
+    patient_medication_schedules: models.ManyToManyField[
+        PatientMedicationSchedule, PatientMedicationSchedule
+    ] = models.ManyToManyField(
         "PatientMedicationSchedule", related_name="cases", blank=True
     )
-    patient_lab_samples: "models.ManyToManyField[PatientLabSample, PatientLabSample]" = models.ManyToManyField(
-        "PatientLabSample", related_name="cases", blank=True
+    patient_lab_samples: models.ManyToManyField[PatientLabSample, PatientLabSample] = (
+        models.ManyToManyField("PatientLabSample", related_name="cases", blank=True)
     )
-    patient_lab_values: "models.ManyToManyField[PatientLabValue, PatientLabValue]" = (
+    patient_lab_values: models.ManyToManyField[PatientLabValue, PatientLabValue] = (
         models.ManyToManyField("PatientLabValue", related_name="cases", blank=True)
     )
     hash: models.CharField[Any, Any] = models.CharField(
@@ -147,7 +151,7 @@ class Case(models.Model):
         self.refresh_from_db()
 
     @property
-    def reports(self) -> QuerySet["PatientExaminationReport"]:
+    def reports(self) -> QuerySet[PatientExaminationReport]:
         """Return all reports attached to examinations in this case."""
         from ...report.patient_examination_report import PatientExaminationReport
 

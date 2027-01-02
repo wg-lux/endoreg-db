@@ -1,11 +1,12 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas.classification_choice import (
     ClassificationChoiceJSONValidationError,
     validate_classification_choice_json_fields,
@@ -48,12 +49,12 @@ class Disease(models.Model):
         @property
         def disease_classifications(
             self,
-        ) -> models.QuerySet["DiseaseClassification"]: ...
+        ) -> models.QuerySet[DiseaseClassification]: ...
 
         @property
         def patient_diseases(
             self,
-        ) -> models.QuerySet["PatientDisease"]: ...
+        ) -> models.QuerySet[PatientDisease]: ...
 
     def natural_key(self) -> tuple[str]:
         """Returns the natural key (name) as a tuple."""
@@ -63,7 +64,7 @@ class Disease(models.Model):
         """Returns the name of the disease."""
         return str(self.name)
 
-    def get_classifications(self) -> list["DiseaseClassification"]:
+    def get_classifications(self) -> list[DiseaseClassification]:
         """
         Retrieves all classification systems associated with this disease.
 
@@ -96,7 +97,7 @@ class DiseaseClassification(models.Model):
         @property
         def disease_classification_choices(
             self,
-        ) -> models.Manager["DiseaseClassificationChoice"]: ...
+        ) -> models.Manager[DiseaseClassificationChoice]: ...
 
     def natural_key(self) -> tuple[str]:
         """Returns the natural key (name) as a tuple."""
@@ -106,7 +107,7 @@ class DiseaseClassification(models.Model):
         """Returns the name of the classification."""
         return str(self.name)
 
-    def get_choices(self) -> list["DiseaseClassificationChoice"]:
+    def get_choices(self) -> list[DiseaseClassificationChoice]:
         """
         Retrieves all choices within this classification system.
 
@@ -128,7 +129,7 @@ class DiseaseClassificationChoice(models.Model):
         max_length=255, blank=True, null=True
     )
 
-    disease_classification: models.ForeignKey["DiseaseClassification"] = (
+    disease_classification: models.ForeignKey[DiseaseClassification] = (
         models.ForeignKey(
             DiseaseClassification,
             on_delete=models.CASCADE,
@@ -144,7 +145,7 @@ class DiseaseClassificationChoice(models.Model):
         @property
         def patient_diseases(
             self,
-        ) -> models.Manager["PatientDisease"]: ...
+        ) -> models.Manager[PatientDisease]: ...
 
     def natural_key(self) -> tuple[str]:
         """Returns the natural key (name) as a tuple."""

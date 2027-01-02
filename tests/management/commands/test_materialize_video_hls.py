@@ -14,10 +14,10 @@ from django.test import override_settings
 from endoreg_db.management.commands import materialize_video_hls as command_module
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.streaming import hls_media as hls_media
 from endoreg_db.utils.paths import EndoregPathsModel
 from tests.helpers.hls import FakeHlsOutputRecorder
-from endoreg_db.services.media.state import update_media_state
 
 
 @pytest.mark.parametrize("status", ["failed_validation", "already_materializing"])
@@ -70,8 +70,9 @@ def test_backfill_continues_after_database_reservation_failure_and_reports_nonze
     hls_command_center: Center,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from django.db import OperationalError
     from unittest.mock import patch
+
+    from django.db import OperationalError
 
     _patch_command_preflight(monkeypatch)
     first = _create_processed_video(center=hls_command_center, payload=b"first")

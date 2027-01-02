@@ -5,8 +5,8 @@ import pytest
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.video import VideoState
-from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_files.state import get_or_create_video_state
 from tests.helpers.media_states import create_media_state
 
 

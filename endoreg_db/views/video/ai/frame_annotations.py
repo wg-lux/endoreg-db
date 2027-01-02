@@ -20,13 +20,9 @@ from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
+from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.helpers.model_ids import model_pk
-from endoreg_db.schemas.frame_annotation_ingress import (
-    validate_frame_annotation_bulk_ingress,
-    validate_frame_annotation_skip_ingress,
-)
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
@@ -37,6 +33,22 @@ from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.other.information_source import InformationSource
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.schemas.frame_annotation_ingress import (
+    validate_frame_annotation_bulk_ingress,
+    validate_frame_annotation_skip_ingress,
+)
+from endoreg_db.serializers.label_video_segment.frame_annotation_bulk import (
+    FrameAnnotationBulkItemSerializer,
+)
+from endoreg_db.services.annotations.annotation_access import (
+    resolve_trusted_annotation_principal,
+    validate_interactive_annotation_source,
+)
+from endoreg_db.services.annotations.label_presentation import (
+    parse_study_cohort_id,
+    require_study_labels,
+)
 from endoreg_db.services.annotations.workflow import (
     DEFAULT_FRAME_INFORMATION_SOURCE_NAME,
     SUPPORTED_FRAME_SAMPLING_STRATEGIES,
@@ -50,17 +62,6 @@ from endoreg_db.services.annotations.workflow import (
     resolve_ai_dataset_for_queue,
     resolve_frame_information_source_name,
 )
-from endoreg_db.services.annotations.annotation_access import (
-    resolve_trusted_annotation_principal,
-    validate_interactive_annotation_source,
-)
-from endoreg_db.services.annotations.label_presentation import (
-    parse_study_cohort_id,
-    require_study_labels,
-)
-from endoreg_db.serializers.label_video_segment.frame_annotation_bulk import (
-    FrameAnnotationBulkItemSerializer,
-)
 from endoreg_db.services.frames.frame_retention import (
     prune_unused_validated_outside_frames,
 )
@@ -70,7 +71,6 @@ from endoreg_db.services.queue.frame_annotation_queue import (
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.utils.media_urls import build_video_frame_decoded_stream_path
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
-from endoreg_db.authz.permissions import PolicyPermission
 
 logger = logging.getLogger(__name__)
 

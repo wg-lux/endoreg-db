@@ -7,7 +7,6 @@ Includes session-scoped fixtures for video files and database optimization.
 
 from __future__ import annotations
 
-
 import json
 import logging
 import os
@@ -16,8 +15,9 @@ import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
+
+from endoreg_db.config.settings.test import TERMINOLOGY_ROOT, TEST_DIR
 from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.config.settings.test import TEST_DIR, TERMINOLOGY_ROOT
 
 # Establish the process-owned runtime root before Django or endoreg_db settings
 # are imported. Django FileField storage snapshots MEDIA_ROOT during setup.
@@ -50,22 +50,22 @@ import pytest
 from django.core.files.storage import Storage
 from django.test import Client as DjangoClient
 from django.test import override_settings
+from lx_dtypes.models.contracts.json_types import JsonValue
+from lx_dtypes.models.interface.KnowledgeBaseResolver import (
+    clear_knowledge_base_resolver_caches,
+)
 from pytest_postgresql.executors import PostgreSQLExecutor
 
+import endoreg_db.utils.paths as paths_module
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS, RUNTIME_ROOT_ENV, env_bool
 from endoreg_db.import_files.context import ImportContext
 from endoreg_db.models import AiModel, Label, ModelMeta, ModelType
 from endoreg_db.models.label import LabelSet, LabelType
-import endoreg_db.utils.paths as paths_module
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_write_file,
     ensure_directory,
     safe_rmtree,
-)
-from lx_dtypes.models.contracts.json_types import JsonValue
-from lx_dtypes.models.interface.KnowledgeBaseResolver import (
-    clear_knowledge_base_resolver_caches,
 )
 from tests.helpers.model_weights import (
     cleanup_managed_stub_weight_collisions,

@@ -8,11 +8,11 @@ import pytest
 from django.db import OperationalError, transaction
 
 from endoreg_db.models import Center, UploadJob, VideoFile
-from endoreg_db.services.video_files import direct_import as sut
-from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseLost
 from endoreg_db.services.hub.upload_job_files import current_upload_job_id
+from endoreg_db.services.hub.upload_job_import_lease import UploadJobImportLeaseLost
 from endoreg_db.services.imports.execution import ImportExecutionFence
 from endoreg_db.services.imports.processing import record_published_import
+from endoreg_db.services.video_files import direct_import as sut
 from endoreg_db.utils.hashs import get_file_hash
 
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Literal
 from collections.abc import Mapping
+from typing import Any, Literal
 
 from lx_dtypes.models.contracts.aidataset_export import AIDataSetExportSummary
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
 
 AI_DATASET_EXPORT_REQUEST_SCHEMA_VERSION: Literal["1.0"] = "1.0"
 

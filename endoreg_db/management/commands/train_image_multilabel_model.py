@@ -8,19 +8,19 @@ from importlib import import_module
 from typing import Protocol, cast
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from pydantic import ValidationError
-
-from endoreg_db.models.aidataset.aidataset import AIDataSet
-from endoreg_db.utils.ai.multilabel_dataset_builder import (
-    ANNOTATION_SOURCE_SCOPE_ALL,
-    VALID_ANNOTATION_SOURCE_SCOPES,
-    normalize_annotation_source_scope,
-)
-from endoreg_db.utils.ai.model_training.saved_split import validate_split_selection
 from lx_dtypes.models.contracts.json_types import JsonObject
 from lx_dtypes.models.contracts.management_command import (
     TrainImageMultilabelModelCommandOptionsPayload,
     validate_model_training_result,
+)
+from pydantic import ValidationError
+
+from endoreg_db.models.aidataset.aidataset import AIDataSet
+from endoreg_db.utils.ai.model_training.saved_split import validate_split_selection
+from endoreg_db.utils.ai.multilabel_dataset_builder import (
+    ANNOTATION_SOURCE_SCOPE_ALL,
+    VALID_ANNOTATION_SOURCE_SCOPES,
+    normalize_annotation_source_scope,
 )
 
 

@@ -11,13 +11,13 @@ from endoreg_db.models import (
     LabelVideoSegment,
     VideoFile,
 )
+from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
 from endoreg_db.services.annotations.segments_bulk_mutation import (
     BulkSegmentMutationServiceError,
     bulk_mutate_video_segments,
 )
-from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
-from tests.helpers.video_timeline import constant_rate_video_metadata
 from endoreg_db.services.media.state import update_media_state
+from tests.helpers.video_timeline import constant_rate_video_metadata
 
 
 class VideoSegmentsBulkMutationServiceTest(TestCase):

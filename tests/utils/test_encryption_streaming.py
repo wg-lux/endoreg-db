@@ -1,14 +1,14 @@
-from importlib import import_module
-from pathlib import Path
+import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
-import hashlib
+from importlib import import_module
+from pathlib import Path
 
 import pytest
 
 sm = import_module("endoreg_db.services.streaming.streamable_media")
-from endoreg_db.utils.storage_profile import PayloadKind, StoragePolicy
 from endoreg_db.utils.paths import get_runtime_paths
+from endoreg_db.utils.storage_profile import PayloadKind, StoragePolicy
 
 
 class DummyStorageMode:

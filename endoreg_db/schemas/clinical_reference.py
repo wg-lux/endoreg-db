@@ -3,6 +3,7 @@
 from enum import StrEnum
 from typing import Literal, Self
 
+from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.knowledge_base_graph import (
     KnowledgeBaseGraphSnapshot,
     build_knowledge_base_graph_snapshot,
@@ -11,7 +12,6 @@ from lx_dtypes.models.contracts.package_snapshot import (
     PackageSnapshot,
     restore_package_snapshot,
 )
-from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 from lx_dtypes.models.contracts.reference_migration import ReferenceRowMigration
 from lx_dtypes.utils.parser import camel_to_snake

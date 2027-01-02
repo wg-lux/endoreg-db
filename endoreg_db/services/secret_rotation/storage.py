@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import logging
 from contextlib import nullcontext
-from functools import partial
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
-import logging
 
 from cryptography.exceptions import InvalidTag
 from django.apps import apps
@@ -21,9 +21,9 @@ from endoreg_db.services.media.operation_gate import (
     video_artifact_publication,
 )
 from endoreg_db.utils.encryption.encrypted import EncryptedStorage, LazyEncryptedStorage
-from endoreg_db.utils.rust_backend import is_lx_encrypted_file
 from endoreg_db.utils.encryption.rotation import rotate_encrypted_file
 from endoreg_db.utils.paths import protected_media_root
+from endoreg_db.utils.rust_backend import is_lx_encrypted_file
 from endoreg_db.utils.structured_logging import emit_structured_event, path_reference
 
 logger = logging.getLogger(__name__)

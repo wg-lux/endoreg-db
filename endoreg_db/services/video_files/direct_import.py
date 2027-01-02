@@ -12,12 +12,18 @@ from django.db import transaction
 from endoreg_db.import_files.context.file_lock import file_lock
 from endoreg_db.import_files.video_import_service import (
     VideoImportService as ProcessingService,
+)
+from endoreg_db.import_files.video_import_service import (
     get_video_import_context_names,
     local_raw_source_context,
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.centers.defaults import resolve_import_center
 from endoreg_db.services.hub.upload_job_cancellation import UploadJobImportCancelled
+from endoreg_db.services.hub.upload_job_files import (
+    record_media_files,
+    track_upload_job_files,
+)
 from endoreg_db.services.hub.upload_job_import_lease import (
     UploadJobImportLeaseHeartbeat,
     UploadJobImportLeaseLost,
@@ -31,10 +37,6 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_processing,
 )
 from endoreg_db.services.imports.execution import ImportExecutionFence
-from endoreg_db.services.hub.upload_job_files import (
-    record_media_files,
-    track_upload_job_files,
-)
 from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.storage import ensure_local_file

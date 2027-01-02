@@ -20,13 +20,6 @@ from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
-from pydantic import ValidationError as PydanticValidationError
-from rest_framework import status
-from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
-from rest_framework.exceptions import ValidationError as SerializerValidationError
-from rest_framework.request import Request
-from rest_framework.response import Response
 from lx_dtypes.models.contracts.video_segments import (
     validate_segment_annotation_ensure_payload,
     validate_segment_blacken_outside_payload,
@@ -37,6 +30,14 @@ from lx_dtypes.models.contracts.video_segments import (
     validate_segment_validation_payload,
     validate_segment_validation_status_payload,
 )
+from pydantic import ValidationError as PydanticValidationError
+from rest_framework import status
+from rest_framework.decorators import permission_classes
+from rest_framework.exceptions import ValidationError as SerializerValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
@@ -44,24 +45,26 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.other.information_source import InformationSource
-from endoreg_db.services.annotations.segment_annotations import (
-    segment_annotation_integrity_errors,
-    ensure_prediction_segment_annotations,
-    ensure_segment_annotations,
+from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
+from endoreg_db.openapi import api_view
+from endoreg_db.serializers.label_video_segment import (
+    LabelVideoSegmentSerializer,
+    LabelVideoSegmentTimelineSerializer,
 )
 from endoreg_db.services.annotations.label_presentation import (
     parse_study_cohort_id,
     require_study_labels,
 )
+from endoreg_db.services.annotations.segment_annotations import (
+    ensure_prediction_segment_annotations,
+    ensure_segment_annotations,
+    segment_annotation_integrity_errors,
+)
 from endoreg_db.services.annotations.segment_frame_annotations import (
     delete_frame_annotations_for_segment as service_delete_frame_annotations_for_segment,
-    sync_frame_annotations_for_segment as service_sync_frame_annotations_for_segment,
 )
-
-from endoreg_db.services.annotations.segments_bulk_mutation import (
-    BulkSegmentMutationServiceError,
-    bulk_mutate_video_segments,
-    validate_bulk_segment_mutation_payload,
+from endoreg_db.services.annotations.segment_frame_annotations import (
+    sync_frame_annotations_for_segment as service_sync_frame_annotations_for_segment,
 )
 from endoreg_db.services.annotations.segment_validation_workflow import (
     mark_segment_annotations_complete_without_cleanup,
@@ -70,36 +73,34 @@ from endoreg_db.services.annotations.segment_validation_workflow import (
     resolve_segment_annotation_status,
     resolve_segment_validation_frames,
 )
-from endoreg_db.services.media.operation_gate import (
-    MediaOperationDeferred,
-    video_segment_mutation,
-)
-from endoreg_db.services.jobs.video_post_validation_jobs import (
-    JobDispatchResult,
-    dispatch_video_post_validation_rebuild,
+from endoreg_db.services.annotations.segments_bulk_mutation import (
+    BulkSegmentMutationServiceError,
+    bulk_mutate_video_segments,
+    validate_bulk_segment_mutation_payload,
 )
 from endoreg_db.services.jobs.video_fps_normalization_jobs import (
     dispatch_video_fps_normalization,
     normalization_status,
 )
+from endoreg_db.services.jobs.video_post_validation_jobs import (
+    JobDispatchResult,
+    dispatch_video_post_validation_rebuild,
+)
+from endoreg_db.services.media.operation_gate import (
+    MediaOperationDeferred,
+    video_segment_mutation,
+)
 from endoreg_db.services.video_files.state import get_or_create_video_state
 from endoreg_db.services.video_files.timeline_index import VideoTimelineIndexCache
-from endoreg_db.models.state.label_video_segment import LabelVideoSegmentState
-from endoreg_db.serializers.label_video_segment import (
-    LabelVideoSegmentTimelineSerializer,
-    LabelVideoSegmentSerializer,
+from endoreg_db.utils.operation_log import (
+    ACTION_SEGMENT_ANNOTATED,
+    STATUS_UNVALIDATED,
+    STATUS_VALIDATED,
+    record_operation,
 )
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 from endoreg_db.utils.video.timeline import VideoTimelineMappingError
-from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.views.access_control import CenterScopedVideoPermission
-
-from endoreg_db.utils.operation_log import (
-    record_operation,
-    ACTION_SEGMENT_ANNOTATED,
-    STATUS_VALIDATED,
-    STATUS_UNVALIDATED,
-)
 
 logger = logging.getLogger(__name__)
 

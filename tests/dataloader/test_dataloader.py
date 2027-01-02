@@ -1,22 +1,23 @@
 from django.test import TestCase
+
 from ..helpers.data_loader import (
     load_ai_model_data,
-    load_center_data,
-    load_disease_data,
-    load_endoscope_data,
     load_ai_model_label_data,
-    load_medication_data,
-    load_organ_data,
+    load_center_data,
     load_contraindication_data,
+    load_disease_data,
     load_distribution_data,
+    load_endoscope_data,
     load_event_data,
     load_gender_data,
+    load_information_source_data,
     load_lab_value_data,
+    load_medication_data,
+    load_organ_data,
     load_pdf_type_data,
     load_report_reader_flag_data,
-    load_information_source_data,
-    load_unit_data,
     load_risk_data,
+    load_unit_data,
 )
 
 

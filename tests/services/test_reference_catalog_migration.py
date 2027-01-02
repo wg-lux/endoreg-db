@@ -7,13 +7,14 @@ from unittest.mock import patch
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from lx_dtypes.models.interface.DataLoader import DataLoader
 from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 from lx_dtypes.models.contracts.reference_catalog_snapshot import (
     ReferenceCatalogSnapshot,
 )
+from lx_dtypes.models.interface.DataLoader import DataLoader
 
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.models import (
     Examination,
     ExaminationIndication,
@@ -22,7 +23,6 @@ from endoreg_db.models import (
     PatientExamination,
     PatientExaminationIndication,
 )
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.models.other.reference_catalog_import import ReferenceCatalogImport
 from endoreg_db.services.reference_data.catalog import (
     catalog_snapshot,

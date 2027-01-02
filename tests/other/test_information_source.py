@@ -1,8 +1,10 @@
 from typing import Any, cast
 
-from django.test import TestCase
 from django.core.management import call_command
+from django.test import TestCase
+
 from endoreg_db.models import InformationSource, InformationSourceType
+
 from ..helpers.data_loader import load_information_source_data
 
 

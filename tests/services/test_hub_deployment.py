@@ -5,7 +5,6 @@ from django.test import override_settings
 
 from endoreg_db.services.hub import deployment
 
-
 pytestmark = pytest.mark.no_db
 
 

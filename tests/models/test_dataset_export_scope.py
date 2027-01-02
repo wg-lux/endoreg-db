@@ -17,12 +17,12 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
-from endoreg_db.services.media.export_policy import validated_export_video_filter
 from endoreg_db.services.datasets.exports import (
     AIDataSetExportPayload,
     build_export_payload,
     export_to_standardized_structure,
 )
+from endoreg_db.services.media.export_policy import validated_export_video_filter
 from endoreg_db.services.media.state import update_media_state
 
 

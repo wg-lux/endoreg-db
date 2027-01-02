@@ -1,35 +1,33 @@
-from pathlib import Path
-from datetime import date, datetime, time
-from typing import Protocol, TypedDict, cast
 from collections.abc import Iterable, Sequence
+from datetime import date, datetime, time
+from pathlib import Path
+from typing import Protocol, TypedDict, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.core.exceptions import ObjectDoesNotExist
 from lx_dtypes.models.base.file.ddict.FilesAndDirsDataDict import FilesAndDirsDataDict
+from lx_dtypes.models.contracts.video_segment_timeline import (
+    VideoSegmentTimelineCoordinates,
+)
 from lx_dtypes.models.ledger.p_video.Pydantic import PatientVideoFile
-from lx_dtypes.models.ledger.video_file import VideoFile as LxVideoFile
 from lx_dtypes.models.ledger.p_video.state import (
     AnonymizationState as LxAnonymizationState,
 )
 from lx_dtypes.models.ledger.p_video_segment.Pydantic import PVideoSegment
-from lx_dtypes.models.contracts.video_segment_timeline import (
-    VideoSegmentTimelineCoordinates,
-)
-
+from lx_dtypes.models.ledger.video_file import VideoFile as LxVideoFile
 from lx_dtypes.models.meta.SensitiveMeta import SensitiveMeta as LxSensitiveMeta
-
-from endoreg_db.services.video_files.segment_coordinates import (
-    SegmentFrameRange,
-    segment_timeline_coordinates,
-    wire_timeline_coordinates,
-)
-from endoreg_db.services.video_storage.frame_provenance import resolve_video_provenance
 
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+from endoreg_db.services.video_files.segment_coordinates import (
+    SegmentFrameRange,
+    segment_timeline_coordinates,
+    wire_timeline_coordinates,
+)
+from endoreg_db.services.video_storage.frame_provenance import resolve_video_provenance
 
 
 class _ModelPk(Protocol):

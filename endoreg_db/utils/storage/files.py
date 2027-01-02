@@ -11,31 +11,32 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from pathlib import Path
-from uuid import uuid4
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
+from pathlib import Path
 from typing import (
     Any,
     BinaryIO,
     Protocol,
     cast,
 )
-from collections.abc import Callable, Generator
+from uuid import uuid4
 
 from django.core.files import File
-from endoreg_db.helpers.typing import DjangoFile
-from endoreg_db.utils.paths import (
-    get_runtime_paths,
-    ensure_within_storage_root,
-    resolve_existing_protected_media_path,
-)
 from django.db.models.fields.files import FieldFile
-from endoreg_db.utils.rust_backend import (
-    is_lx_encrypted_file,
-)
+
+from endoreg_db.helpers.typing import DjangoFile
 from endoreg_db.utils.file_operations import (
     atomic_create_file,
     safe_unlink_file,
+)
+from endoreg_db.utils.paths import (
+    ensure_within_storage_root,
+    get_runtime_paths,
+    resolve_existing_protected_media_path,
+)
+from endoreg_db.utils.rust_backend import (
+    is_lx_encrypted_file,
 )
 
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ class _VideoMaterializable(Protocol):
 
 class _StoredFieldFile(Protocol):
     name: str
-    storage: "_BinaryFileStorage"
+    storage: _BinaryFileStorage
     field: Any
     instance: Any
 
@@ -94,7 +95,7 @@ def _resolve_local_path(field_file: FieldFile) -> Path | None:
     if path is None:
         return None
     if is_lx_encrypted_file(path):
-        raise IOError(f"{name} is encrypted but storage has no decrypting reader")
+        raise OSError(f"{name} is encrypted but storage has no decrypting reader")
     return path
 
 
@@ -158,7 +159,7 @@ def materialize_video_file(
 
 @contextlib.contextmanager
 def ensure_local_file(
-    field_file: "FieldFile",
+    field_file: FieldFile,
     *,
     suffix: str | None = None,
     chunk_size: int = _DEFAULT_CHUNK_SIZE,

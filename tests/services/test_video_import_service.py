@@ -21,6 +21,7 @@ from types import SimpleNamespace
 from typing import Any, NoReturn, Protocol
 
 import pytest
+
 from endoreg_db.services.imports.execution import ImportExecutionFence
 
 
@@ -33,22 +34,21 @@ from django.test.utils import override_settings
 
 from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.import_files.context import ImportContext
+from endoreg_db.import_files.video_import_service import (
+    VideoImportService,
+    local_raw_source_context,
+)
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.schemas.video_storage import (
     VideoArtifactProbe,
     VideoStorageNormalizationEvidence,
     VideoTimelineContract,
 )
-from endoreg_db.import_files.video_import_service import (
-    VideoImportService,
-)
-from endoreg_db.import_files.video_import_service import local_raw_source_context
-
 from endoreg_db.utils.file_operations import get_file_hash
+from tests.helpers.canonical_timestamps import normalization_evidence_fixture
 
 from ..helpers.default_objects import get_default_center, get_default_processor
 from ..media.video.helper import get_random_video_path_by_examination_alias
-from tests.helpers.canonical_timestamps import normalization_evidence_fixture
 
 # Environment-based test control
 SKIP_EXPENSIVE_TESTS = os.environ.get("SKIP_EXPENSIVE_TESTS", "true").lower() == "true"

@@ -8,8 +8,8 @@ from django.db import transaction
 
 from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.video_files.io import (
-    get_video_frame_dir_path,
     get_temp_anonymized_video_frame_dir,
+    get_video_frame_dir_path,
 )
 from endoreg_db.utils.file_operations import (
     atomic_move_path,
@@ -122,7 +122,7 @@ def _delete_frames(video: "VideoFile") -> str:
         error_messages.append(msg)
 
     try:
-        state: "VideoState" = video.get_or_create_state()
+        state: VideoState = video.get_or_create_state()
         if state.frames_extracted:
             update_media_state(state, changes={"frames_extracted": False})
             logger.info(

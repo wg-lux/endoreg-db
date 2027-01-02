@@ -36,9 +36,7 @@ def test_summarize_db_content_writes_non_empty_models(
     csv_path = tmp_path / "data" / "db_summary.csv"
     assert (
         csv_path.read_bytes()
-        == f"Model Name,Total Records\r\nCenter,{expected_center_count}\r\n".encode(
-            "utf-8"
-        )
+        == f"Model Name,Total Records\r\nCenter,{expected_center_count}\r\n".encode()
     )
     assert (tmp_path / "data" / "db_summary.xlsx").is_file()
     assert "Database content summarization finished." in output.getvalue()
@@ -50,4 +48,4 @@ def test_summary_csv_escapes_text(tmp_path: Path, prefix: str) -> None:
     command_module._write_csv_safely(
         command_module.Command(), output, [(f"{prefix}test", 1)]
     )
-    assert output.read_bytes() == f"'{prefix}test,1\r\n".encode("utf-8")
+    assert output.read_bytes() == f"'{prefix}test,1\r\n".encode()

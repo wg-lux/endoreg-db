@@ -2,18 +2,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict, Unpack
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.services.hub.ingest import (
     process_preanonymized_watcher_file,
     resolve_declared_upload_center,
     resolve_default_center,
 )
-
 from endoreg_db.services.interoperability.sap_ish_import import (
     SapIshImportResult,
     convert_sap_ish_zip_to_preanonymized_drop,
@@ -194,10 +194,7 @@ def _resolve_manifest_path(request: ImportSapIshZipRequest) -> Path:
         )
     return build_manifest_path(
         command_name="import_sap_ish_zip",
-        stem=(
-            f"{request.zip_path.stem}_"
-            f"{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
-        ),
+        stem=(f"{request.zip_path.stem}_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}"),
     )
 
 
@@ -207,7 +204,7 @@ def _build_manifest(
 ) -> ImportSapIshManifest:
     return {
         "command": "import_sap_ish_zip",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "zip_path": str(request.zip_path),
         "output_dir": str(request.output_dir),
         "source_system": request.source_system,

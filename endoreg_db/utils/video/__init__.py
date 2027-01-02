@@ -16,16 +16,18 @@ __all__ = [
 if TYPE_CHECKING:
     from endoreg_db.utils.ffmpeg_wrapper import (
         assemble_video_from_frames as assemble_video_from_frames,
-        get_stream_info as get_stream_info,
-        transcode_video as transcode_video,
-        transcode_videofile_if_required as transcode_videofile_if_required,
     )
     from endoreg_db.utils.ffmpeg_wrapper import extract_frames as ffmpeg_extract_frames
-    from endoreg_db.utils.video_names import (
-        get_video_key as get_video_key,
-        get_video_key_regex_by_examination_alias as get_video_key_regex_by_examination_alias,
-        identify_video_key as identify_video_key,
+    from endoreg_db.utils.ffmpeg_wrapper import get_stream_info as get_stream_info
+    from endoreg_db.utils.ffmpeg_wrapper import transcode_video as transcode_video
+    from endoreg_db.utils.ffmpeg_wrapper import (
+        transcode_videofile_if_required as transcode_videofile_if_required,
     )
+    from endoreg_db.utils.video_names import get_video_key as get_video_key
+    from endoreg_db.utils.video_names import (
+        get_video_key_regex_by_examination_alias as get_video_key_regex_by_examination_alias,
+    )
+    from endoreg_db.utils.video_names import identify_video_key as identify_video_key
 
 
 def __getattr__(name: str) -> Any:

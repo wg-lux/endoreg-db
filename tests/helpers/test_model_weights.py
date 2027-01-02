@@ -4,6 +4,7 @@ from typing import BinaryIO, Protocol, cast
 from uuid import uuid4
 
 import pytest
+
 from endoreg_db.models import AiModel, LabelSet, ModelMeta
 from tests.helpers.model_weights import (
     MANAGED_STUB_WEIGHT_PAYLOAD,

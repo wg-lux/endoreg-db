@@ -1,7 +1,7 @@
 from uuid import UUID
 
 import pytest
-from django.db import connection, IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 
 

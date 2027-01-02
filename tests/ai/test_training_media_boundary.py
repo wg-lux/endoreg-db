@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-# pyright: reportPrivateUsage=false
-
-from typing import cast
 from collections.abc import Iterator
+
+# pyright: reportPrivateUsage=false
+from typing import cast
 from unittest.mock import patch
 
 import pytest
@@ -19,7 +19,6 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.utils.ai.model_training import trainer_gastronet_multilabel as trainer
 from endoreg_db.utils.ai.model_training.config import TrainingConfig
 from endoreg_db.utils.ai.model_training.dataset import EndoMultiLabelDataset
-
 
 pytestmark = pytest.mark.no_db
 

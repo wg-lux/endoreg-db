@@ -1,8 +1,9 @@
 from __future__ import annotations
+
 from django.utils.functional import SimpleLazyObject
 
-from endoreg_db.models import Medication, MedicationIndication, MedicationIntakeTime
 from endoreg_db.helpers.default_objects import generate_patient
+from endoreg_db.models import Medication, MedicationIndication, MedicationIntakeTime
 
 
 def _available_medications():

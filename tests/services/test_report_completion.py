@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
+
 # Direct boundary coverage intentionally exercises the task/lifecycle adapters.
 # pyright: reportPrivateUsage=false
 import uuid
-import json
 from contextlib import nullcontext
 from pathlib import Path
 from typing import cast

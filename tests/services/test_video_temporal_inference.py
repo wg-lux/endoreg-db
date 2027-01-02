@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from importlib import import_module
-
 import types
 import uuid
 from collections.abc import Callable
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from typing import NoReturn, TypedDict, Unpack
 from unittest.mock import Mock
@@ -26,15 +25,15 @@ from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
 from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.services.video_files._ai import VideoFrameScoreResult
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.models.metadata.model_meta import ModelMeta
 from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
 from endoreg_db.models.other.information_source import InformationSource
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-from tests.helpers.video_timeline import constant_rate_video_metadata
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_files._ai import VideoFrameScoreResult
+from tests.helpers.video_timeline import constant_rate_video_metadata
 
 jobs = import_module("endoreg_db.services.video_files.temporal_inference")
 from lx_dtypes.models.contracts.video_temporal_inference import (

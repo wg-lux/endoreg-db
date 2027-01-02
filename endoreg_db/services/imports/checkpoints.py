@@ -1,13 +1,12 @@
 """Encrypted preparation checkpoints shared by fenced video and report imports."""
 
+import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import partial
-import logging
-from uuid import uuid4
-from uuid import UUID
-from typing import cast
 from pathlib import Path
+from typing import cast
+from uuid import UUID, uuid4
 
 from django.db import transaction
 from django.db.models.fields.files import FieldFile
@@ -16,9 +15,9 @@ from django.utils import timezone
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.file_storage.cleanup import cleanup_staging_files
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.hub.upload_job import UploadJob
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.import_file import (
     ImportCheckpoint,
     decode_report_extraction_receipt,
@@ -27,13 +26,13 @@ from endoreg_db.schemas.import_processing import (
     ImportProcessingEvent,
     ImportProcessingStack,
 )
-from endoreg_db.services.hub.upload_job_state_machine import upload_job_recovery_filter
 from endoreg_db.services.hub.upload_job_files import current_upload_job_id
+from endoreg_db.services.hub.upload_job_state_machine import upload_job_recovery_filter
 from endoreg_db.services.imports.processing import (
-    update_import_processing_stack,
-    record_published_import,
-    initialize_import_processing_stack,
     import_source_hash,
+    initialize_import_processing_stack,
+    record_published_import,
+    update_import_processing_stack,
 )
 from endoreg_db.utils.encryption.storage_materialization import (
     materialized_plaintext_field_file,
@@ -41,8 +40,7 @@ from endoreg_db.utils.encryption.storage_materialization import (
 from endoreg_db.utils.file_operations import safe_delete_field_file
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
-from endoreg_db.utils.storage import save_local_file
-from endoreg_db.utils.storage import file_exists
+from endoreg_db.utils.storage import file_exists, save_local_file
 from endoreg_db.utils.structured_logging import emit_structured_event
 
 logger = logging.getLogger(__name__)

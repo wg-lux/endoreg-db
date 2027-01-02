@@ -5,35 +5,37 @@ import logging
 import random
 import re  # Neu hinzugefügt für Regex-Pattern
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Optional, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
+
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.identity_hashing import current_identity_keyring
-from endoreg_db.services.secret_rotation.identity import (
-    IdentityEvidenceIncomplete,
-    IdentityReviewRequired,
-    IdentitySource,
-    require_identity_center,
-    migrate_identity_group,
-    salt_fingerprint as rotation_salt_fingerprint,
-    legacy_source_matches_ring,
-)
 from endoreg_db.services.secret_rotation.historical_resolution import (
     resolve_historical_identity,
     retain_unrotated_identity,
 )
-
-from endoreg_db.utils.names import guess_name_gender
+from endoreg_db.services.secret_rotation.identity import (
+    IdentityEvidenceIncomplete,
+    IdentityReviewRequired,
+    IdentitySource,
+    legacy_source_matches_ring,
+    migrate_identity_group,
+    require_identity_center,
+)
+from endoreg_db.services.secret_rotation.identity import (
+    salt_fingerprint as rotation_salt_fingerprint,
+)
 
 # Assuming these utils are correctly located
 from endoreg_db.utils.hashs import (
+    get_identity_salt_fingerprint,
     get_patient_examination_hash,
     get_patient_identity_fingerprint,
-    get_identity_salt_fingerprint,
 )
+from endoreg_db.utils.names import guess_name_gender
 
 # Import models needed for logic, use local imports inside functions if needed to break cycles
 from ..administration import Center, Examiner, Patient
@@ -67,7 +69,7 @@ def _identity_date(value: date) -> date:
     return value
 
 
-def _has_patient_identity(instance: "SensitiveMeta") -> bool:
+def _has_patient_identity(instance: SensitiveMeta) -> bool:
     dob = instance.patient_dob
     if isinstance(dob, date):
         dob = _identity_date(dob)
@@ -83,7 +85,7 @@ def _has_patient_identity(instance: "SensitiveMeta") -> bool:
 
 
 def _guard_patient_hash_identity(
-    instance: "SensitiveMeta", *, salt: bytes | None = None
+    instance: SensitiveMeta, *, salt: bytes | None = None
 ) -> None:
     """Reject ambiguous legacy encodings before creating or reusing patient links."""
     if connection.vendor == "postgresql":
@@ -193,7 +195,7 @@ ISO_RX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DE_RX = re.compile(r"^\d{2}\.\d{2}\.\d{4}$")
 
 
-def parse_any_date(s: str) -> Optional[date]:
+def parse_any_date(s: str) -> date | None:
     """
     Parst Datumsstring mit Priorität auf deutsches Format (DD.MM.YYYY).
 
@@ -246,7 +248,7 @@ def parse_any_date(s: str) -> Optional[date]:
     return dt.date() if dt else None
 
 
-def format_date_german(d: Optional[date]) -> str:
+def format_date_german(d: date | None) -> str:
     """
     Formatiert date-Objekt als deutsches Datumsformat (DD.MM.YYYY).
 
@@ -261,7 +263,7 @@ def format_date_german(d: Optional[date]) -> str:
     return d.strftime("%d.%m.%Y")
 
 
-def format_date_iso(d: Optional[date]) -> str:
+def format_date_iso(d: date | None) -> str:
     """
     Formatiert date-Objekt als ISO-Format (YYYY-MM-DD).
 
@@ -299,7 +301,7 @@ def generate_random_examination_date() -> date:
     return random_date
 
 
-def calculate_patient_hash(instance: "SensitiveMeta", salt: str | None = None) -> str:
+def calculate_patient_hash(instance: SensitiveMeta, salt: str | None = None) -> str:
     """Calculates the patient hash for the instance."""
     dob = instance.patient_dob
     first_name = instance.patient_first_name
@@ -325,9 +327,7 @@ def calculate_patient_hash(instance: "SensitiveMeta", salt: str | None = None) -
     return hash_str
 
 
-def calculate_examination_hash(
-    instance: "SensitiveMeta", salt: str | None = None
-) -> str:
+def calculate_examination_hash(instance: SensitiveMeta, salt: str | None = None) -> str:
     """Calculates the examination hash for the instance."""
     dob = instance.patient_dob
     first_name = instance.patient_first_name
@@ -359,7 +359,7 @@ def calculate_examination_hash(
     return hash_str
 
 
-def create_pseudo_examiner_logic(instance: "SensitiveMeta") -> "Examiner":
+def create_pseudo_examiner_logic(instance: SensitiveMeta) -> Examiner:
     """Creates or retrieves the pseudo examiner based on instance data."""
     first_name = instance.examiner_first_name
     last_name = instance.examiner_last_name
@@ -389,7 +389,7 @@ def create_pseudo_examiner_logic(instance: "SensitiveMeta") -> "Examiner":
     return examiner
 
 
-def get_or_create_pseudo_patient_logic(instance: "SensitiveMeta"):
+def get_or_create_pseudo_patient_logic(instance: SensitiveMeta):
     """Gets or creates the pseudo patient based on instance data."""
     # Ensure necessary fields are set
     if not instance.patient_hash:
@@ -416,7 +416,7 @@ def get_or_create_pseudo_patient_logic(instance: "SensitiveMeta"):
 
 
 def get_or_create_pseudo_patient_examination_logic(
-    instance: "SensitiveMeta",
+    instance: SensitiveMeta,
 ):
     """Gets or creates the pseudo patient examination based on instance data."""
     # Ensure necessary fields are set
@@ -444,7 +444,7 @@ def get_or_create_pseudo_patient_examination_logic(
 
 
 @transaction.atomic  # Ensure all operations within save succeed or fail together
-def perform_save_logic(instance: "SensitiveMeta") -> "Examiner | None":
+def perform_save_logic(instance: SensitiveMeta) -> Examiner | None:
     """
     Resolve complete identities without manufacturing missing clinical data.
 
@@ -590,7 +590,7 @@ def perform_save_logic(instance: "SensitiveMeta") -> "Examiner | None":
     return examiner_instance
 
 
-def _create_anonymized_record(instance: "SensitiveMeta") -> None:
+def _create_anonymized_record(instance: SensitiveMeta) -> None:
     """Erase direct metadata through the shared policy, preserving identity."""
     from endoreg_db.services.privacy.quality_evaluation import (
         clear_sensitive_meta_direct_identifiers,

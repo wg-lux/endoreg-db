@@ -3,11 +3,11 @@
 from copy import deepcopy
 
 import pytest
-from pydantic import ValidationError
 from lx_dtypes.models.contracts import fhir_clinical as shared_fhir
 from lx_dtypes.models.contracts.video_frame_annotations import (
     FrameBoxAnnotationBulkEnvelopePayload,
 )
+from pydantic import ValidationError
 
 from endoreg_db.schemas.fhir_r4 import FhirCoding, FhirReference
 from endoreg_db.schemas.frame_annotation_ingress import (

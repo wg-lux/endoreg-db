@@ -11,12 +11,6 @@ from uuid import uuid4
 
 from cryptography.exceptions import InvalidTag
 
-from endoreg_db.utils.file_operations import (
-    advisory_file_lock,
-    atomic_create_file,
-    atomic_move_path,
-    safe_unlink_file,
-)
 from endoreg_db.utils.encryption.encryption import (
     HEADER_LENGTH_STRUCT,
     MAGIC,
@@ -27,7 +21,12 @@ from endoreg_db.utils.encryption.encryption import (
     read_header,
     unwrap_file_dek,
 )
-
+from endoreg_db.utils.file_operations import (
+    advisory_file_lock,
+    atomic_create_file,
+    atomic_move_path,
+    safe_unlink_file,
+)
 from endoreg_db.utils.hashs import get_bytes_hash, new_streaming_file_digest
 
 

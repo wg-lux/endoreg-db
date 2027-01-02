@@ -14,23 +14,23 @@ from rest_framework.response import Response
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.administration.case.case import Case
-from endoreg_db.schemas.case_documents import CaseDocumentAttachmentPayload
 from endoreg_db.schemas.case_creation import CreateCaseWithExaminationPayload
+from endoreg_db.schemas.case_documents import CaseDocumentAttachmentPayload
 from endoreg_db.serializers.case import CaseSerializer
 from endoreg_db.serializers.patient_examination import PatientExaminationSerializer
+from endoreg_db.services.cases.documents import (
+    CaseDocumentConflict,
+    CaseDocumentNotFound,
+    attach_document_to_case,
+)
 from endoreg_db.services.cases.lifecycle import (
     CaseLifecycleError,
     close_case,
     persist_case_graph,
     reopen_case,
 )
-from endoreg_db.services.cases.documents import (
-    CaseDocumentConflict,
-    CaseDocumentNotFound,
-    attach_document_to_case,
-)
-from endoreg_db.utils.pydantic_drf import drf_validation_error_detail
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
+from endoreg_db.utils.pydantic_drf import drf_validation_error_detail
 from endoreg_db.views.access_control import (
     assert_center_scope_allowed,
     filter_center_scoped_queryset,
@@ -140,6 +140,7 @@ class CaseViewSet(viewsets.ModelViewSet["Case"]):
         from lx_dtypes.models.contracts.examination_revision import (
             CaseExaminationSelection,
         )
+
         from endoreg_db.services.cases.examination_revisions import (
             select_case_examination_revision,
         )
@@ -210,6 +211,7 @@ class CaseViewSet(viewsets.ModelViewSet["Case"]):
         from lx_dtypes.models.contracts.examination_revision import (
             CaseStudyExportSelection,
         )
+
         from endoreg_db.services.studies.revision_export import (
             case_export_workbook,
             selected_case_export,

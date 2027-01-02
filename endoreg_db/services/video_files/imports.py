@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, TypedDict, Unpack
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
@@ -36,10 +36,10 @@ def create_video_file_from_path(
     file_path: str | Path,
     center_name: str = "",
     *,
-    model_cls: type["VideoFile"] | None = None,
+    model_cls: type[VideoFile] | None = None,
     center_key: str | None = None,
     **kwargs: Unpack[CreateVideoFileFromPathKwargs],
-) -> Optional["VideoFile"]:
+) -> VideoFile | None:
     from endoreg_db.utils.file_operations import get_file_hash
 
     from ._imports import _create_from_file
@@ -67,14 +67,14 @@ def create_video_file_from_path(
 def create_initialized_video_file_from_path(
     file_path: str | Path,
     center_name: str,
-    processor_name: Optional[str],
+    processor_name: str | None,
     raw_video_hash: str,
     *,
     save_video_file: bool = True,
     initialize: bool = True,
-    model_cls: type["VideoFile"] | None = None,
+    model_cls: type[VideoFile] | None = None,
     center_key: str | None = None,
-) -> "VideoFile":
+) -> VideoFile:
     from ._imports import _create_from_file
 
     if isinstance(file_path, str):
@@ -95,8 +95,8 @@ def create_initialized_video_file_from_path(
 
 
 def initialize_video_file(
-    video: "VideoFile", *, local_raw_path: Path | None = None
-) -> "VideoFile":
+    video: VideoFile, *, local_raw_path: Path | None = None
+) -> VideoFile:
     update_video_meta(video, save_instance=False, raw_video_path=local_raw_path)
     try:
         if video.has_raw and (

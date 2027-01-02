@@ -14,6 +14,7 @@ from endoreg_db.serializers.patient_examination.patient_examination import (
     PatientExaminationDetailSerializer,
     PatientExaminationPatchResponseSerializer,
 )
+
 from .patient_examination_list import scoped_examinations
 
 

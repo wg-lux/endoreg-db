@@ -1,20 +1,18 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, patch
 
 import pytest
-
 from django.core.files.storage import Storage
 from django.db import models
 
-from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
 from endoreg_db.models import VideoFile
 from endoreg_db.services.video_files import io as video_file_io
+from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
 
 
 class _PathlessFieldFile(VideoArtifactFieldFile):

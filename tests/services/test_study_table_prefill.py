@@ -9,8 +9,8 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 from lx_dtypes.models.contracts.study_metadata import StudyMetadata
-from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 from lx_dtypes.models.contracts.table_import import TableSource
+from lx_dtypes.models.interface.study_vocabulary import load_study_vocabulary
 from lx_dtypes.terminology.terminology_loader import load_module_kb
 from rest_framework.test import APIClient
 
@@ -28,17 +28,17 @@ from endoreg_db.services.studies.table_prefill import (
 
 SEMICOLON = TableSource(delimiter=";")
 HEADERS = (
-    "record_id;Patient.Vorname;Patient.Nachname;Geburtsdatum;Geschlecht;"
-    "Untersuchungsdatum;Befund\n"
-    "1;Erika;Mustermann;01.02.1980;w;2026-01-10;Polyp\n"
-    "2;Max;Mustermann;03.04.1975;m;2026-01-11;\n"
-).encode()
+    b"record_id;Patient.Vorname;Patient.Nachname;Geburtsdatum;Geschlecht;"
+    b"Untersuchungsdatum;Befund\n"
+    b"1;Erika;Mustermann;01.02.1980;w;2026-01-10;Polyp\n"
+    b"2;Max;Mustermann;03.04.1975;m;2026-01-11;\n"
+)
 PATIENT_LINES = (
-    "Fall;Patientenzeile;Datum;Geschlecht\n"
-    "a1;Patient: Mustermann, Erika, geb. 01.02.1980;10.01.2026;w\n"
-    "a2;Patient: Beispiel, Anna, geb. 05.06.1990;11.01.2026;w\n"
-    "a3;Patient: Muster, Max, geb. 03.04.1975;12.01.2026;m\n"
-).encode()
+    b"Fall;Patientenzeile;Datum;Geschlecht\n"
+    b"a1;Patient: Mustermann, Erika, geb. 01.02.1980;10.01.2026;w\n"
+    b"a2;Patient: Beispiel, Anna, geb. 05.06.1990;11.01.2026;w\n"
+    b"a3;Patient: Muster, Max, geb. 03.04.1975;12.01.2026;m\n"
+)
 
 
 def _fields(
@@ -175,10 +175,10 @@ def _comma_names(text: str) -> Mapping[str, object]:
 
 def test_generic_name_column_holding_the_whole_line_uses_the_extractor() -> None:
     table = (
-        "id;Name;Datum\n"
-        "1;Mustermann, Erika, geb. 01.02.1980;10.01.2026\n"
-        "2;Beispiel, Anna, geb. 05.06.1990;11.01.2026\n"
-    ).encode()
+        b"id;Name;Datum\n"
+        b"1;Mustermann, Erika, geb. 01.02.1980;10.01.2026\n"
+        b"2;Beispiel, Anna, geb. 05.06.1990;11.01.2026\n"
+    )
     inspection = inspect_table(
         table,
         ".csv",
@@ -199,7 +199,7 @@ def test_unrecognized_or_unavailable_extraction_keeps_header_prefill() -> None:
     def missing_model(text: str) -> Mapping[str, object]:
         raise OSError("spaCy model is not installed")
 
-    table = "id;Freitext;Datum\n1;Polyp im Sigma 5 mm;2026-01-10\n2;Kein Befund heute;2026-01-11\n".encode()
+    table = b"id;Freitext;Datum\n1;Polyp im Sigma 5 mm;2026-01-10\n2;Kein Befund heute;2026-01-11\n"
     for extractor, detection in (
         (placeholders, "not_found"),
         (missing_model, "unavailable"),

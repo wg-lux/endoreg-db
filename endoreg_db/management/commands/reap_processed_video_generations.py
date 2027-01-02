@@ -1,5 +1,5 @@
-from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.core.exceptions import ObjectDoesNotExist
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import DatabaseError
 
 from endoreg_db.schemas.processed_video_cleanup import ReapProcessedGenerationOptions

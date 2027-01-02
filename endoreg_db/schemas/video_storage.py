@@ -3,19 +3,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Self
 
+from lx_dtypes.models.contracts.video_provenance import RecordingTimeRange
 from lx_dtypes.models.contracts.video_provenance import (
-    RecordingTimeRange,
     VideoFrameTimeline as CanonicalFrameTimeline,
 )
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-def _empty_segment_timeline_references() -> list["SegmentTimelineReference"]:
+def _empty_segment_timeline_references() -> list[SegmentTimelineReference]:
     return []
 
 
-def _empty_timeline_boundaries() -> list["PresentationTimestampBoundary"]:
+def _empty_timeline_boundaries() -> list[PresentationTimestampBoundary]:
     return []
 
 

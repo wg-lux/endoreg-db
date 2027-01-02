@@ -5,11 +5,11 @@ When cleanup is permitted, validation must delete the raw video rather than the
 processed anonymized video.
 """
 
-from pathlib import Path
 import shutil
 from datetime import date
-from unittest.mock import Mock, patch
+from pathlib import Path
 from typing import Protocol, cast
+from unittest.mock import Mock, patch
 
 import pytest
 from django.core.files.base import File

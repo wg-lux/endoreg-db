@@ -1,22 +1,22 @@
 from __future__ import annotations
 
-from copy import deepcopy
-from io import StringIO
 import json
 import logging
+from copy import deepcopy
+from io import StringIO
 from pathlib import Path
 from typing import cast
 from uuid import uuid4
 
+import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-import pytest
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.models import DicomExportJob, Patient, PatientExamination
 from endoreg_db.exceptions import (
     DicomManifestBackfillError as CentralDicomManifestBackfillError,
 )
+from endoreg_db.models import DicomExportJob, Patient, PatientExamination
 from endoreg_db.schemas.dicom_export import (
     UnsupportedDicomManifestVersionError,
     dicom_export_manifest_sha256,
@@ -27,7 +27,6 @@ from endoreg_db.services.interoperability.dicom_manifest_backfill import (
     DicomManifestBackfillError,
     backfill_dicom_export_manifests_v2,
 )
-
 
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1] / "fixtures" / "dicom_manifest_v2_existing.json"

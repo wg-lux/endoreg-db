@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
@@ -16,9 +16,9 @@ from typing import Literal
 import pytest
 import yaml
 
-from endoreg_db.services.video_files import direct_import as video_import_service
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.services.streaming import hls_media as hls_media
+from endoreg_db.services.video_files import direct_import as video_import_service
 from endoreg_db.services.video_storage import (
     processed_transcode as video_processed_transcode,
 )
@@ -86,12 +86,12 @@ def _resources() -> dict[str, int]:
 
 
 def _receipt_provenance() -> ReceiptProvenance:
-    completed_at = datetime(2026, 7, 28, 12, 0, 1, tzinfo=timezone.utc)
+    completed_at = datetime(2026, 7, 28, 12, 0, 1, tzinfo=UTC)
     return ReceiptProvenance(
         batch_id="failure-injection-batch",
         attempt=1,
         config_sha256=_CONFIG_SHA256,
-        started_at=datetime(2026, 7, 28, 12, tzinfo=timezone.utc),
+        started_at=datetime(2026, 7, 28, 12, tzinfo=UTC),
         completed_at=completed_at,
         duration_seconds=1.0,
     )

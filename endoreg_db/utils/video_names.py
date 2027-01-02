@@ -1,6 +1,3 @@
-from typing import Optional
-
-
 def get_video_key(
     examination_alias: str, content: str, is_anonymous: bool = False
 ) -> str:
@@ -26,9 +23,9 @@ def identify_video_key(video_key: str) -> tuple[str, str, bool]:
 
 
 def get_video_key_regex_by_examination_alias(
-    examination_alias: Optional[str] = None,
-    content: Optional[str] = None,
-    is_anonymous: Optional[bool] = None,
+    examination_alias: str | None = None,
+    content: str | None = None,
+    is_anonymous: bool | None = None,
 ):
     """
     Generates a regex pattern to match video keys based on examination alias, content, and anonymity status.

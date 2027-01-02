@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import UUID
 
+from django.db import transaction
 from django.http import (
     FileResponse,
     Http404,
@@ -10,14 +11,14 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
-from django.db import transaction
 from rest_framework.request import Request
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.config.env import nginx_offload_enabled
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.openapi import OpenApiAPIView as APIView
+from endoreg_db.services.media.operation_gate import create_video_stream_lease
 from endoreg_db.services.streaming.hls_media import (
     coerce_hls_artifact_kind,
     dispatch_video_hls_materialization,
@@ -28,7 +29,6 @@ from endoreg_db.services.streaming.hls_media import (
     unwrap_hls_content_key,
     verify_ready_hls_source_before_lock,
 )
-from endoreg_db.services.media.operation_gate import create_video_stream_lease
 from endoreg_db.services.video_files.types import VideoArtifactKind
 from endoreg_db.utils.cors import resolve_response_origin
 from endoreg_db.utils.nginx_accel import build_nginx_accel_response_for_path
@@ -48,26 +48,26 @@ HLS_SEGMENT_CACHE_CONTROL = "private, max-age=31536000, immutable"
 HLS_PENDING_RETRY_AFTER_SECONDS = 3
 
 
-def _private_no_store[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT,
-) -> _ResponseT:
+def _private_no_store[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT,
+) -> ResponseT:
     response["Cache-Control"] = "no-store, private"
     response["Pragma"] = "no-cache"
     response["Expires"] = "0"
     return response
 
 
-def _harden_media_response[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT,
-) -> _ResponseT:
+def _harden_media_response[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT,
+) -> ResponseT:
     response["X-Content-Type-Options"] = "nosniff"
     return response
 
 
-def _add_cors_if_configured[_ResponseT: HttpResponse | StreamingHttpResponse](
-    response: _ResponseT,
+def _add_cors_if_configured[ResponseT: HttpResponse | StreamingHttpResponse](
+    response: ResponseT,
     request: Request,
-) -> _ResponseT:
+) -> ResponseT:
     frontend_origin = resolve_response_origin(request)
     if frontend_origin is None:
         return response

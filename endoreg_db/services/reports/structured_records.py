@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from datetime import datetime
-import os
 from typing import Any, Protocol, cast
 
 from django.db import transaction
@@ -13,6 +13,7 @@ from lx_dtypes.models.contracts.dtypes_record_persistence import (
 )
 from lx_dtypes.models.contracts.json_types import JsonValue
 from pydantic import BaseModel
+
 from endoreg_db import endoreg_rust_backend as native
 
 
@@ -121,10 +122,11 @@ def persist_patient_examination_dtypes_record_from_ledger(
     descriptor_source: DtypesRecordPersistencePayload | None = None,
     patient_interventions: list[str] | None = None,
 ) -> dict[str, Any]:
-    from endoreg_db.integrations import lx_dtypes_host_models
     from lx_dtypes.django.api.findings_routes import (
         build_p_examination_payload_from_host_ledger,
     )
+
+    from endoreg_db.integrations import lx_dtypes_host_models
 
     host_patient_examination = _patient_examination(patient_examination)
     module_name = (

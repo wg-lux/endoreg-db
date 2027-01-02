@@ -284,6 +284,7 @@ def test_check_system_health_fails_closed_for_upload_source_cleanup_attention(
 @pytest.mark.django_db
 def test_hls_health_uses_one_snapshot_and_worker_deadline() -> None:
     from datetime import timedelta
+
     from endoreg_db.models import Center, VideoFile
     from endoreg_db.services.streaming.hls_media import HLS_IN_FLIGHT_STATUSES
 

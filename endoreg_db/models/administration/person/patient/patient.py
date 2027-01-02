@@ -1,11 +1,12 @@
 from __future__ import annotations
-from uuid import UUID, uuid4
+
 import logging
 import random
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol, TypeAlias, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast
+from uuid import UUID, uuid4
 
 from django.db import models
 from django.utils import timezone  # Add this import
@@ -21,19 +22,21 @@ if TYPE_CHECKING:
     from endoreg_db.models import AnonymExaminationReport, AnonymHistologyReport
     from endoreg_db.utils.links import ModelLinks
 
-    from ....medical.patient.patient_disease import PatientDisease
-    from ....medical.patient.patient_event import PatientEvent
-    from ....medical.patient.patient_examination import PatientExamination
-    from ....medical.patient.patient_lab_sample import PatientLabSample
-    from ....medical.patient.patient_lab_sample import PatientLabSampleType
-    from ....medical.patient.patient_lab_value import PatientLabValue
-    from ....medical.patient.patient_medication import PatientMedication
     from ....media.pdf.raw_pdf import RawPdfFile
-    from ....other.gender import Gender
     from ....medical.disease import Disease, DiseaseClassificationChoice
     from ....medical.medication.medication import Medication
     from ....medical.medication.medication_indication import MedicationIndication
     from ....medical.medication.medication_intake_time import MedicationIntakeTime
+    from ....medical.patient.patient_disease import PatientDisease
+    from ....medical.patient.patient_event import PatientEvent
+    from ....medical.patient.patient_examination import PatientExamination
+    from ....medical.patient.patient_lab_sample import (
+        PatientLabSample,
+        PatientLabSampleType,
+    )
+    from ....medical.patient.patient_lab_value import PatientLabValue
+    from ....medical.patient.patient_medication import PatientMedication
+    from ....other.gender import Gender
     from ...center.center import Center
     from .patient_external_id import PatientExternalID
 
@@ -42,7 +45,7 @@ PatientCenterInput: TypeAlias = "Center | str"
 
 
 class _PatientGenderManager(Protocol):
-    def resolve_by_name(self, name: str) -> "Gender | None": ...
+    def resolve_by_name(self, name: str) -> Gender | None: ...
 
 
 class _PatientGenderSource(Protocol):
@@ -54,14 +57,14 @@ class _PatientSaveSource(Protocol):
 
 
 class _PatientDiseaseLinkSource(Protocol):
-    disease: "Disease | None"
-    classification_choices: models.Manager["DiseaseClassificationChoice"]
+    disease: Disease | None
+    classification_choices: models.Manager[DiseaseClassificationChoice]
 
 
 class _PatientMedicationLinkSource(Protocol):
-    medication: "Medication | None"
-    medication_indication: "MedicationIndication | None"
-    intake_times: models.Manager["MedicationIntakeTime"]
+    medication: Medication | None
+    medication_indication: MedicationIndication | None
+    intake_times: models.Manager[MedicationIntakeTime]
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,18 +72,18 @@ class _PseudoPatientProfile:
     first_name: str
     last_name: str
     dob: date
-    gender: "Gender"
+    gender: Gender
 
 
 @dataclass(frozen=True, slots=True)
 class _PseudoPatientCreationInput:
-    center: "Center"
-    gender: "Gender"
+    center: Center
+    gender: Gender
     birth_month: int
     birth_year: int
 
 
-def _resolve_pseudo_patient_gender(gender: "Gender | str") -> "Gender":
+def _resolve_pseudo_patient_gender(gender: Gender | str) -> Gender:
     from ....other import Gender
 
     if not isinstance(gender, str):
@@ -95,7 +98,7 @@ def _resolve_pseudo_patient_gender(gender: "Gender | str") -> "Gender":
 
 def validate_pseudo_patient_creation_input(
     *,
-    center: "Center | None",
+    center: Center | None,
     gender: PatientGenderInput,
     birth_month: int | None,
     birth_year: int | None,
@@ -181,7 +184,7 @@ class Patient(Person):
     first_name: models.CharField[Any, Any] = models.CharField(max_length=100)
     last_name: models.CharField[Any, Any] = models.CharField(max_length=100)
     dob: models.DateField[Any, Any] = models.DateField(null=True, blank=True)
-    gender: models.ForeignKey["Gender | None"] = models.ForeignKey(
+    gender: models.ForeignKey[Gender | None] = models.ForeignKey(
         "Gender", on_delete=models.SET_NULL, null=True, blank=True
     )
     center: models.ForeignKey[Any] = models.ForeignKey(
@@ -232,8 +235,8 @@ class Patient(Person):
     def get_pseudo_patient_by_hash(
         cls,
         patient_hash: str,
-        center: "Center | None" = None,
-    ) -> "Patient | None":
+        center: Center | None = None,
+    ) -> Patient | None:
         """Resolve an unambiguous pseudonymous identity without changing records."""
         if not patient_hash or not patient_hash.strip():
             raise ValueError("Patient hash is required for pseudonym resolution")
@@ -267,11 +270,11 @@ class Patient(Person):
     def get_or_create_pseudo_patient_by_hash(
         cls,
         patient_hash: str,
-        center: "Center | None" = None,
+        center: Center | None = None,
         gender: PatientGenderInput = None,
         birth_month: int | None = None,
         birth_year: int | None = None,
-    ) -> tuple["Patient", bool]:
+    ) -> tuple[Patient, bool]:
         from endoreg_db.services.patient_identity.creation import (
             get_or_create_pseudo_patient,
         )
@@ -289,7 +292,7 @@ class Patient(Person):
 
     def get_patient_examinations(
         self,
-    ) -> models.QuerySet["PatientExamination"]:  # field: self.patient_examinations
+    ) -> models.QuerySet[PatientExamination]:  # field: self.patient_examinations
         """Returns all patient examinations for this patient ordered by date (most recent is first)."""
         return self.patient_examinations.order_by("-date_start")
 
@@ -299,7 +302,7 @@ class Patient(Person):
         date_start: datetime | None = None,
         date_end: datetime | None = None,
         save: bool = True,
-    ) -> "PatientExamination":
+    ) -> PatientExamination:
         """Creates a patient examination for this patient."""
         from ....medical import Examination, PatientExamination
 
@@ -328,7 +331,7 @@ class Patient(Person):
         date_start: datetime | None = None,
         date_end: datetime | None = None,
         description: str | None = None,
-    ) -> "PatientEvent":
+    ) -> PatientEvent:
         """
         Creates a patient event with the specified event name and start date.
 
@@ -349,7 +352,7 @@ class Patient(Person):
 
         return patient_event
 
-    def create_examination_by_pdf(self, pdf: "RawPdfFile") -> "PatientExamination":
+    def create_examination_by_pdf(self, pdf: RawPdfFile) -> PatientExamination:
         """
         Creates a patient examination and associates it with the provided report report file.
 
@@ -371,7 +374,7 @@ class Patient(Person):
         return patient_examination
 
     @classmethod
-    def get_random_gender(cls, p_male: float = 0.5, p_female: float = 0.5) -> "Gender":
+    def get_random_gender(cls, p_male: float = 0.5, p_female: float = 0.5) -> Gender:
         """
         Get a Gender instance by name (male, female) from the database with given probability.
 
@@ -465,7 +468,7 @@ class Patient(Person):
 
     @classmethod
     def get_random_name_for_gender(
-        cls, gender_obj: "Gender", locale: str = "de_DE"
+        cls, gender_obj: Gender, locale: str = "de_DE"
     ) -> tuple[str, str]:
         gender_source = cast(_PatientGenderSource, gender_obj)
         gender = gender_source.name
@@ -484,7 +487,7 @@ class Patient(Person):
     @classmethod
     def create_generic(
         cls, center: PatientCenterInput = "gplay_case_generator"
-    ) -> "Patient":
+    ) -> Patient:
         """
         Create a generic patient with random attributes.
 
@@ -552,10 +555,10 @@ class Patient(Person):
 
     def create_lab_sample(
         self,
-        sample_type: "PatientLabSampleType | str" = "generic",
+        sample_type: PatientLabSampleType | str = "generic",
         date: datetime | None = None,
         save: bool = True,
-    ) -> "PatientLabSample":
+    ) -> PatientLabSample:
         """
         Create a lab sample for this patient.
 
@@ -588,7 +591,7 @@ class Patient(Person):
         return patient_lab_sample
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Aggregates and returns all related model instances for linked-model traversal
         as ModelLinks. For a Patient, this includes their diseases, associated classification choices,

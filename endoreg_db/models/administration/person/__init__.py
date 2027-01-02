@@ -1,16 +1,16 @@
 from __future__ import annotations
-from .person import Person
+
+from .employee import Employee, EmployeeQualification, EmployeeType
+from .examiner import Examiner
+from .names.first_name import FirstName
+from .names.last_name import LastName
 from .patient import (
     Patient,
     PatientExternalID,
 )
-from .examiner import Examiner
-from .user.portal_user_information import PortalUserInfo
-from .names.first_name import FirstName
-from .names.last_name import LastName
+from .person import Person
 from .profession import Profession
-from .employee import Employee, EmployeeType, EmployeeQualification
-
+from .user.portal_user_information import PortalUserInfo
 
 __all__ = [
     "Person",

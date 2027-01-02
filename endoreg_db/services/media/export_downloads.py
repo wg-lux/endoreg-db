@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from itertools import chain
 from collections.abc import Iterable, Iterator
+from itertools import chain
 from time import monotonic
 
 from django.db import transaction
@@ -15,9 +15,9 @@ from endoreg_db.export.frames.export_frames_with_labels import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.video_storage import CanonicalTimelineHistoryEntry
-from endoreg_db.services.media.operation_gate import create_video_stream_lease
-from endoreg_db.services.media.export_policy import assert_video_media_export_ready
 from endoreg_db.services.media.csv_export import csv_lines as csv_lines
+from endoreg_db.services.media.export_policy import assert_video_media_export_ready
+from endoreg_db.services.media.operation_gate import create_video_stream_lease
 
 
 def validate_video_download(video: VideoFile, *, verify_content: bool = True) -> None:

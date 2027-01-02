@@ -7,10 +7,10 @@ from enum import StrEnum
 from fractions import Fraction
 from typing import Literal, Self
 
-from lx_dtypes.models.contracts.video_provenance import RecordingSynchronization
 from lx_dtypes.models.contracts.electrosurgical_activations import (
     ElectrosurgicalActivation,
 )
+from lx_dtypes.models.contracts.video_provenance import RecordingSynchronization
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

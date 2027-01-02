@@ -12,10 +12,10 @@ from endoreg_db.services.patient_identity.hash_aliases import resolve_patient_ha
 from endoreg_db.services.secret_rotation.identity import (
     IdentityReviewRequired,
     IdentitySource,
-    matches_patient_fingerprint,
-    patient_reader_candidates,
     identity_fingerprint,
     legacy_hash,
+    matches_patient_fingerprint,
+    patient_reader_candidates,
     require_identity_center,
     salt_fingerprint,
 )
@@ -25,9 +25,9 @@ from endoreg_db.utils.structured_logging import emit_structured_event, hash_iden
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from endoreg_db.config.secret_keyring import SecretKeyring
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.models.administration.person.patient.patient import Patient
-    from endoreg_db.config.secret_keyring import SecretKeyring
     from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 
 

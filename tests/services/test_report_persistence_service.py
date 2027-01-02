@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any, cast
 
 # pyright: reportUnknownMemberType=false
-
 import pytest
 from django.utils import timezone
 
@@ -18,15 +17,13 @@ from endoreg_db.models import (
     PatientExaminationIndication,
     PatientExaminationReport,
 )
+from endoreg_db.services.reports.pdf_renderer import build_report_template_pdf_payload
 from endoreg_db.services.reports.persistence import (
     ReportPersistenceValidationError,
     delete_report_draft,
     save_report_submission,
 )
-from endoreg_db.services.reports.pdf_renderer import build_report_template_pdf_payload
 from endoreg_db.services.reports.runtime_validation import ReportRuntimeValidationError
-
-
 from tests.helpers.report_validation import (
     successful_runtime_validation as _successful_runtime_validation,
 )
@@ -509,6 +506,7 @@ def test_report_profession_is_snapshotted_and_source_rejections_preserve_version
     None
 ):
     from django.contrib.auth.models import User
+
     from endoreg_db.models.administration.person.user.portal_user_information import (
         PortalUserInfo,
     )

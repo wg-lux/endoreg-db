@@ -10,13 +10,6 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
-from lx_dtypes.models.interface.DataLoader import DataLoader
-from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
-from lx_dtypes.models.knowledge_base.examination import (
-    Examination as ExaminationDefinition,
-)
-from lx_dtypes.packages import create_package
-from lx_dtypes.packages import load_package, load_registered_package
 from lx_dtypes.models.contracts.package_snapshot import build_package_snapshot
 from lx_dtypes.models.contracts.reference_catalog import CatalogIdentity, ReferenceKind
 from lx_dtypes.models.contracts.reference_migration import (
@@ -24,12 +17,6 @@ from lx_dtypes.models.contracts.reference_migration import (
     ReferenceMigrationRule,
     ReferenceMigrationTarget,
 )
-from lx_dtypes.models.knowledge_base.pydantic_main import KB_MODEL_NAMES_ORDERED
-from lx_dtypes.models.knowledge_base.study_preset import StudyPreset
-from lx_dtypes.models.knowledge_base.electrical_curve_profile import (
-    ElectricalCurveProfile,
-)
-from lx_dtypes.models.knowledge_base.time_reference import TimeReference
 from lx_dtypes.models.contracts.time import (
     ElectrosurgeryTimestamp,
     PtsTimestamp,
@@ -44,7 +31,19 @@ from lx_dtypes.models.contracts.video_segment_timeline import (
     VideoSegmentGenerationCoordinates,
     VideoSegmentTimelineCoordinates,
 )
+from lx_dtypes.models.interface.DataLoader import DataLoader
+from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
+from lx_dtypes.models.knowledge_base.electrical_curve_profile import (
+    ElectricalCurveProfile,
+)
+from lx_dtypes.models.knowledge_base.examination import (
+    Examination as ExaminationDefinition,
+)
+from lx_dtypes.models.knowledge_base.pydantic_main import KB_MODEL_NAMES_ORDERED
+from lx_dtypes.models.knowledge_base.study_preset import StudyPreset
+from lx_dtypes.models.knowledge_base.time_reference import TimeReference
 from lx_dtypes.models.ledger.p_time_offset import PTimeOffset
+from lx_dtypes.packages import create_package, load_package, load_registered_package
 
 from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.models.medical.examination.examination import Examination
@@ -57,8 +56,8 @@ from endoreg_db.models.other.clinical_reference_import import ClinicalReferenceI
 from endoreg_db.schemas.clinical_reference import ClinicalReferenceReceipt
 from endoreg_db.services.reference_data.clinical_projection import (
     clinical_snapshot,
-    import_clinical_references,
     import_clinical_package,
+    import_clinical_references,
     load_imported_package,
     plan_clinical_reference_import,
 )
@@ -135,8 +134,8 @@ def test_finding_tags_from_study_and_human_share_vocabulary(
     django_user_model: type[User],
 ) -> None:
     from django.contrib.auth.models import Permission
-    from rest_framework.test import APIClient
     from django.urls import reverse
+    from rest_framework.test import APIClient
 
     kb = package()
     kb.finding["lesion"].tags = ["visible lesion"]
@@ -545,12 +544,12 @@ def test_legacy_bootstrap_reconciliation_is_read_only_and_rejects_semantic_chang
             load_registered_package("dgvs_reporting", version="0.1.0")
         )
     else:
+        from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
+
         from endoreg_db.services.reference_data.catalog import (
             catalog_snapshot,
             import_reference_catalog,
         )
-
-        from lx_dtypes.knowledge_bases import get_packaged_knowledge_base
 
         root = get_packaged_knowledge_base(
             "endoreg_reference", "1.0.0"

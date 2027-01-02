@@ -1,13 +1,9 @@
 from __future__ import annotations
-from contextlib import nullcontext
-from endoreg_db.services.hub.upload_job_files import (
-    record_media_files,
-    track_upload_job_files,
-)
 
-import logging
 import json
+import logging
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Literal, Protocol, cast
@@ -16,25 +12,22 @@ from django.db import transaction
 from django.utils import timezone
 from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 from lx_dtypes.models.contracts.report_anonymization import ReportExtractionReceipt
-from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
-from endoreg_db.schemas.report_llm import ReportImportAttemptReference
-from endoreg_db.services.reports.completion import (
-    report_completion_projection,
-    require_report_job_completion,
-    ReportCompletionUnverifiedError,
-)
 
 from endoreg_db.config.env import env_choice, env_int
-from endoreg_db.import_files.report_import_service import InvalidReportDocumentError
-from endoreg_db.models.hub.upload_job import UploadJob
+from endoreg_db.import_files.report_import_service import (
+    InvalidReportDocumentError,
+    ReportImportService,
+)
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.pdf.report_llm_job import (
     ReportLlmInferenceJob,
 )
-from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+from endoreg_db.models.state.report_import_attempt import ReportImportAttempt
 from endoreg_db.schemas.report_llm import (
+    ReportImportAttemptReference,
     ReportLlmDispatchResult,
     ReportLlmJobConfig,
     ReportLlmJobMode,
@@ -44,6 +37,10 @@ from endoreg_db.schemas.report_llm import (
     dump_report_llm_reimport_request_payload,
 )
 from endoreg_db.services.hub.cleanup import cleanup_upload_job_source
+from endoreg_db.services.hub.upload_job_files import (
+    record_media_files,
+    track_upload_job_files,
+)
 from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_completed,
     mark_upload_job_error,
@@ -51,6 +48,7 @@ from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_processing,
     transition_reimport_upload_jobs,
 )
+from endoreg_db.services.jobs.error_handling import database_recovery_reason
 from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
     ensure_secure_transport_for_job_kind,
@@ -59,13 +57,17 @@ from endoreg_db.services.jobs.heavy_jobs import (
 from endoreg_db.services.raw_pdf_files.integrity import (
     require_reusable_completed_report,
 )
-from endoreg_db.services.jobs.error_handling import database_recovery_reason
+from endoreg_db.services.reports.completion import (
+    ReportCompletionUnverifiedError,
+    report_completion_projection,
+    require_report_job_completion,
+)
 from endoreg_db.services.reports.import_fencing import (
     ReportImportBusyError,
     StaleReportImportAttemptError,
 )
-from endoreg_db.import_files.report_import_service import ReportImportService
 from endoreg_db.services.reports.import_lifecycle import ReportJobAlreadyCompleted
+from endoreg_db.services.secret_rotation.identity import IdentityReviewRequired
 from endoreg_db.utils.api_urls import endoreg_api_path
 from endoreg_db.utils.storage import ensure_local_file
 from endoreg_db.utils.structured_logging import emit_structured_event

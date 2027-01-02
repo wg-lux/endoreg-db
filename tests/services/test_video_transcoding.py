@@ -2,19 +2,18 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from unittest.mock import Mock
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from pytest import MonkeyPatch
 
-from endoreg_db.services.video_storage import transcoding as video_transcoding
+from endoreg_db.schemas.video_storage import VideoArtifactProbe
 from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.services.video_storage import transcoding as video_transcoding
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
 from tests.services.test_video_processed_transcode_encryption import probe
-from endoreg_db.schemas.video_storage import VideoArtifactProbe
-
 
 pytestmark = pytest.mark.no_db
 

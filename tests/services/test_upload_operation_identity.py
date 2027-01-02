@@ -10,13 +10,13 @@ from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.services.hub import media_integrity
 from endoreg_db.services.hub.import_monitoring import STALE_UPLOAD_JOB_AGE
-from endoreg_db.services.hub.media_integrity import (
-    MediaIntegrityResult,
-    MediaIntegrityStatus,
-)
 from endoreg_db.services.hub.ingest import (
     UploadJobIdempotencyConflict,
     create_or_reuse_upload_job,
+)
+from endoreg_db.services.hub.media_integrity import (
+    MediaIntegrityResult,
+    MediaIntegrityStatus,
 )
 
 

@@ -1,14 +1,12 @@
 from __future__ import annotations
-from endoreg_db.utils.file_inventory import observe_file_operation
 
-from endoreg_db.helpers.typing import DjangoFile
 import io
 import os
 import tempfile
-from pathlib import Path
-from typing import BinaryIO, Protocol, TypeAlias, cast
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
+from pathlib import Path
+from typing import BinaryIO, Protocol, TypeAlias, cast
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
@@ -16,9 +14,11 @@ from django.core.files.storage import FileSystemStorage, Storage
 from django.core.files.utils import validate_file_name
 from django.utils.deconstruct import deconstructible
 from django.views.decorators.debug import sensitive_variables
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.encryption.rotation import storage_write_lock
 
+from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.helpers.typing import DjangoFile
+from endoreg_db.utils.encryption.rotation import storage_write_lock
+from endoreg_db.utils.file_inventory import observe_file_operation
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     ensure_directory,
@@ -31,7 +31,6 @@ from .encryption import (
     DecryptedStream,
     EncryptedFileHeader,
     EncryptedFileLayout,
-    MAGIC as MAGIC,
     authenticate_terminal_chunk,
     encrypt_stream,
     inspect_encrypted_file_layout,
@@ -42,7 +41,7 @@ from .encryption import (
     select_file_master_key,
     unwrap_file_dek,
 )
-
+from .encryption import MAGIC as MAGIC
 
 IndexCacheKey: TypeAlias = tuple[str, int, int, int, int, int]
 IndexCacheValue: TypeAlias = EncryptedFileLayout

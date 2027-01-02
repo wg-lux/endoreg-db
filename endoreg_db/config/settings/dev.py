@@ -1,4 +1,3 @@
-from .base import BASE_DIR as BASE_DIR
 from endoreg_db.config.env import (
     EnvironmentValueError,
     env_bool,
@@ -6,7 +5,9 @@ from endoreg_db.config.env import (
     env_int,
     env_str,
 )
+
 from . import keycloak as KEYCLOAK
+from .base import BASE_DIR as BASE_DIR
 
 DEBUG = env_bool("DJANGO_DEBUG", True)
 SECRET_KEY = env_str("DJANGO_SECRET_KEY", "dev-insecure-key")

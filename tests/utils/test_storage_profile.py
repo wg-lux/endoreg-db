@@ -9,8 +9,8 @@ from endoreg_db.utils.storage_profile import (
     StoragePolicy,
     StorageProfile,
     get_storage_profile,
-    resolve_storage_profile_state,
     resolve_storage_policy,
+    resolve_storage_profile_state,
     storage_profile_warning,
 )
 

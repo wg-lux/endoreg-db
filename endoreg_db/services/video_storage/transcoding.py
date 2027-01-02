@@ -3,32 +3,32 @@ from __future__ import annotations
 import json
 import logging
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable
 from uuid import uuid4
 
 from endoreg_db.services.video_storage.canonical_timelines import (
     assert_canonical_timeline_equivalence,
     capture_canonical_timeline,
 )
-from endoreg_db.services.video_storage.probes import probe_video_artifact
 from endoreg_db.services.video_storage.format_reconciliation import (
     VIDEO_EXTENSIONS,
     classify_video_format,
 )
+from endoreg_db.services.video_storage.probes import probe_video_artifact
+from endoreg_db.utils import ffmpeg_wrapper
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     atomic_move_file,
-    ensure_disk_capacity,
     ensure_directory,
+    ensure_disk_capacity,
     safe_unlink_file,
 )
 from endoreg_db.utils.paths import ensure_within_runtime_root
 from endoreg_db.utils.video.encoding_standard import STANDARD_VIDEO_ENCODING
-from endoreg_db.utils import ffmpeg_wrapper
 
 logger = logging.getLogger(__name__)
 

@@ -1,16 +1,16 @@
 """Parser regressions and optional real MP-SPDZ v0.4.4 two-endpoint execution."""
 
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
-import os
 import fcntl
+import os
 import socket
 import subprocess
 import sys
-from uuid import uuid4
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from cryptography import x509
@@ -223,7 +223,7 @@ def native_jobs() -> Iterator[tuple[BackendJob, BackendJob]]:
         for party in (0, 1):
             key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
             name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"P{party}")])
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             cert = (
                 x509.CertificateBuilder()
                 .subject_name(name)

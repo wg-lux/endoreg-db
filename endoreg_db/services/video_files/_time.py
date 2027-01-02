@@ -13,6 +13,7 @@ from endoreg_db.utils.video.timeline import (
     validate_frame_number,
     validate_timestamp_seconds,
 )
+
 from .types import (
     TimelineVersion,
     TimestampMapping,
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile
 
 
-def _ensure_default_fps(video: "VideoFile") -> float:
+def _ensure_default_fps(video: VideoFile) -> float:
     """
     Persist the configured default FPS when the video has no FPS value.
     """
@@ -38,7 +39,7 @@ def _ensure_default_fps(video: "VideoFile") -> float:
     return default_fps
 
 
-def _frame_number_to_s(video: "VideoFile", frame_number: int) -> float:
+def _frame_number_to_s(video: VideoFile, frame_number: int) -> float:
     """Load one frame boundary and delegate to the canonical timeline mapper."""
     mapping = _mapping_from_video(video)
     validate_frame_number(mapping, frame_number)
@@ -62,14 +63,14 @@ def _frame_number_to_s(video: "VideoFile", frame_number: int) -> float:
     )
 
 
-def _seconds_to_frame_number(video: "VideoFile", timestamp_seconds: float) -> int:
+def _seconds_to_frame_number(video: VideoFile, timestamp_seconds: float) -> int:
     """Load neighboring boundaries and delegate to the canonical mapper."""
     mapping = _mapping_from_video(video)
     return _seconds_to_frame_number_with_mapping(video, mapping, timestamp_seconds)
 
 
 def _seconds_to_frame_number_with_mapping(
-    video: "VideoFile",
+    video: VideoFile,
     mapping: VideoTimelineMapping,
     timestamp_seconds: float,
 ) -> int:
@@ -104,7 +105,7 @@ def _seconds_to_frame_number_with_mapping(
 
 
 def _frame_neighborhood(
-    video: "VideoFile", timestamp_seconds: float, *, radius: int = 12
+    video: VideoFile, timestamp_seconds: float, *, radius: int = 12
 ) -> VideoFrameNeighborhood:
     """Resolve adjacent display frames through the canonical timeline mapper."""
     if radius < 1 or radius > 50:
@@ -172,18 +173,18 @@ def _frame_neighborhood(
     )
 
 
-def _mapping_from_video(video: "VideoFile") -> VideoTimelineMapping:
+def _mapping_from_video(video: VideoFile) -> VideoTimelineMapping:
     mapping, _, _ = _mapping_contract_from_video(video)
     return mapping
 
 
-def resolve_video_timeline_mapping(video: "VideoFile") -> VideoTimelineMapping:
+def resolve_video_timeline_mapping(video: VideoFile) -> VideoTimelineMapping:
     """Validate ``VideoFile.meta`` once and return the active timeline mapping."""
     return _mapping_from_video(video)
 
 
 def _mapping_contract_from_video(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     backfill_if_empty: bool = False,
 ) -> tuple[VideoTimelineMapping, TimelineVersion, TimestampMapping]:
@@ -198,7 +199,7 @@ def _mapping_contract_from_video(
 
 
 def video_source_timeline(
-    video: "VideoFile", *, payload: VideoFileMetaPayload | None = None
+    video: VideoFile, *, payload: VideoFileMetaPayload | None = None
 ) -> VideoSourceTimelineEvidence | None:
     """Read validated generation-bound evidence without probing or writing media."""
     if payload is None:
@@ -216,7 +217,7 @@ def video_source_timeline(
 
 
 def require_video_source_timeline(
-    video: "VideoFile",
+    video: VideoFile,
     *,
     payload: VideoFileMetaPayload | None = None,
     backfill_if_empty: bool = False,

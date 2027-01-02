@@ -30,8 +30,8 @@ from endoreg_db.schemas.processed_video_cleanup import (
 from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from endoreg_db.services.video_files.source_hash import verified_video_source_hash
 from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.utils.file_operations import get_file_hash
 from endoreg_db.utils.file_operations import (
+    get_file_hash,
     safe_delete_field_file,
     safe_rmtree,
     safe_unlink_file,

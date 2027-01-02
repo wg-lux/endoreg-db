@@ -1,5 +1,5 @@
-from unittest.mock import patch
 from typing import Any, cast
+from unittest.mock import patch
 
 from django.test import TestCase
 from lx_dtypes.models.contracts.frame_annotation import FrameAnnotationQueueSpecPayload
@@ -16,10 +16,6 @@ from endoreg_db.models import (
     LabelVideoSegment,
     VideoFile,
 )
-from endoreg_db.services.queue.frame_annotation_queue import (
-    frame_annotation_queue_spec_from_payload,
-)
-from endoreg_db.services.annotations.workflow import build_frame_task_queue
 from endoreg_db.models.state.frame_annotation import (
     FrameAnnotationStatus,
     FrameSamplingStrategy,
@@ -27,13 +23,17 @@ from endoreg_db.models.state.frame_annotation import (
     mark_frame_prediction_completed,
     mark_frame_prediction_reset,
     mark_prediction_segments_created,
-    resolve_frame_annotation_status,
     resolve_ai_dataset_for_queue,
+    resolve_frame_annotation_status,
 )
 from endoreg_db.models.state.frame_annotation_segment_identity import (
     segment_derived_external_annotation_id,
 )
+from endoreg_db.services.annotations.workflow import build_frame_task_queue
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.queue.frame_annotation_queue import (
+    frame_annotation_queue_spec_from_payload,
+)
 
 
 def _task_payload(task: object) -> dict[str, Any]:

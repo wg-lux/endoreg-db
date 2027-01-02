@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
-from collections.abc import Callable, Iterable, Mapping
 
 from django.db import transaction
 from django.db.models import Q
@@ -30,8 +30,8 @@ from endoreg_db.schemas.anonymization import normalize_direct_identifier_tombsto
 from endoreg_db.services.privacy.metrics import (
     MAX_PHI_REGION_MATCH_ANNOTATIONS,
     PHI_REGION_ANNOTATOR,
-    PHI_REGION_IOU_THRESHOLD,
     PHI_REGION_INFORMATION_SOURCE_NAME,
+    PHI_REGION_IOU_THRESHOLD,
     PHI_REGION_LABEL_NAME,
     annotation_box_rows,
     matched_phi_region_count,

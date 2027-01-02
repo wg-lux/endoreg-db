@@ -8,9 +8,8 @@ from pathlib import Path
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from pytest import MonkeyPatch
-
 from lx_dtypes.models.contracts.json_types import JsonObject
+from pytest import MonkeyPatch
 
 
 def test_train_phi_region_detector_maps_options_to_lx_anonymizer(

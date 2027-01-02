@@ -11,6 +11,8 @@ from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.frame_annotation import (
     LabelVideoSegmentLike,
     SegmentAnnotationSnapshot,
+)
+from endoreg_db.models.state.frame_annotation import (
     delete_frame_annotations_for_segment as _delete_frame_annotations_for_segment,
 )
 from endoreg_db.models.state.frame_annotation import (

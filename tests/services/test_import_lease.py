@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
 import pytest
@@ -24,7 +24,7 @@ def test_live_ownership_requires_owner_token_and_unexpired_database_time(
     seconds: int | None,
     expected: bool,
 ) -> None:
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     assert (
         owns_live_lease(
             current_owner=owner,
@@ -95,7 +95,7 @@ def test_claim_at_database_boundary(
 ) -> None:
     from endoreg_db.services.imports.lease import claim_lease
 
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     expiry = (
         None if remaining_us is None else now + timedelta(microseconds=remaining_us)
     )
@@ -105,6 +105,7 @@ def test_claim_at_database_boundary(
 @pytest.mark.django_db(transaction=True)
 def test_warm_shutdown_keeps_renewing_until_task_exit_and_joins_worker() -> None:
     from threading import Thread
+
     from django.db import connection
 
     caller = connection.cursor()

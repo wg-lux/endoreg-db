@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import cast
 
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -21,22 +22,22 @@ from lx_dtypes.models.contracts.patient_examination_report import (
     validate_segment_selection_map,
 )
 from lx_dtypes.terminology.terminology_loader import load_module_kb
-from typing import cast
+
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.model_ids import model_pk
-from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
-from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
+from endoreg_db.models.media.frame.frame import Frame
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.pdf.report_file import AnonymExaminationReport
+from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
-from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.models.state.frame_annotation_segment_identity import (
     MANUAL_ANNOTATION_INFORMATION_SOURCE_NAMES,
     PREDICTION_INFORMATION_SOURCE_NAMES,

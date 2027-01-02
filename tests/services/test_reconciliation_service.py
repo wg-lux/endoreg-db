@@ -14,8 +14,8 @@ import pytest
 from _pytest.monkeypatch import MonkeyPatch
 
 from endoreg_db.import_files.context.file_lock import STALE_LOCK_SECONDS
-from endoreg_db.services.runtime.reconciliation import ReconciliationService
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.runtime.reconciliation import ReconciliationService
 from tests.helpers.media_states import create_media_state
 
 T = TypeVar("T")
@@ -777,8 +777,8 @@ def test_build_content_hash_index_skips_part_named_candidates_and_hash_errors(
 def test_reconciliation_retains_incomplete_states_without_generation_link(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from endoreg_db.models.state.video import VideoState
     from endoreg_db.models.state.raw_pdf import RawPdfState
+    from endoreg_db.models.state.video import VideoState
 
     video = create_media_state(VideoState, processing_started=True, was_created=False)
     report = create_media_state(RawPdfState, processing_started=True)
@@ -803,8 +803,8 @@ def test_reconciliation_retains_incomplete_states_without_generation_link(
 def test_reconciliation_does_not_resurrect_validated_raw_media(
     monkeypatch: MonkeyPatch, tmp_path: Path, change: str
 ) -> None:
-    from endoreg_db.models import Center, VideoFile
     import endoreg_db.services.runtime.reconciliation as module
+    from endoreg_db.models import Center, VideoFile
 
     video = VideoFile.objects.create(
         center=Center.objects.create(name=f"reconciliation-{uuid.uuid4().hex}"),

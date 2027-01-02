@@ -12,13 +12,13 @@ from endoreg_db.services.hub.ingest import (
     resolve_declared_upload_center,
     resolve_default_center,
 )
-from endoreg_db.services.interoperability.sap_ish_import import (
-    SapIshImportResult,
-    convert_sap_ish_txt_directory_to_preanonymized_drop,
-)
 from endoreg_db.services.interoperability.sap_ish_clinical import (
     SapIshClinicalImportResult,
     persist_sap_ish_clinical_rows,
+)
+from endoreg_db.services.interoperability.sap_ish_import import (
+    SapIshImportResult,
+    convert_sap_ish_txt_directory_to_preanonymized_drop,
 )
 from endoreg_db.utils.paths import ensure_within_runtime_root, get_runtime_paths
 

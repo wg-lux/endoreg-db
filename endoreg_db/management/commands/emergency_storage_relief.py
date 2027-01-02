@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any, cast
@@ -30,7 +30,7 @@ class StorageReliefConfig:
     legacy_duplicate_sources: list[dict[str, Any]]
 
     @classmethod
-    def load(cls, path: Path) -> "StorageReliefConfig":
+    def load(cls, path: Path) -> StorageReliefConfig:
         with path.open("r", encoding="utf-8") as handle:
             raw_data = json.load(handle)
         if not isinstance(raw_data, dict):
@@ -239,8 +239,8 @@ def copy_verify_delete(
     from endoreg_db.utils.file_operations import (
         atomic_copy_file,
         atomic_move_file,
-        safe_unlink_file,
         get_file_hash,
+        safe_unlink_file,
     )
 
     ensure_archive_path(destination, archive_root)
@@ -504,7 +504,7 @@ def archive_validated_bundle(
             "validated-export-bundles",
             bundle_label,
             rel_path,
-            datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
+            datetime.now(UTC).strftime("%Y%m%d%H%M%S"),
         )
         result = copy_verify_delete(
             source=source,
@@ -566,7 +566,7 @@ def manifest_payload(
 ) -> dict[str, Any]:
     return {
         "schema": "lx_annotate_emergency_storage_relief.v1",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "archive_root": str(config.archive_root),
         "staging_root": str(config.staging_root),
         "dry_run": config.dry_run,
@@ -585,7 +585,7 @@ def write_manifest(config: StorageReliefConfig, items: list[ArchiveItem]) -> Pat
     )
 
     ensure_directory(config.manifest_dir, dir_mode=0o750)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     payload = json.dumps(
         manifest_payload(config=config, items=items),
         indent=2,

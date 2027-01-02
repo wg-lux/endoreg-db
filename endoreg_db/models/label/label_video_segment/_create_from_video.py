@@ -6,6 +6,7 @@ if TYPE_CHECKING:
     from endoreg_db.models.label.label import Label
     from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.models.metadata.video_prediction_meta import VideoPredictionMeta
+
     from .label_video_segment import LabelVideoSegment
 
 __all__ = ["_create_from_video"]
@@ -17,7 +18,7 @@ LabelVideoSegmentT = TypeVar("LabelVideoSegmentT", bound="LabelVideoSegment")
 
 def _create_from_video(
     cls: type[LabelVideoSegmentT],
-    source: "VideoFile",
+    source: VideoFile,
     prediction_meta: SegmentPredictionMeta,
     label: SegmentLabel,
     start_frame_number: int,

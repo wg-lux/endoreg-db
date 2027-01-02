@@ -2,31 +2,27 @@
 
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
 import io
 import json
 import random
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any, TypedDict, cast
 from uuid import uuid4
-from typing import Any, Optional, TypedDict, cast
-from collections.abc import Sequence
 
 import torch
-from lx_ai_core.training import ProcessedFrameReference
 from django.conf import settings
-from torch.utils.data import DataLoader
+from lx_ai_core.training import ProcessedFrameReference
 from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader
 
 from endoreg_db.models.aidataset.aidataset import AIDataSet
 from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.utils.file_operations import atomic_write_file
-from endoreg_db.utils.ai.multilabel_dataset_builder import build_dataset_for_training
 from endoreg_db.utils.ai.model_training.config import (
-    TrainingConfig,
     RUNS_DIR,
+    TrainingConfig,
     ensure_training_directories,
     validate_training_split_ratios,
 )
@@ -36,17 +32,18 @@ from endoreg_db.utils.ai.model_training.losses import (
     compute_class_weights,
     focal_loss_with_mask,
 )
-from endoreg_db.utils.ai.model_training.metrics import compute_metrics, MetricsResult
+from endoreg_db.utils.ai.model_training.metrics import MetricsResult, compute_metrics
+from endoreg_db.utils.ai.model_training.model_backbones import (
+    create_multilabel_model,
+)
 from endoreg_db.utils.ai.model_training.saved_split import (
     Partition,
     SavedSplit,
     load_saved_split,
 )
-
-from endoreg_db.utils.ai.model_training.model_backbones import (
-    create_multilabel_model,
-)
-
+from endoreg_db.utils.ai.multilabel_dataset_builder import build_dataset_for_training
+from endoreg_db.utils.file_operations import atomic_write_file
+from endoreg_db.utils.hashs import get_bytes_hash
 
 # ---------------------------------------------------------------------
 # HELPER: FILTER LABELS BY LABELSET VERSION
@@ -63,7 +60,7 @@ class TrainingHistory(TypedDict):
 class _PreparedTrainingData:
     dataset: AIDataSet
     image_paths: list[str]
-    label_vectors: list[list[Optional[int]]]
+    label_vectors: list[list[int | None]]
     label_masks: list[list[int]]
     labels: list[Any]
     labelset: Any
@@ -97,7 +94,7 @@ class _TrainingLoaders:
 class _TrainingRuntime:
     model: Any
     optimizer: Any
-    scheduler: Optional[CosineAnnealingLR]
+    scheduler: CosineAnnealingLR | None
     warmup_epochs: int
     base_learning_rates: list[float]
     class_weights: torch.Tensor
@@ -158,11 +155,11 @@ def _write_json_atomic(destination: Path, payload: Any) -> tuple[str, int]:
 
 def filter_labels_by_labelset_version(
     labels: Sequence[Any],
-    label_vectors: Sequence[Sequence[Optional[int]]],
+    label_vectors: Sequence[Sequence[int | None]],
     label_masks: Sequence[Sequence[int]],
     target_version: int,
 ) -> tuple[
-    list[list[Optional[int]]],
+    list[list[int | None]],
     list[list[int]],
     list[Any],
     list[int],
@@ -180,7 +177,7 @@ def filter_labels_by_labelset_version(
             "in config.py."
         )
 
-    filtered_vectors: list[list[Optional[int]]] = []
+    filtered_vectors: list[list[int | None]] = []
     filtered_masks: list[list[int]] = []
 
     for vec, mask in zip(label_vectors, label_masks):
@@ -201,7 +198,7 @@ def filter_labels_by_labelset_version(
 
 def groupwise_split_indices_by_video(
     frame_ids: Sequence[int],
-    video_ids: Sequence[Optional[int]],
+    video_ids: Sequence[int | None],
     val_split: float,
     test_split: float,
     seed: int = 42,
@@ -281,9 +278,9 @@ def _print_raw_dataset_summary(
 
 
 def _replace_unknown_labels_with_negative(
-    label_vectors: list[list[Optional[int]]],
-) -> tuple[list[list[Optional[int]]], list[list[int]]]:
-    vectors: list[list[Optional[int]]] = []
+    label_vectors: list[list[int | None]],
+) -> tuple[list[list[int | None]], list[list[int]]]:
+    vectors: list[list[int | None]] = []
     masks: list[list[int]] = []
     for vector in label_vectors:
         vectors.append([0 if value is None else int(value) for value in vector])
@@ -292,19 +289,19 @@ def _replace_unknown_labels_with_negative(
 
 
 def _integer_label_vector(
-    vector: Sequence[Optional[int]],
-) -> list[Optional[int]]:
+    vector: Sequence[int | None],
+) -> list[int | None]:
     return [0 if value is None else int(value) for value in vector]
 
 
 def _strict_integer_label_vector(
-    vector: Sequence[Optional[int]],
+    vector: Sequence[int | None],
 ) -> list[int]:
     return [0 if value is None else int(value) for value in vector]
 
 
 def _preserved_label_mask(
-    vector: Sequence[Optional[int]],
+    vector: Sequence[int | None],
     mask: Sequence[int],
 ) -> list[int]:
     return [
@@ -314,10 +311,10 @@ def _preserved_label_mask(
 
 
 def _preserve_unknown_labels(
-    label_vectors: list[list[Optional[int]]],
+    label_vectors: list[list[int | None]],
     label_masks: list[list[int]],
-) -> tuple[list[list[Optional[int]]], list[list[int]]]:
-    vectors: list[list[Optional[int]]] = []
+) -> tuple[list[list[int | None]], list[list[int]]]:
+    vectors: list[list[int | None]] = []
     masks: list[list[int]] = []
     for vector, mask in zip(label_vectors, label_masks):
         vectors.append(_integer_label_vector(vector))
@@ -326,18 +323,18 @@ def _preserve_unknown_labels(
 
 
 def _normalize_unknown_labels(
-    label_vectors: list[list[Optional[int]]],
+    label_vectors: list[list[int | None]],
     label_masks: list[list[int]],
     *,
     treat_unlabeled_as_negative: bool,
-) -> tuple[list[list[Optional[int]]], list[list[int]]]:
+) -> tuple[list[list[int | None]], list[list[int]]]:
     if treat_unlabeled_as_negative:
         return _replace_unknown_labels_with_negative(label_vectors)
     return _preserve_unknown_labels(label_vectors, label_masks)
 
 
 def _integer_label_arrays(
-    label_vectors: Sequence[Sequence[Optional[int]]],
+    label_vectors: Sequence[Sequence[int | None]],
     label_masks: Sequence[Sequence[int]],
 ) -> tuple[list[list[int]], list[list[int]]]:
     labels_arr = [_strict_integer_label_vector(vector) for vector in label_vectors]
@@ -448,7 +445,7 @@ def _subset_dataset(
             "Each training, validation and test partition requires known labels"
         )
     label_vectors = cast(
-        list[list[Optional[int]]],
+        list[list[int | None]],
         cast(Any, dataset.labels[indices].to(dtype=torch.int64)).tolist(),
     )
     label_masks = cast(
@@ -645,7 +642,7 @@ def _training_device(configured_device: str) -> torch.device:
 def _scheduler(
     optimizer: Any,
     config: TrainingConfig,
-) -> tuple[Optional[CosineAnnealingLR], int]:
+) -> tuple[CosineAnnealingLR | None, int]:
     if not config.use_scheduler:
         return None, 0
     warmup_epochs = max(config.warmup_epochs, 0)

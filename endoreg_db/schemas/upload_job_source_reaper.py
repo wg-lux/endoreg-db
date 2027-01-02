@@ -15,7 +15,7 @@ class ReapUploadJobSourcesOptions(BaseModel):
     json_output: bool = False
 
     @model_validator(mode="after")
-    def validate_selection(self) -> "ReapUploadJobSourcesOptions":
+    def validate_selection(self) -> ReapUploadJobSourcesOptions:
         if self.upload_job_id is not None and self.limit is not None:
             raise ValueError("--upload-job-id and --limit are mutually exclusive")
         if self.upload_job_id is None and self.limit is None:

@@ -1,9 +1,9 @@
 """Encrypted activation imports and explicit wall-clock to PTS bindings."""
 
-from datetime import UTC, datetime, timedelta
-from decimal import Decimal, ROUND_CEILING
 import os
 import re
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 import pytest
@@ -12,14 +12,14 @@ from cryptography.exceptions import InvalidTag
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.db.models.deletion import ProtectedError
+from lx_dtypes.models.contracts.electrosurgical_activations import (
+    ElectrosurgicalActivation,
+)
 from lx_dtypes.models.contracts.video_provenance import (
     RecordingSynchronization,
     SynchronizationAnchor,
     VideoFrameProvenancePayload,
     VideoFrameTimeline,
-)
-from lx_dtypes.models.contracts.electrosurgical_activations import (
-    ElectrosurgicalActivation,
 )
 from rest_framework.test import APIClient
 
@@ -32,11 +32,11 @@ from endoreg_db.services.electrical.activation_alignment import (
     activation_frame_coverage,
     align_activation_export,
 )
+from endoreg_db.services.electrical.activation_import import parse_activation_export
 from endoreg_db.services.electrical.activation_storage import (
     import_activation_export,
     load_activation_export,
 )
-from endoreg_db.services.electrical.activation_import import parse_activation_export
 from endoreg_db.services.electrical.video_alignment import (
     ElectricalAlignmentUnavailable,
 )
@@ -471,13 +471,14 @@ def test_operator_supplied_exports(kind: ActivationSourceFormat) -> None:
 def test_date_preview_and_synchronized_import(
     video: VideoFile, csv_export: bytes, tmp_path: Path
 ) -> None:
-    from io import StringIO
     import json
+    from io import StringIO
+
     from django.core.management import call_command
     from django.core.management.base import CommandError
-    from endoreg_db.services.video_storage.recording_time import recording_time_evidence
-
     from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
+
+    from endoreg_db.services.video_storage.recording_time import recording_time_evidence
 
     def evidence(raw: str) -> VideoFileMetaJsonObject:
         return {

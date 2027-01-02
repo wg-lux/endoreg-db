@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 import logging
-from zoneinfo import ZoneInfo
-from endoreg_db.services.electrical.activation_matching import (
-    activation_dates,
-    match_recording_date,
-)
 from dataclasses import dataclass
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
-
 from django.core.files.base import ContentFile
 from django.db import transaction
 from lx_dtypes.models.contracts.electrosurgical_activations import (
@@ -26,13 +21,17 @@ from endoreg_db.models.media.video.electrosurgical_activation import (
 )
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.electrosurgical_activation import (
-    RecordingDateMatch,
     ActivationImportMetadata,
     ActivationSourceFormat,
+    RecordingDateMatch,
 )
 from endoreg_db.services.electrical.activation_import import (
     ParsedActivationExport,
     parse_activation_export,
+)
+from endoreg_db.services.electrical.activation_matching import (
+    activation_dates,
+    match_recording_date,
 )
 from endoreg_db.services.hub.video_provenance import record_video_synchronization
 from endoreg_db.utils.file_operations import safe_delete_field_file

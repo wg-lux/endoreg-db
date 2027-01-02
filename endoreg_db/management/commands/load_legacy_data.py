@@ -1,11 +1,9 @@
 # endoreg_db/management/commands/load_legacy_data.py
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Literal, Protocol, TypeAlias, TypedDict, Unpack, cast
@@ -38,7 +36,8 @@ from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
 )
-from endoreg_db.utils.paths import get_runtime_paths, ensure_within_runtime_root
+from endoreg_db.utils.hashs import get_bytes_hash
+from endoreg_db.utils.paths import ensure_within_runtime_root, get_runtime_paths
 
 DEFAULT_LABELSET_NAME = (
     "multilabel_classification_colonoscopy_default"  # must be present in the DB
@@ -673,7 +672,7 @@ class Command(BaseCommand):
         manifest = dump_legacy_import_manifest(
             LegacyImportManifestPayload(
                 command="load_legacy_data",
-                created_at=datetime.now(timezone.utc).isoformat(),
+                created_at=datetime.now(UTC).isoformat(),
                 jsonl_path=str(jsonl_path.resolve()),
                 images_root=str(images_root.resolve()),
                 staged_images_root=str(staged_images_root),
@@ -942,7 +941,7 @@ class Command(BaseCommand):
             self._protected_migration_root()
             / "manifests"
             / "load_legacy_data"
-            / f"{import_key}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+            / f"{import_key}_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.json"
         )
 
     def _protected_migration_root(self) -> Path:

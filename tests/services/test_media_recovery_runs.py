@@ -2,13 +2,22 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
-from uuid import UUID, uuid4
 from typing import Protocol, cast
+from uuid import UUID, uuid4
 
 import pytest
 from django.contrib.auth.models import Group, User
 from django.db import connection, transaction
 from django.utils import timezone
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryApplyRequest,
+    MediaRecoveryDecision,
+    MediaRecoveryDecisionsRequest,
+    MediaRecoveryStartRequest,
+)
+from lx_dtypes.models.contracts.media_recovery import (
+    MediaRecoveryItem as MediaRecoveryItemPayload,
+)
 from rest_framework.test import APIClient
 
 from endoreg_db.models.administration.center.center import Center
@@ -18,17 +27,10 @@ from endoreg_db.models.media.media_recovery import MediaRecoveryItem, MediaRecov
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.state.audit_ledger import AuditLedger
-from endoreg_db.services.media.recovery import runs
 from endoreg_db.services.hub.upload_job_files import register_upload_job_file
+from endoreg_db.services.media.recovery import runs
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.paths import get_runtime_paths
-from lx_dtypes.models.contracts.media_recovery import (
-    MediaRecoveryApplyRequest,
-    MediaRecoveryDecision,
-    MediaRecoveryDecisionsRequest,
-    MediaRecoveryItem as MediaRecoveryItemPayload,
-    MediaRecoveryStartRequest,
-)
 
 pytestmark = pytest.mark.django_db
 

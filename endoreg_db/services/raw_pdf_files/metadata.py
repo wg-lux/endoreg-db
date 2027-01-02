@@ -12,7 +12,6 @@ from lx_dtypes.models.contracts.pdf_file import (
 )
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -25,9 +24,9 @@ if TYPE_CHECKING:
 
 
 class _ReportSensitiveMeta(Protocol):
-    pseudo_patient: "Patient | None"
-    pseudo_examination: "PatientExamination | None"
-    center: "CenterModel | None"
+    pseudo_patient: Patient | None
+    pseudo_examination: PatientExamination | None
+    center: CenterModel | None
 
     def update_from_dict(self, data: PdfFileMetaJsonObject) -> None: ...
 
@@ -39,7 +38,7 @@ class _ReportReaderFlag(Protocol):
 
 
 class _ReportReaderFlagRows(Protocol):
-    def all(self) -> "Iterable[_ReportReaderFlag]": ...
+    def all(self) -> Iterable[_ReportReaderFlag]: ...
 
 
 class _ReportReaderPdfType(Protocol):
@@ -95,7 +94,7 @@ def _json_compatible_mapping(value: dict[object, object]) -> PdfFileMetaJsonObje
     return payload
 
 
-def prepare_raw_pdf_before_save(report: "RawPdfFile") -> None:
+def prepare_raw_pdf_before_save(report: RawPdfFile) -> None:
     if report.file and report.file.name and not report.file.name.endswith(".pdf"):
         raise ValidationError("Only report files are allowed")
     if not report.pdf_hash and report.file:
@@ -113,7 +112,7 @@ def prepare_raw_pdf_before_save(report: "RawPdfFile") -> None:
 
 
 def process_raw_pdf_file(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     text: str,
     anonymized_text: str,
     report_meta: PdfFileMetaJsonObject,
@@ -148,7 +147,7 @@ def process_raw_pdf_file(
     return text, anonymized_text, report_meta
 
 
-def build_report_reader_config(report: "RawPdfFile") -> PdfFileMetaJsonObject:
+def build_report_reader_config(report: RawPdfFile) -> PdfFileMetaJsonObject:
     from warnings import warn
 
     from endoreg_db.models.administration.center.center import Center

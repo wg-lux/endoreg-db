@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 from datetime import date
 from uuid import uuid4
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
 from endoreg_db.models import (
@@ -129,10 +128,8 @@ class PatientMediaTimelineViewTests(TestCase):
         segment_other.patient_findings.add(pf_other)
 
         response = self.client.get(
-            (
-                f"/api/media/patients/{self.patient.pk}/timeline/"
-                f"?patient_examination_id={self.patient_examination.pk}&latest_only=true"
-            )
+            f"/api/media/patients/{self.patient.pk}/timeline/"
+            f"?patient_examination_id={self.patient_examination.pk}&latest_only=true"
         )
 
         assert response.status_code == 200, response.content
@@ -192,10 +189,8 @@ class PatientMediaTimelineViewTests(TestCase):
         raw_pdf.save(update_fields=["anonym_examination_report"])
 
         response = self.client.get(
-            (
-                f"/api/media/patients/{self.patient.pk}/timeline/"
-                f"?patient_examination_id={self.patient_examination.pk}&latest_only=true"
-            )
+            f"/api/media/patients/{self.patient.pk}/timeline/"
+            f"?patient_examination_id={self.patient_examination.pk}&latest_only=true"
         )
 
         assert response.status_code == 200, response.content

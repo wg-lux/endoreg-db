@@ -6,10 +6,10 @@ import base64
 import subprocess
 from fractions import Fraction
 from functools import lru_cache
-from pathlib import Path
-from unittest.mock import patch
-from typing import NoReturn, Protocol, cast
 from io import BytesIO
+from pathlib import Path
+from typing import NoReturn, Protocol, cast
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import Group, User
@@ -32,20 +32,20 @@ from endoreg_db.models import (
     VideoFile,
     VideoState,
 )
+from endoreg_db.schemas.video_storage import VideoSourceTimelineEvidence
 from endoreg_db.services.frames.materialize_training_frames import (
     materialize_frames_for_annotation_ids,
 )
-from endoreg_db.utils.file_operations import safe_rmtree
-from endoreg_db.utils.storage.files import delete_field_file
-from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.video_files.frame_coordinates import artifact_frame_timeline
 from endoreg_db.services.video_storage.canonical_timelines import (
     capture_canonical_timeline,
 )
 from endoreg_db.services.video_storage.probes import probe_video_artifact
-from endoreg_db.schemas.video_storage import VideoSourceTimelineEvidence
-from endoreg_db.services.video_files.frame_coordinates import artifact_frame_timeline
+from endoreg_db.utils.file_operations import safe_rmtree
+from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.storage.files import delete_field_file
 from endoreg_db.utils.video.timeline import presentation_timestamp_seconds
-from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state, grant_cross_center_read
 
 pytestmark = pytest.mark.django_db
@@ -230,11 +230,12 @@ def test_received_provenance_decodes_without_local_history(
     receipt_kind: str,
 ) -> None:
     from lx_dtypes.models.contracts.video_provenance import (
-        VideoFrameTimeline,
         VideoFrameProvenancePayload,
+        VideoFrameTimeline,
         VideoProvenanceBundle,
         VideoProvenanceRecovery,
     )
+
     from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
     from endoreg_db.services.hub.video_provenance import (
         accept_video_provenance,
@@ -459,10 +460,10 @@ def test_hub_access_does_not_grant_anonymous_or_raw_or_write_access(
 def test_pytorch_training_reads_processed_frame_without_cache(
     retained_video: tuple[VideoFile, AIDataSet, LabelSet, int],
 ) -> None:
+    from endoreg_db.utils.ai.model_training.dataset import EndoMultiLabelDataset
     from endoreg_db.utils.ai.multilabel_dataset_builder import (
         build_dataset_for_training,
     )
-    from endoreg_db.utils.ai.model_training.dataset import EndoMultiLabelDataset
 
     _, dataset, _, _ = retained_video
     data = build_dataset_for_training(dataset)
@@ -510,6 +511,7 @@ def test_training_rejects_encrypted_media_damage_without_plaintext_leaks(
     consumer: str,
 ) -> None:
     from cryptography.exceptions import InvalidTag
+
     from endoreg_db.services.frames.training_images import read_processed_training_image
     from endoreg_db.utils.file_operations import atomic_write_file
 
@@ -539,6 +541,7 @@ def test_training_rejects_encrypted_media_damage_without_plaintext_leaks(
                 pytest.fail("Damaged media must not produce a report image")
         else:
             from lx_ai_core.training import ProcessedFrameReference
+
             from endoreg_db.services.frames.training_images import (
                 ProcessedTrainingFrameProvider,
             )
@@ -600,6 +603,7 @@ def test_core_training_streams_encrypted_retained_frames(
 ) -> None:
     import torch
     from lx_ai_core.training import TrainingDatasetManifest
+
     from endoreg_db.services.datasets.training_manifests import (
         build_frame_multilabel_training_manifest,
     )
@@ -644,6 +648,7 @@ def test_stream_provider_rejects_unselected_frames_and_rechecks_validation(
     retained_video: tuple[VideoFile, AIDataSet, LabelSet, int],
 ) -> None:
     from lx_ai_core.training import ProcessedFrameReference
+
     from endoreg_db.services.frames.training_images import (
         ProcessedTrainingFrameProvider,
     )
@@ -670,6 +675,7 @@ def test_stream_provider_closes_after_consumer_error(
     retained_video: tuple[VideoFile, AIDataSet, LabelSet, int],
 ) -> None:
     from lx_ai_core.training import ProcessedFrameReference
+
     from endoreg_db.services.frames.training_images import (
         ProcessedTrainingFrameProvider,
     )
@@ -695,6 +701,7 @@ def test_stream_provider_does_not_yield_after_decode_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from lx_ai_core.training import ProcessedFrameReference
+
     from endoreg_db.services.frames import training_images
 
     video, _, _, annotation_id = retained_video
@@ -750,6 +757,7 @@ def test_processed_frame_consumers_reject_coordinates_from_another_ordinal(
     retained_video: tuple[VideoFile, AIDataSet, LabelSet, int], consumer: str
 ) -> None:
     from lx_ai_core.training import ProcessedFrameReference
+
     from endoreg_db.services.frames.training_images import (
         ProcessedTrainingFrameProvider,
         read_processed_training_frame_bytes,

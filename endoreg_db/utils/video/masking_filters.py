@@ -3,10 +3,8 @@ import logging
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Optional
-from collections.abc import Iterable
 
 from lx_dtypes.models.contracts.endoscopy_processor import (
     RoiBoxCore,
@@ -15,13 +13,20 @@ from lx_dtypes.models.contracts.endoscopy_processor import (
 from lx_dtypes.models.contracts.json_types import JsonValue
 
 from endoreg_db import endoreg_rust_backend as native
+from endoreg_db.services.video_storage.contracts import (
+    configured_video_storage_profile,
+)
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
     safe_unlink_file,
 )
-from endoreg_db.services.video_storage.contracts import (
-    configured_video_storage_profile,
+
+from ..transcode_execution import (
+    FFMPEG_TRANSCODE_TIMEOUT_SECONDS,
+    _delete_partial_output,
+    _run_ffmpeg_command,
+    _transcode_output_is_valid,
 )
 from .command_construction import (
     _build_filter_transcode_command,
@@ -30,12 +35,6 @@ from .command_construction import (
 from .encoder_policy import _build_encoder_args
 from .encoding_standard import STANDARD_VIDEO_ENCODING
 from .executable_discovery import _resolve_ffmpeg_executable
-from ..transcode_execution import (
-    FFMPEG_TRANSCODE_TIMEOUT_SECONDS,
-    _delete_partial_output,
-    _run_ffmpeg_command,
-    _transcode_output_is_valid,
-)
 
 logger = logging.getLogger("ffmpeg_wrapper")
 
@@ -132,7 +131,7 @@ def _roi_mask_and_blacken_filter_args(
 
     target_dir = ensure_directory(Path(script_dir or tempfile.gettempdir()))
     script_path = target_dir / f"roi-mask-blackening-{uuid.uuid4().hex}.ffmpeg-filter"
-    script_content = f"{filter_expression}\n".encode("utf-8")
+    script_content = f"{filter_expression}\n".encode()
     atomic_write_file(
         destination=script_path,
         content=[script_content],
@@ -170,7 +169,7 @@ def _blacken_filter_args_from_normalized(
 
     target_dir = ensure_directory(Path(script_dir or tempfile.gettempdir()))
     script_path = target_dir / f"outside-blackening-{uuid.uuid4().hex}.ffmpeg-filter"
-    script_content = f"{filter_expression}\n".encode("utf-8")
+    script_content = f"{filter_expression}\n".encode()
     atomic_write_file(
         destination=script_path,
         content=[script_content],
@@ -187,7 +186,7 @@ def blacken_video_frame_intervals(
     quality_mode: str = "balanced",
     force_cpu: bool = False,
     max_bit_rate_bps: int | None = None,
-) -> Optional[Path]:
+) -> Path | None:
     if max_bit_rate_bps is not None and not (
         0 < max_bit_rate_bps <= configured_video_storage_profile().max_bit_rate_bps
     ):
@@ -298,7 +297,7 @@ def mask_video_to_roi_and_blacken_intervals(
     intervals: Iterable[tuple[int, int]] = (),
     quality_mode: str = "balanced",
     force_cpu: bool = False,
-) -> Optional[Path]:
+) -> Path | None:
     if not input_path.exists():
         logger.error("Input file not found for ROI masking: %s", input_path)
         return None

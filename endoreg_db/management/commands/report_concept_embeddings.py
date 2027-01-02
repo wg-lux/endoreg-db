@@ -5,17 +5,13 @@ import json
 import sys
 from argparse import ArgumentParser
 
-from django.core.management.base import BaseCommand, CommandError
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.management.base import BaseCommand, CommandError
 from lx_dtypes.models.contracts.text_embedding import ReportConceptSpan
 from lx_dtypes.terminology.terminology_service import TerminologyError
 
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.report.concept_embedding import ReportConceptEmbedding
-from endoreg_db.services.reports.finding_ner import (
-    finding_ner_candidates,
-    finding_ner_example,
-)
 from endoreg_db.services.reports.concept_embeddings import (
     SIMILARITY_COLUMNS,
     SpacyReportTextEmbedder,
@@ -23,6 +19,10 @@ from endoreg_db.services.reports.concept_embeddings import (
     capture_report_concept_embedding,
     default_report_text_embedder,
     similarity_rows,
+)
+from endoreg_db.services.reports.finding_ner import (
+    finding_ner_candidates,
+    finding_ner_example,
 )
 
 

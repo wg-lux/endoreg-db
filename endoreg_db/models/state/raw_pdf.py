@@ -4,17 +4,15 @@ from __future__ import annotations
 Defines state tracking models related to report processing, including extraction of text and metadata, AI predictions, and anonymization status for RawPdfFile instances.
 """
 
-from typing import TYPE_CHECKING, cast, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django.db import models
-
-from endoreg_db.models.state.write_guard import GuardedStateModel
 
 from endoreg_db.models.state.anonymization import (
     AnonymizationState,
     derive_report_anonymization_state,
 )
-
+from endoreg_db.models.state.write_guard import GuardedStateModel
 
 if TYPE_CHECKING:
     from ..media import RawPdfFile
@@ -84,7 +82,7 @@ class RawPdfState(GuardedStateModel):
     )
 
     if TYPE_CHECKING:
-        raw_pdf_file: "RawPdfFile"
+        raw_pdf_file: RawPdfFile
 
     guarded_state_fields: ClassVar[frozenset[str]] = frozenset(
         [

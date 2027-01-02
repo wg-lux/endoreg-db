@@ -1,26 +1,23 @@
 from __future__ import annotations
 
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from endoreg_db.schemas.video_storage import (
-    CanonicalFrameTimeline,
-    VideoArtifactProbe,
-    VideoStorageNormalizationEvidence,
-)
-from endoreg_db.schemas.processed_video_cleanup import OutsideFrameBlackeningCheckpoint
-
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
+)
+from endoreg_db.schemas.processed_video_cleanup import OutsideFrameBlackeningCheckpoint
+from endoreg_db.schemas.video_storage import (
+    CanonicalFrameTimeline,
+    VideoArtifactProbe,
+    VideoStorageNormalizationEvidence,
 )
 from endoreg_db.services.media.frame_intervals import merge_half_open_frame_intervals
 from endoreg_db.services.media.operation_gate import (
@@ -37,11 +34,21 @@ from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
 from endoreg_db.services.video_files.io import ensure_local_processed_video_file
+from endoreg_db.services.video_files.types import VideoArtifactKind
+from endoreg_db.services.video_storage.canonical_timelines import (
+    append_canonical_timeline_history,
+    capture_canonical_timeline,
+    validate_canonical_output,
+)
+from endoreg_db.services.video_storage.contracts import VideoBitrateExceeded
 from endoreg_db.services.video_storage.generation_cleanup import (
     commit_processed_replacements,
-    record_processed_replacement,
     reconcile_previous_processed_cleanup,
+    record_processed_replacement,
     schedule_processed_generation_cleanup,
+)
+from endoreg_db.services.video_storage.processed_timelines import (
+    publish_processed_coordinates,
 )
 from endoreg_db.services.video_storage.workflow import (
     configured_video_storage_profile,
@@ -49,27 +56,18 @@ from endoreg_db.services.video_storage.workflow import (
     segment_timeline_references,
     validate_normalized_output,
 )
-from endoreg_db.services.video_storage.contracts import VideoBitrateExceeded
-from endoreg_db.services.video_files.types import VideoArtifactKind
-from endoreg_db.services.video_storage.processed_timelines import (
-    publish_processed_coordinates,
-)
-from endoreg_db.utils.structured_logging import emit_structured_event
-from endoreg_db.services.video_storage.canonical_timelines import (
-    append_canonical_timeline_history,
-    capture_canonical_timeline,
-    validate_canonical_output,
-)
 from endoreg_db.utils.ffmpeg_wrapper import blacken_video_frame_intervals
 from endoreg_db.utils.file_operations import (
-    ensure_directory,
     atomic_create_file,
-    safe_unlink_file,
+    ensure_directory,
     safe_delete_field_file,
+    safe_unlink_file,
 )
 from endoreg_db.utils.hashs import get_file_hash
-from endoreg_db.utils.paths import to_storage_relative, get_runtime_paths
+from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
 from endoreg_db.utils.storage import save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
+from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

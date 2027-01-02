@@ -8,16 +8,15 @@ session-scoped caching, and mock implementations to improve test performance.
 import os
 import time
 import uuid
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Optional, Protocol, cast
-from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.files.base import ContentFile, File
 from django.db import models
-from collections.abc import Iterable
 
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
 from endoreg_db.models import (

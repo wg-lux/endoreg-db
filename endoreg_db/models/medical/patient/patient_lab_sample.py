@@ -1,9 +1,11 @@
 from __future__ import annotations
+
+from datetime import UTC
 from datetime import datetime as dt
-from datetime import timezone
-from typing import TYPE_CHECKING, ClassVar, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -34,7 +36,7 @@ class PatientLabSampleType(models.Model):
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True, null=True)
 
-    objects: ClassVar[NameNaturalKeyManager["PatientLabSampleType"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[PatientLabSampleType]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["PatientLabSampleType"]()
     )
 
@@ -47,7 +49,7 @@ class PatientLabSampleType(models.Model):
         return str(self.name)
 
     @classmethod
-    def get_default_sample_type(cls) -> "PatientLabSampleType":
+    def get_default_sample_type(cls) -> PatientLabSampleType:
         """Gets or creates the default patient lab sample type ('default')."""
         return cls.objects.get_or_create(name="default")[0]
 
@@ -76,19 +78,19 @@ class PatientLabSample(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def values(self) -> models.Manager["PatientLabValue"]: ...
+        def values(self) -> models.Manager[PatientLabValue]: ...
 
     def __str__(self) -> str:
         """Returns a string representation including patient, type, and date."""
         formatted_datetime = self.date.strftime("%Y-%m-%d %H:%M")
         return f"{self.patient} - {self.sample_type} - {formatted_datetime} ()"
 
-    def get_values(self) -> models.QuerySet["PatientLabValue"]:
+    def get_values(self) -> models.QuerySet[PatientLabValue]:
         """Returns all PatientLabValue instances associated with this sample."""
         return self.values.all()
 
     @property
-    def links(self) -> "ModelLinks":
+    def links(self) -> ModelLinks:
         """
         Aggregates and returns all related model instances for linked-model traversal
         as a ModelLinks object.
@@ -109,11 +111,11 @@ class PatientLabSample(models.Model):
     @classmethod
     def create_by_patient(
         cls,
-        patient: "Patient | None" = None,
-        sample_type: "PatientLabSampleType | str | None" = None,
+        patient: Patient | None = None,
+        sample_type: PatientLabSampleType | str | None = None,
         date: dt | None = None,
         save: bool = True,
-    ) -> "PatientLabSample | None":
+    ) -> PatientLabSample | None:
         """
         Creates a new patient lab sample for a given patient.
 
@@ -138,7 +140,7 @@ class PatientLabSample(models.Model):
         elif isinstance(sample_type, str):
             sample_type = PatientLabSampleType.objects.get(name=sample_type)
         if not date:
-            date = dt.now(timezone.utc)
+            date = dt.now(UTC)
 
         patient_lab_sample = cls.objects.create(
             patient=patient, sample_type=sample_type, date=date
@@ -149,7 +151,7 @@ class PatientLabSample(models.Model):
 
         return patient_lab_sample
 
-    def add_empty_value(self, lab_value: "LabValue") -> "PatientLabValue":
+    def add_empty_value(self, lab_value: LabValue) -> PatientLabValue:
         """
         Adds an empty PatientLabValue for the given lab value to this sample.
 

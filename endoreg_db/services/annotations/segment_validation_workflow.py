@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
+from lx_dtypes.models.contracts.video_segment_validation import (
+    PostValidationRebuildSummaryData,
+    PostValidationRebuildSummaryPayload,
+    VideoSegmentValidationNull,
+)
+
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.state.video_segment_validation import SegmentAnnotationStatus
 from endoreg_db.services.media.state import (
+    mark_post_validation_complete,
+    mark_post_validation_incomplete,
     mark_segment_annotations_complete_without_cleanup,
     mark_segment_annotations_pending_cleanup,
     mark_segment_annotations_stale,
-    mark_post_validation_complete,
-    mark_post_validation_incomplete,
 )
 from endoreg_db.services.video_files.segment_blackening import (
     OUTSIDE_FRAME_BLACKENING_KIND,
@@ -20,18 +27,12 @@ from endoreg_db.services.video_files.segment_blackening import (
     is_outside_frame_blackening_history,
     resolve_blackening_run_config,
 )
-from endoreg_db import endoreg_rust_backend as native
-from lx_dtypes.models.contracts.video_segment_validation import (
-    PostValidationRebuildSummaryData,
-    PostValidationRebuildSummaryPayload,
-    VideoSegmentValidationNull,
-)
+from endoreg_db.services.video_files.timeline_index import VideoTimelineIndex
+from endoreg_db.utils.structured_logging import emit_structured_event
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMappingError,
     validate_timestamp_seconds,
 )
-from endoreg_db.services.video_files.timeline_index import VideoTimelineIndex
-from endoreg_db.utils.structured_logging import emit_structured_event
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

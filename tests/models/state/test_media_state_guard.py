@@ -6,8 +6,8 @@ import pytest
 
 from endoreg_db.models.state.raw_pdf import RawPdfState
 from endoreg_db.models.state.video import VideoState
-from endoreg_db.services.media.state import update_media_state
 from endoreg_db.models.state.write_guard import GuardedStateManager
+from endoreg_db.services.media.state import update_media_state
 
 _State = TypeVar("_State", bound=VideoState | RawPdfState)
 
@@ -141,7 +141,9 @@ def test_explicit_service_can_create_state_without_allowing_unrelated_dirty_fiel
 def test_concurrent_media_updates_cannot_both_spend_same_snapshot() -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from django.db import connections
+
     from endoreg_db.models.state.write_guard import StateWriteForbidden
 
     state = VideoState.objects.create()

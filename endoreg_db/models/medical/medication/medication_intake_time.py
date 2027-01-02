@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
@@ -29,25 +30,25 @@ class MedicationIntakeTime(models.Model):
         @property
         def medication_schedules(
             self,
-        ) -> "models.Manager[MedicationSchedule]": ...
+        ) -> models.Manager[MedicationSchedule]: ...
 
     @classmethod
-    def dm(cls) -> "MedicationIntakeTime":
+    def dm(cls) -> MedicationIntakeTime:
         """Return the daily morning intake time object."""
         return cls.objects.get(name="daily-morning")
 
     @classmethod
-    def dno(cls) -> "MedicationIntakeTime":
+    def dno(cls) -> MedicationIntakeTime:
         """Return the daily noon intake time object."""
         return cls.objects.get(name="daily-noon")
 
     @classmethod
-    def de(cls) -> "MedicationIntakeTime":
+    def de(cls) -> MedicationIntakeTime:
         """Return the daily evening intake time object."""
         return cls.objects.get(name="daily-evening")
 
     @classmethod
-    def dn(cls) -> "MedicationIntakeTime":
+    def dn(cls) -> MedicationIntakeTime:
         """Return the daily night intake time object."""
         return cls.objects.get(name="daily-night")
 

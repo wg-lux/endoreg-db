@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING, Any, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas.classification_choice import (
     ClassificationChoiceJSONValidationError,
     validate_classification_choice_json_fields,
@@ -42,27 +42,33 @@ class FindingClassification(models.Model):
         max_length=255, blank=True, null=True
     )
     description: models.TextField[Any, Any] = models.TextField(blank=True)
-    finding_types: "models.ManyToManyField[FindingType, FindingType]" = (
+    finding_types: models.ManyToManyField[FindingType, FindingType] = (
         models.ManyToManyField(
             "FindingType", blank=True, related_name="finding_classifications"
         )
     )
-    choices: "models.ManyToManyField['FindingClassificationChoice', 'FindingClassificationChoice']" = models.ManyToManyField(
+    choices: models.ManyToManyField[
+        FindingClassificationChoice, FindingClassificationChoice
+    ] = models.ManyToManyField(
         "FindingClassificationChoice", related_name="classifications", blank=True
     )
 
-    classification_types: "models.ManyToManyField[FindingClassificationType, FindingClassificationType]" = models.ManyToManyField(
+    classification_types: models.ManyToManyField[
+        FindingClassificationType, FindingClassificationType
+    ] = models.ManyToManyField(
         to=FindingClassificationType,
         # on_delete=models.CASCADE
     )
-    information_sources: "models.ManyToManyField[InformationSource, InformationSource]" = models.ManyToManyField(
+    information_sources: models.ManyToManyField[
+        InformationSource, InformationSource
+    ] = models.ManyToManyField(
         "InformationSource",
         related_name="finding_classifications",
         blank=True,
     )
 
     @property
-    def examinations(self) -> models.QuerySet["Examination"]:
+    def examinations(self) -> models.QuerySet[Examination]:
         from endoreg_db.models import Examination
 
         return Examination.objects.filter(findings__finding_classifications=self)
@@ -79,7 +85,7 @@ class FindingClassification(models.Model):
         )
 
         @property
-        def findings(self) -> "models.Manager[Finding]": ...
+        def findings(self) -> models.Manager[Finding]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)
@@ -87,7 +93,7 @@ class FindingClassification(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def get_choices(self) -> models.QuerySet["FindingClassificationChoice"]:
+    def get_choices(self) -> models.QuerySet[FindingClassificationChoice]:
         """
         Return all choices associated with this classification.
 
@@ -122,8 +128,8 @@ class FindingClassificationChoice(models.Model):
     if TYPE_CHECKING:
         from endoreg_db.models import PatientFindingClassification
 
-        classifications: models.QuerySet["FindingClassification"]
-        patient_finding_classifications: models.QuerySet["PatientFindingClassification"]
+        classifications: models.QuerySet[FindingClassification]
+        patient_finding_classifications: models.QuerySet[PatientFindingClassification]
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

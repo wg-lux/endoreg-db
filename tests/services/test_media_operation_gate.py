@@ -8,34 +8,34 @@ import pytest
 from django.db import transaction
 from django.utils import timezone
 
+import endoreg_db.services.video_files.segment_blackening as blackening
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.models.media.operation_lease import MediaOperationLease
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
-import endoreg_db.services.video_files.segment_blackening as blackening
 from endoreg_db.services.media.operation_gate import (
     FFMPEG_STREAM_THROTTLE_NORMAL,
     FFMPEG_STREAM_THROTTLE_STREAMING,
     MediaOperationDeferred,
     MediaOperationLeaseAcquisition,
     MediaOperationLeaseType,
+    TranscodeLeaseClaim,
     acquire_media_operation_lease,
     acquire_video_transcode_lease,
-    assert_video_transcode_lease,
     active_media_operation_lease_summary,
+    assert_video_transcode_lease,
     create_segment_update_lease_on_commit,
     create_video_segment_update_lease,
     create_video_stream_lease,
     defer_if_video_media_busy,
     get_ffmpeg_stream_throttle_state,
     release_video_transcode_lease,
-    renew_video_transcode_lease,
     renew_video_artifact_write_lease,
-    TranscodeLeaseClaim,
+    renew_video_transcode_lease,
     video_artifact_mutation,
+    video_has_active_media_operation_leases,
     video_segment_mutation,
     video_transcode_lease,
     video_transcode_publication,
-    video_has_active_media_operation_leases,
     wrap_iterator_with_media_lease,
 )
 

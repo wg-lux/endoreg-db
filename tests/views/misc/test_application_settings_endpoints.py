@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import Protocol, cast
 from unittest.mock import patch
 from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.management import call_command
@@ -16,9 +17,6 @@ from django.test import TestCase
 from django.test.utils import override_settings
 from django.utils import timezone
 
-from endoreg_db.views.misc import (
-    application_settings_ai_datasets as ai_dataset_view_module,
-)
 from endoreg_db.models import (
     AIDataSet,
     AIDataSetExportArtifact,
@@ -29,13 +27,16 @@ from endoreg_db.models import (
     ImageClassificationAnnotation,
     InformationSource,
     Label,
-    LabelVideoSegment,
     LabelSet,
+    LabelVideoSegment,
     NetworkNode,
     VideoFile,
 )
 from endoreg_db.services.jobs import model_training_jobs
 from endoreg_db.views.misc import application_settings as view_module
+from endoreg_db.views.misc import (
+    application_settings_ai_datasets as ai_dataset_view_module,
+)
 from endoreg_db.views.misc import (
     application_settings_model_training as model_training_view_module,
 )

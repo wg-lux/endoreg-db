@@ -1,8 +1,8 @@
-from django.core.files.storage import Storage
-from typing import Protocol, cast
 from pathlib import Path
+from typing import Protocol, cast
 
 import pytest
+from django.core.files.storage import Storage
 
 from endoreg_db.models import ModelMeta
 

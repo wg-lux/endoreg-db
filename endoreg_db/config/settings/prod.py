@@ -3,22 +3,8 @@ from pathlib import Path
 
 from django.conf import global_settings
 
-from endoreg_db.config.identity_hashing import load_identity_salt
-from endoreg_db.config.secret_keyring import (
-    configured_master_keys,
-    configured_signing_keys,
-)
-
-from .base import *  # noqa: F401,F403
-from .base import (
-    BASE_DIR as BASE_DIR,
-    ENDOREG_ENABLE_HUB_TRANSFERS,
-    ENDOREG_DEPLOYMENT_ROLE,
-    REST_FRAMEWORK,
-    WATCHER_CELERY_INLINE_FALLBACK_ENABLED,
-)
+from endoreg_db.config.env import BASE_DIR as ENV_BASE_DIR
 from endoreg_db.config.env import (
-    BASE_DIR as ENV_BASE_DIR,
     RUNTIME_ROOT_ENV,
     SECURE_PROXY_SSL_HEADER_NAME_ENV,
     SECURE_PROXY_SSL_HEADER_VALUE_ENV,
@@ -27,10 +13,24 @@ from endoreg_db.config.env import (
     env_str,
     get_secure_proxy_ssl_header,
 )
+from endoreg_db.config.identity_hashing import load_identity_salt
+from endoreg_db.config.secret_keyring import (
+    configured_master_keys,
+    configured_signing_keys,
+)
 from endoreg_db.utils.structured_logging import (
     build_production_logging_config,
 )
+
 from . import keycloak as KEYCLOAK
+from .base import *  # noqa: F401,F403
+from .base import BASE_DIR as BASE_DIR
+from .base import (
+    ENDOREG_DEPLOYMENT_ROLE,
+    ENDOREG_ENABLE_HUB_TRANSFERS,
+    REST_FRAMEWORK,
+    WATCHER_CELERY_INLINE_FALLBACK_ENABLED,
+)
 
 pytest_active = "PYTEST_CURRENT_TEST" in os.environ
 

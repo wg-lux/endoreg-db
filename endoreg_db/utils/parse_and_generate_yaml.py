@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import yaml
-from pathlib import Path
 from collections.abc import Iterable
+from pathlib import Path
 from typing import cast
 
+import yaml
 from lx_dtypes.models.contracts.name_fixtures import (
     CenterNameFixturePayload,
     NameRecordPayload,
@@ -52,7 +52,7 @@ def collect_center_names() -> None:
     fist_name_dir = data_dir / "names_first"
     last_name_dir = data_dir / "names_last"
     # Load the input YAML file
-    with open(input_file_path, "r", encoding="utf-8") as file:
+    with open(input_file_path, encoding="utf-8") as file:
         data = cast(list[object], yaml.safe_load(file) or [])
     typed_data = [CenterNameFixturePayload.model_validate(item) for item in data]
     first_names_data, last_names_data = _collect_fixture_names(typed_data)

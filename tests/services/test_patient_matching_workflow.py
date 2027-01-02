@@ -1,41 +1,42 @@
 """Real database bindings around a controlled worker boundary; native 2PC is separate."""
 
-from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-from django.db import connection
+from dataclasses import replace
 from datetime import timedelta
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth.models import User
+from django.db import connection
 from django.utils import timezone
 
 from endoreg_db.config.identity_hashing import identity_keyring_snapshot
 from endoreg_db.config.secret_keyring import SecretKeyring
 from endoreg_db.models import Center, Patient, SensitiveMeta, SensitiveMetaState
 from endoreg_db.models.hub.patient_matching import (
-    PatientMatchingSession,
     PatientMatchingRelationship,
+    PatientMatchingSession,
 )
 from endoreg_db.schemas.patient_matching import (
     MatchingMetadata,
+    MatchingOutcome,
     MatchingRequest,
     MatchingResult,
-    MatchingOutcome,
 )
+from endoreg_db.services.patient_identity.matching import matching_backend
 from endoreg_db.services.patient_identity.matching.matching import (
     CandidateMatchingRecords,
     SourceMatchingRecords,
-    run_matching_worker,
     countersign_source_result,
+    run_matching_worker,
 )
 from endoreg_db.services.patient_identity.matching.matching_acceptance import (
     MatchingPolicy,
     MatchingTrustedKey,
-    register_request,
     accept_result,
+    register_request,
     sign_result,
 )
 from endoreg_db.services.patient_identity.matching.matching_backend import (
@@ -43,19 +44,18 @@ from endoreg_db.services.patient_identity.matching.matching_backend import (
     BackendResult,
     MatchingBackendError,
 )
-from endoreg_db.services.patient_identity.matching import matching_backend
 from endoreg_db.services.patient_identity.matching.matching_inputs import (
-    prepare_source_input,
-    prepare_candidate_input,
     MatchingInputError,
+    prepare_candidate_input,
+    prepare_source_input,
 )
-from endoreg_db.utils.hashs import get_identity_salt_fingerprint, get_bytes_hash
+from endoreg_db.utils.hashs import get_bytes_hash, get_identity_salt_fingerprint
 from tests.services.test_patient_matching_inputs import (
-    identity as identity,
     KEY,
     NEXT_KEY,
     authorization,
 )
+from tests.services.test_patient_matching_inputs import identity as identity
 
 pytestmark = pytest.mark.django_db
 CIRCUIT = "a" * 64

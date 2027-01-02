@@ -13,6 +13,7 @@ from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 
 

@@ -10,7 +10,6 @@ from endoreg_db.exceptions import (
 )
 from endoreg_db.utils.structured_logging import emit_structured_event
 
-
 logger = logging.getLogger("endoreg_db.management.commands")
 
 

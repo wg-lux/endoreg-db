@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol, cast
 
 from rest_framework import serializers
-import logging
 
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 

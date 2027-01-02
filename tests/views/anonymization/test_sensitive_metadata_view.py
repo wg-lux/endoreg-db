@@ -1,21 +1,22 @@
 from __future__ import annotations
 
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+import json
 
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 from collections.abc import Callable
 from datetime import date, datetime, time
 from uuid import uuid4
-import json
+
 import pymupdf
 import pytest
-from django.http import HttpRequest, HttpResponse
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpRequest, HttpResponse
 from django.test import Client as DjangoClient
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response as DRFResponse
 from rest_framework.test import APIRequestFactory, force_authenticate
-from django.contrib.auth.models import User
 
 from endoreg_db.models import (
     AnonymExaminationReport,
@@ -27,17 +28,17 @@ from endoreg_db.models import (
     PortalUserInfo,
     RawPdfFile,
     SensitiveMeta,
-    VideoFile,
     Tag,
+    VideoFile,
 )
 from endoreg_db.models.state.audit_ledger import AuditLedger, LedgerHead
 from endoreg_db.services.cases.auto_resolution import (
     auto_resolve_media_case,
     correct_inferred_case_identity,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.patient_identity.hash_aliases import record_patient_hash_alias
 from endoreg_db.views.anonymization.validate import AnonymizationValidateView
-from endoreg_db.services.media.state import update_media_state
 
 MINIMAL_PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 

@@ -1,14 +1,13 @@
-from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
-
 import numpy as np
 import pytest
+from lx_dtypes.models.contracts.video_file import VideoFileMetaJsonObject
 
 from endoreg_db.models import Center, Frame
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.metadata.video_meta import FFMpegMeta, VideoMeta
 from endoreg_db.services.video_files import frame_coordinates as service
-from endoreg_db.utils.ai.postprocess import make_smooth_preds
 from endoreg_db.services.video_files.metadata import get_video_duration
+from endoreg_db.utils.ai.postprocess import make_smooth_preds
 
 
 def _video() -> VideoFile:
@@ -81,6 +80,7 @@ def test_received_processed_coordinates_require_current_unambiguous_evidence(
         VideoProvenanceBundle,
         VideoProvenanceRecovery,
     )
+
     from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 
     video = _video()

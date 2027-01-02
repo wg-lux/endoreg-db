@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.medical.patient.patient_lab_sample import (
@@ -31,7 +31,7 @@ class LabSampleFactory:
         sample_type = PatientLabSampleType.objects.get(name="generic")
 
         lab_sample = PatientLabSample.objects.create(
-            patient=patient, sample_type=sample_type, date=datetime.now(tz=timezone.utc)
+            patient=patient, sample_type=sample_type, date=datetime.now(tz=UTC)
         )
 
         return lab_sample

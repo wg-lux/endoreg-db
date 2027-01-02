@@ -4,12 +4,11 @@ from typing import TYPE_CHECKING, Any, TypeAlias, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 from lx_dtypes.models.contracts.report import ReportMetaJsonObject
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas import validate_report_file_meta_payload
-
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage.report_fields import ReportArtifactFieldFile
 
@@ -113,7 +112,7 @@ class AbstractExaminationReport(AbstractDocument):
         )
     )
 
-    examiners: models.ManyToManyField["Examiner", "Examiner"] = models.ManyToManyField(
+    examiners: models.ManyToManyField[Examiner, Examiner] = models.ManyToManyField(
         "endoreg_db.Examiner",
         blank=True,
     )
@@ -130,7 +129,7 @@ class AbstractExaminationReport(AbstractDocument):
 
     def get_or_create_examiner(
         self, examiner_first_name: str, examiner_last_name: str
-    ) -> tuple["Examiner", bool]:
+    ) -> tuple[Examiner, bool]:
         raise NotImplementedError("Subclasses must implement this method.")
 
     def set_examination_date_and_time(self, report_meta: DocumentMeta = None) -> None:
@@ -143,7 +142,7 @@ class AnonymExaminationReport(AbstractExaminationReport):
 
     def get_or_create_examiner(
         self, examiner_first_name: str, examiner_last_name: str
-    ) -> tuple["Examiner", bool]:
+    ) -> tuple[Examiner, bool]:
         from ...administration.person import Examiner
 
         examiner_center = self.center
@@ -164,5 +163,5 @@ class AnonymHistologyReport(AbstractExaminationReport):
 
     def get_or_create_examiner(
         self, examiner_first_name: str, examiner_last_name: str
-    ) -> tuple["Examiner", bool]:
+    ) -> tuple[Examiner, bool]:
         raise NotImplementedError("Subclasses must implement this method.")

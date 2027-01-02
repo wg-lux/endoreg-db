@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import IntEnum, StrEnum
+
 from endoreg_db.config.env import (
     celery_broker_transport_error,
     celery_ffmpeg_media_requires_secure_transport,

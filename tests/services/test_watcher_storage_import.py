@@ -4,10 +4,10 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Protocol
-from collections.abc import Callable
 from unittest.mock import patch
 
 import pytest
@@ -23,9 +23,7 @@ from endoreg_db.models import (
     UploadJob,
     VideoFile,
 )
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage
-from endoreg_db.services.hub import ingest
-from endoreg_db.services.hub import watcher_handoff
+from endoreg_db.services.hub import ingest, watcher_handoff
 from endoreg_db.services.hub.upload_job_cancellation import UploadJobImportCancelled
 from endoreg_db.services.hub.upload_job_files import current_upload_job_id
 from endoreg_db.services.hub.watcher_handoff import (
@@ -33,10 +31,11 @@ from endoreg_db.services.hub.watcher_handoff import (
     is_in_progress_handoff_path,
 )
 from endoreg_db.services.imports.processing import record_published_import
+from endoreg_db.utils.encryption.encrypted import EncryptedStorage
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
 from endoreg_db.utils.storage import save_local_file
 

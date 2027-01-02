@@ -1,11 +1,11 @@
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path
 from hashlib import sha256
-from unittest.mock import Mock
+from pathlib import Path
 from types import TracebackType
 from typing import NoReturn, Protocol, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -23,13 +23,13 @@ from endoreg_db.services.media.operation_gate import (
     MediaOperationDeferred,
     create_video_stream_lease,
 )
-from endoreg_db.utils.paths import to_storage_relative, get_runtime_paths
+from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
 from endoreg_db.services.video_files import post_validation_blackening as service
 from endoreg_db.services.video_files.frames import initialize_video_frames
-from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
-from tests.services.test_video_processed_transcode_encryption import probe
 from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
 from tests.helpers.canonical_timestamps import decoded_test_timestamps
+from tests.services.test_video_processed_transcode_encryption import probe
 
 
 @dataclass(frozen=True)

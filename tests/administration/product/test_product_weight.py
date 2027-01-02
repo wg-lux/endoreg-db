@@ -1,18 +1,19 @@
-from django.test import TestCase
-from typing import Protocol, cast
 from logging import getLogger
+from typing import Protocol, cast
 
-from endoreg_db.models import Product, Unit, ProductWeight
+from django.test import TestCase
+
+from endoreg_db.models import Product, ProductWeight, Unit
 
 logger = getLogger(__name__)
 logger.debug("Starting test for Patient model")
 
 from ...helpers.data_loader import (
-    load_unit_data,
-    load_distribution_data,
     load_center_data,
+    load_distribution_data,
     load_examination_data,
     load_green_endoscopy_wuerzburg_data,
+    load_unit_data,
 )
 
 

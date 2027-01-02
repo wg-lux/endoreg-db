@@ -1,12 +1,14 @@
 from __future__ import annotations
-from typing import ClassVar, Any
+
+from typing import Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
 class Waste(models.Model):
-    objects: ClassVar[NameNaturalKeyManager["Waste"]] = NameNaturalKeyManager["Waste"]()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[Waste]] = NameNaturalKeyManager["Waste"]()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     name: models.CharField[Any, Any] = models.CharField(max_length=255)
     # German display name; NULL when the catalogue carries none.

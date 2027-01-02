@@ -1,4 +1,10 @@
 from django.urls import path
+
+from endoreg_db.views import (
+    ExaminationCreateView,
+    PatientExaminationDetailView,
+    PatientExaminationListView,
+)
 from endoreg_db.views.examination.finding_tags import assign_finding_tag
 from endoreg_db.views.examination.get_indications import (
     get_indication_choices,
@@ -7,11 +13,6 @@ from endoreg_db.views.examination.get_indications import (
 from endoreg_db.views.examination.get_interventions import (
     get_interventions_for_examination,
     get_interventions_for_finding,
-)
-from endoreg_db.views import (
-    ExaminationCreateView,
-    PatientExaminationDetailView,
-    PatientExaminationListView,
 )
 
 urlpatterns = [

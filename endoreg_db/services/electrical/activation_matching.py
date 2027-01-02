@@ -4,9 +4,11 @@ import re
 from collections import Counter
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
+
 from lx_dtypes.models.contracts.electrosurgical_activations import (
     ElectrosurgicalActivationLog,
 )
+
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.schemas.electrosurgical_activation import RecordingDateMatch
 from endoreg_db.schemas.video_storage import VideoRecordingTimeEvidence

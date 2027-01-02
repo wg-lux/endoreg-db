@@ -1,9 +1,9 @@
-from django.test import TestCase
+import logging
 from logging import getLogger
 
+from django.test import TestCase
 
-import logging
-
+from endoreg_db.models import Examination
 from endoreg_db.models.medical.finding.finding_classification import (
     FindingClassification,
     FindingClassificationChoice,
@@ -16,10 +16,7 @@ from ..helpers.data_loader import (
     load_examination_data,
     load_gender_data,
 )
-
 from ..helpers.default_objects import generate_patient
-
-from endoreg_db.models import Examination
 
 BOWEL_PREP_FINDING_NAME = "bowel_preparation_simplified"
 BBPS_SIMPLE_CLASSIFICATION_NAME = "bowel_prep_boston_simplified"

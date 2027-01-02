@@ -1,7 +1,9 @@
 from __future__ import annotations
-from typing import ClassVar, Any
+
+from typing import Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 
@@ -15,7 +17,7 @@ class Tag(models.Model):
         max_length=255, blank=True, null=True
     )
 
-    objects: ClassVar[NameNaturalKeyManager["Tag"]] = NameNaturalKeyManager["Tag"]()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[Tag]] = NameNaturalKeyManager["Tag"]()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     class Meta:
         verbose_name = "Tag"

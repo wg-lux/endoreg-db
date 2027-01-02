@@ -1,17 +1,16 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
 from endoreg_db.models import ApplicationSettings, EndoscopyProcessor, VideoFile
+from endoreg_db.services.video_files.metadata import get_video_import_context_names
 from endoreg_db.services.video_files.processor_resolution import (
     resolve_processor_name_for_import,
 )
-from endoreg_db.services.video_files.metadata import get_video_import_context_names
 
 pytestmark = pytest.mark.django_db
 

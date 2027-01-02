@@ -1,28 +1,28 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportMissingTypeStubs=false
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from collections.abc import Generator
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, cast
 
 from django.db import router, transaction
 from django.db.models.deletion import Collector
 
+from endoreg_db.utils.file_operations import safe_unlink_file
 from endoreg_db.utils.paths import (
     get_runtime_paths,
     resolve_existing_protected_media_path,
 )
-from endoreg_db.utils.file_operations import safe_unlink_file
 from endoreg_db.utils.rust_backend import is_lx_encrypted_file
 from endoreg_db.utils.storage import delete_field_file
+from endoreg_db.utils.storage.files import canonical_media_name
 
 if TYPE_CHECKING:
     from django.db.models import Model
     from django.utils.datastructures import _IndexableCollection
+
     from endoreg_db.models.media.video.video_file import VideoFile
 
 logger = logging.getLogger("video_file")
@@ -67,7 +67,7 @@ def streamable_path_is_safe_plaintext(path: Path) -> bool:
     return True
 
 
-def resolve_streamable_path(relative_path: str | None) -> Optional[Path]:
+def resolve_streamable_path(relative_path: str | None) -> Path | None:
     if not relative_path:
         return None
 
@@ -78,23 +78,23 @@ def resolve_streamable_path(relative_path: str | None) -> Optional[Path]:
     return candidate if streamable_path_is_safe_plaintext(candidate) else None
 
 
-def get_raw_video_file_path(video: "VideoFile") -> Optional[Path]:
+def get_raw_video_file_path(video: VideoFile) -> Path | None:
     return video.raw_file.local_plaintext_path() if video.has_raw else None
 
 
 @contextmanager
-def ensure_local_raw_video_file(video: "VideoFile") -> Generator[Path]:
+def ensure_local_raw_video_file(video: VideoFile) -> Generator[Path]:
     if not video.has_raw:
         raise ValueError(f"Video {video.raw_video_hash} has no raw file")
     with video.raw_file.ensure_local() as local_path:
         yield local_path
 
 
-def get_raw_video_stream_path(video: "VideoFile") -> Optional[Path]:
+def get_raw_video_stream_path(video: VideoFile) -> Path | None:
     return resolve_streamable_path(getattr(video, "raw_streamable_relative_path", ""))
 
 
-def get_processed_video_file_path(video: "VideoFile") -> Optional[Path]:
+def get_processed_video_file_path(video: VideoFile) -> Path | None:
     if not video.is_processed:
         return None
     return (
@@ -104,7 +104,7 @@ def get_processed_video_file_path(video: "VideoFile") -> Optional[Path]:
 
 
 @contextmanager
-def ensure_local_processed_video_file(video: "VideoFile") -> Generator[Path]:
+def ensure_local_processed_video_file(video: VideoFile) -> Generator[Path]:
     """
     Yield a real local plaintext path for external tools.
     """
@@ -115,7 +115,7 @@ def ensure_local_processed_video_file(video: "VideoFile") -> Generator[Path]:
     with ExitStack() as stack:
         try:
             local_path = stack.enter_context(local_context)
-        except (FileNotFoundError, IOError):
+        except (OSError, FileNotFoundError):
             from endoreg_db.services.hub.remote_processed_media import (
                 materialize_remote_processed_video,
             )
@@ -129,8 +129,8 @@ def ensure_local_processed_video_file(video: "VideoFile") -> Generator[Path]:
 
 
 def get_processed_video_stream_path(
-    video: "VideoFile", *, materialize_if_missing: bool = False
-) -> Optional[Path]:
+    video: VideoFile, *, materialize_if_missing: bool = False
+) -> Path | None:
     path = resolve_streamable_path(
         getattr(video, "processed_streamable_relative_path", "")
     )
@@ -155,7 +155,7 @@ def get_processed_video_stream_path(
     return None
 
 
-def delete_raw_file_after_validation(video: "VideoFile") -> bool:
+def delete_raw_file_after_validation(video: VideoFile) -> bool:
     """
     Delete the canonical raw video after validation.
 
@@ -193,7 +193,7 @@ def delete_raw_file_after_validation(video: "VideoFile") -> bool:
 
 @transaction.atomic
 def delete_video_with_owned_files(
-    video: "VideoFile",
+    video: VideoFile,
     using: str | None = None,
     keep_parents: bool = False,
 ) -> tuple[int, dict[str, int]]:
@@ -229,7 +229,7 @@ def delete_video_with_owned_files(
     return deleted
 
 
-def delete_video_owned_files(video: "VideoFile", *, missing_ok: bool) -> None:
+def delete_video_owned_files(video: VideoFile, *, missing_ok: bool) -> None:
     """Delete owned files under the caller's video row lock; retain clinical rows.
 
     Missing canonical files are allowed only with a durable deletion intent.
@@ -260,23 +260,23 @@ def delete_video_owned_files(video: "VideoFile", *, missing_ok: bool) -> None:
         safe_unlink_file(processed_stream_path, missing_ok=True)
 
 
-def get_video_base_frame_dir(video: "VideoFile") -> Path:
+def get_video_base_frame_dir(video: VideoFile) -> Path:
     return get_runtime_paths().frame
 
 
-def set_video_frame_dir(video: "VideoFile") -> Path:
+def set_video_frame_dir(video: VideoFile) -> Path:
     return get_runtime_paths().frame / str(video.raw_video_hash)
 
 
-def get_video_frame_dir_path(video: "VideoFile") -> Optional[Path]:
+def get_video_frame_dir_path(video: VideoFile) -> Path | None:
     return get_runtime_paths().frame / str(video.raw_video_hash)
 
 
-def get_temp_anonymized_video_frame_dir(video: "VideoFile") -> Path:
+def get_temp_anonymized_video_frame_dir(video: VideoFile) -> Path:
     return get_runtime_paths().transcoding / f"anonymizing_{video.raw_video_hash}"
 
 
-def get_target_anonymized_video_path(video: "VideoFile") -> Path:
+def get_target_anonymized_video_path(video: VideoFile) -> Path:
     """
     Return temporary/derived processed-output path.
 

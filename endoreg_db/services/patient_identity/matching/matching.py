@@ -14,7 +14,6 @@ from django.views.decorators.debug import sensitive_variables
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.hub.patient_matching import PatientMatchingSession
-from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.schemas.patient_matching import (
     MatchingOutcome,
     MatchingRequest,
@@ -25,12 +24,12 @@ from endoreg_db.services.patient_identity.matching import matching_backend
 from endoreg_db.services.patient_identity.matching.matching_acceptance import (
     MatchingEvent,
     MatchingOperator,
-    validate_session,
     MatchingPolicy,
     authorize_operator,
     record_completion,
     sign_result,
     validate_matching_request,
+    validate_session,
     verify_signatures,
 )
 from endoreg_db.services.patient_identity.matching.matching_inputs import (
@@ -41,6 +40,7 @@ from endoreg_db.services.patient_identity.matching.matching_inputs import (
     assert_candidate_unchanged,
     assert_source_unchanged,
 )
+from endoreg_db.utils.hashs import get_bytes_hash
 
 
 @dataclass(frozen=True, repr=False)

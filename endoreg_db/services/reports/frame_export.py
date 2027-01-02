@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from uuid import uuid4
 from typing import cast
+from uuid import uuid4
 
 from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.utils.file_operations import (

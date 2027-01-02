@@ -1,16 +1,18 @@
-from endoreg_db.views.video.provenance_recovery import VideoProvenanceRecoveryView
-from endoreg_db.views.video.electrical_measurements import (
-    VideoElectricalActivationsView,
-    VideoElectricalAlignedFramesView,
-    VideoElectricalMeasurementsView,
-)
 from django.urls import URLPattern, path
+
+from endoreg_db.services.clinical_lifecycle.state_machine import ClinicalRecordKind
 from endoreg_db.urls.media_recovery import recovery_urlpatterns
-from endoreg_db.views.media.finding_suggestions import FindingSuggestionsView
+from endoreg_db.views.media.anonymization_metrics import AnonymizationMetricsView
+from endoreg_db.views.media.clinical_workflow import (
+    ClinicalWorkflowStagesView,
+    ClinicalWorkflowView,
+)
 from endoreg_db.views.media.export_downloads import (
     VideoExportDownloadNameView,
     VideoExportDownloadView,
 )
+from endoreg_db.views.media.export_ready import VideoMarkReadyForExportView
+from endoreg_db.views.media.finding_suggestions import FindingSuggestionsView
 from endoreg_db.views.media.frame_annotation_export_downloads import (
     FrameAnnotationExportRunArchiveView,
     FrameAnnotationExportRunFilesView,
@@ -22,14 +24,7 @@ from endoreg_db.views.media.frame_annotation_export_jobs import (
     FrameAnnotationExportJobStartView,
     FrameAnnotationExportJobValidateView,
 )
-
 from endoreg_db.views.media.frame_media import DecodedFrameStreamView, FrameStreamView
-from endoreg_db.views.media.export_ready import VideoMarkReadyForExportView
-from endoreg_db.views.media.clinical_workflow import (
-    ClinicalWorkflowStagesView,
-    ClinicalWorkflowView,
-)
-from endoreg_db.services.clinical_lifecycle.state_machine import ClinicalRecordKind
 from endoreg_db.views.media.hub import (
     HubTransferCreateView,
     HubTransferMediaUploadView,
@@ -41,26 +36,6 @@ from endoreg_db.views.media.hub import (
     QuarantineSyncView,
 )
 from endoreg_db.views.media.patient_media_timeline import PatientMediaTimelineView
-from endoreg_db.views.media.anonymization_metrics import AnonymizationMetricsView
-from endoreg_db.views.media.study_cohort import StudyCohortPreviewView
-from endoreg_db.views.media.studies import (
-    StudiesView,
-    StudyDetailView,
-    StudyVocabularyPublicationView,
-    StudyVocabularyView,
-)
-from endoreg_db.views.media.terminology_review import TerminologyReviewEntriesView
-from endoreg_db.views.media.study_vocabulary_publication import (
-    StudyVocabularyReceiveView,
-    StudyVocabularyConflictView,
-)
-from endoreg_db.views.media.study_vocabulary_entries import StudyVocabularyEntriesView
-from endoreg_db.views.media.study_vocabulary_clinical import StudyVocabularyClinicalView
-from endoreg_db.views.media.table_mappings import (
-    TableMappingInspectionView,
-    TableMappingsView,
-    TableMappingDetailView,
-)
 from endoreg_db.views.media.pdf_media import (
     PdfMediaView,  # Alias to avoid conflict with legacy pdf.reportMediaView
 )
@@ -75,39 +50,52 @@ from endoreg_db.views.media.sensitive_metadata import (
     video_sensitive_metadata,
     video_sensitive_metadata_verify,
 )
+from endoreg_db.views.media.studies import (
+    StudiesView,
+    StudyDetailView,
+    StudyVocabularyPublicationView,
+    StudyVocabularyView,
+)
+from endoreg_db.views.media.study_cohort import StudyCohortPreviewView
+from endoreg_db.views.media.study_vocabulary_clinical import StudyVocabularyClinicalView
+from endoreg_db.views.media.study_vocabulary_entries import StudyVocabularyEntriesView
+from endoreg_db.views.media.study_vocabulary_publication import (
+    StudyVocabularyConflictView,
+    StudyVocabularyReceiveView,
+)
+from endoreg_db.views.media.table_mappings import (
+    TableMappingDetailView,
+    TableMappingInspectionView,
+    TableMappingsView,
+)
+from endoreg_db.views.media.terminology_review import TerminologyReviewEntriesView
 from endoreg_db.views.media.video_media import VideoMediaView
 from endoreg_db.views.media.video_revalidation import VideoIdentityRevalidationView
-from endoreg_db.views.report.reimport import ReportLlmJobStatusView, ReportReimportView
 from endoreg_db.views.pdf.pdf_redaction import (
     PdfApplyRedactionsView,
     PdfProcessingHistoryView,
 )
+from endoreg_db.views.report.reimport import ReportLlmJobStatusView, ReportReimportView
 from endoreg_db.views.report.report_stream import ReportStreamView
-from endoreg_db.views.video.hls_stream import (
-    HLSKeyView,
-    HLSPlaylistView,
-    HLSSegmentView,
-)
-from endoreg_db.views.video.video_stream import VideoStreamView
 from endoreg_db.views.video import (
-    VideoReimportView,
     VideoFpsView,
     VideoFrameNeighborhoodView,
+    VideoReimportView,
+    ensure_prediction_segment_annotations_bulk,
+    ensure_prediction_segment_annotations_for_video,
+    ensure_segment_annotations_bulk,
+    ensure_segment_annotations_for_video,
     export_annotated,
+    import_prediction_segments_to_manual,
     video_segment_detail,
     video_segment_validate,
     video_segments_blacken_outside,
-    video_segments_normalize_fps,
     video_segments_bulk_mutation,
     video_segments_by_video,
+    video_segments_normalize_fps,
     video_segments_stats,
     video_segments_validate_bulk,
     video_segments_validation_status,
-    import_prediction_segments_to_manual,
-    ensure_segment_annotations_bulk,
-    ensure_segment_annotations_for_video,
-    ensure_prediction_segment_annotations_bulk,
-    ensure_prediction_segment_annotations_for_video,
 )
 from endoreg_db.views.video.ai import (
     FrameAnnotationBulkUpsertView,
@@ -120,15 +108,27 @@ from endoreg_db.views.video.ai import (
     rerun_prediction_segments,
 )
 from endoreg_db.views.video.ai.label import label_catalog
-from endoreg_db.views.video.masks import VideoMasksView
 from endoreg_db.views.video.correction import (
-    VideoApplyMaskView,
     VideoAnonymizationCorrectionView,
+    VideoApplyMaskView,
     VideoCorrectionView,
     VideoProcessingHistoryView,
     VideoRemoveFramesView,
 )
+from endoreg_db.views.video.electrical_measurements import (
+    VideoElectricalActivationsView,
+    VideoElectricalAlignedFramesView,
+    VideoElectricalMeasurementsView,
+)
+from endoreg_db.views.video.hls_stream import (
+    HLSKeyView,
+    HLSPlaylistView,
+    HLSSegmentView,
+)
+from endoreg_db.views.video.masks import VideoMasksView
+from endoreg_db.views.video.provenance_recovery import VideoProvenanceRecoveryView
 from endoreg_db.views.video.video_metadata import VideoMetadataStatsView
+from endoreg_db.views.video.video_stream import VideoStreamView
 
 HUB_TRANSFER_URLPATTERNS: list[URLPattern] = [
     path(

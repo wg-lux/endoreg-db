@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from cryptography.exceptions import InvalidTag
+
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models import RawPdfFile, VideoFile
 from endoreg_db.models.state.anonymization import AnonymizationState

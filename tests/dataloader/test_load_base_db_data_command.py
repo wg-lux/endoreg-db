@@ -1,13 +1,14 @@
 from io import StringIO
 from unittest.mock import patch
-import pytest
 
+import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 
-from endoreg_db.helpers import data_load_orchestrator as loader, data_loader
 from endoreg_db.config.settings import dataloader
+from endoreg_db.helpers import data_load_orchestrator as loader
+from endoreg_db.helpers import data_loader
 from tests.helpers import data_loader as test_loader
 
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from endoreg_db.models.label.label import Label
-
-
 from typing import TYPE_CHECKING
 
 from rest_framework import serializers
+
+from endoreg_db.models.label.label import Label
 
 if TYPE_CHECKING:
     _ModelSerializerMeta = serializers.ModelSerializer.Meta

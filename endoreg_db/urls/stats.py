@@ -1,13 +1,13 @@
 from django.urls import path
-from endoreg_db.views.media.annotation_comparisons import AnnotationComparisonsView
 
 from endoreg_db.views import (
-    ExaminationStatsView,
-    VideoSegmentStatsView,
-    SensitiveMetaStatsView,
-    GeneralStatsView,
     AuditLedgerIntegrityStatusView,
+    ExaminationStatsView,
+    GeneralStatsView,
+    SensitiveMetaStatsView,
+    VideoSegmentStatsView,
 )
+from endoreg_db.views.media.annotation_comparisons import AnnotationComparisonsView
 
 url_patterns = [
     path(

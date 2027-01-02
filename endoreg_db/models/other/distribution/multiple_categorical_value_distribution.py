@@ -1,11 +1,12 @@
 from __future__ import annotations
+
 from typing import Any, Unpack, cast
 
 import numpy as np
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas.anonymization import normalize_categorical_distribution
 
 from .base_value_distribution import BaseValueDistribution

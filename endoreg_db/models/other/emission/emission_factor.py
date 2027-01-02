@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -39,13 +41,13 @@ class EmissionFactor(models.Model):
         pass
 
         @property
-        def reference_products(self) -> models.QuerySet["ReferenceProduct"]: ...
+        def reference_products(self) -> models.QuerySet[ReferenceProduct]: ...
 
         @property
-        def reference_product_package(self) -> models.QuerySet["ReferenceProduct"]: ...
+        def reference_product_package(self) -> models.QuerySet[ReferenceProduct]: ...
 
         @property
-        def reference_product_product(self) -> models.QuerySet["ReferenceProduct"]: ...
+        def reference_product_product(self) -> models.QuerySet[ReferenceProduct]: ...
 
     def natural_key(self) -> tuple[str]:
         """
@@ -74,7 +76,7 @@ class EmissionFactor(models.Model):
 
         return result
 
-    def get_reference_products(self) -> list["ReferenceProduct"]:
+    def get_reference_products(self) -> list[ReferenceProduct]:
         """
         Retrieves all reference products associated with the emission factor.
 
@@ -83,7 +85,7 @@ class EmissionFactor(models.Model):
         """
         from ...administration.product import ReferenceProduct
 
-        reference_products: list["ReferenceProduct"] = []
+        reference_products: list[ReferenceProduct] = []
         reference_products += ReferenceProduct.objects.filter(
             emission_factor_total=self
         )
@@ -96,13 +98,13 @@ class EmissionFactor(models.Model):
 
         return reference_products
 
-    def sources(self) -> list["ReferenceProduct"]:
+    def sources(self) -> list[ReferenceProduct]:
         """
         Retrieves all sources related to the emission factor.
 
         Returns:
             list: A list of sources related to the emission factor.
         """
-        sources: list["ReferenceProduct"] = []
+        sources: list[ReferenceProduct] = []
         sources.extend(self.get_reference_products())
         return sources

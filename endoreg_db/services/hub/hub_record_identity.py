@@ -39,11 +39,9 @@ def derive_hub_record_identity_hashes(
     """Bind received pseudonyms to the authenticated source node and center."""
     namespace = f"hub-record-v5:{source_node_pk}:{center_pk}"
     return HubRecordIdentityHashes(
-        patient_hash=get_bytes_hash(
-            f"{namespace}:patient:{patient_uuid}".encode("utf-8")
-        ),
+        patient_hash=get_bytes_hash(f"{namespace}:patient:{patient_uuid}".encode()),
         examination_hash=get_bytes_hash(
-            f"{namespace}:examination:{examination_uuid}".encode("utf-8")
+            f"{namespace}:examination:{examination_uuid}".encode()
         ),
     )
 

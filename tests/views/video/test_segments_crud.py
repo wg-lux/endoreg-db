@@ -1,14 +1,15 @@
+import json
 import os
 import types
 from collections.abc import Callable, Mapping
-from typing import Any, cast
-from typing import Protocol
+from typing import Any, Protocol, cast
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
-import json
+
+import endoreg_db.services.video_files.segment_blackening as blackening
 
 # Adjust imports based on your actual project structure
 from endoreg_db.models import (
@@ -24,27 +25,24 @@ from endoreg_db.models import (
 )
 from endoreg_db.serializers import LabelVideoSegmentSerializer
 from endoreg_db.serializers.video.video_file_list import VideoFileListSerializer
-import endoreg_db.services.video_files.segment_blackening as blackening
 from endoreg_db.services.jobs import video_post_validation_jobs as post_validation_jobs
-from endoreg_db.services.jobs.video_post_validation_jobs import JobDispatchResult
 from endoreg_db.services.jobs.video_fps_normalization_jobs import (
     FpsNormalizationDispatchResult,
 )
+from endoreg_db.services.jobs.video_post_validation_jobs import JobDispatchResult
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.views.video.segments_crud import (
     PREDICTION_CORRECTION_SOURCE_NAME,
     ensure_prediction_segment_annotations_for_video,
     import_prediction_segments_to_manual,
     video_segment_validate,
     video_segments_blacken_outside,
-    video_segments_normalize_fps,
     video_segments_bulk_mutation,
     video_segments_by_video,
+    video_segments_normalize_fps,
     video_segments_validate_bulk,
 )
-
-
 from tests.helpers.video_timeline import constant_rate_video_metadata
-from endoreg_db.services.media.state import update_media_state
 
 
 class VideoSegmentFpsNormalizationViewTest(TestCase):

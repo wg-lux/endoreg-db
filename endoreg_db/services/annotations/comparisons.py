@@ -7,19 +7,15 @@ from django.db.models import Q, QuerySet
 from lx_dtypes.models.contracts.dtypes_record_persistence import (
     parse_dtypes_record_persistence_payload,
 )
-from endoreg_db.services.reports.finding_review import (
-    annotation_mapping as _mapping,
-    segment_label_hints,
-)
 
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.label.label_video_segment.label_video_segment import (
     LabelVideoSegment,
 )
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
 from endoreg_db.schemas.annotation_comparisons import (
     AnnotationComparison,
@@ -27,6 +23,13 @@ from endoreg_db.schemas.annotation_comparisons import (
     SegmentLabelHint,
     VideoComparison,
 )
+from endoreg_db.services.annotations.segment_identity import (
+    PREDICTION_INFORMATION_SOURCE_NAMES,
+    is_segment_derived_external_annotation_id,
+    manual_annotation_filter,
+)
+from endoreg_db.services.reports.finding_review import annotation_mapping as _mapping
+from endoreg_db.services.reports.finding_review import segment_label_hints
 from endoreg_db.services.video_files._time import (
     timeline_mapping_from_source,
     video_source_timeline,
@@ -34,11 +37,6 @@ from endoreg_db.services.video_files._time import (
 from endoreg_db.utils.video.timeline import (
     VideoTimelineMappingError,
     frame_durations,
-)
-from endoreg_db.services.annotations.segment_identity import (
-    PREDICTION_INFORMATION_SOURCE_NAMES,
-    is_segment_derived_external_annotation_id,
-    manual_annotation_filter,
 )
 
 

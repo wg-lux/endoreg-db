@@ -19,12 +19,12 @@ from django.db.models import Q
 from pydantic import ValidationError
 
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
-from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 from endoreg_db.services.video_files.timestamp_backfill import (
     backfill_missing_video_timestamps,
     has_reconciled_video_timeline,
 )
 from endoreg_db.utils.structured_logging import emit_structured_event
+from endoreg_db.utils.video.timeline import VideoTimelineMappingError
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile

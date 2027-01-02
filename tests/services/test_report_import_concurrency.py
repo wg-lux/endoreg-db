@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
-
 import hashlib
 import select
 import subprocess
@@ -22,6 +20,7 @@ from endoreg_db.utils.file_operations import (
     advisory_file_lock,
     atomic_report_source_snapshot,
 )
+from tests.helpers.pdf import render_single_page_pdf
 
 pytestmark = pytest.mark.no_db
 

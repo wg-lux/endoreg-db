@@ -1,15 +1,14 @@
 """Validate and reconcile a selected reference catalogue package before any ORM writes."""
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
 from django.core.management.base import CommandError, CommandParser
+from django.db import DatabaseError
+from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 from lx_dtypes.terminology.terminology_loader import get_terminology_service
 from lx_dtypes.terminology.terminology_service import TerminologyError
-from lx_dtypes.models.contracts.reference_catalog import ReferenceKind
 from pydantic import TypeAdapter
 
 from endoreg_db.management.reference_catalog_command import ReconciliationCommand
-
 from endoreg_db.services.reference_data.catalog import (
     catalog_snapshot,
     import_reference_catalog,

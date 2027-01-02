@@ -14,7 +14,6 @@ from lx_dtypes.models.contracts.json_types import JsonObject, JsonValue
 
 from endoreg_db.import_files.context.import_context import ImportContext
 from endoreg_db.import_files.processing.video_processing import video_anonymization
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.models import (
     Center,
     EndoscopyProcessor,
@@ -23,6 +22,7 @@ from endoreg_db.models import (
     Label,
     VideoFile,
 )
+from endoreg_db.utils.paths import get_runtime_paths
 
 RealVideoAnonymizer = video_anonymization.VideoAnonymizer
 

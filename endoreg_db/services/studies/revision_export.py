@@ -1,9 +1,9 @@
 """Normalized research tables from explicitly selected immutable examinations."""
 
 import json
+from collections.abc import Callable
 from io import BytesIO
 from typing import cast
-from collections.abc import Callable
 
 from django.db import transaction
 from django.utils import timezone
@@ -16,13 +16,13 @@ from lx_dtypes.models.contracts.json_types import JsonObject, JsonScalar, JsonVa
 from openpyxl import Workbook
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.services.privacy.response_boundary import (
-    reject_transferred_identity_hashes,
-)
 from endoreg_db.models.administration.case.case import Case
 from endoreg_db.models.medical.patient.examination_revision import CaseExaminationRecord
 from endoreg_db.services.cases.examination_revisions import (
     assert_case_examinations_complete,
+)
+from endoreg_db.services.privacy.response_boundary import (
+    reject_transferred_identity_hashes,
 )
 
 

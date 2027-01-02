@@ -11,16 +11,18 @@ from django.test import Client
 from django.utils import timezone
 
 from endoreg_db.models import Center, PortalUserInfo, RawPdfFile, VideoFile, VideoState
-from endoreg_db.services.media.state import update_media_state
-from tests.helpers.media_states import create_media_state
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.clinical_lifecycle.persistence import apply_workflow_event
-from endoreg_db.services.media.state import mark_video_processing_started
 from endoreg_db.services.clinical_lifecycle.state_machine import (
     ClinicalLifecycleEvent,
     ClinicalRecordKind,
 )
+from endoreg_db.services.media.state import (
+    mark_video_processing_started,
+    update_media_state,
+)
+from tests.helpers.media_states import create_media_state
 
 pytestmark = pytest.mark.django_db
 

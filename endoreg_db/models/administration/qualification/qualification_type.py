@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class QualificationTypeManager(models.Manager["QualificationType"]):
-    def get_queryset(self) -> models.QuerySet["QualificationType"]:
+    def get_queryset(self) -> models.QuerySet[QualificationType]:
         """
         Returns a queryset of active qualification types.
 
@@ -36,7 +36,7 @@ class QualificationType(models.Model):
     objects = QualificationTypeManager()
 
     if TYPE_CHECKING:
-        qualification: models.QuerySet["Qualification"]
+        qualification: models.QuerySet[Qualification]
 
     def __str__(self) -> str:
         """

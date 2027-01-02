@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Protocol, cast, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, cast
 
 from rest_framework import serializers
 
@@ -28,11 +28,11 @@ class _UploadJobLike(Protocol):
 class _ReportLlmInferenceJobQueryLike(Protocol):
     def select_related(
         self, *args: object, **kwargs: object
-    ) -> "_ReportLlmInferenceJobQueryLike": ...
+    ) -> _ReportLlmInferenceJobQueryLike: ...
 
     def order_by(
         self, *args: object, **kwargs: object
-    ) -> "_ReportLlmInferenceJobQueryLike": ...
+    ) -> _ReportLlmInferenceJobQueryLike: ...
 
     def first(self) -> object | None: ...
 

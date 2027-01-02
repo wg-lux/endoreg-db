@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -18,19 +18,19 @@ from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.studies import table_parser
 from endoreg_db.services.studies.table_mappings import mapping_vocabulary
 from endoreg_db.services.studies.table_parser import (
-    BlockValueColumn,
     MAX_INSPECTED_VALUES,
+    BlockValueColumn,
     extract_table_records,
     inspect_table,
     parse_table_mapping,
 )
 
 CSV = (
-    "id;first;last;dob;sex;date;finding\n"
-    "1;Erika;Mustermann;01.02.1980;w;10.01.2026;Polyp\n"
-    "2;Max;Mustermann;03.04.1975;m;11.01.2026;\n"
-    "3;Anna;Beispiel;05.06.1990;w;12.01.2026;Polyp\n"
-).encode("utf-8")
+    b"id;first;last;dob;sex;date;finding\n"
+    b"1;Erika;Mustermann;01.02.1980;w;10.01.2026;Polyp\n"
+    b"2;Max;Mustermann;03.04.1975;m;11.01.2026;\n"
+    b"3;Anna;Beispiel;05.06.1990;w;12.01.2026;Polyp\n"
+)
 SEMICOLON = TableSource(delimiter=";")
 INSPECT_URL = "/api/media/studies/table-mappings/inspect/"
 
@@ -216,7 +216,7 @@ def test_csv_normalization_rejects_cells_before_layout_validation(
         (float(2**100), "1267650600228229401496703205376"),
         (datetime(2026, 1, 10, tzinfo=timezone(timedelta(hours=1))), "2026-01-10"),
         (
-            datetime(2026, 1, 10, 1, 2, 3, 125000, tzinfo=timezone.utc),
+            datetime(2026, 1, 10, 1, 2, 3, 125000, tzinfo=UTC),
             "2026-01-10T01:02:03.125000+00:00",
         ),
         (" \udfff\u00a0", "\udfff"),

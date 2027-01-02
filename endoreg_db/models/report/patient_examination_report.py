@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from uuid import UUID, uuid4
 from typing import TYPE_CHECKING, Any, Unpack
+from uuid import UUID, uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -22,6 +22,7 @@ from endoreg_db.schemas.report_persistence import (
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 
 
@@ -239,7 +240,7 @@ class PatientExaminationReport(models.Model):
         self.clean()
         super().save(*args, **kwargs)
 
-    def mark_final(self, *, user: "User | None" = None) -> None:
+    def mark_final(self, *, user: User | None = None) -> None:
         object.__setattr__(self, "status", self.Status.FINAL.value)
         object.__setattr__(self, "finalized_at", timezone.now())
         object.__setattr__(self, "finalized_by", user)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
@@ -8,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class GenderManager(models.Manager["Gender"]):
-    def get_by_natural_key(self, name: str) -> "Gender":
+    def get_by_natural_key(self, name: str) -> Gender:
         gender = self.resolve_by_name(name)
         if gender is None:
             raise self.model.DoesNotExist(
@@ -18,7 +19,7 @@ class GenderManager(models.Manager["Gender"]):
 
     def resolve_by_name(
         self, name: str, *, case_insensitive: bool = True
-    ) -> "Gender | None":
+    ) -> Gender | None:
         normalized_name = str(name).strip()
         lookup = (
             {"name__iexact": normalized_name}
@@ -29,7 +30,7 @@ class GenderManager(models.Manager["Gender"]):
 
     def get_or_create_by_name(
         self, name: str, *, defaults: dict[str, object] | None = None
-    ) -> tuple["Gender", bool]:
+    ) -> tuple[Gender, bool]:
         normalized_name = str(name).strip()
         gender = self.resolve_by_name(normalized_name)
         if gender is not None:
@@ -55,7 +56,7 @@ class Gender(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def patients(self) -> models.QuerySet["Patient"]: ...
+        def patients(self) -> models.QuerySet[Patient]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

@@ -4,9 +4,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pytest import MonkeyPatch
 from django.conf import LazySettings
 from django.db import IntegrityError
+from pytest import MonkeyPatch
 
 from endoreg_db.models import AiModel, LabelSet, ModelMeta
 from endoreg_db.services.ai import model_meta_from_hf as model_meta_from_hf

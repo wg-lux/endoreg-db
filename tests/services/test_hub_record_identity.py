@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier

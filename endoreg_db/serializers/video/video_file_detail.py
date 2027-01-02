@@ -1,18 +1,19 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportMissingTypeStubs=false
 from datetime import date, datetime
-from typing import Protocol, cast
 from pathlib import Path
+from typing import Protocol, cast
 
 from django.conf import settings
 from rest_framework import serializers
 
 from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.serializers.video.video_file_brief import VideoBriefSerializer
 from endoreg_db.services.annotations.segment_validation_workflow import (
     post_validation_rebuild_summary,
     resolve_segment_annotation_status,
     segment_annotations_are_final,
 )
-from endoreg_db.serializers.video.video_file_brief import VideoBriefSerializer
+
 from ...utils.calc_duration_seconds import calc_duration_vf
 
 

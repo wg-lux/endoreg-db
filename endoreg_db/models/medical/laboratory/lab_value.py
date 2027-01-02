@@ -1,18 +1,19 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import warnings
+from dataclasses import dataclass
 from numbers import Real
-from typing import TYPE_CHECKING, cast, Any, Unpack
+from typing import TYPE_CHECKING, Any, Unpack, cast
 
-from django.db import models
-from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.models.utils import NameNaturalKeyManager
 from django.core.exceptions import ValidationError
+from django.db import models
 from lx_dtypes.models.contracts.lab_value import (
     LabValueNormalRangePayload,
 )
+
+from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas import validate_lab_value_normal_range
 
 if TYPE_CHECKING:
@@ -44,10 +45,10 @@ def _as_float(value: object) -> float | None:
 
 
 def _generate_numeric_lab_value(
-    distribution: "NumericValueDistribution",
+    distribution: NumericValueDistribution,
     *,
-    lab_value: "LabValue",
-    patient: "Patient",
+    lab_value: LabValue,
+    patient: Patient,
 ) -> float:
     generated_value = distribution.generate_value(lab_value=lab_value, patient=patient)
     numeric_value = _as_float(generated_value)
@@ -86,10 +87,10 @@ def _normal_range_fallback(
 
 
 def _generate_normal_value(
-    distribution: "NumericValueDistribution",
+    distribution: NumericValueDistribution,
     *,
-    lab_value: "LabValue",
-    patient: "Patient",
+    lab_value: LabValue,
+    patient: Patient,
     lower_bound: float | None,
     upper_bound: float | None,
 ) -> float:
@@ -158,15 +159,15 @@ def _normal_value_without_distribution(
 class CommonLabValues:
     """Structured lookup for common laboratory values."""
 
-    hb: "LabValue"
-    wbc: "LabValue"
-    plt: "LabValue"
-    cr: "LabValue"
-    na: "LabValue"
-    k: "LabValue"
-    glc: "LabValue"
-    inr: "LabValue"
-    crp: "LabValue"
+    hb: LabValue
+    wbc: LabValue
+    plt: LabValue
+    cr: LabValue
+    na: LabValue
+    k: LabValue
+    glc: LabValue
+    inr: LabValue
+    crp: LabValue
 
 
 class LabValue(models.Model):
@@ -178,12 +179,12 @@ class LabValue(models.Model):
     abbreviation: models.CharField[Any, Any] = models.CharField(
         max_length=10, blank=True, null=True
     )
-    default_unit: models.ForeignKey["Unit | None"] = models.ForeignKey(
+    default_unit: models.ForeignKey[Unit | None] = models.ForeignKey(
         "Unit", on_delete=models.CASCADE, blank=True, null=True
     )
     numeric_precision: models.IntegerField[Any, Any] = models.IntegerField(default=3)
     default_single_categorical_value_distribution: models.ForeignKey[
-        "SingleCategoricalValueDistribution | None"
+        SingleCategoricalValueDistribution | None
     ] = models.ForeignKey(
         "SingleCategoricalValueDistribution",
         on_delete=models.CASCADE,
@@ -192,7 +193,7 @@ class LabValue(models.Model):
         related_name="default_single_categorical_value_distribution",
     )
     default_numerical_value_distribution: models.ForeignKey[
-        "NumericValueDistribution | None"
+        NumericValueDistribution | None
     ] = models.ForeignKey(
         "NumericValueDistribution",
         on_delete=models.CASCADE,
@@ -201,7 +202,7 @@ class LabValue(models.Model):
         related_name="default_numerical_value_distribution",
     )
     default_multiple_categorical_value_distribution: models.ForeignKey[
-        "MultipleCategoricalValueDistribution | None"
+        MultipleCategoricalValueDistribution | None
     ] = models.ForeignKey(
         "MultipleCategoricalValueDistribution",
         on_delete=models.CASCADE,
@@ -209,14 +210,14 @@ class LabValue(models.Model):
         null=True,
         related_name="default_multiple_categorical_value_distribution",
     )
-    default_date_value_distribution: models.ForeignKey[
-        "DateValueDistribution | None"
-    ] = models.ForeignKey(
-        "DateValueDistribution",
-        on_delete=models.CASCADE,
-        blank=True,
-        null=True,
-        related_name="default_date_value_distribution",
+    default_date_value_distribution: models.ForeignKey[DateValueDistribution | None] = (
+        models.ForeignKey(
+            "DateValueDistribution",
+            on_delete=models.CASCADE,
+            blank=True,
+            null=True,
+            related_name="default_date_value_distribution",
+        )
     )
     default_normal_range = models.JSONField(blank=True, null=True)
     normal_range_age_dependent: models.BooleanField[Any, Any] = models.BooleanField(

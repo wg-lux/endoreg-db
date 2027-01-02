@@ -7,7 +7,6 @@ from weakref import ReferenceType, ref
 import pytest
 from django.core.files.base import ContentFile
 from django.db.models.deletion import Collector
-from tests.helpers.default_objects import media_client
 from django.utils import timezone
 
 from endoreg_db.exceptions import MediaOperationDeferred
@@ -33,6 +32,7 @@ from endoreg_db.services.video_files.io import get_temp_anonymized_video_frame_d
 from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
+from tests.helpers.default_objects import media_client
 
 pytestmark = pytest.mark.django_db
 SOURCE = b"original video source"

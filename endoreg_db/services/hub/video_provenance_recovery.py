@@ -15,8 +15,8 @@ from endoreg_db.models.state.audit_ledger import AuditLedger
 from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.services.media.operation_gate import video_artifact_mutation
 from endoreg_db.services.video_storage.canonical_timelines import (
-    capture_canonical_timeline,
     canonical_evidence,
+    capture_canonical_timeline,
 )
 from endoreg_db.services.video_storage.frame_provenance import provenance_chain
 from endoreg_db.services.video_storage.probes import probe_video_artifact

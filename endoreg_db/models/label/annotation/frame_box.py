@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TypeAlias, Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 from django.db.models import CheckConstraint, Q
@@ -52,7 +52,7 @@ class FrameBoxAnnotation(models.Model):
         null=True,
         db_index=True,
     )
-    model_meta: models.ForeignKey["ModelMeta | None"] = models.ForeignKey(
+    model_meta: models.ForeignKey[ModelMeta | None] = models.ForeignKey(
         "ModelMeta",
         on_delete=models.SET_NULL,
         related_name="frame_box_annotations",

@@ -192,15 +192,15 @@ def _replace(source: AIDataSet, target: AIDataSet) -> None:
 def _affected(resolution: StudyVocabularyResolution) -> set[int]:
     if resolution.cohort:
         return set(resolution.cohort.datasets.values_list("pk", flat=True))
-    from .vocabulary_impact import affected_study_ids
     from .vocabulary_clinical import affected_examination_ids
+    from .vocabulary_impact import affected_study_ids
 
     studies = affected_study_ids(resolution)
     examinations = affected_examination_ids(resolution)
     if (resolution.global_source or "").startswith("terminology:"):
         from endoreg_db.services.reference_data.terminology_review import (
-            affected_terminology_studies,
             affected_terminology_examinations,
+            affected_terminology_studies,
         )
 
         studies.update(affected_terminology_studies(resolution))
@@ -259,11 +259,12 @@ def dataset_preview(
     if cohort:
         datasets = cohort.datasets.all()
     else:
-        from .vocabulary_clinical import potential_examination_ids
-        from .vocabulary_impact import potential_study_ids
         from endoreg_db.services.reference_data.terminology_review import (
             potential_terminology_impact,
         )
+
+        from .vocabulary_clinical import potential_examination_ids
+        from .vocabulary_impact import potential_study_ids
 
         studies, examinations = potential_terminology_impact(keys)
         studies.update(potential_study_ids(actor, keys))

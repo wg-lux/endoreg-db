@@ -7,11 +7,10 @@ import pytest
 from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpResponse
 from django.test import override_settings
+from lx_dtypes.models.contracts.permission_runtime import PermissionMode
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.views import APIView
-
-from lx_dtypes.models.contracts.permission_runtime import PermissionMode
 
 import endoreg_db.utils.permissions as permissions
 

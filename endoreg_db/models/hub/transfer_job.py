@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, TypeAlias, Unpack
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeAlias, Unpack
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -18,6 +17,7 @@ from endoreg_db.schemas import (
 
 if TYPE_CHECKING:
     from endoreg_db.models.administration.center.center import Center
+
     from .upload_job import UploadJob
 
 TransferJobCenter: TypeAlias = "Center | None"

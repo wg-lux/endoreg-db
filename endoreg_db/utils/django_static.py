@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 try:
@@ -12,8 +12,7 @@ try:
 except ImportError:
     from django.core.exceptions import ImproperlyConfigured
     from django.http import HttpResponse, StreamingHttpResponse
-    from django.urls import URLPattern
-    from django.urls import re_path
+    from django.urls import URLPattern, re_path
     from django.views.static import serve
 
     def static(
@@ -29,7 +28,7 @@ except ImportError:
 
         return [
             re_path(
-                r"^%s(?P<path>.*)$" % re.escape(prefix.lstrip("/")),
+                r"^{}(?P<path>.*)$".format(re.escape(prefix.lstrip("/"))),
                 view,
                 kwargs=kwargs,
             ),

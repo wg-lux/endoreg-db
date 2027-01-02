@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import logging
 
+import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
-
-import pytest
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.services.hub import ingest

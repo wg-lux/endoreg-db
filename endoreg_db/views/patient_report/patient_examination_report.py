@@ -16,12 +16,12 @@ from lx_dtypes.models.contracts.json_types import JsonValue
 from lx_dtypes.models.contracts.patient_examination_report import (
     PatientExaminationReportMakeReportData,
     PatientExaminationReportMakeReportPayload,
-    PreferredReportFramePayload,
-    ReportFrameCandidatesQuery,
-    ReportFrameCandidatesResponse,
     PatientExaminationReportSubmissionData,
     PatientExaminationReportSubmissionPayload,
+    PreferredReportFramePayload,
     ReportExportFrameDetailData,
+    ReportFrameCandidatesQuery,
+    ReportFrameCandidatesResponse,
     ReportJsonObject,
     ReportPersistedArtifactsData,
     ReportPersistedArtifactsPayload,
@@ -36,17 +36,18 @@ from lx_dtypes.models.contracts.patient_examination_report import (
     dump_make_report_payload,
     dump_persisted_artifacts_payload,
     dump_report_submission_payload,
-    dump_selector_patch_payload,
     dump_segment_frame_selection_payload,
+    dump_selector_patch_payload,
     report_json_safe,
     report_json_safe_dict,
     validate_segment_selection_map,
 )
 from lx_dtypes.terminology.terminology_service import TerminologyError
-from pydantic import ValidationError
-from ninja import Query as NinjaQuery, Router
+from ninja import Query as NinjaQuery
+from ninja import Router
 from ninja.errors import HttpError
 from ninja.renderers import JSONRenderer
+from pydantic import ValidationError
 from rest_framework.exceptions import ValidationError as ReportContextValidationError
 
 from endoreg_db.helpers.model_ids import model_pk, optional_model_pk
@@ -57,7 +58,7 @@ from endoreg_db.models.media.frame.frame import Frame
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
 from endoreg_db.models.medical.patient.patient_finding import PatientFinding
 from endoreg_db.models.report.patient_examination_report import PatientExaminationReport
-
+from endoreg_db.schemas.report_persistence import ReportAutoSelectionPayload
 from endoreg_db.serializers.report.patient_examination_report import (
     PatientExaminationReportMakeReportResponseSchema,
     PatientExaminationReportSchema,
@@ -76,8 +77,17 @@ from endoreg_db.services.clinical_lifecycle.state_machine import (
     ClinicalLifecycleInvariantError,
     ClinicalLifecycleTransitionError,
 )
-from endoreg_db.services.runtime.status_writers import (
-    set_patient_examination_report_status,
+from endoreg_db.services.reports.frame_export import materialized_report_frame
+from endoreg_db.services.reports.frame_selection import (
+    SEGMENT_FRAME_SELECTIONS_KEY,
+    assign_segment_patient_finding,
+    auto_select_report_frames,
+    patient_examination_segment_filter,
+    persist_segment_selection,
+    report_finding_names_de,
+    report_frame_candidates,
+    segment_patient_findings,
+    selected_segment_patient_finding,
 )
 from endoreg_db.services.reports.history import get_patient_examination_history_context
 from endoreg_db.services.reports.persistence import (
@@ -88,22 +98,12 @@ from endoreg_db.services.reports.persistence import (
     persist_report_pdf_artifact,
     save_report_submission,
 )
-from endoreg_db.schemas.report_persistence import ReportAutoSelectionPayload
-from endoreg_db.services.reports.frame_selection import (
-    SEGMENT_FRAME_SELECTIONS_KEY,
-    auto_select_report_frames,
-    persist_segment_selection,
-    report_finding_names_de,
-    report_frame_candidates,
-    assign_segment_patient_finding,
-    selected_segment_patient_finding,
-    segment_patient_findings,
-    patient_examination_segment_filter,
-)
-from endoreg_db.services.reports.frame_export import materialized_report_frame
 from endoreg_db.services.reports.runtime_validation import (
     ReportRuntimeValidationError,
     validate_final_report_submission,
+)
+from endoreg_db.services.runtime.status_writers import (
+    set_patient_examination_report_status,
 )
 from endoreg_db.utils.media_urls import (
     build_absolute_media_url,

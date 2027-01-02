@@ -1,16 +1,15 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false, reportMissingTypeStubs=false
 from __future__ import annotations
 
-from endoreg_db.utils.storage.files import canonical_media_name
-
 import logging
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Protocol, TypedDict, cast
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
 from endoreg_db.config.env import get_ffmpeg_transcode_quality_mode
 from endoreg_db.exceptions import InsufficientStorageError
 from endoreg_db.import_files.file_storage.cleanup import safe_cleanup_staging_file
+from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from endoreg_db.services.hub.media_integrity import (
     MediaIntegrityError,
     require_reusable_video_raw_source,
@@ -18,21 +17,21 @@ from endoreg_db.services.hub.media_integrity import (
 from endoreg_db.services.video_files.processor_resolution import (
     resolve_processor_name_for_import,
 )
-from endoreg_db.services.video_storage.workflow import (
-    ensure_video_file_profile,
-)
-from endoreg_db.schemas.video_storage import VideoStorageNormalizationEvidence
 from endoreg_db.services.video_storage.canonical_timelines import (
     append_canonical_timeline_history,
+)
+from endoreg_db.services.video_storage.workflow import (
+    ensure_video_file_profile,
 )
 from endoreg_db.utils.file_operations import (
     atomic_copy_file,
     ensure_directory,
     ensure_disk_capacity,
 )
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.storage import field_file_is_readable, save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
 
 if TYPE_CHECKING:
     from endoreg_db.models.media.video.video_file import VideoFile
@@ -191,9 +190,9 @@ def _prepare_import_staging(
 
 def _existing_readable_video(
     *,
-    cls_model: type["VideoFile"],
+    cls_model: type[VideoFile],
     raw_video_hash: str,
-) -> "VideoFile | None":
+) -> VideoFile | None:
     existing_video = cls_model.objects.filter(raw_video_hash=raw_video_hash).first()
     if existing_video is None:
         return None
@@ -243,15 +242,15 @@ def _cleanup_failed_import(
 
 
 def _create_from_file(
-    cls_model: type["VideoFile"],
+    cls_model: type[VideoFile],
     file_path: Path,
     center_name: str,
-    processor_name: Optional[str],
+    processor_name: str | None,
     raw_video_hash: str,
     save: bool = True,
     *,
     center_key: str | None = None,
-) -> "VideoFile":
+) -> VideoFile:
     """
     Create a VideoFile from a local source path.
 

@@ -1,15 +1,15 @@
 # pyright: reportPrivateUsage=false
 import builtins
 import gc
-from pathlib import Path
 import importlib
-from importlib.util import find_spec
-import sys
 import subprocess
+import sys
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
-from django.conf import settings
 import pytest
+from django.conf import settings
 from pytest import MonkeyPatch
 
 from endoreg_db.apps import EndoregDbConfig
@@ -60,6 +60,7 @@ def test_reconciliation_on_database_reconnect(
 ) -> None:
     from django.db import connection
     from django.db.backends.signals import connection_created
+
     from endoreg_db.services.runtime import reconciliation
     from endoreg_db.utils.paths import clear_runtime_paths_cache, get_runtime_paths
 

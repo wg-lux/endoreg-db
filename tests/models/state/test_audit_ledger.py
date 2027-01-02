@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import pytest
 import uuid
 from datetime import timedelta
 from unittest.mock import patch
+
+import pytest
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.utils import OperationalError, ProgrammingError
@@ -249,6 +250,7 @@ def test_audit_failure_rolls_back_enclosing_transaction(
 def test_concurrent_equal_time_appends_have_one_complete_chain():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from django.db import close_old_connections
 
     timestamp = timezone.now()

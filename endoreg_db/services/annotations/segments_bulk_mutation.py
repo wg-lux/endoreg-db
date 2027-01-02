@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, TypedDict, cast
-from collections.abc import Callable
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -23,14 +22,16 @@ from endoreg_db.serializers.label_video_segment.label_video_segment import (
 from endoreg_db.services.annotations.label_video_segment_states import (
     ensure_label_video_segment_states,
 )
-from endoreg_db.services.media.operation_gate import video_segment_mutation
 from endoreg_db.services.annotations.segment_frame_annotations import (
     delete_frame_annotations_for_segment as default_delete_frame_annotations,
+)
+from endoreg_db.services.annotations.segment_frame_annotations import (
     sync_frame_annotations_for_segment as default_sync_frame_annotations,
 )
 from endoreg_db.services.annotations.segment_validation_workflow import (
     mark_segment_annotations_stale,
 )
+from endoreg_db.services.media.operation_gate import video_segment_mutation
 
 SyncFrameAnnotations = Callable[..., None]
 DeleteFrameAnnotations = Callable[..., int]

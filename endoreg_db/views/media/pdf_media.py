@@ -6,25 +6,25 @@ retrieval for the media management system.
 """
 
 import logging
-from datetime import date, datetime
-from urllib.parse import urlencode
 from collections.abc import Mapping
+from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
+from urllib.parse import urlencode
 
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.db.models.fields.files import FieldFile
 from django.db.models.query import QuerySet
-from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from lx_dtypes.models.contracts.json_types import JsonValue
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
-from endoreg_db.openapi import OpenApiAPIView as APIView
 
 from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
+from endoreg_db.openapi import OpenApiAPIView as APIView
 from endoreg_db.utils.api_urls import endoreg_api_path
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
 from endoreg_db.views.access_control import (
@@ -61,7 +61,7 @@ def _safe_get_file_size(file_field: FieldFile | None) -> int:
         return 0
     try:
         return file_field.size
-    except (OSError, ValueError, IOError):
+    except (OSError, ValueError):
         return 0
 
 

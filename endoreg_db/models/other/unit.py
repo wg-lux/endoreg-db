@@ -1,7 +1,9 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, ClassVar, Any
+
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -9,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class Unit(models.Model):
-    objects: ClassVar[NameNaturalKeyManager["Unit"]] = NameNaturalKeyManager["Unit"]()  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[Unit]] = NameNaturalKeyManager["Unit"]()  # pyright: ignore[reportIncompatibleVariableOverride]
 
     name: models.CharField[Any, Any] = models.CharField(
         max_length=100
@@ -26,7 +28,7 @@ class Unit(models.Model):
     )  # e.g. "cm", "mm", "in"
 
     if TYPE_CHECKING:
-        unit_product_materials: models.QuerySet["ProductMaterial"]
+        unit_product_materials: models.QuerySet[ProductMaterial]
 
     def __str__(self) -> str:
         if self.abbreviation:

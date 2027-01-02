@@ -1,32 +1,32 @@
-from io import StringIO
 import json
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
-from pydantic import ValidationError
-from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
+from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist
 from django.core.management import call_command
-from django.test import override_settings
 from django.db import connections
+from django.test import override_settings
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
 from lx_dtypes.terminology.terminology_loader import get_terminology_service
+from pydantic import ValidationError
 
 from endoreg_db.models.administration.center.center import Center
+from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.label.label import Label
 from endoreg_db.models.label.label_set import LabelSet
-from endoreg_db.models.other.gender import Gender
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
-from endoreg_db.models.administration.person.patient.patient import Patient
+from endoreg_db.models.other.gender import Gender
+from endoreg_db.services.centers.employees import center_employee_overrides
 from endoreg_db.services.reference_data.clinical_projection import (
     clinical_snapshot,
     import_clinical_references,
     plan_clinical_reference_import,
 )
-from endoreg_db.services.centers.employees import center_employee_overrides
 from endoreg_db.services.studies.presets import import_study_preset
 from endoreg_db.utils.file_operations import atomic_write_file
 

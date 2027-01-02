@@ -6,25 +6,23 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from django.contrib.auth.models import AnonymousUser, User
-from django.core.exceptions import (
-    PermissionDenied,
-    ValidationError as DjangoValidationError,
-)
+from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from lx_dtypes.models.contracts.json_types import JsonValue
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.decorators import permission_classes
-from endoreg_db.openapi import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.export.frames.export_frames_with_labels import ExportJobFailedError
+from endoreg_db.openapi import api_view
 from endoreg_db.services.media.export_annotated import (
     ExportAnnotatedService,
     ExportConflictError,
 )
-from endoreg_db.authz.permissions import PolicyPermission
 from endoreg_db.utils.permissions import EnvironmentAwarePermission
-from lx_dtypes.models.contracts.json_types import JsonValue
 
 
 def _request_payload(data: object) -> Mapping[str, JsonValue]:

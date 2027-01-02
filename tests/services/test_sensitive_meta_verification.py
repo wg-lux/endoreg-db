@@ -168,6 +168,7 @@ def test_audited_erasure_preserves_verification() -> None:
 def test_parallel_verification_updates_preserve_both_flags(missing_state: bool) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from django.db import connection, connections
 
     if connection.vendor != "postgresql":

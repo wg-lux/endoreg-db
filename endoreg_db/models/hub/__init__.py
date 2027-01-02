@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from .network_node import NetworkNode
 from .patient_matching import (
     PatientMatchingBudget,

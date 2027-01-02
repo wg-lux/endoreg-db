@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Unpack, Any
+from typing import TYPE_CHECKING, Any, Unpack
 
 from django.db import models
 from django.utils.text import slugify
@@ -16,10 +16,10 @@ if TYPE_CHECKING:
 
 
 class CenterManager(models.Manager["Center"]):
-    def get_by_natural_key(self, name: str) -> "Center":
+    def get_by_natural_key(self, name: str) -> Center:
         return self.get(name=name)
 
-    def get_by_center_key(self, center_key: str) -> "Center":
+    def get_by_center_key(self, center_key: str) -> Center:
         return self.get(center_key=center_key)
 
 
@@ -78,15 +78,15 @@ class Center(models.Model):
         ) -> models.Manager[AnonymHistologyReport]: ...
 
     @classmethod
-    def get_by_name(cls, name: str) -> "Center":
+    def get_by_name(cls, name: str) -> Center:
         return cls.objects.get(name=name)
 
     @classmethod
-    def get_by_center_key(cls, center_key: str) -> "Center":
+    def get_by_center_key(cls, center_key: str) -> Center:
         return cls.objects.get(center_key=center_key)
 
     @classmethod
-    def resolve_identity(cls, identifier: str) -> "Center | None":
+    def resolve_identity(cls, identifier: str) -> Center | None:
         return (
             cls.objects.filter(center_key=identifier).first()
             or cls.objects.filter(name=identifier).first()

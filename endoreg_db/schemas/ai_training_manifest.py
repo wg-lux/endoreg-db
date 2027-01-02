@@ -95,7 +95,7 @@ class AITrainingSample(BaseModel):
         return normalized
 
     @model_validator(mode="after")
-    def _validate_sample(self) -> "AITrainingSample":
+    def _validate_sample(self) -> AITrainingSample:
         if self.path is None and (self.video_id is None or self.frame_number is None):
             raise ValueError(
                 "streamed training samples require video_id and frame_number"
@@ -203,7 +203,7 @@ class AITrainingDatasetManifest(BaseModel):
         return normalized
 
     @model_validator(mode="after")
-    def _validate_manifest(self) -> "AITrainingDatasetManifest":
+    def _validate_manifest(self) -> AITrainingDatasetManifest:
         label_count = len(self.labels)
         label_indices = [label.index for label in self.labels]
         if label_indices != list(range(label_count)):

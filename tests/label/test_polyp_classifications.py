@@ -1,5 +1,6 @@
-from django.test import TestCase
 from logging import getLogger
+
+from django.test import TestCase
 
 from endoreg_db.models.label import LabelSet
 

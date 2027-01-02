@@ -19,7 +19,6 @@ import sys
 from pathlib import Path
 from typing import (
     Literal,
-    Optional,
     TypeAlias,
     TypeVar,
 )
@@ -220,7 +219,7 @@ def _resolve_candidate_path(raw_value: str | Path, *, base_dir: Path) -> Path:
     return (base_dir / candidate).resolve()
 
 
-def _get(key: str, default: Optional[str] = None) -> Optional[str]:
+def _get(key: str, default: str | None = None) -> str | None:
     return os.environ.get(key, default)
 
 

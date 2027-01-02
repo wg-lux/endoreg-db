@@ -5,7 +5,9 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from endoreg_db.utils.rust_backend import import_processing_stack_transition
 
 

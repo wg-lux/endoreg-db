@@ -2,45 +2,45 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import cast
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from django.core.files.base import ContentFile
 from django.db import connection
 
 from endoreg_db.models import (
     Center,
-    VideoFile,
     Frame,
-    Label,
     ImageClassificationAnnotation,
+    Label,
+    VideoFile,
+)
+from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
+from endoreg_db.schemas.processed_video_cleanup import (
+    ProcessedGenerationCleanupResult,
+    cleanup_receipts,
 )
 from endoreg_db.schemas.video_storage import (
+    FramePresentationTimestamp,
     VideoArtifactProbe,
     VideoTimelineContract,
-    FramePresentationTimestamp,
 )
-from endoreg_db.services.video_storage import processed_transcode as service
 from endoreg_db.services.streaming import hls_media as hls_media
-from endoreg_db.services.video_storage import generation_cleanup as cleanup
-from endoreg_db.services.video_storage import canonical_timelines
-from tests.helpers.canonical_timestamps import decoded_test_timestamps
-from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
-from endoreg_db.schemas.processed_video_cleanup import (
-    cleanup_receipts,
-    ProcessedGenerationCleanupResult,
-)
 from endoreg_db.services.streaming.hls_media import HlsMaterializationResult
 from endoreg_db.services.video_files.queries import (
     get_video_by_content_hash,
     video_hash_exists,
 )
-from endoreg_db.utils.encryption.encrypted import EncryptedStorage, MAGIC
+from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.services.video_storage import generation_cleanup as cleanup
+from endoreg_db.services.video_storage import processed_transcode as service
+from endoreg_db.utils.encryption.encrypted import MAGIC, EncryptedStorage
 from endoreg_db.utils.file_operations import atomic_write_file, get_file_hash
 from endoreg_db.utils.paths import EndoregPathsModel
 from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
+from tests.helpers.canonical_timestamps import decoded_test_timestamps
 
 pytestmark = pytest.mark.django_db(transaction=True)
 

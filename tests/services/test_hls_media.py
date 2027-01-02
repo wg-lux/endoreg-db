@@ -19,8 +19,8 @@ from django.utils import timezone
 
 from endoreg_db.models import Center, VideoFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
-from endoreg_db.services.video_storage import hls_encoding
 from endoreg_db.services.streaming import hls_media as hls_media
+from endoreg_db.services.video_storage import hls_encoding
 from endoreg_db.services.video_storage.contracts import VideoStorageNormalizationError
 from endoreg_db.utils import transcode_execution
 from endoreg_db.utils.ffmpeg_wrapper import resolve_ffmpeg_executable
@@ -75,8 +75,9 @@ def test_database_publication_failure_preserves_output_and_redelivers_idempotent
     monkeypatch: pytest.MonkeyPatch,
     failure_stage: str,
 ) -> None:
-    from django.db import OperationalError
     from unittest.mock import patch
+
+    from django.db import OperationalError
 
     video = _create_processed_video(center=hls_center)
     fake_hls = FakeHlsOutputRecorder()
@@ -153,7 +154,7 @@ class PlaintextLeakSpy:
         self.roots = roots
         self._snapshot: dict[Path, tuple[int, int]] = {}
 
-    def __enter__(self) -> "PlaintextLeakSpy":
+    def __enter__(self) -> PlaintextLeakSpy:
         self._snapshot = self._snapshot_files()
         return self
 
@@ -444,8 +445,7 @@ def _write_tiny_ffmpeg_mp4(
     ]
     completed = subprocess.run(
         command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=False,
     )
     assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
@@ -888,8 +888,9 @@ def test_stale_hls_worker_cannot_overwrite_new_owner(
 def test_stale_recovery_cleans_only_once_and_only_while_owned(
     hls_center: Center, monkeypatch: pytest.MonkeyPatch, owns_attempt: bool
 ) -> None:
-    from django.test import TestCase
     from unittest.mock import Mock
+
+    from django.test import TestCase
 
     video = _create_processed_video(center=hls_center)
     artifact = VideoHlsArtifact.objects.create(
@@ -1339,8 +1340,8 @@ def test_hls_nominal_rate_estimate_does_not_replace_timestamp_proof(
         FramePresentationTimestamp,
         VideoArtifactProbe,
     )
-    from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
     from endoreg_db.services.video_storage.workflow import normalize_video_file
+    from endoreg_db.utils.video.command_construction import FFprobeInputPolicy
 
     monkeypatch.setattr(
         hls_media.ffmpeg_wrapper, "get_stream_info", transcode_execution.get_stream_info
@@ -1495,13 +1496,13 @@ def test_online_rotation_regenerates_real_hls_content_keys_after_playback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from endoreg_db.services.secret_rotation.storage import (
-        StorageRotationReport,
-        _rotate_hls,
-    )
     from endoreg_db.services.media.operation_gate import (
         create_video_stream_lease,
         release_media_operation_lease,
+    )
+    from endoreg_db.services.secret_rotation.storage import (
+        StorageRotationReport,
+        _rotate_hls,
     )
     from endoreg_db.utils.encryption.encryption import load_master_key
     from tests.services.test_secret_rotation import write_ring
@@ -1785,6 +1786,7 @@ def test_hls_reuses_verified_hash_and_rejects_same_name_replacement(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from unittest.mock import patch
+
     from endoreg_db.services.video_files import source_hash as video_source_hash
 
     video = _create_processed_video(center=hls_center, payload=b"original processed")
@@ -2115,16 +2117,18 @@ def test_lost_hls_dispatch_recovers_once_after_worker_kill(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Commit without publishing, race two sweepers, then kill the first encoder."""
-    from concurrent.futures import ThreadPoolExecutor
     import os
     import shutil
     import signal
     import sys
-    from threading import Barrier
     import time
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
     from celery import Celery
     from django.conf import settings
     from django.db import connections
+
     from endoreg_db.tasks import recover_stale_hls_dispatches_task
 
     redis_server = shutil.which("redis-server")

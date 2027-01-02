@@ -42,6 +42,7 @@ from endoreg_db.schemas.video_storage import (
 from endoreg_db.services.annotations.segment_validation_workflow import (
     blackening_history_config,
 )
+from endoreg_db.services.media.state import update_media_state
 from endoreg_db.services.video_files.timestamp_backfill import (
     backfill_missing_video_timestamps,
 )
@@ -57,7 +58,6 @@ from endoreg_db.utils.file_operations import (
 )
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
-from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state
 
 
@@ -426,7 +426,7 @@ class ExportAnnotatedContractTests(TestCase):
                         "all_centers: true\n"
                         "export_videos: true\n"
                         "only_validated: false\n"
-                    ).encode("utf-8")
+                    ).encode()
                 ],
             )
 
@@ -474,7 +474,7 @@ class ExportAnnotatedContractTests(TestCase):
                         "export_videos: false\n"
                         "export_frames: true\n"
                         "only_validated: true\n"
-                    ).encode("utf-8")
+                    ).encode()
                 ],
             )
 
@@ -518,7 +518,7 @@ class ExportAnnotatedContractTests(TestCase):
                         "segment_ids: []\n"
                         f"center_key: {self.center.center_key}\n"
                         "all_centers: false\n"
-                    ).encode("utf-8")
+                    ).encode()
                 ],
             )
 

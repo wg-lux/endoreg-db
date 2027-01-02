@@ -13,7 +13,6 @@ from django.db import transaction
 from django.db.models import Q
 
 from endoreg_db.models import RawPdfFile, VideoFile
-
 from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
 from endoreg_db.models.state.hub_transfer import HubExportFailureClass
 from endoreg_db.utils.rust_backend import HubTransferEvent, reduce_hub_transfer_event

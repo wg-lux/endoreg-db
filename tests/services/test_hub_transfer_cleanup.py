@@ -1,15 +1,15 @@
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from hashlib import sha256
-from concurrent.futures import ThreadPoolExecutor
-from collections.abc import Sequence
 from threading import Event
 from unittest.mock import patch
 
 import pytest
 from django.core.files.base import ContentFile
-from django.db.models.fields.files import FieldFile
 from django.db import close_old_connections, connection, connections, transaction
 from django.db.models import QuerySet
+from django.db.models.fields.files import FieldFile
 from django.utils import timezone
 from lx_dtypes.models.contracts.hub_media_envelope import HubMediaEnvelopeReceipt
 
@@ -18,11 +18,11 @@ from endoreg_db.models import (
     Frame,
     MediaOperationLease,
     NetworkNode,
-    VideoFile,
     UploadJob,
+    VideoFile,
 )
-from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.models.hub.outbound_hub_transfer_job import OutboundHubTransferJob
+from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
 from endoreg_db.services.hub.transfer_cleanup import cleanup_transferred_video_files
 from endoreg_db.services.video_files import io
 from endoreg_db.utils.file_operations import atomic_write_file

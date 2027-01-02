@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, TypeAlias, cast, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, cast
 
 from django.db import models
 
@@ -19,7 +19,7 @@ class _CenterProductGroupSource(Protocol):
 
 class _CenterProductSource(Protocol):
     name: str
-    product_group: "ProductGroup | None"
+    product_group: ProductGroup | None
 
     def get_product_weight(self) -> CenterProductWeight | None: ...
 
@@ -61,7 +61,7 @@ class CenterProduct(models.Model):
         product = cast(_CenterProductSource, self.product)
         return product.name
 
-    def get_product_group(self) -> "ProductGroup | None":
+    def get_product_group(self) -> ProductGroup | None:
         """Returns the ProductGroup associated with this product."""
         product = cast(_CenterProductSource, self.product)
         return product.product_group

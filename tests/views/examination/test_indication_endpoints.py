@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportUnknownMemberType=false
-
 from uuid import uuid4
 
 from django.test import TestCase

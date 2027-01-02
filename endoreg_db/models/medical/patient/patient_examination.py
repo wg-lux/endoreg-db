@@ -1,9 +1,11 @@
 from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Protocol, Unpack, cast
 from uuid import UUID, uuid4
-from typing import TYPE_CHECKING, Optional, Protocol, Any, Unpack, cast
 
 from django.core.exceptions import ValidationError
 from django.db import models
+
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from endoreg_db.schemas import (
     dump_patient_examination_report_draft,
@@ -13,17 +15,16 @@ from endoreg_db.schemas import (
 if TYPE_CHECKING:
     from endoreg_db.models.administration.center.center import Center
     from endoreg_db.models.administration.person.patient.patient import Patient
+    from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.models.medical.examination.examination import Examination
     from endoreg_db.models.medical.examination.examination_indication import (
         ExaminationIndication,
-    )
-    from endoreg_db.models.medical.examination.examination_indication import (
         ExaminationIndicationClassificationChoice,
     )
-    from endoreg_db.models.media.video.video_file import VideoFile
     from endoreg_db.models.report.patient_examination_report import (
         PatientExaminationReport,
     )
+
     from ...media import (
         AnonymExaminationReport,
         AnonymHistologyReport,
@@ -35,15 +36,15 @@ if TYPE_CHECKING:
 
 
 class _PatientExaminationIndicationLike(Protocol):
-    examination_indication: "ExaminationIndication | None"
-    indication_choice: "ExaminationIndicationClassificationChoice | None"
+    examination_indication: ExaminationIndication | None
+    indication_choice: ExaminationIndicationClassificationChoice | None
 
 
 class PatientExamination(models.Model):
-    patient: models.ForeignKey["Patient"] = models.ForeignKey(
+    patient: models.ForeignKey[Patient] = models.ForeignKey(
         "Patient", on_delete=models.CASCADE, related_name="patient_examinations"
     )
-    examination: models.ForeignKey["Examination | None"] = models.ForeignKey(
+    examination: models.ForeignKey[Examination | None] = models.ForeignKey(
         "Examination", on_delete=models.CASCADE, null=True, blank=True
     )
     date_start: models.DateField[Any, Any] = models.DateField(null=True, blank=True)
@@ -74,13 +75,13 @@ class PatientExamination(models.Model):
     if TYPE_CHECKING:
         patient_id: int | None
         examination_id: int | None
-        video_files: models.QuerySet["VideoFile"]
-        reports: models.QuerySet["PatientExaminationReport"]
-        patient_findings: models.QuerySet["PatientFinding"]
-        indications: models.QuerySet["PatientExaminationIndication"]
-        raw_pdf_files: models.QuerySet["RawPdfFile"]
-        anonymexaminationreport_set: models.QuerySet["AnonymExaminationReport"]
-        anonymhistologyreport_set: models.QuerySet["AnonymHistologyReport"]
+        video_files: models.QuerySet[VideoFile]
+        reports: models.QuerySet[PatientExaminationReport]
+        patient_findings: models.QuerySet[PatientFinding]
+        indications: models.QuerySet[PatientExaminationIndication]
+        raw_pdf_files: models.QuerySet[RawPdfFile]
+        anonymexaminationreport_set: models.QuerySet[AnonymExaminationReport]
+        anonymhistologyreport_set: models.QuerySet[AnonymHistologyReport]
 
     @property
     def examination_safe(self):
@@ -99,10 +100,10 @@ class PatientExamination(models.Model):
         cls,
         patient_hash: str,
         examination_hash: str,
-        examination_name: Optional[str] = None,
+        examination_name: str | None = None,
         *,
-        center: "Center",
-    ) -> tuple["PatientExamination", bool]:
+        center: Center,
+    ) -> tuple[PatientExamination, bool]:
         from endoreg_db.services.patient_identity.examination_hashes import (
             get_or_create_pseudo_patient_examination_by_hash,
         )
@@ -174,7 +175,7 @@ class PatientExamination(models.Model):
         assert date_start is not None
         return (date_start - dob).days // 365
 
-    def get_available_findings(self) -> list["Finding"]:
+    def get_available_findings(self) -> list[Finding]:
         """
         Returns all findings that are associated with the examination of this patient examination.
         """
@@ -182,14 +183,14 @@ class PatientExamination(models.Model):
         assert self.examination is not None
         return self.examination.get_available_findings()
 
-    def get_findings(self) -> models.QuerySet["PatientFinding"]:
+    def get_findings(self) -> models.QuerySet[PatientFinding]:
         """
         Returns all findings that are associated with this patient examination.
         """
 
         return self.patient_findings.all()
 
-    def get_indications(self) -> models.QuerySet["PatientExaminationIndication"]:
+    def get_indications(self) -> models.QuerySet[PatientExaminationIndication]:
         """
         Returns all indications that are associated with this patient examination.
         """
@@ -197,14 +198,14 @@ class PatientExamination(models.Model):
 
     def get_indication_choices(
         self,
-    ) -> list["ExaminationIndicationClassificationChoice"]:
+    ) -> list[ExaminationIndicationClassificationChoice]:
         """
         Returns a list of indication choices associated with this patient examination.
 
         Only includes indication choices that are not None.
         """
 
-        choices: list["ExaminationIndicationClassificationChoice"] = []
+        choices: list[ExaminationIndicationClassificationChoice] = []
         for indication in cast(
             list[_PatientExaminationIndicationLike], list(self.get_indications())
         ):
@@ -214,11 +215,11 @@ class PatientExamination(models.Model):
         return choices
 
     @classmethod
-    def get_by_id(cls, pk: int) -> Optional["PatientExamination"]:
+    def get_by_id(cls, pk: int) -> PatientExamination | None:
         """Return the PatientExamination with this primary key, or None."""
         return cls.objects.filter(pk=pk).first()
 
-    def create_finding(self, finding: "Finding") -> "PatientFinding":
+    def create_finding(self, finding: Finding) -> PatientFinding:
         """
         Adds a finding to this patient examination.
         """

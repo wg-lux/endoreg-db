@@ -7,15 +7,14 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from pytest import MonkeyPatch
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from pytest import MonkeyPatch
 
 from endoreg_db.services.video_storage import transcoding as video_transcoding
 from tests.services.test_video_transcoding import (
     directory_timestamps as directory_timestamps,
 )
-
 
 pytestmark = pytest.mark.no_db
 

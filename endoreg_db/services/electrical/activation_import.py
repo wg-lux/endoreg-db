@@ -10,8 +10,8 @@ from decimal import Decimal, InvalidOperation, localcontext
 from xml.etree.ElementTree import Element, ParseError
 from zipfile import BadZipFile, ZipFile
 
-from defusedxml.ElementTree import fromstring
 from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 from lx_dtypes.models.contracts.electrosurgical_activations import (
     MAX_ACTIVATION_CSV_BYTES,
     MAX_ACTIVATIONS,
@@ -20,8 +20,8 @@ from lx_dtypes.models.contracts.electrosurgical_activations import (
 )
 
 from endoreg_db import endoreg_rust_backend as native
-from endoreg_db.utils.hashs import get_bytes_hash
 from endoreg_db.schemas.electrosurgical_activation import ActivationSourceFormat
+from endoreg_db.utils.hashs import get_bytes_hash
 
 _NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"

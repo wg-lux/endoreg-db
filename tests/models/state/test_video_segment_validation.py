@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-from endoreg_db.services.media.state import update_media_state
-
-from datetime import datetime
 import uuid
+from datetime import datetime
 from typing import Literal, cast
 
 import pytest
 
+import endoreg_db.services.annotations.segment_validation_workflow as validation_workflow
+import endoreg_db.services.video_files.segment_blackening as blackening
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.models.state import SegmentAnnotationStatus
-import endoreg_db.services.video_files.segment_blackening as blackening
-import endoreg_db.services.annotations.segment_validation_workflow as validation_workflow
-
+from endoreg_db.services.media.state import update_media_state
 
 SegmentStateValues = dict[str, bool]
 HistoryStatus = str | None

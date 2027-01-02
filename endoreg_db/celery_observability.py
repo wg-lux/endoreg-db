@@ -5,12 +5,10 @@ import threading
 from collections.abc import Mapping
 from typing import Literal, cast
 
-from endoreg_db.services.jobs.timeouts import is_processing_timeout
-
 from celery.signals import task_failure, task_postrun, task_prerun
 
+from endoreg_db.services.jobs.timeouts import is_processing_timeout
 from endoreg_db.utils.structured_logging import emit_structured_event, hash_identifier
-
 from endoreg_db.utils.workload_timing import (
     WorkloadOperation,
     WorkloadOutcome,
@@ -20,7 +18,6 @@ from endoreg_db.utils.workload_timing import (
     retry_bucket,
     start_workload_timing,
 )
-
 
 logger = logging.getLogger("endoreg_db.workload_timing")
 

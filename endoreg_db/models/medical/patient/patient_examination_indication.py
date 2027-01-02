@@ -1,14 +1,15 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
 
 if TYPE_CHECKING:
+    from endoreg_db.models.administration.person.patient.patient import Patient
     from endoreg_db.models.medical.examination.examination import Examination
     from endoreg_db.models.medical.examination.examination_indication import (
         ExaminationIndicationClassificationChoice,
     )
-    from endoreg_db.models.administration.person.patient.patient import Patient
     from endoreg_db.models.medical.patient.patient_examination import (
         PatientExamination,
     )

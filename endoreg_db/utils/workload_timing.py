@@ -8,7 +8,6 @@ from enum import StrEnum
 from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.utils.structured_logging import emit_structured_event
 
-
 WORKLOAD_TIMING_EVENT = "workload.timing"
 WORKLOAD_DURATION_METRIC = "workload_duration_seconds"
 

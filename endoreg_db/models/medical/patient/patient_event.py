@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING, cast, Any, Unpack
+from typing import TYPE_CHECKING, Any, Unpack, cast
 
 from django.core.exceptions import ValidationError
 from django.db import models

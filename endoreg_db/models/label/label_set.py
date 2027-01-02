@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 
@@ -21,7 +21,7 @@ class LabelSetManager(models.Manager["LabelSet"]):
 
     def get_by_natural_key(
         self, name: str, version: LabelSetVersionLookup = None
-    ) -> "LabelSet":
+    ) -> LabelSet:
         """Retrieves a LabelSet instance by its natural key (name[, version])."""
 
         queryset = self.filter(name=name)
@@ -69,7 +69,7 @@ class LabelSet(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def get_labels_in_order(self) -> list["Label"]:
+    def get_labels_in_order(self) -> list[Label]:
         """
         Get all labels in this label set as list in the correct order.
         Ordered by string representation (a is first).

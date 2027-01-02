@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 import builtins
 import hashlib
 import json
@@ -20,9 +19,9 @@ from lx_ai_core.training import (
     TrainingSample,
     TrainingStatus,
 )
+
 from endoreg_db.models import Center, Patient, PatientExamination, VideoFile
 from endoreg_db.models.media.frame.frame import Frame
-
 from endoreg_db.utils.ai.model_training import trainer_gastronet_multilabel as trainer
 from endoreg_db.utils.ai.model_training.config import TrainingConfig
 from endoreg_db.utils.ai.model_training.metrics import MetricsResult

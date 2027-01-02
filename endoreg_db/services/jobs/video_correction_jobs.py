@@ -1,6 +1,4 @@
 from __future__ import annotations
-from endoreg_db.utils.storage.files import canonical_media_name
-
 
 import json
 import logging
@@ -14,15 +12,12 @@ from typing import Any, cast
 from django.conf import settings
 from django.db import transaction
 from django.db.models.fields.files import FieldFile
+
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.video.video_processing import VideoProcessingHistory
 from endoreg_db.schemas.video_jobs import (
     VIDEO_ANONYMIZATION_CORRECTION_JOB_KIND,
     VideoAnonymizationCorrectionJobConfig,
-)
-from endoreg_db.services.streaming.hls_media import (
-    hls_result_is_ready,
-    materialize_video_hls,
 )
 from endoreg_db.services.jobs.heavy_jobs import (
     HeavyJobKind,
@@ -33,17 +28,22 @@ from endoreg_db.services.jobs.stale_recovery import (
     recover_stale_video_processing_history,
 )
 from endoreg_db.services.media.operation_gate import defer_if_video_media_busy
+from endoreg_db.services.streaming.hls_media import (
+    hls_result_is_ready,
+    materialize_video_hls,
+)
 from endoreg_db.services.streaming.streamable_media import (
     sync_video_streamable_artifacts,
 )
-from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
     ensure_directory,
     safe_unlink_file,
 )
-from endoreg_db.utils.storage import ensure_local_file, save_local_file
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import get_runtime_paths, to_storage_relative
+from endoreg_db.utils.storage import ensure_local_file, save_local_file
+from endoreg_db.utils.storage.files import canonical_media_name
 
 logger = logging.getLogger(__name__)
 

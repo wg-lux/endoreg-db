@@ -101,7 +101,7 @@ def _probe_container_creation_time(path: Path) -> str | None:
 
 
 def persist_video_recording_time(
-    video: "VideoFile", path: Path
+    video: VideoFile, path: Path
 ) -> VideoRecordingTimeEvidence | None:
     """Persist the raw recording start once per recording hash.
 

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from uuid import UUID, uuid4
 from typing import TYPE_CHECKING, Unpack
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -10,12 +10,14 @@ from django.db import models
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models.aidataset.aidataset import AIDataSet
     from endoreg_db.models.medical.patient.patient_examination import PatientExamination
     from endoreg_db.models.other.study import Study
 
-from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 from lx_dtypes.models.contracts.json_types import JsonObject
+
+from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 
 class StudyCohort(models.Model):
@@ -70,10 +72,9 @@ class StudyCohort(models.Model):
     )
 
     def clean(self) -> None:
+        from lx_dtypes.models.contracts.cohort_definition import CohortDefinition
         from lx_dtypes.models.contracts.study_setup import StudySetupDefinition
         from pydantic import ValidationError as SchemaError
-
-        from lx_dtypes.models.contracts.cohort_definition import CohortDefinition
 
         super().clean()
         if (

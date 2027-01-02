@@ -1,31 +1,31 @@
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from typing import cast
-from django.core.files.storage import Storage
-from hashlib import sha256
-from uuid import uuid4
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
-from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from django.core.files.base import ContentFile
+from django.core.files.storage import Storage
 from django.db import connection
 from lx_dtypes.models.contracts.endoscopy_processor import RoiBoxCore
 
-from endoreg_db.models import Center, VideoFile, SensitiveMeta
+from endoreg_db.models import Center, SensitiveMeta, VideoFile
 from endoreg_db.models.media.video.hls_artifact import VideoHlsArtifact
+from endoreg_db.schemas.persisted_json import VideoFileMetaPayload
 from endoreg_db.schemas.processed_video_cleanup import cleanup_receipts
-from endoreg_db.services.streaming import hls_media as hls_media
-from endoreg_db.services.video_storage import generation_cleanup as cleanup
-from endoreg_db.services.video_files import _anonymization as service
-from endoreg_db.utils.file_operations import atomic_write_file, get_file_hash
-from endoreg_db.utils.encryption.encrypted import MAGIC
-from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
-from tests.services.test_video_processed_transcode_encryption import probe
-from endoreg_db.services.video_storage import canonical_timelines
-from tests.helpers.canonical_timestamps import decoded_test_timestamps
 from endoreg_db.services.media.state import update_media_state
+from endoreg_db.services.streaming import hls_media as hls_media
+from endoreg_db.services.video_files import _anonymization as service
+from endoreg_db.services.video_storage import canonical_timelines
+from endoreg_db.services.video_storage import generation_cleanup as cleanup
+from endoreg_db.utils.encryption.encrypted import MAGIC
+from endoreg_db.utils.file_operations import atomic_write_file, get_file_hash
+from endoreg_db.utils.storage.video_fields import VideoArtifactFieldFile
+from tests.helpers.canonical_timestamps import decoded_test_timestamps
+from tests.services.test_video_processed_transcode_encryption import probe
 
 pytestmark = pytest.mark.django_db(transaction=True)
 

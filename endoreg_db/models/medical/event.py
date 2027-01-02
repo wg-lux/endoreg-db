@@ -1,11 +1,12 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Any, Unpack
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from endoreg_db.models.utils import NameNaturalKeyManager
 
 from endoreg_db.helpers.typing import DjangoModelSaveKwargs
+from endoreg_db.models.utils import NameNaturalKeyManager
 from endoreg_db.schemas.classification_choice import (
     ClassificationChoiceJSONValidationError,
     validate_classification_choice_json_fields,
@@ -36,12 +37,12 @@ class Event(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def patient_events(self) -> models.Manager["PatientEvent"]: ...
+        def patient_events(self) -> models.Manager[PatientEvent]: ...
 
         @property
         def event_classifications(
             self,
-        ) -> models.QuerySet["EventClassification"]: ...
+        ) -> models.QuerySet[EventClassification]: ...
 
     def natural_key(self) -> tuple[str]:
         """
@@ -81,7 +82,7 @@ class EventClassification(models.Model):
         @property
         def event_classification_choices(
             self,
-        ) -> models.QuerySet["EventClassificationChoice"]: ...
+        ) -> models.QuerySet[EventClassificationChoice]: ...
 
     def natural_key(self) -> tuple[str]:
         """Returns the natural key (name) as a tuple."""
@@ -91,7 +92,7 @@ class EventClassification(models.Model):
         """Returns the name of the classification."""
         return str(self.name)
 
-    def get_choices(self) -> list["EventClassificationChoice"]:
+    def get_choices(self) -> list[EventClassificationChoice]:
         """Retrieves all choices associated with this classification."""
         return [choice for choice in self.event_classification_choices.all()]
 

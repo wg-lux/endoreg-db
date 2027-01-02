@@ -1,11 +1,13 @@
 from django.db.models import Case, QuerySet, Value, When
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.viewsets import ReadOnlyModelViewSet
+
 from endoreg_db.models.other.gender import Gender
 from endoreg_db.services.studies.vocabulary import (
     request_study_vocabulary,
     selectable_genders,
 )
-from rest_framework.viewsets import ReadOnlyModelViewSet
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+
 from ...serializers.administration import GenderSerializer
 
 

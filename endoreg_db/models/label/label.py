@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from django.db import models
 
@@ -14,7 +14,7 @@ LabelTypeRelation: TypeAlias = "LabelType | None"
 class LabelManager(models.Manager["Label"]):
     """Manager class for handling Label model operations."""
 
-    def get_by_natural_key(self, name: str) -> "Label":
+    def get_by_natural_key(self, name: str) -> Label:
         """Retrieves a Label instance by its natural key (name)."""
         label = self.resolve_by_name(name)
         if label is None:
@@ -23,7 +23,7 @@ class LabelManager(models.Manager["Label"]):
 
     def resolve_by_name(
         self, name: str, *, case_insensitive: bool = False
-    ) -> "Label | None":
+    ) -> Label | None:
         """Return the deterministic first label for a natural name."""
         normalized_name = str(name).strip()
         lookup = (
@@ -64,7 +64,7 @@ class Label(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def label_sets(self) -> models.QuerySet["LabelSet"]: ...
+        def label_sets(self) -> models.QuerySet[LabelSet]: ...
 
     def natural_key(self) -> tuple[str]:
         """Return the natural key of this label"""
@@ -74,7 +74,7 @@ class Label(models.Model):
         return str(self.name)
 
     @classmethod
-    def get_outside_label(cls) -> "Label":
+    def get_outside_label(cls) -> Label:
         """
         Returns the label instance for 'outside'.
         """
@@ -84,7 +84,7 @@ class Label(models.Model):
         return label
 
     @classmethod
-    def get_low_quality_label(cls) -> "Label":
+    def get_low_quality_label(cls) -> Label:
         """
         Retrieve the label instance with the name 'low_quality'.
 
@@ -97,7 +97,7 @@ class Label(models.Model):
         return label
 
     @classmethod
-    def get_or_create_from_name(cls, name: str) -> tuple["Label", bool]:
+    def get_or_create_from_name(cls, name: str) -> tuple[Label, bool]:
         """
         Retrieve or create a Label instance with the specified name.
 

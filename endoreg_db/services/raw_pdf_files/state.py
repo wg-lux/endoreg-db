@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from endoreg_db.models.state.raw_pdf import RawPdfState
 
 
-def get_or_create_raw_pdf_state(report: "RawPdfFile") -> "RawPdfState":
+def get_or_create_raw_pdf_state(report: RawPdfFile) -> RawPdfState:
     """Ensure a RawPdfFile has a persisted RawPdfState and return it."""
     from endoreg_db.models.state.raw_pdf import RawPdfState
 
@@ -27,10 +27,10 @@ def get_or_create_raw_pdf_state(report: "RawPdfFile") -> "RawPdfState":
 
 
 def mark_report_sensitive_meta_processed(
-    report: "RawPdfFile",
+    report: RawPdfFile,
     *,
     save: bool = True,
-) -> "RawPdfFile":
+) -> RawPdfFile:
     from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 
     sensitive_meta = report.sensitive_meta
@@ -42,7 +42,7 @@ def mark_report_sensitive_meta_processed(
     return report
 
 
-def mark_report_sensitive_meta_verified(report: "RawPdfFile") -> "RawPdfFile":
+def mark_report_sensitive_meta_verified(report: RawPdfFile) -> RawPdfFile:
     from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 
     sensitive_meta = report.sensitive_meta

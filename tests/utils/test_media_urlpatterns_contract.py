@@ -4,7 +4,6 @@ from django.urls import URLPattern
 
 from endoreg_db.urls import media
 
-
 RouteContract = tuple[str, str, str]
 
 EXPECTED_MEDIA_ROUTE_CONTRACT: list[RouteContract] = [

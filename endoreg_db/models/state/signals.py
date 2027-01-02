@@ -1,13 +1,13 @@
 from __future__ import annotations
 
+import logging
 from typing import cast
 
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from lx_dtypes.models.contracts.json_types import JsonObject
 
-from endoreg_db.models import VideoFile, RawPdfFile, UploadJob
-import logging
+from endoreg_db.models import RawPdfFile, UploadJob, VideoFile
 
 logger = logging.getLogger(__name__)
 

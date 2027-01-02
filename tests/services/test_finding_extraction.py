@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-from tests.helpers.pdf import render_single_page_pdf
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
-
 from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import override_settings
 from pydantic import ValidationError
+
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.services.hub import ingest
 from endoreg_db.services.hub.payloads import PreanonymizedIngestPayload
 from endoreg_db.utils.paths import get_runtime_paths
+from tests.helpers.pdf import render_single_page_pdf
 
 if TYPE_CHECKING:
     from spacy.language import Language
@@ -23,27 +23,30 @@ if TYPE_CHECKING:
 # These tests exercise the publication boundary used by SAP watcher ingestion.
 # pyright: reportPrivateUsage=false
 
+from django.contrib.auth.models import Group, User
 from lx_dtypes.models.contracts.finding_extraction import FindingTextRule
 from lx_dtypes.models.interface.KnowledgeBase import KnowledgeBase
-from lx_dtypes.terminology.terminology_loader import get_terminology_service
-from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
-from endoreg_db.services.reports import finding_extraction as extraction
-from endoreg_db.utils.file_operations import atomic_write_file, ensure_directory
-from endoreg_db.services.reports.finding_review import finding_suggestions
-from endoreg_db.models.medical.finding.finding import Finding
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.models.label.label import Label
-from endoreg_db.models.label.label_set import LabelSet
-from endoreg_db.models.metadata.model_meta import ModelMeta
+from lx_dtypes.terminology.terminology_loader import (
+    get_terminology_service,
+    resolve_module_path,
+)
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from endoreg_db.helpers.typing import m2m_add_relation
 from endoreg_db.models.administration.ai.ai_model import AiModel
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )
-from lx_dtypes.terminology.terminology_loader import resolve_module_path
-from django.contrib.auth.models import Group, User
-from endoreg_db.helpers.typing import m2m_add_relation
-from rest_framework.test import APIRequestFactory, force_authenticate
+from endoreg_db.models.label.label import Label
+from endoreg_db.models.label.label_set import LabelSet
+from endoreg_db.models.media.frame.frame import Frame
+from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.medical.finding.finding import Finding
+from endoreg_db.models.metadata.model_meta import ModelMeta
+from endoreg_db.services.reports import finding_extraction as extraction
+from endoreg_db.services.reports.finding_review import finding_suggestions
+from endoreg_db.utils.file_operations import atomic_write_file, ensure_directory
 from endoreg_db.views.media.finding_suggestions import FindingSuggestionsView
 
 

@@ -56,12 +56,13 @@ __all__ = [
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
+
     from endoreg_db.models import (
         ImageClassificationAnnotation,
         LabelVideoSegment,
-        VideoFile,
         PatientExamination,
         StudyTableImport,
+        VideoFile,
     )
 
 

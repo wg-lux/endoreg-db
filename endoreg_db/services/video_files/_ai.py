@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from collections import Counter
+from collections.abc import Callable, Generator, Iterable
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -14,12 +15,10 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
-    Optional,
     Protocol,
     TypeAlias,
     cast,
 )
-from collections.abc import Callable, Generator, Iterable
 
 import cv2
 import numpy as np
@@ -35,6 +34,7 @@ from endoreg_db.models.utils import TEST_RUN as _GLOBAL_TEST_RUN
 from endoreg_db.utils.encryption.storage_materialization import (
     materialized_plaintext_field_file,
 )
+
 from .types import VideoArtifactKind
 
 GLOBAL_TEST_RUN: bool = _GLOBAL_TEST_RUN
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 
 
 class _TensorPredictionLike(Protocol):
-    def cpu(self) -> "_TensorPredictionLike": ...
+    def cpu(self) -> _TensorPredictionLike: ...
 
     def tolist(self) -> list[list[float]]: ...
 
@@ -410,9 +410,10 @@ def _extract_video_metadata_from_frame(
 
 def _extract_text_from_video_frames(
     video: VideoFile, frame_fraction: float = 0.001, cap: int = 15
-) -> Optional[dict[str, str | None]]:
+) -> dict[str, str | None] | None:
     """Recognize metadata in canonical raw frames selected by ordinal stride."""
     from lx_anonymizer.ocr.ocr_frame import FrameOCR
+
     from endoreg_db.services.video_files.frame_coordinates import (
         artifact_frame_timestamps,
     )
@@ -423,7 +424,7 @@ def _extract_text_from_video_frames(
             "Frame fraction must be finite and positive and cap must be positive."
         )
 
-    processor: Optional[EndoscopyProcessor] = video.processor
+    processor: EndoscopyProcessor | None = video.processor
     if not processor:
         raise ValueError(
             f"Processor not set for video {video.raw_video_hash}. Cannot extract text."

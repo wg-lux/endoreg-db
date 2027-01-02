@@ -14,8 +14,9 @@ from endoreg_db.helpers.typing import DjangoModelSaveKwargs
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
-    from .study_collection_entry import StudyCollectionEntry
+
     from .study_cohort import StudyCohort
+    from .study_collection_entry import StudyCollectionEntry
     from .study_vocabulary_publication import StudyVocabularyResolution
 
 

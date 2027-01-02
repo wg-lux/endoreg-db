@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
-from collections.abc import Callable
 
 import pytest
 from django.core.management.base import CommandError
@@ -383,6 +383,7 @@ def test_metadata_repair_resolves_only_the_configured_labelset() -> None:
 @pytest.mark.no_db
 def test_regnet_template_uses_supported_labelset() -> None:
     from lx_dtypes.utils.study_setup_yaml import parse_setup_yaml
+
     from endoreg_db.data import AI_MODEL_META_DATA_DIR
     from endoreg_db.utils.setup_config import setup_config
 

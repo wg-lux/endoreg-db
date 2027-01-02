@@ -20,8 +20,8 @@ from pytest import MonkeyPatch
 
 from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.finding.finding import Finding
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
@@ -37,7 +37,6 @@ from endoreg_db.services.studies.table_parser import (
     spacy_patient_extractor,
 )
 from endoreg_db.utils.file_operations import atomic_write_file
-
 
 SPEC = """
 schema_version: '1.0'
@@ -824,6 +823,10 @@ def test_classification_alias_rejects_unknown_choice_word(
 def test_descriptors_survive_import_replay_and_host_rebuild(
     import_context: tuple[User, Center, Path, Path],
 ) -> None:
+    from lx_dtypes.models.contracts.dtypes_record_persistence import (
+        DtypesRecordPersistencePayload,
+    )
+
     from endoreg_db.models.medical.finding.finding_classification import (
         FindingClassification,
         FindingClassificationChoice,
@@ -831,9 +834,6 @@ def test_descriptors_survive_import_replay_and_host_rebuild(
     from endoreg_db.services.reports.finding_sync import sync_report_findings
     from endoreg_db.services.reports.structured_records import (
         persist_patient_examination_dtypes_record_from_ledger,
-    )
-    from lx_dtypes.models.contracts.dtypes_record_persistence import (
-        DtypesRecordPersistencePayload,
     )
 
     owner, center, _, source = import_context

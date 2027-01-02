@@ -2,7 +2,6 @@ from typing import Protocol
 
 from rest_framework import serializers
 
-
 from endoreg_db.models.label.annotation.image_classification import (
     ImageClassificationAnnotation,
 )

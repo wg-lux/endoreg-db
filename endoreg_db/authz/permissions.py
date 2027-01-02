@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -34,9 +35,8 @@ from django.contrib.auth.models import AnonymousUser
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
-from endoreg_db.utils.permissions import is_debug_mode
 from endoreg_db.authz.policy import get_needed_role, requires_explicit_role, satisfies
-import logging
+from endoreg_db.utils.permissions import is_debug_mode
 
 if TYPE_CHECKING:
     from rest_framework.views import APIView

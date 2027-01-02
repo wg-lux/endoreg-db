@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def get_endo_roi(video: "VideoFile") -> RoiBoxCore | None:
+def get_endo_roi(video: VideoFile) -> RoiBoxCore | None:
     """
     Return the endoscope ROI from linked VideoMeta as a shared RoiBoxCore contract.
     """

@@ -39,7 +39,6 @@ from endoreg_db.views.access_control import (
     filter_video_read_queryset,
 )
 
-
 # 409 violation token for a stored workflow row that disagrees with the facts.
 STORED_STATE_DRIFT = "stored_state_drift"
 

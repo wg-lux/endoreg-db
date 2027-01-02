@@ -18,18 +18,14 @@ from endoreg_db import endoreg_rust_backend as native
 from endoreg_db.config.env import DEFAULT_VIDEO_FPS
 from endoreg_db.exceptions import MediaOperationDeferred
 from endoreg_db.models.aidataset.aidataset import AIModelTrainingRun
-from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.transfer_job import TransferJob
-from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.services.runtime.status_writers import mark_transfers_lost
-from endoreg_db.models.metadata.video_meta import FFMpegMeta, VideoMeta
+from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.media.video.storage_mode import (
     VideoStorageMode,
     coerce_video_storage_mode,
 )
-from endoreg_db.services.streaming.streamable_media import (
-    sync_video_streamable_artifacts,
-)
+from endoreg_db.models.media.video.video_file import VideoFile
+from endoreg_db.models.metadata.video_meta import FFMpegMeta, VideoMeta
 from endoreg_db.services.hub.upload_job_state_machine import (
     mark_upload_job_integrity_lost,
 )
@@ -38,18 +34,22 @@ from endoreg_db.services.runtime.lifecycle_state_machine import (
     OperationLifecycleState,
     transition_operation_lifecycle,
 )
+from endoreg_db.services.runtime.status_writers import mark_transfers_lost
+from endoreg_db.services.streaming.streamable_media import (
+    sync_video_streamable_artifacts,
+)
 from endoreg_db.services.video_files.io import (
     ensure_local_processed_video_file,
     ensure_local_raw_video_file,
 )
 from endoreg_db.services.video_files.state import get_or_create_video_state
+from endoreg_db.utils import ffmpeg_wrapper
+from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.structured_logging import (
     emit_structured_event,
     safe_log_value,
 )
-from endoreg_db.utils import ffmpeg_wrapper
-from endoreg_db.utils.hashs import get_file_hash
 
 logger = logging.getLogger(__name__)
 

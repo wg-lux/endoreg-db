@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
-
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -24,6 +23,7 @@ def test_report_metadata_replay_preserves_local_authorship_and_reuses_placeholde
     None
 ):
     from django.contrib.auth.models import User
+
     from endoreg_db.models import PatientExaminationReport
 
     patient = Patient.objects.create(patient_hash="hub-report-replay")

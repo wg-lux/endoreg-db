@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandParser
 from lx_dtypes.models.contracts.management_command import (

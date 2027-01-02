@@ -1,7 +1,9 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, ClassVar, Any
+
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import models
+
 from endoreg_db.models.utils import NameNaturalKeyManager
 
 if TYPE_CHECKING:
@@ -9,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class Material(models.Model):
-    objects: ClassVar[NameNaturalKeyManager["Material"]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
+    objects: ClassVar[NameNaturalKeyManager[Material]] = (  # pyright: ignore[reportIncompatibleVariableOverride]
         NameNaturalKeyManager["Material"]()
     )
 
@@ -25,7 +27,7 @@ class Material(models.Model):
     if TYPE_CHECKING:
 
         @property
-        def material_product_materials(self) -> models.QuerySet["ProductMaterial"]: ...
+        def material_product_materials(self) -> models.QuerySet[ProductMaterial]: ...
 
     def natural_key(self) -> tuple[str]:
         return (str(self.name),)

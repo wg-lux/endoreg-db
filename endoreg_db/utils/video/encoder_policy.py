@@ -1,7 +1,6 @@
 # pyright: reportPrivateUsage=false, reportUnusedFunction=false
 import logging
 import subprocess
-from typing import Optional
 
 from endoreg_db import endoreg_rust_backend as native
 
@@ -99,8 +98,8 @@ def _get_encoder_config(encoder_type: str) -> dict[str, str]:
 def _build_encoder_args(
     quality_mode: str = "balanced",
     fallback: bool = False,
-    custom_crf: Optional[int] = None,
-    encoder_type_override: Optional[str] = None,
+    custom_crf: int | None = None,
+    encoder_type_override: str | None = None,
 ) -> tuple[list[str], str]:
     """
     Build encoder command arguments based on available hardware and quality requirements.

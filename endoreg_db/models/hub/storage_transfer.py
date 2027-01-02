@@ -38,12 +38,12 @@ class StorageTransferEvidence(models.Model):
     id: models.UUIDField[Any, Any] = models.UUIDField(
         primary_key=True, default=uuid.uuid4, editable=False
     )
-    placement: models.ForeignKey["StorageArtifactPlacement"] = models.ForeignKey(
+    placement: models.ForeignKey[StorageArtifactPlacement] = models.ForeignKey(
         "StorageArtifactPlacement",
         on_delete=models.PROTECT,
         related_name="transfer_evidence",
     )
-    rotation: models.OneToOneField["StorageRotation | None"] = models.OneToOneField(
+    rotation: models.OneToOneField[StorageRotation | None] = models.OneToOneField(
         "StorageRotation",
         null=True,
         blank=True,
@@ -300,12 +300,12 @@ class StoragePlacementCommitReceipt(models.Model):
     id: models.UUIDField[Any, Any] = models.UUIDField(
         primary_key=True, default=uuid.uuid4, editable=False
     )
-    placement: models.OneToOneField["StorageArtifactPlacement"] = models.OneToOneField(
+    placement: models.OneToOneField[StorageArtifactPlacement] = models.OneToOneField(
         "StorageArtifactPlacement",
         on_delete=models.PROTECT,
         related_name="initial_commit_receipt",
     )
-    transfer_evidence: models.OneToOneField["StorageTransferEvidence"] = (
+    transfer_evidence: models.OneToOneField[StorageTransferEvidence] = (
         models.OneToOneField(
             StorageTransferEvidence,
             on_delete=models.PROTECT,

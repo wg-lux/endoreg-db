@@ -8,17 +8,17 @@ from typing import Protocol, cast
 import pytest
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.test import Client
 from django.db import connection
-from django.urls import resolve
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
-from rest_framework.test import APIClient
+from django.urls import resolve
 from lx_dtypes.models.contracts.knowledge_base import KnowledgeBaseIdentity
 from lx_dtypes.terminology.terminology_loader import (
     get_terminology_service,
     load_module_kb,
 )
 from lx_dtypes.terminology.terminology_service import TerminologyService
+from rest_framework.test import APIClient
 
 from endoreg_db.models import (
     Center,

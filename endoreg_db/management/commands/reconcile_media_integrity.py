@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from pydantic import ValidationError
-
-from endoreg_db.services.media.integrity import reconcile_media_integrity
 from lx_dtypes.models.contracts.management_command import (
     ReconcileMediaIntegrityCommandOptionsPayload,
 )
+from pydantic import ValidationError
+
+from endoreg_db.services.media.integrity import reconcile_media_integrity
 
 
 class Command(BaseCommand):

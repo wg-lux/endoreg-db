@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from endoreg_db.config.identity_hashing import identity_keyring_snapshot
 from endoreg_db.config.secret_keyring import SecretKeyring
+from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.state.sensitive_meta import SensitiveMetaState
@@ -27,7 +28,6 @@ from endoreg_db.utils.hashs import (
     get_identity_salt_fingerprint,
 )
 from tests.helpers.data_loader import load_gender_data
-from endoreg_db.models.administration.center.center import Center
 
 pytestmark = pytest.mark.django_db
 KEY = bytes(range(32)).hex().encode()

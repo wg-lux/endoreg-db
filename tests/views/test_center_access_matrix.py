@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-# pyright: reportUnknownMemberType=false
-
-from unittest.mock import patch
 from typing import cast
+
+# pyright: reportUnknownMemberType=false
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import Group, User

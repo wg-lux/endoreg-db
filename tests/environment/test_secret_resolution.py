@@ -7,8 +7,8 @@ import os
 import runpy
 import secrets
 from collections.abc import Callable
-from typing import cast
 from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
@@ -29,8 +29,8 @@ from endoreg_db.config.secret_keyring import (
     validate_signing_key,
 )
 from endoreg_db.management.commands import check_system_health
-from endoreg_db.utils.encryption.encryption import load_master_key
 from endoreg_db.utils.encryption.encrypted import LazyEncryptedStorage
+from endoreg_db.utils.encryption.encryption import load_master_key
 from endoreg_db.utils.file_operations import atomic_write_file
 
 pytestmark = pytest.mark.no_db

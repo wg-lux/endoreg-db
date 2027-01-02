@@ -10,18 +10,14 @@ from django.db import close_old_connections, connection
 from django.test.utils import CaptureQueriesContext
 
 from endoreg_db.import_files.file_storage.cleanup import cleanup_staging_files
+from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.hub.upload_job import UploadJob
 from endoreg_db.models.hub.upload_job_file import UploadJobFile
-from endoreg_db.models.administration.center.center import Center
-from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.models.media.frame.frame import Frame
-from endoreg_db.services.media.source_deletion import (
-    check_original,
-    recorded_upload_sources,
-)
+from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.hub.upload_job_files import (
-    record_working_file,
     record_media_files,
+    record_working_file,
     register_upload_job_file,
     register_upload_job_sources,
     registered_staging_paths,
@@ -29,13 +25,17 @@ from endoreg_db.services.hub.upload_job_files import (
     track_working_directory,
     upload_job_file_inventory,
 )
+from endoreg_db.services.media.source_deletion import (
+    check_original,
+    recorded_upload_sources,
+)
 from endoreg_db.utils.file_operations import (
     atomic_write_file,
     ensure_directory,
     safe_rmtree,
 )
-from endoreg_db.utils.paths import get_runtime_paths
 from endoreg_db.utils.hashs import get_file_hash
+from endoreg_db.utils.paths import get_runtime_paths
 
 pytestmark = pytest.mark.django_db
 

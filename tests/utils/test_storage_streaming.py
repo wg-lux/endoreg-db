@@ -373,6 +373,7 @@ def test_async_stream_uses_authenticated_encrypted_reader(
     tmp_path: Path, fault: str | None
 ) -> None:
     from cryptography.exceptions import InvalidTag
+
     from endoreg_db.utils.encryption.encrypted import EncryptedStorage
     from endoreg_db.utils.encryption.encryption import encrypt_stream
 

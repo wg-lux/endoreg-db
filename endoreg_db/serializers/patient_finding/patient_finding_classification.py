@@ -1,11 +1,11 @@
 # pyright: reportUnusedFunction=false, reportMissingTypeStubs=false
 from typing import TYPE_CHECKING
 
+from rest_framework import serializers
+
 from endoreg_db.models.medical.patient.patient_finding_classification import (
     PatientFindingClassification,
 )
-
-from rest_framework import serializers
 
 if TYPE_CHECKING:
     _ModelSerializerMeta = serializers.ModelSerializer.Meta

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
 from typing import Literal, Protocol, cast
 
@@ -12,9 +12,9 @@ from endoreg_db.models.administration.center.center import Center
 from endoreg_db.models.administration.person.patient.patient import Patient
 from endoreg_db.models.media.pdf.raw_pdf import RawPdfFile
 from endoreg_db.models.media.video.video_file import VideoFile
-from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.models.medical.examination.examination import Examination
 from endoreg_db.models.medical.patient.patient_examination import PatientExamination
+from endoreg_db.models.metadata.sensitive_meta import SensitiveMeta
 from endoreg_db.services.cases.resolution_state import (
     get_case_resolution_meta,
     persist_auto_case_resolution_state,

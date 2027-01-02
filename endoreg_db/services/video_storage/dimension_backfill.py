@@ -3,17 +3,15 @@ from __future__ import annotations
 
 import logging
 import os
-from contextlib import ExitStack
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from contextlib import AbstractContextManager
 from typing import Any, cast
-from collections.abc import Iterable
 
+from django.db.models.fields.files import FieldFile
 from lx_anonymizer.anonymization.masking import MaskApplication
 from lx_anonymizer.video_processing import video_utils
-from django.db.models.fields.files import FieldFile
 
 from endoreg_db.models.media.video.video_file import VideoFile
 from endoreg_db.services.video_files.io import (
@@ -22,8 +20,8 @@ from endoreg_db.services.video_files.io import (
 )
 from endoreg_db.utils.file_operations import (
     atomic_move_file,
-    safe_unlink_file,
     get_file_hash,
+    safe_unlink_file,
 )
 from endoreg_db.utils.storage import save_local_file
 

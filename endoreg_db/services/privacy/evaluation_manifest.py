@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from endoreg_db.utils.hashs import get_bytes_hash
-
 import importlib.metadata
 import json
 import os
@@ -44,6 +42,7 @@ from endoreg_db.services.privacy.quality_evaluation import (
     evaluate_phi_region_confusion_matrix,
 )
 from endoreg_db.utils.file_operations import atomic_write_file, get_file_hash
+from endoreg_db.utils.hashs import get_bytes_hash
 
 ManifestJson = dict[str, object]
 
@@ -236,7 +235,7 @@ def build_quality_evaluation_manifest(
 def _new_evaluation_run_context() -> _EvaluationRunContext:
     private_salt = secrets.token_hex(32)
     run_digest = get_bytes_hash(
-        f"{private_salt}:{datetime.now(UTC).isoformat()}".encode("utf-8")
+        f"{private_salt}:{datetime.now(UTC).isoformat()}".encode()
     )[:32]
     return _EvaluationRunContext(
         evaluation_run_id=run_digest,
@@ -662,7 +661,7 @@ def _hash_identifier(
     value: str,
 ) -> str:
     digest = get_bytes_hash(
-        f"{context.private_hash_salt}\0{namespace}\0{value}".encode("utf-8")
+        f"{context.private_hash_salt}\0{namespace}\0{value}".encode()
     )
     return f"evh_{digest[:32]}"
 
