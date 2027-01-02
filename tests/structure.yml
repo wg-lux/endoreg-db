@@ -226,6 +226,8 @@ files:
   role: Logger configuration preserves wrapper auditing, path redaction and visible directory failures.
 - file: administration/center/test_center_shift.py
   role: Presence-fraction model/database bounds, atomic migration rejection and explicit scheduling refusal.
+- file: helpers/model_loads.py
+  role: Record instances loaded from database rows through a real from_db classmethod that Django 6.1 accepts.
 - file: helpers/video_timeline.py
   role: Explicit typed constant-frame-rate timeline contracts for synthetic segment and inference fixtures.
 - file: import_files/test_storage_state_management.py

@@ -22,6 +22,7 @@ from endoreg_db.models import (
 )
 from endoreg_db.services.media.state import update_media_state
 from tests.helpers.media_states import create_media_state, grant_cross_center_read
+from tests.helpers.model_loads import record_model_loads
 from tests.helpers.video_timeline import constant_rate_video_metadata
 
 
@@ -144,16 +145,6 @@ class VideoMediaViewTests(TestCase):
             meta=constant_rate_video_metadata(fps_num=25, frame_count=100),
         )
         label = Label.objects.create(name=f"list-segments-{uuid4().hex}")
-        original_from_db = VideoFile.from_db
-        loaded: list[VideoFile] = []
-
-        def record_video(
-            db: str, field_names: list[str], values: list[object]
-        ) -> VideoFile:
-            video = original_from_db(db, field_names, values)
-            loaded.append(video)
-            return video
-
         query_counts: list[int] = []
         for segment_count in (1, 8):
             LabelVideoSegment.objects.filter(video_file=self.video).delete()
@@ -168,10 +159,9 @@ class VideoMediaViewTests(TestCase):
                     for index in range(segment_count)
                 ]
             )
-            loaded.clear()
             with (
                 self.subTest(segment_count=segment_count),
-                patch.object(VideoFile, "from_db", side_effect=record_video),
+                record_model_loads(VideoFile) as loaded,
                 CaptureQueriesContext(connection) as queries,
             ):
                 response = self.client.get("/api/media/videos/")

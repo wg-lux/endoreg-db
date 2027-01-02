@@ -5,7 +5,7 @@ import json
 import subprocess
 
 # pyright: reportPrivateUsage=false
-from collections.abc import Generator, Iterator
+from collections.abc import Collection, Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -61,6 +61,7 @@ from endoreg_db.utils.file_operations import atomic_write_file
 from endoreg_db.utils.hashs import get_file_hash
 from endoreg_db.utils.video.executable_discovery import _resolve_ffmpeg_executable
 from tests.helpers.media_states import create_media_state
+from tests.helpers.model_loads import record_model_loads
 
 
 class _FakeValuesList:
@@ -1068,7 +1069,6 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
             end_frame_number=index + 1,
         )
 
-    original_from_db = VideoFile.from_db
     comparisons: list[bool] = []
 
     class CountedMeta(dict[str, VideoFileMetaJsonValue]):
@@ -1076,17 +1076,17 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
             comparisons.append(True)
             return super().__ne__(other)
 
-    def load_video(db: str, field_names: list[str], values: list[object]) -> VideoFile:
-        result = original_from_db(db, field_names, values)
+    def count_meta_comparisons(
+        loaded_video: VideoFile, field_names: Collection[str]
+    ) -> None:
         if "meta" in field_names:
-            result.meta = CountedMeta(result.meta or {})
-        return result
+            loaded_video.meta = CountedMeta(loaded_video.meta or {})
 
-    with patch.object(VideoFile, "from_db", side_effect=load_video) as loaded:
+    with record_model_loads(VideoFile, count_meta_comparisons) as loaded:
         selected = export_module._snapshot_annotations(
             ImageClassificationAnnotation.objects.select_related("frame__video")
         )
-        assert loaded.call_count == 3
+        assert len(loaded) == 3
     assert len(comparisons) == 1
     assert len(selected) == count
     assert all(item.frame.video is selected[0].frame.video for item in selected)
@@ -1094,9 +1094,9 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
         item.frame.video.meta is selected[0].frame.video.meta for item in selected
     )
 
-    with patch.object(VideoFile, "from_db", wraps=original_from_db) as loaded:
+    with record_model_loads(VideoFile) as loaded:
         annotations = list(export_module._build_annotations_queryset())
-        assert loaded.call_count == 1
+        assert len(loaded) == 1
     assert all(item.frame.video is annotations[0].frame.video for item in annotations)
     with patch.object(
         export_module,
@@ -1113,11 +1113,11 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
     assert len(rows) == count
     assert [row["frame_number"] for row in rows] == list(range(count))
 
-    with patch.object(VideoFile, "from_db", wraps=original_from_db) as loaded:
+    with record_model_loads(VideoFile) as loaded:
         segments = export_module._selected_segments(
             video_ids={video.pk}, segment_ids=None, use_export_flags=False
         )
-        assert loaded.call_count == 1
+        assert len(loaded) == 1
     assert len(segments) == count
     assert all(item.video_file is segments[0].video_file for item in segments)
 
@@ -1129,7 +1129,7 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
         patch.object(
             export_module, "_resolve_frame_source_path", return_value=source_path
         ),
-        patch.object(VideoFile, "from_db", wraps=original_from_db) as loaded,
+        record_model_loads(VideoFile) as loaded,
     ):
         copied = export_module._export_frames_from_annotations(
             export_module._build_annotations_queryset(),
@@ -1138,7 +1138,7 @@ def test_export_shares_video_metadata_and_validates_timeline_once(
             frame_ext="jpg",
         )
         assert copied == count
-        assert loaded.call_count == 1
+        assert len(loaded) == 1
     assert (
         tmp_path / "frames" / f"video_{video.pk}" / "frame_0.jpg"
     ).read_bytes() == source_path.read_bytes()
